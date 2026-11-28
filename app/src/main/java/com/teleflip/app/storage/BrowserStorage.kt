@@ -1,0 +1,165 @@
+package com.teleflip.app.storage
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.teleflip.app.browser.BrowserEntries
+import com.teleflip.app.browser.BrowserEntry
+import com.teleflip.app.browser.BrowserUrl
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Bookmarks and history for the in-app browser (Phase 2b).
+ *
+ * Modelled on [ProxyStorage]: one small JSON list per key in its own
+ * SharedPreferences file, `@Synchronized` accessors, `@Volatile` cached
+ * lists, [clearCache] for tests. Unlike [ProxyStorage] the JSON is stored
+ * PLAIN — URLs and page titles are not secrets, so there is nothing to
+ * encrypt; do not "fix" that.
+ *
+ * Pure list logic lives in [BrowserEntries]; this object is only the
+ * prefs read/write + cache layer.
+ */
+object BrowserStorage {
+    const val MAX_BOOKMARKS = 30
+    const val MAX_HISTORY = 50
+
+    @Volatile
+    private var cachedBookmarks: List<BrowserEntry>? = null
+
+    @Volatile
+    private var cachedHistory: List<BrowserEntry>? = null
+
+    @Synchronized
+    fun clearCache() {
+        cachedBookmarks = null
+        cachedHistory = null
+    }
+
+    @Synchronized
+    fun getBookmarks(context: Context): List<BrowserEntry> {
+        cachedBookmarks?.let { return it }
+        val list = readEntries(getPrefs(context), PREF_BOOKMARKS)
+        cachedBookmarks = list
+        return list
+    }
+
+    @Synchronized
+    fun getHistory(context: Context): List<BrowserEntry> {
+        cachedHistory?.let { return it }
+        val list = readEntries(getPrefs(context), PREF_HISTORY)
+        cachedHistory = list
+        return list
+    }
+
+    @Synchronized
+    fun addBookmark(
+        context: Context,
+        entry: BrowserEntry,
+    ) {
+        save(context, PREF_BOOKMARKS, BrowserEntries.upsert(getBookmarks(context), entry, MAX_BOOKMARKS)) { cachedBookmarks = it }
+    }
+
+    @Synchronized
+    fun removeBookmark(
+        context: Context,
+        url: String,
+    ) {
+        save(context, PREF_BOOKMARKS, BrowserEntries.remove(getBookmarks(context), url)) { cachedBookmarks = it }
+    }
+
+    @Synchronized
+    fun isBookmarked(
+        context: Context,
+        url: String,
+    ): Boolean = BrowserEntries.contains(getBookmarks(context), url)
+
+    /**
+     * Record a visit. Consecutive duplicates (reloads) are skipped — the
+     * caller is responsible for not recording the test page or blank URLs.
+     */
+    @Synchronized
+    fun addHistory(
+        context: Context,
+        entry: BrowserEntry,
+    ) {
+        val normalized = BrowserUrl.normalize(entry.url) ?: return
+        val current = getHistory(context)
+        if (current.firstOrNull()?.url == normalized) return
+        save(context, PREF_HISTORY, BrowserEntries.upsert(current, BrowserEntry(normalized, entry.title), MAX_HISTORY)) { cachedHistory = it }
+    }
+
+    /** Refresh the title of the history head when it is [url]; never re-orders. */
+    @Synchronized
+    fun refreshHistoryTitle(
+        context: Context,
+        url: String,
+        title: String,
+    ) {
+        val normalized = BrowserUrl.normalize(url) ?: return
+        val current = getHistory(context)
+        if (current.firstOrNull()?.url != normalized) return
+        save(context, PREF_HISTORY, BrowserEntries.updateTitle(current, normalized, title)) { cachedHistory = it }
+    }
+
+    @Synchronized
+    fun clearHistory(context: Context) {
+        save(context, PREF_HISTORY, emptyList()) { cachedHistory = it }
+    }
+
+    /**
+     * The one save path for both lists: snapshot the entries, refresh the
+     * in-memory cache, then write the JSON to prefs.
+     */
+    private fun save(
+        context: Context,
+        key: String,
+        entries: List<BrowserEntry>,
+        cache: (List<BrowserEntry>) -> Unit,
+    ) {
+        val snapshot = entries.toList()
+        cache(snapshot)
+        writeEntries(getPrefs(context), key, snapshot)
+    }
+}
+
+private const val PREFS_NAME = "teleflip_browser_prefs"
+private const val PREF_BOOKMARKS = "pref_browser_bookmarks"
+private const val PREF_HISTORY = "pref_browser_history"
+
+private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+private fun readEntries(
+    prefs: SharedPreferences,
+    key: String,
+): List<BrowserEntry> {
+    val raw = prefs.getString(key, null) ?: return emptyList()
+    if (raw.isBlank()) return emptyList()
+    val list = mutableListOf<BrowserEntry>()
+    try {
+        val jsonArray = JSONArray(raw)
+        for (i in 0 until jsonArray.length()) {
+            val obj = jsonArray.getJSONObject(i)
+            val url = obj.optString("url", "")
+            if (url.isBlank()) continue
+            list.add(BrowserEntry(url = url, title = obj.optString("title", "")))
+        }
+    } catch (ignored: Exception) {
+    }
+    return list.toList()
+}
+
+private fun writeEntries(
+    prefs: SharedPreferences,
+    key: String,
+    entries: List<BrowserEntry>,
+) {
+    val jsonArray = JSONArray()
+    for (entry in entries) {
+        val obj = JSONObject()
+        obj.put("url", entry.url)
+        obj.put("title", entry.title)
+        jsonArray.put(obj)
+    }
+    prefs.edit().putString(key, jsonArray.toString()).apply()
+}

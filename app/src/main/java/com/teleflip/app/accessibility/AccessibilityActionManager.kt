@@ -143,6 +143,15 @@ class DefaultMessageActionProvider : AccessibilityActionProvider<MessageModel> {
             )
         }
 
+        // Open a link in the message (if it contains one)
+        if (item.formatting.orEmpty().any { it.kind == "url" }) {
+            actions.add(
+                AccessibilityAction(R.id.action_message_open_link, "Open Link") { msg ->
+                    listener?.onAccessibilityAction(R.id.action_message_open_link, msg) ?: false
+                },
+            )
+        }
+
         // Pin / Unpin message
         val pinId = if (item.isPinned) R.id.action_message_unpin else R.id.action_message_pin
         val pinLabel = if (item.isPinned) "Unpin Message" else "Pin Message"

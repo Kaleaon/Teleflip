@@ -7,6 +7,7 @@ import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 
 object MessageTextFormatter {
@@ -24,18 +25,42 @@ object MessageTextFormatter {
             if (entity.kind == "spoiler" && !revealSpoilers) {
                 result.replace(start.toInt(), end.toInt(), "█".repeat(entity.length))
             } else {
-                val span =
-                    when (entity.kind) {
-                        "bold" -> StyleSpan(Typeface.BOLD)
-                        "italic" -> StyleSpan(Typeface.ITALIC)
-                        "underline", "url" -> UnderlineSpan()
-                        "strike" -> StrikethroughSpan()
-                        "code" -> TypefaceSpan("monospace")
-                        else -> null
-                    }
+                val span = spanFor(entity.kind)
                 if (span != null) result.setSpan(span, start.toInt(), end.toInt(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
         return result
     }
+
+    /**
+     * Formats a bare caption whose entities are caption-relative (offset 0).
+     * Used where the caption is shown on its own (e.g. the media row) instead
+     * of inside [MessageModel.text]. Out-of-range entities are ignored — a
+     * stale entity must never crash the bind. Spoilers are not masked here:
+     * captions are already visible in the media row.
+     */
+    fun formatCaption(
+        caption: String,
+        formatting: List<MessageFormatting>,
+    ): CharSequence {
+        val result = SpannableStringBuilder(caption)
+        formatting.forEach { entity ->
+            val start = entity.offset
+            val end = start + entity.length
+            if (entity.offset < 0 || entity.length <= 0 || start < 0 || end > result.length) return@forEach
+            val span = spanFor(entity.kind) ?: return@forEach
+            result.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return result
+    }
+
+    private fun spanFor(kind: String): Any? =
+        when (kind) {
+            "bold" -> StyleSpan(Typeface.BOLD)
+            "italic" -> StyleSpan(Typeface.ITALIC)
+            "underline", "url" -> UnderlineSpan()
+            "strike" -> StrikethroughSpan()
+            "code" -> TypefaceSpan("monospace")
+            else -> null
+        }
 }

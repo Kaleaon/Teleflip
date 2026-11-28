@@ -18,6 +18,7 @@
     <item name="action_message_play_voice" type="id" />
     <item name="action_message_pin" type="id" />
     <item name="action_message_unpin" type="id" />
+    <item name="action_message_open_link" type="id" />
 
     <item name="action_search_jump" type="id" />
 

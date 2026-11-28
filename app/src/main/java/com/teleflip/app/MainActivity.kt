@@ -4615,6 +4615,10 @@ class MainActivity : AppCompatActivity() {
                 handlePlayVoiceMessage(msg)
                 true
             }
+            R.id.action_message_open_link -> {
+                featureMenus.links(msg)
+                true
+            }
             R.id.action_message_pin, R.id.action_message_unpin -> {
                 telegramManager.togglePinMessage(msg.chatId, msg.id, msg.isPinned) { isNowPinned ->
                     showToast(if (isNowPinned) "Message pinned" else "Message unpinned")

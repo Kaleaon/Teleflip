@@ -238,10 +238,32 @@ class MessageAdapter(
                 val isPlaying = (playingMessageId == message.id)
                 val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
                 val icon = if (isPlaying) "⏸ Playing ($speedStr)" else "▶ Play (${message.durationSeconds}s)"
-                val cap = if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) " ${message.mediaCaption}" else ""
-                tvMedia.text = if (message.mediaType == MediaType.AUDIO) "🎵 [Audio]$cap $icon" else "🎤 [Voice Message] $icon"
+                tvMedia.text =
+                    if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
+                        mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
+                    } else if (message.mediaType == MediaType.AUDIO) {
+                        "🎵 [Audio] $icon"
+                    } else {
+                        "🎤 [Voice Message] $icon"
+                    }
             }
         }
+
+        /**
+         * Media-row text with a formatted caption: plain prefix + the caption
+         * with its entities applied (links underlined) + plain suffix. Only
+         * call when the caption is non-blank; the plain-text branches stay
+         * byte-identical to before.
+         */
+        private fun mediaTextWithCaption(
+            prefix: String,
+            message: MessageModel,
+            suffix: String = "",
+        ): CharSequence =
+            SpannableStringBuilder()
+                .append(prefix)
+                .append(MessageTextFormatter.formatCaption(message.mediaCaption, message.formatting.orEmpty()))
+                .append(suffix)
 
         fun bind(message: MessageModel) {
             clearReactionDisposables()
@@ -314,8 +336,14 @@ class MessageAdapter(
                     val isPlaying = (playingMessageId == message.id)
                     val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
                     val icon = if (isPlaying) "⏸ Playing ($speedStr)" else "▶ Play (${message.durationSeconds}s)"
-                    val cap = if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) " ${message.mediaCaption}" else ""
-                    tvMedia.text = if (message.mediaType == MediaType.AUDIO) "🎵 [Audio]$cap $icon" else "🎤 [Voice Message] $icon"
+                    tvMedia.text =
+                        if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
+                            mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
+                        } else if (message.mediaType == MediaType.AUDIO) {
+                            "🎵 [Audio] $icon"
+                        } else {
+                            "🎤 [Voice Message] $icon"
+                        }
 
                     val stateDesc =
                         ContentDescriptionFormatter.getVoiceStateDescription(
@@ -348,7 +376,12 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    tvMedia.text = if (message.mediaCaption.isNotBlank()) "📄 [File] ${message.mediaCaption}" else "📄 [File]"
+                    tvMedia.text =
+                        if (message.mediaCaption.isNotBlank()) {
+                            mediaTextWithCaption("📄 [File] ", message)
+                        } else {
+                            "📄 [File]"
+                        }
                 }
                 MediaType.STICKER -> {
                     ViewCompat.setStateDescription(tvMedia, null)
@@ -361,13 +394,23 @@ class MessageAdapter(
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
                     val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
-                    tvMedia.text = if (message.mediaCaption.isNotBlank()) "📹 [Video$dur] ${message.mediaCaption}" else "📹 [Video$dur] ▶ Press OK to Play"
+                    tvMedia.text =
+                        if (message.mediaCaption.isNotBlank()) {
+                            mediaTextWithCaption("📹 [Video$dur] ", message)
+                        } else {
+                            "📹 [Video$dur] ▶ Press OK to Play"
+                        }
                 }
                 MediaType.ANIMATION -> {
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    tvMedia.text = if (message.mediaCaption.isNotBlank()) "🎞️ [GIF] ${message.mediaCaption}" else "🎞️ [GIF] ▶ Press OK to Play"
+                    tvMedia.text =
+                        if (message.mediaCaption.isNotBlank()) {
+                            mediaTextWithCaption("🎞️ [GIF] ", message)
+                        } else {
+                            "🎞️ [GIF] ▶ Press OK to Play"
+                        }
                 }
                 MediaType.POLL -> {
                     ViewCompat.setStateDescription(tvMedia, null)
@@ -397,7 +440,12 @@ class MessageAdapter(
                         val cap = ""
                         tvMedia.text = "🔒 [Paid Media • ⭐ ${message.starCount} Stars$cap • Press OK to Unlock]"
                     } else {
-                        tvMedia.text = if (message.mediaCaption.isNotBlank()) "🔓 ${message.mediaCaption}" else "🔓 [Unlocked Media • Press OK to View]"
+                        tvMedia.text =
+                            if (message.mediaCaption.isNotBlank()) {
+                                mediaTextWithCaption("🔓 ", message)
+                            } else {
+                                "🔓 [Unlocked Media • Press OK to View]"
+                            }
                     }
                 }
                 MediaType.NONE, MediaType.CONTACT -> {

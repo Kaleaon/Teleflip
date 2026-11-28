@@ -14,6 +14,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -34,8 +35,9 @@ import com.teleflip.app.ui.SymbolsDialog
  * picker, as everywhere else in the app.
  *
  * Phase 1 loads a hardcoded test page (or the URL in [EXTRA_URL]); Phase 2a
- * wires chat-message links in through that extra. There are still no
- * bookmarks/history, and no downloads yet.
+ * wires chat-message links in through that extra. Phase 2b adds bookmarks
+ * and history (see [com.teleflip.app.storage.BrowserStorage]) from the LSK
+ * menu. There are still no downloads yet.
  */
 class BrowserActivity : AppCompatActivity() {
     private lateinit var webViewContainer: FrameLayout
@@ -48,6 +50,7 @@ class BrowserActivity : AppCompatActivity() {
     private var inputEngine: KeypadInputEngine? = null
     private val controller = DpadWebViewController()
     private var readerMode = false
+    private var currentTitle = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,6 +172,7 @@ class BrowserActivity : AppCompatActivity() {
                         controller.onPageLoaded(count)
                         updateSoftkeys()
                     }
+                    recordHistory(url)
                 }
             }
         webView.webChromeClient =
@@ -184,7 +188,10 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     title: String?,
                 ) {
-                    tvTitle.text = title ?: ""
+                    currentTitle = title ?: ""
+                    tvTitle.text = currentTitle
+                    val url = view.url?.let { BrowserUrl.normalize(it) } ?: return
+                    BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, currentTitle)
                 }
             }
     }
@@ -213,7 +220,24 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun loadPage(url: String) {
         readerMode = false
+        currentTitle = ""
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
+    }
+
+    /**
+     * The current page as a bookmarkable/history URL, or null for a blank
+     * URL or the test page — neither is ever bookmarked or recorded.
+     */
+    private fun currentPageUrl(): String? {
+        val normalized = webView.url?.let { BrowserUrl.normalize(it) } ?: return null
+        if (normalized == TEST_PAGE_BASE_URL) return null
+        return normalized
+    }
+
+    private fun recordHistory(url: String) {
+        val normalized = BrowserUrl.normalize(url) ?: return
+        if (normalized == TEST_PAGE_BASE_URL) return
+        BrowserStorage.addHistory(this, BrowserEntry(normalized, currentTitle))
     }
 
     private fun goFromAddressBar() {
@@ -444,12 +468,104 @@ class BrowserActivity : AppCompatActivity() {
                 addressBar.editText.requestFocus()
             },
         )
+        val pageUrl = currentPageUrl()
+        if (pageUrl != null) {
+            val bookmarked = BrowserStorage.isBookmarked(this, pageUrl)
+            options.add(
+                MenuOption(options.size + 1, if (bookmarked) "🔖 Remove bookmark" else "🔖 Add bookmark") {
+                    if (bookmarked) {
+                        BrowserStorage.removeBookmark(this, pageUrl)
+                        StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmark_removed))
+                    } else {
+                        BrowserStorage.addBookmark(this, BrowserEntry(pageUrl, currentTitle))
+                        StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmark_added))
+                    }
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "📑 Bookmarks") {
+                showBookmarks()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🕘 History") {
+                showHistory()
+            },
+        )
         options.add(
             MenuOption(options.size + 1, "✖ Close") {
                 finish()
             },
         )
         OptionsMenuDialog(this, getString(R.string.browser_menu_title), options).show()
+    }
+
+    private fun showBookmarks() {
+        val entries = BrowserStorage.getBookmarks(this)
+        if (entries.isEmpty()) {
+            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmarks_empty))
+            return
+        }
+        val options =
+            entries
+                .mapIndexed { index, entry ->
+                    MenuOption(index + 1, entry.title.ifBlank { entry.url }) { loadPage(entry.url) }
+                }.toMutableList()
+        options.add(
+            MenuOption(options.size + 1, "✖ Remove a bookmark") {
+                showRemoveBookmarkPicker()
+            },
+        )
+        OptionsMenuDialog(this, getString(R.string.browser_bookmarks_title), options).show()
+    }
+
+    private fun showRemoveBookmarkPicker() {
+        val entries = BrowserStorage.getBookmarks(this)
+        if (entries.isEmpty()) {
+            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmarks_empty))
+            return
+        }
+        val options =
+            entries.mapIndexed { index, entry ->
+                MenuOption(index + 1, entry.title.ifBlank { entry.url }) {
+                    BrowserStorage.removeBookmark(this, entry.url)
+                    StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmark_removed))
+                    showBookmarks()
+                }
+            }
+        OptionsMenuDialog(this, getString(R.string.browser_remove_bookmark_title), options).show()
+    }
+
+    private fun showHistory() {
+        val entries = BrowserStorage.getHistory(this)
+        if (entries.isEmpty()) {
+            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_history_empty))
+            return
+        }
+        val options =
+            entries
+                .mapIndexed { index, entry ->
+                    MenuOption(index + 1, entry.title.ifBlank { entry.url }) { loadPage(entry.url) }
+                }.toMutableList()
+        options.add(
+            MenuOption(options.size + 1, "🗑 Clear history") {
+                confirmClearHistory()
+            },
+        )
+        OptionsMenuDialog(this, getString(R.string.browser_history_title), options).show()
+    }
+
+    private fun confirmClearHistory() {
+        val options =
+            listOf(
+                MenuOption(1, "Cancel") {},
+                MenuOption(2, "Confirm") {
+                    BrowserStorage.clearHistory(this)
+                    StatusMessageDispatcher.showStatus(this, getString(R.string.browser_history_cleared))
+                },
+            )
+        OptionsMenuDialog(this, getString(R.string.browser_clear_history_confirm), options).show()
     }
 
     companion object {
