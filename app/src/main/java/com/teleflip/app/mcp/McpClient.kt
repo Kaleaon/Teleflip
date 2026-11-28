@@ -6,7 +6,7 @@ import java.net.URL
 import java.util.Base64
 
 /**
- * Failures a transcription attempt can end in. Every one maps to a
+ * Failures an MCP tool call can end in. Every one maps to a
  * plain-language line in the harness dialog — never a crash, never a
  * stack trace on screen.
  */
@@ -42,6 +42,28 @@ sealed interface TranscribeOutcome {
     data class Failure(
         val failure: McpFailure,
     ) : TranscribeOutcome
+}
+
+/** The outcome of one [McpClient.speakText] call. Never throws. */
+sealed interface TtsOutcome {
+    data class Success(
+        val result: TtsResult,
+    ) : TtsOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : TtsOutcome
+}
+
+/** The parsed outcome of one `tools/call` round-trip, before tool-specific parsing. */
+private sealed interface ToolCallOutcome {
+    data class Success(
+        val result: JsonValue,
+    ) : ToolCallOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : ToolCallOutcome
 }
 
 /** One HTTP round-trip, transport-agnostic so tests can fake it. */
@@ -98,8 +120,8 @@ class HttpUrlConnectionTransport : McpTransport {
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio] never throws: transport and protocol failures come
- * back as [TranscribeOutcome.Failure].
+ * [transcribeAudio] and [speakText] never throw: transport and protocol
+ * failures come back as [TranscribeOutcome.Failure] / [TtsOutcome.Failure].
  */
 class McpClient(
     private val transport: McpTransport,
@@ -110,19 +132,9 @@ class McpClient(
         mimeType: String,
         language: String?,
     ): TranscribeOutcome {
-        if (!McpConfig.isConfigured(config)) return TranscribeOutcome.Failure(McpFailure.NotConfigured)
-        val baseUrl =
-            McpConfig.normalizeServerUrl(config.serverUrl)
-                ?: return TranscribeOutcome.Failure(McpFailure.NotConfigured)
-        val endpoint = if (baseUrl.endsWith("/mcp")) baseUrl else "$baseUrl/mcp"
+        val (endpoint, headers) = prepareCall() ?: return TranscribeOutcome.Failure(McpFailure.NotConfigured)
         val audioBase64 = Base64.getEncoder().encodeToString(audioBytes)
         val arguments = McpJsonRpc.buildTranscribeArguments(audioBase64, mimeType, language)
-        val headers =
-            mutableMapOf(
-                "Content-Type" to "application/json",
-                "Accept" to "application/json, text/event-stream",
-            )
-        if (config.bearerToken.isNotBlank()) headers["Authorization"] = "Bearer ${config.bearerToken}"
 
         return try {
             val initFailure = initializeSession(endpoint, headers)
@@ -131,6 +143,41 @@ class McpClient(
         } catch (ignored: IOException) {
             TranscribeOutcome.Failure(McpFailure.Unreachable)
         }
+    }
+
+    /** Send [text] to the `speak_text` tool; the reply carries a WAV. */
+    suspend fun speakText(
+        text: String,
+        voice: String? = null,
+        language: String? = "en",
+    ): TtsOutcome {
+        val (endpoint, headers) = prepareCall() ?: return TtsOutcome.Failure(McpFailure.NotConfigured)
+        val arguments = McpJsonRpc.buildSpeakArguments(text, voice, language)
+
+        return try {
+            val initFailure = initializeSession(endpoint, headers)
+            if (initFailure != null) return TtsOutcome.Failure(initFailure)
+            callSpeak(endpoint, headers, arguments)
+        } catch (ignored: IOException) {
+            TtsOutcome.Failure(McpFailure.Unreachable)
+        }
+    }
+
+    /**
+     * Endpoint + headers for one call, or null when the config is
+     * unusable (disabled, or no usable server URL).
+     */
+    private fun prepareCall(): Pair<String, MutableMap<String, String>>? {
+        if (!McpConfig.isConfigured(config)) return null
+        val baseUrl = McpConfig.normalizeServerUrl(config.serverUrl) ?: return null
+        val endpoint = if (baseUrl.endsWith("/mcp")) baseUrl else "$baseUrl/mcp"
+        val headers =
+            mutableMapOf(
+                "Content-Type" to "application/json",
+                "Accept" to "application/json, text/event-stream",
+            )
+        if (config.bearerToken.isNotBlank()) headers["Authorization"] = "Bearer ${config.bearerToken}"
+        return endpoint to headers
     }
 
     /**
@@ -163,36 +210,49 @@ class McpClient(
         return null
     }
 
-    /** The `tools/call` round-trip for `transcribe_audio`. */
+    /** The `tools/call` round-trip for one tool, before tool-specific parsing. */
+    private suspend fun callTool(
+        endpoint: String,
+        headers: Map<String, String>,
+        toolName: String,
+        arguments: String,
+    ): ToolCallOutcome {
+        val callResponse =
+            transport.post(
+                endpoint,
+                headers,
+                McpJsonRpc.buildToolsCall(TOOLS_CALL_ID, toolName, arguments),
+            )
+        if (callResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
+            return ToolCallOutcome.Failure(McpFailure.ServerError(callResponse.status))
+        }
+        val callParsed = parseBody(callResponse.body) ?: return ToolCallOutcome.Failure(unreadableBodyFailure(callResponse.body))
+        return when (callParsed) {
+            is McpResponse.Error -> {
+                val text =
+                    if (callParsed.code == METHOD_NOT_FOUND_CODE) {
+                        "Server has no $toolName tool — is the right server running?"
+                    } else {
+                        callParsed.message
+                    }
+                ToolCallOutcome.Failure(McpFailure.ToolError(text))
+            }
+            is McpResponse.Success -> ToolCallOutcome.Success(callParsed.result)
+        }
+    }
+
+    /** The `tools/call` round-trip for `transcribe_audio`, parsed to a transcript. */
     private suspend fun callTranscribe(
         endpoint: String,
         headers: Map<String, String>,
         arguments: String,
     ): TranscribeOutcome {
-        val callResponse =
-            transport.post(
-                endpoint,
-                headers,
-                McpJsonRpc.buildToolsCall(TOOLS_CALL_ID, McpJsonRpc.TOOL_TRANSCRIBE_AUDIO, arguments),
-            )
-        if (callResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
-            return TranscribeOutcome.Failure(McpFailure.ServerError(callResponse.status))
-        }
-        val callParsed = parseBody(callResponse.body) ?: return protocolFailure(callResponse.body)
-        return when (callParsed) {
-            is McpResponse.Error -> {
-                val text =
-                    if (callParsed.code == METHOD_NOT_FOUND_CODE) {
-                        "Server has no transcribe_audio tool — is the right server running?"
-                    } else {
-                        callParsed.message
-                    }
-                TranscribeOutcome.Failure(McpFailure.ToolError(text))
-            }
-            is McpResponse.Success -> {
+        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_TRANSCRIBE_AUDIO, arguments)) {
+            is ToolCallOutcome.Failure -> TranscribeOutcome.Failure(outcome.failure)
+            is ToolCallOutcome.Success -> {
                 val result =
                     try {
-                        McpJsonRpc.parseToolsCallResult(callParsed.result)
+                        McpJsonRpc.parseToolsCallResult(outcome.result)
                     } catch (e: McpProtocolException) {
                         return TranscribeOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
                     }
@@ -200,6 +260,30 @@ class McpClient(
                     TranscribeOutcome.Failure(McpFailure.ToolError(result.errorText ?: result.transcript))
                 } else {
                     TranscribeOutcome.Success(result)
+                }
+            }
+        }
+    }
+
+    /** The `tools/call` round-trip for `speak_text`, parsed to audio bytes. */
+    private suspend fun callSpeak(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+    ): TtsOutcome {
+        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_SPEAK_TEXT, arguments)) {
+            is ToolCallOutcome.Failure -> TtsOutcome.Failure(outcome.failure)
+            is ToolCallOutcome.Success -> {
+                val result =
+                    try {
+                        McpJsonRpc.parseSpeakResult(outcome.result)
+                    } catch (e: McpProtocolException) {
+                        return TtsOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
+                    }
+                if (result.isError) {
+                    TtsOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Speech server could not read that"))
+                } else {
+                    TtsOutcome.Success(result)
                 }
             }
         }
@@ -220,8 +304,6 @@ class McpClient(
         }
         return null
     }
-
-    private fun protocolFailure(body: String): TranscribeOutcome = TranscribeOutcome.Failure(unreadableBodyFailure(body))
 
     private fun unreadableBodyFailure(body: String): McpFailure = McpFailure.Protocol(if (body.isBlank()) EMPTY_REPLY_MESSAGE else UNREADABLE_REPLY_MESSAGE)
 }

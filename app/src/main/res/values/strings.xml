@@ -52,4 +52,10 @@
     <string name="mcp_recording_too_long">Recording too long to send</string>
     <string name="mcp_sending">Sending…</string>
     <string name="mcp_transcript_label">Transcript:</string>
+    <string name="mcp_read_aloud">🔊 Read aloud</string>
+    <string name="mcp_tts_test">Read test sentence</string>
+    <string name="mcp_tts_stop">Stop</string>
+    <string name="mcp_tts_reading">Reading aloud…</string>
+    <string name="mcp_tts_nothing">Nothing to read aloud</string>
+    <string name="mcp_tts_too_long">Message too long to read aloud</string>
 </resources>

@@ -164,4 +164,85 @@ class McpClientTest {
             assertEquals(TranscribeOutcome.Failure(McpFailure.Unreachable), outcome)
         }
     }
+
+    @Test
+    fun testSpeakTextRoundTripReturnsAudio() {
+        runBlocking {
+            val audio = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> speakSuccessResponse(audio, 1.5)
+                    }
+                }
+            val outcome = McpClient(transport, config).speakText("hello world")
+            val success = outcome as TtsOutcome.Success
+            assertEquals(audio.toList(), success.result.audioBytes.toList())
+            assertEquals("audio/wav", success.result.mimeType)
+            assertEquals(1.5, success.result.durationSeconds!!, 0.001)
+
+            assertEquals(3, transport.requests.size)
+            assertTrue(transport.requests[2].body.contains("speak_text"))
+            assertTrue(transport.requests[2].body.contains("\"text\":\"hello world\""))
+            assertTrue(transport.requests[2].body.contains("\"language\":\"en\""))
+            assertEquals("https://example.com/mcp", transport.requests[0].url)
+        }
+    }
+
+    @Test
+    fun testSpeakTextMethodNotFoundExplainsTheServer() {
+        runBlocking {
+            val errorBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}"""
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> McpHttpResponse(200, emptyMap(), errorBody)
+                    }
+                }
+            val outcome = McpClient(transport, config).speakText("hello")
+            val failure = (outcome as TtsOutcome.Failure).failure as McpFailure.ToolError
+            assertTrue(failure.text.contains("speak_text"))
+        }
+    }
+
+    @Test
+    fun testSpeakTextNotConfiguredShortCircuits() {
+        runBlocking {
+            val transport = successTransport()
+            val outcome = McpClient(transport, config.copy(enabled = false)).speakText("hello")
+            assertEquals(TtsOutcome.Failure(McpFailure.NotConfigured), outcome)
+            assertTrue(transport.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun testSpeakTextTransportIOExceptionIsUnreachable() {
+        runBlocking {
+            val transport = FakeMcpTransport { throw java.io.IOException("down") }
+            val outcome = McpClient(transport, config).speakText("hello")
+            assertEquals(TtsOutcome.Failure(McpFailure.Unreachable), outcome)
+        }
+    }
+
+    @Test
+    fun testSpeakTextToolIsErrorBecomesToolError() {
+        runBlocking {
+            val errorBody =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"synthesis failed"}],"isError":true}}"""
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> McpHttpResponse(200, emptyMap(), errorBody)
+                    }
+                }
+            val outcome = McpClient(transport, config).speakText("hello")
+            assertEquals(TtsOutcome.Failure(McpFailure.ToolError("synthesis failed")), outcome)
+        }
+    }
 }

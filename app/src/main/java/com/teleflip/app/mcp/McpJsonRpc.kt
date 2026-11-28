@@ -1,5 +1,7 @@
 package com.teleflip.app.mcp
 
+import java.util.Base64
+
 /*
  * Minimal JSON-RPC 2.0 layer for the MCP client (Phase 3a, Route B).
  *
@@ -19,6 +21,18 @@ package com.teleflip.app.mcp
 data class SttResult(
     val transcript: String,
     val language: String?,
+    val isError: Boolean,
+    val errorText: String?,
+)
+
+/**
+ * Audio returned by the `speak_text` tool (Phase 5a). A plain class, not
+ * a data class: a `ByteArray` property breaks data-class equality.
+ */
+class TtsResult(
+    val audioBytes: ByteArray,
+    val mimeType: String?,
+    val durationSeconds: Double?,
     val isError: Boolean,
     val errorText: String?,
 )
@@ -72,6 +86,7 @@ object McpJsonRpc {
     const val CLIENT_NAME = "Teleflip"
     const val CLIENT_VERSION = "1.0.0"
     const val TOOL_TRANSCRIBE_AUDIO = "transcribe_audio"
+    const val TOOL_SPEAK_TEXT = "speak_text"
 
     fun buildInitialize(id: Int): String =
         """{"jsonrpc":"2.0","id":$id,"method":"initialize","params":""" +
@@ -98,8 +113,16 @@ object McpJsonRpc {
         return """{"audio_base64":${jsonString(audioBase64)},"mime_type":${jsonString(mimeType)}$languagePart}"""
     }
 
-    /** A JSON string literal for [value], with escaping. */
-    fun jsonString(value: String): String = "\"${jsonEscape(value)}\""
+    /** Arguments object for `speak_text` (see the tool contract). */
+    fun buildSpeakArguments(
+        text: String,
+        voice: String?,
+        language: String?,
+    ): String {
+        val voicePart = if (voice.isNullOrBlank()) "" else ""","voice":${jsonString(voice)}"""
+        val languagePart = if (language.isNullOrBlank()) "" else ""","language":${jsonString(language)}"""
+        return """{"text":${jsonString(text)}$voicePart$languagePart}"""
+    }
 
     fun jsonEscape(value: String): String {
         val out = StringBuilder(value.length + 2)
@@ -177,23 +200,43 @@ object McpJsonRpc {
     fun parseToolsCallResult(result: JsonValue): SttResult {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
         val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
-        val content =
-            obj.entries["content"] as? JsonValue.JsonArray
-                ?: throw McpProtocolException("Tool result has no content")
-        val textBlock =
-            content.items.firstOrNull { isTextBlock(it) } as? JsonValue.JsonObject
-                ?: throw McpProtocolException("Tool result has no text block")
-        val text =
-            (textBlock.entries["text"] as? JsonValue.JsonString)?.value
-                ?: throw McpProtocolException("Tool result text block has no text")
+        val text = extractToolText(obj)
         if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = text)
         return parseTranscriptText(text)
+    }
+
+    /**
+     * Read a `tools/call` result for `speak_text`: one `text` content
+     * block whose text is `{"audio_base64", "mime_type",
+     * "duration_seconds"}` JSON.
+     */
+    fun parseSpeakResult(result: JsonValue): TtsResult {
+        val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
+        val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+        val text = extractToolText(obj)
+        if (isError) return TtsResult(audioBytes = byteArrayOf(), mimeType = null, durationSeconds = null, isError = true, errorText = text)
+        return parseSpeakText(text)
     }
 }
 
 private fun isTextBlock(value: JsonValue): Boolean {
     val obj = value as? JsonValue.JsonObject ?: return false
     return (obj.entries["type"] as? JsonValue.JsonString)?.value == "text"
+}
+
+/** A JSON string literal for [value], with escaping. File-private: only the builders above use it. */
+private fun jsonString(value: String): String = "\"${McpJsonRpc.jsonEscape(value)}\""
+
+/** The `text` of the first `text` content block in a `tools/call` result. */
+private fun extractToolText(result: JsonValue.JsonObject): String {
+    val content =
+        result.entries["content"] as? JsonValue.JsonArray
+            ?: throw McpProtocolException("Tool result has no content")
+    val textBlock =
+        content.items.firstOrNull { isTextBlock(it) } as? JsonValue.JsonObject
+            ?: throw McpProtocolException("Tool result has no text block")
+    return (textBlock.entries["text"] as? JsonValue.JsonString)?.value
+        ?: throw McpProtocolException("Tool result text block has no text")
 }
 
 private fun parseTranscriptText(text: String): SttResult {
@@ -210,6 +253,33 @@ private fun parseTranscriptText(text: String): SttResult {
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
+}
+
+/**
+ * Parse the JSON text of a `speak_text` result into [TtsResult].
+ * Throws [McpProtocolException] on a missing `audio_base64` or audio
+ * that is not valid base64 — a corrupt reply must never crash the caller.
+ */
+private fun parseSpeakText(text: String): TtsResult {
+    val parsed =
+        try {
+            JsonParser(text).parse()
+        } catch (ignored: McpProtocolException) {
+            null
+        }
+    val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Speech result is not JSON")
+    val audioBase64 =
+        (obj.entries["audio_base64"] as? JsonValue.JsonString)?.value
+            ?: throw McpProtocolException("Speech result has no audio")
+    val audioBytes =
+        try {
+            Base64.getDecoder().decode(audioBase64)
+        } catch (ignored: IllegalArgumentException) {
+            throw McpProtocolException("Speech result audio is not valid base64")
+        }
+    val mimeType = (obj.entries["mime_type"] as? JsonValue.JsonString)?.value
+    val durationSeconds = (obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw?.toDoubleOrNull()
+    return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)
 }
 
 /**

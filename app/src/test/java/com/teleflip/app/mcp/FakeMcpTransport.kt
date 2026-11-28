@@ -43,6 +43,23 @@ fun transcribeSuccessResponse(transcript: String = "hello world"): McpHttpRespon
     )
 }
 
+/** Canned `tools/call` success returning [audioBytes] as base64 WAV JSON text. */
+fun speakSuccessResponse(
+    audioBytes: ByteArray = byteArrayOf(0x52, 0x49, 0x46, 0x46),
+    durationSeconds: Double = 1.5,
+): McpHttpResponse {
+    val audioBase64 =
+        java.util.Base64
+            .getEncoder()
+            .encodeToString(audioBytes)
+    val text = McpJsonRpc.jsonEscape("""{"audio_base64":"$audioBase64","mime_type":"audio/wav","duration_seconds":$durationSeconds}""")
+    return McpHttpResponse(
+        status = 200,
+        headers = emptyMap(),
+        body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$text"}]}}""",
+    )
+}
+
 /** A transport that answers the three-POST flow with a transcript. */
 fun successTransport(transcript: String = "hello world"): FakeMcpTransport =
     FakeMcpTransport { request ->

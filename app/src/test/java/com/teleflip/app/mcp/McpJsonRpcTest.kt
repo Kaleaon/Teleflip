@@ -43,6 +43,22 @@ class McpJsonRpcTest {
     }
 
     @Test
+    fun testBuildSpeakArgumentsEscapesText() {
+        val json = McpJsonRpc.buildSpeakArguments("say \"hi\"\nnow", "en_US-joe-medium", "en")
+        assertTrue(json.contains("\"text\":\"say \\\"hi\\\"\\nnow\""))
+        assertTrue(json.contains("\"voice\":\"en_US-joe-medium\""))
+        assertTrue(json.contains("\"language\":\"en\""))
+    }
+
+    @Test
+    fun testBuildSpeakArgumentsOmitsBlankVoiceAndLanguage() {
+        val json = McpJsonRpc.buildSpeakArguments("hello", null, "")
+        assertTrue(json.contains("\"text\":\"hello\""))
+        assertFalse(json.contains("voice"))
+        assertFalse(json.contains("language"))
+    }
+
+    @Test
     fun testJsonEscape() {
         assertEquals("\\\"a\\\\b\\nc\\u0001d", McpJsonRpc.jsonEscape("\"a\\b\nc\u0001d"))
     }
@@ -192,4 +208,63 @@ class McpJsonRpcTest {
             )
         McpJsonRpc.parseToolsCallResult(result)
     }
+
+    @Test
+    fun testParseSpeakResultHappyPath() {
+        val result = speakResult("""{"audio_base64":"UklGRg==","mime_type":"audio/wav","duration_seconds":1.5}""", isError = false)
+        val parsed = McpJsonRpc.parseSpeakResult(result)
+        assertFalse(parsed.isError)
+        assertNull(parsed.errorText)
+        assertEquals("audio/wav", parsed.mimeType)
+        assertEquals(1.5, parsed.durationSeconds!!, 0.001)
+        assertEquals(listOf<Byte>(0x52, 0x49, 0x46, 0x46), parsed.audioBytes.toList())
+    }
+
+    @Test
+    fun testParseSpeakResultIsError() {
+        val result = speakResult("synthesis failed", isError = true)
+        val parsed = McpJsonRpc.parseSpeakResult(result)
+        assertTrue(parsed.isError)
+        assertEquals("synthesis failed", parsed.errorText)
+        assertEquals(0, parsed.audioBytes.size)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseSpeakResultRejectsInvalidBase64() {
+        val result = speakResult("""{"audio_base64":"!!!not-base64!!!","mime_type":"audio/wav"}""", isError = false)
+        McpJsonRpc.parseSpeakResult(result)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseSpeakResultRejectsMissingAudio() {
+        val result = speakResult("""{"mime_type":"audio/wav","duration_seconds":1.5}""", isError = false)
+        McpJsonRpc.parseSpeakResult(result)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseSpeakResultRejectsNonJsonText() {
+        val result = speakResult("not json at all", isError = false)
+        McpJsonRpc.parseSpeakResult(result)
+    }
+
+    private fun speakResult(
+        text: String,
+        isError: Boolean,
+    ): JsonValue.JsonObject =
+        JsonValue.JsonObject(
+            mapOf(
+                "content" to
+                    JsonValue.JsonArray(
+                        listOf(
+                            JsonValue.JsonObject(
+                                mapOf(
+                                    "type" to JsonValue.JsonString("text"),
+                                    "text" to JsonValue.JsonString(text),
+                                ),
+                            ),
+                        ),
+                    ),
+                "isError" to JsonValue.JsonBoolean(isError),
+            ),
+        )
 }

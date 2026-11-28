@@ -50,8 +50,12 @@ import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
+import com.teleflip.app.mcp.McpTtsHelper
 import com.teleflip.app.mcp.McpVoiceInputHelper
 import com.teleflip.app.mcp.TranscribeOutcome
+import com.teleflip.app.mcp.TtsOutcome
+import com.teleflip.app.mcp.TtsResult
+import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ActiveCall
@@ -103,6 +107,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.util.Locale
 
@@ -238,6 +243,9 @@ class MainActivity : AppCompatActivity() {
     private var draftSyncJob: Job? = null
     private var dictationJob: Job? = null
     private var dictationConfig: McpConfig? = null
+    private var ttsJob: Job? = null
+    private var ttsFile: File? = null
+    private var ttsPlaying: Pair<Long, Long>? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -2094,12 +2102,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             else -> {
+                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
                 softkeyManager.update(
                     left = "Options",
-                    center = "Compose",
+                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Compose",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { etComposeInput?.requestFocus() },
+                    onCenter = { if (isReadingAloud) stopTts(msg) else etComposeInput?.requestFocus() },
                     onRight = { showChatListScreen() },
                 )
             }
@@ -2270,6 +2279,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePlayVoiceMessage(msg: MessageModel) {
+        stopTts()
         val path = msg.mediaFilePath
         if (path.isNullOrBlank() || !File(path).isFile) {
             withDownloadedMedia(msg) { ready ->
@@ -2365,6 +2375,7 @@ class MainActivity : AppCompatActivity() {
         dictationJob?.cancel()
         dictationJob = null
         dictationConfig = null
+        stopTts()
         if (voiceRecorder.isRecording()) {
             voiceRecorder.cancelRecording()
             layoutVoiceRecording?.visibility = View.GONE
@@ -2479,15 +2490,7 @@ class MainActivity : AppCompatActivity() {
                 showToast("Dictation inserted")
             }
             is TranscribeOutcome.Failure -> {
-                val line =
-                    when (val failure = outcome.failure) {
-                        McpFailure.NotConfigured -> getString(R.string.mcp_not_configured)
-                        McpFailure.Unreachable -> getString(R.string.mcp_server_unreachable)
-                        is McpFailure.ServerError -> "Server error (${failure.status})"
-                        is McpFailure.Protocol -> failure.message
-                        is McpFailure.ToolError -> failure.text
-                    }
-                showToast(line, true)
+                showToast(mcpFailureLine(outcome.failure), true)
             }
         }
     }
@@ -2503,6 +2506,122 @@ class MainActivity : AppCompatActivity() {
             stopAndTranscribe(chat)
         } else {
             stopAndSendVoiceRecording(chat)
+        }
+    }
+
+    // =========================================================================
+    // READ ALOUD (Phase 5a — MCP text-to-speech via the `speak_text` tool)
+    // =========================================================================
+    // One action: the message text (or its media caption) is sent to the
+    // configured MCP server, the returned WAV is written to a temp file and
+    // played through the shared VoicePlayer. Text on screen stays the
+    // source of truth; audio is a reading of it. The mic is never involved.
+
+    /** Plain-language line for an MCP failure, shared by dictation and read-aloud. */
+    private fun mcpFailureLine(failure: McpFailure): String =
+        when (failure) {
+            McpFailure.NotConfigured -> getString(R.string.mcp_not_configured)
+            McpFailure.Unreachable -> getString(R.string.mcp_server_unreachable)
+            is McpFailure.ServerError -> "Server error (${failure.status})"
+            is McpFailure.Protocol -> failure.message
+            is McpFailure.ToolError -> failure.text
+        }
+
+    private fun readMessageAloud(msg: MessageModel) {
+        val text = McpTtsHelper.selectSpeakableText(msg.text, msg.mediaCaption)
+        if (text == null) {
+            showToast(getString(R.string.mcp_tts_nothing), true)
+            return
+        }
+        if (McpTtsHelper.isTooLong(text)) {
+            showToast(getString(R.string.mcp_tts_too_long), true)
+            return
+        }
+        val config = McpStorage.getConfig(this)
+        if (!McpConfig.isConfigured(config)) {
+            showToast(getString(R.string.mcp_not_configured), true)
+            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
+            return
+        }
+
+        stopTts()
+        messageAdapter?.setPlayingMessageId(null)
+        showToast(getString(R.string.mcp_tts_reading))
+        ttsJob =
+            lifecycleScope.launch {
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        speakText(McpClient(HttpUrlConnectionTransport(), config), text)
+                    }
+                renderTtsOutcome(msg, outcome)
+            }
+    }
+
+    private fun renderTtsOutcome(
+        msg: MessageModel,
+        outcome: TtsOutcome,
+    ) {
+        ttsJob = null
+        when (outcome) {
+            is TtsOutcome.Success -> playTtsAudio(msg, outcome.result)
+            is TtsOutcome.Failure -> showToast(mcpFailureLine(outcome.failure), true)
+        }
+    }
+
+    /** Write the returned WAV to a temp file and play it through the shared player. */
+    private fun playTtsAudio(
+        msg: MessageModel,
+        result: TtsResult,
+    ) {
+        val dir = File(cacheDir, "tts")
+        if (!dir.exists()) dir.mkdirs()
+        val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
+        try {
+            file.writeBytes(result.audioBytes)
+        } catch (ignored: IOException) {
+            showToast("Unable to play speech", true)
+            return
+        }
+        val staleFiles =
+            dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
+        staleFiles?.forEach { stale -> stale.delete() }
+        ttsFile = file
+        ttsPlaying = msg.chatId to msg.id
+        val success =
+            voicePlayer.play(
+                path = file.absolutePath,
+                onError = {
+                    stopTts(msg)
+                    showToast("Unable to play speech", true)
+                },
+                onCompletion = { stopTts(msg) },
+            )
+        if (!success) {
+            stopTts(msg)
+            showToast("Unable to play speech", true)
+        } else {
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+        }
+    }
+
+    /**
+     * Stop a read-aloud in progress: cancel the synthesis job, stop the
+     * player only when it is playing the TTS file (never a voice note the
+     * user started after the read), delete the temp file. [msg] refreshes
+     * that message's softkeys when the caller has it in scope.
+     */
+    private fun stopTts(msg: MessageModel? = null) {
+        ttsJob?.cancel()
+        ttsJob = null
+        val file = ttsFile
+        if (file != null && voicePlayer.isPlayingPath(file.absolutePath)) {
+            voicePlayer.stop()
+        }
+        file?.delete()
+        ttsFile = null
+        ttsPlaying = null
+        if (msg != null) {
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
         }
     }
 
@@ -4521,6 +4640,13 @@ class MainActivity : AppCompatActivity() {
                 showToast("Copied to clipboard")
             },
         )
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, getString(R.string.mcp_read_aloud)) {
+                    readMessageAloud(msg)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "↪ Forward Message") {
                 showForwardDialog(msg)

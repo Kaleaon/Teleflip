@@ -12,8 +12,11 @@ import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.TranscribeOutcome
+import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.tools.isTooLarge
+import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
+import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * MCP speech test harness (Phase 3a).
@@ -45,10 +49,15 @@ class McpTestDialog(
     private var recorder: VoiceRecorder? = null
     private var sendJob: Job? = null
     private var recording = false
+    private var ttsPlayer: VoicePlayer? = null
+    private var ttsJob: Job? = null
+    private var ttsFile: File? = null
+    private var ttsPlaying = false
 
     private var tvStatus: TextView? = null
     private var tvTranscript: TextView? = null
     private var btnRecord: Button? = null
+    private var btnTtsTest: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,13 +68,14 @@ class McpTestDialog(
         tvTranscript = findViewById(R.id.tv_mcp_test_transcript)
         btnRecord = findViewById(R.id.btn_mcp_record)
         val btnSendLast = findViewById<Button>(R.id.btn_mcp_send_last)
+        btnTtsTest = findViewById(R.id.btn_mcp_tts_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnClose).forEach {
+        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnClose).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
@@ -75,8 +85,10 @@ class McpTestDialog(
         btnRecord?.nextFocusUpId = R.id.btn_mcp_close
         btnRecord?.nextFocusDownId = R.id.btn_mcp_send_last
         btnSendLast?.nextFocusUpId = R.id.btn_mcp_record
-        btnSendLast?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_send_last
+        btnSendLast?.nextFocusDownId = R.id.btn_mcp_tts_test
+        btnTtsTest?.nextFocusUpId = R.id.btn_mcp_send_last
+        btnTtsTest?.nextFocusDownId = R.id.btn_mcp_close
+        btnClose?.nextFocusUpId = R.id.btn_mcp_tts_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -85,11 +97,13 @@ class McpTestDialog(
                 dismiss()
                 onOpenSettings?.invoke()
             }
+            btnTtsTest?.visibility = View.GONE
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
                 if (recording) stopAndSend() else startRecording()
             }
+            btnTtsTest?.setOnClickListener { startTtsTest() }
         }
 
         btnSendLast?.setOnClickListener { sendLastRecording() }
@@ -185,6 +199,87 @@ class McpTestDialog(
         }
     }
 
+    /**
+     * TTS harness (Phase 5a): speak the fixed test sentence — the same
+     * ground truth the STT test clip was synthesised from — through the
+     * `speak_text` tool, and play the returned WAV. Tapping again while
+     * it plays stops it; the button label toggles with the state.
+     */
+    private fun startTtsTest() {
+        if (ttsPlaying) {
+            stopTtsTest()
+            return
+        }
+        tvStatus?.text = context.getString(R.string.mcp_tts_reading)
+        val client = McpClient(HttpUrlConnectionTransport(), config)
+        ttsJob?.cancel()
+        ttsJob =
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) { speakText(client, TTS_TEST_SENTENCE) }
+                renderTtsOutcome(outcome)
+            }
+    }
+
+    private fun renderTtsOutcome(outcome: TtsOutcome) {
+        when (outcome) {
+            is TtsOutcome.Success -> {
+                val dir = File(context.cacheDir, "tts")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, "tts-test.wav")
+                try {
+                    file.writeBytes(outcome.result.audioBytes)
+                } catch (ignored: IOException) {
+                    tvStatus?.text = "Unable to play speech"
+                    return
+                }
+                ttsFile = file
+                val player = VoicePlayer(context)
+                ttsPlayer = player
+                ttsPlaying = true
+                btnTtsTest?.text = context.getString(R.string.mcp_tts_stop)
+                val success =
+                    player.play(
+                        path = file.absolutePath,
+                        onError = {
+                            stopTtsTest()
+                            tvStatus?.text = "Unable to play speech"
+                        },
+                        onCompletion = {
+                            stopTtsTest()
+                            tvStatus?.text = "Done"
+                        },
+                    )
+                if (!success) {
+                    stopTtsTest()
+                    tvStatus?.text = "Unable to play speech"
+                } else {
+                    tvStatus?.text = context.getString(R.string.mcp_tts_reading)
+                }
+            }
+            is TtsOutcome.Failure -> {
+                tvStatus?.text =
+                    when (val failure = outcome.failure) {
+                        McpFailure.NotConfigured -> context.getString(R.string.mcp_not_configured)
+                        McpFailure.Unreachable -> context.getString(R.string.mcp_server_unreachable)
+                        is McpFailure.ServerError -> "Server error (${failure.status})"
+                        is McpFailure.Protocol -> failure.message
+                        is McpFailure.ToolError -> failure.text
+                    }
+            }
+        }
+    }
+
+    private fun stopTtsTest() {
+        ttsJob?.cancel()
+        ttsJob = null
+        ttsPlayer?.stop()
+        ttsPlayer = null
+        ttsFile?.delete()
+        ttsFile = null
+        ttsPlaying = false
+        btnTtsTest?.text = context.getString(R.string.mcp_tts_test)
+    }
+
     private fun formatElapsed(seconds: Int): String = "${seconds / SECONDS_PER_MINUTE}:${"%02d".format(seconds % SECONDS_PER_MINUTE)}"
 
     private fun updateSoftkeys() {
@@ -203,6 +298,7 @@ class McpTestDialog(
 
     override fun dismiss() {
         sendJob?.cancel()
+        stopTtsTest()
         if (recording) {
             recorder?.cancelRecording()
             recording = false
@@ -232,3 +328,6 @@ class McpTestDialog(
 
 private const val SECONDS_PER_MINUTE = 60
 private const val BYTES_PER_KB = 1024L
+
+/** Ground truth for the TTS test — the sentence the STT test clip speaks. */
+private const val TTS_TEST_SENTENCE = "Hello world, this is a test of the speech server."
