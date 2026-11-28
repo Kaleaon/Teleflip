@@ -87,6 +87,7 @@ object McpJsonRpc {
     const val CLIENT_VERSION = "1.0.0"
     const val TOOL_TRANSCRIBE_AUDIO = "transcribe_audio"
     const val TOOL_SPEAK_TEXT = "speak_text"
+    const val TOOL_DESCRIBE_IMAGE = "describe_image"
 
     fun buildInitialize(id: Int): String =
         """{"jsonrpc":"2.0","id":$id,"method":"initialize","params":""" +
@@ -219,6 +220,31 @@ object McpJsonRpc {
     }
 }
 
+/**
+ * Arguments object for `describe_image` (see the tool contract).
+ * Package-visible, next to [parseDescribeResult]: the object stays
+ * under detekt's function-count threshold.
+ */
+fun buildDescribeArguments(
+    imageBase64: String,
+    mimeType: String,
+): String = """{"image_base64":${jsonString(imageBase64)},"mime_type":${jsonString(mimeType)}}"""
+
+/**
+ * Read a `tools/call` result for `describe_image`: one `text` content
+ * block whose text is `{"description"}` JSON — or a bare description
+ * (the STT leniency, deliberately: a server returning a bare description
+ * still works). Package-visible, next to [parseDescribeText]: the object
+ * stays under detekt's function-count threshold.
+ */
+fun parseDescribeResult(result: JsonValue): VisionResult {
+    val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
+    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val text = extractToolText(obj)
+    if (isError) return VisionResult(description = "", isError = true, errorText = text)
+    return parseDescribeText(text)
+}
+
 private fun isTextBlock(value: JsonValue): Boolean {
     val obj = value as? JsonValue.JsonObject ?: return false
     return (obj.entries["type"] as? JsonValue.JsonString)?.value == "text"
@@ -253,6 +279,31 @@ private fun parseTranscriptText(text: String): SttResult {
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
+}
+
+/**
+ * Parse the JSON text of a `describe_image` result into [VisionResult].
+ * A JSON `{"description"}` wins; otherwise the bare text *is* the
+ * description. Throws [McpProtocolException] on a missing or blank
+ * description — an empty description is not a description.
+ */
+private fun parseDescribeText(text: String): VisionResult {
+    val parsed =
+        try {
+            JsonParser(text).parse()
+        } catch (ignored: McpProtocolException) {
+            null
+        }
+    val obj = parsed as? JsonValue.JsonObject
+    if (obj != null) {
+        val description =
+            (obj.entries["description"] as? JsonValue.JsonString)?.value
+                ?: throw McpProtocolException("Image description is empty")
+        if (description.isBlank()) throw McpProtocolException("Image description is empty")
+        return VisionResult(description = description, isError = false, errorText = null)
+    }
+    if (text.isBlank()) throw McpProtocolException("Image description is empty")
+    return VisionResult(description = text, isError = false, errorText = null)
 }
 
 /**

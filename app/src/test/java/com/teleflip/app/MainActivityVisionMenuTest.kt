@@ -1,0 +1,103 @@
+package com.teleflip.app
+
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
+import org.drinkless.tdlib.Client
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * Robolectric (Gradle-only): the "Describe image" menu item is present
+ * only for a PHOTO whose file is already on the device — never a dead
+ * entry, never for other media.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MainActivityVisionMenuTest {
+    private lateinit var activity: MainActivity
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Before
+    fun setUp() {
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val mockClient = mock(Client::class.java)
+        val tgField = MainActivity::class.java.getDeclaredField("telegramManager")
+        tgField.isAccessible = true
+        val telegramManager = tgField.get(activity) as TelegramManager
+        telegramManager.setTdClientForTesting(mockClient)
+    }
+
+    private fun openOptionsMenu(msg: MessageModel): List<MenuOption> {
+        val method = MainActivity::class.java.getDeclaredMethod("showMessageOptionsMenu", MessageModel::class.java)
+        method.isAccessible = true
+        method.invoke(activity, msg)
+        ShadowLooper.idleMainLooper()
+        val dialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+        optionsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        return optionsField.get(dialog) as List<MenuOption>
+    }
+
+    private fun photoMessage(
+        mediaFilePath: String?,
+        mediaType: MediaType = MediaType.PHOTO,
+    ): MessageModel =
+        MessageModel(
+            id = 401L,
+            chatId = 1001L,
+            senderName = "Alice",
+            text = "",
+            time = "10:30",
+            isOutbound = false,
+            status = MessageStatus.SENT,
+            mediaType = mediaType,
+            mediaFilePath = mediaFilePath,
+        )
+
+    private fun describeOption(options: List<MenuOption>): MenuOption? = options.find { it.title == activity.getString(R.string.mcp_describe_image) }
+
+    @Test
+    fun testDescribeImagePresentForDownloadedPhoto() {
+        val file = tempFolder.newFile("photo.jpg")
+        file.writeBytes("fake-jpeg".toByteArray())
+        val options = openOptionsMenu(photoMessage(file.absolutePath))
+        assertNotNull("Describe image should be offered for a downloaded photo", describeOption(options))
+    }
+
+    @Test
+    fun testDescribeImageAbsentWhenPhotoNotDownloaded() {
+        val options = openOptionsMenu(photoMessage("/no/such/photo.jpg"))
+        assertNull("Describe image must not be offered when the file is missing", describeOption(options))
+    }
+
+    @Test
+    fun testDescribeImageAbsentForVideo() {
+        val file = tempFolder.newFile("video.mp4")
+        file.writeBytes("fake-video".toByteArray())
+        val options = openOptionsMenu(photoMessage(file.absolutePath, MediaType.VIDEO))
+        assertNull("Describe image is PHOTO-only in v1", describeOption(options))
+    }
+
+    @Test
+    fun testDescribeImageAbsentForTextMessage() {
+        val msg = MessageModel(402L, 1001L, "Alice", "Hello", "10:30", false, MessageStatus.SENT, MediaType.NONE)
+        val options = openOptionsMenu(msg)
+        assertNull("Describe image must not be offered for text", describeOption(options))
+    }
+}

@@ -247,6 +247,56 @@ class McpJsonRpcTest {
         McpJsonRpc.parseSpeakResult(result)
     }
 
+    @Test
+    fun testBuildDescribeArgumentsShape() {
+        val arguments = buildDescribeArguments("aGVsbG8=", "image/jpeg")
+        assertEquals("""{"image_base64":"aGVsbG8=","mime_type":"image/jpeg"}""", arguments)
+    }
+
+    @Test
+    fun testParseDescribeResultHappyPath() {
+        val result = speakResult("""{"description":"a red house under a yellow sun"}""", isError = false)
+        val parsed = parseDescribeResult(result)
+        assertFalse(parsed.isError)
+        assertNull(parsed.errorText)
+        assertEquals("a red house under a yellow sun", parsed.description)
+    }
+
+    @Test
+    fun testParseDescribeResultIsError() {
+        val result = speakResult("image description is not set up on this server yet", isError = true)
+        val parsed = parseDescribeResult(result)
+        assertTrue(parsed.isError)
+        assertEquals("image description is not set up on this server yet", parsed.errorText)
+        assertEquals("", parsed.description)
+    }
+
+    @Test
+    fun testParseDescribeResultBareTextFallback() {
+        val result = speakResult("a red house under a yellow sun", isError = false)
+        val parsed = parseDescribeResult(result)
+        assertFalse(parsed.isError)
+        assertEquals("a red house under a yellow sun", parsed.description)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseDescribeResultRejectsMissingDescription() {
+        val result = speakResult("""{"something_else":"x"}""", isError = false)
+        parseDescribeResult(result)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseDescribeResultRejectsBlankDescription() {
+        val result = speakResult("""{"description":"   "}""", isError = false)
+        parseDescribeResult(result)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseDescribeResultRejectsBlankBareText() {
+        val result = speakResult("   ", isError = false)
+        parseDescribeResult(result)
+    }
+
     private fun speakResult(
         text: String,
         isError: Boolean,

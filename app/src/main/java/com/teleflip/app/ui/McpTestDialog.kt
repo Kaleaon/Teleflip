@@ -13,6 +13,8 @@ import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.mcp.TtsOutcome
+import com.teleflip.app.mcp.VisionOutcome
+import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.isTooLarge
 import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
@@ -56,6 +58,7 @@ class McpTestDialog(
     private var ttsPlaying = false
     private var deviceTts: DeviceTts? = null
     private var deviceTtsPlaying = false
+    private var visionJob: Job? = null
 
     private var tvStatus: TextView? = null
     private var tvTranscript: TextView? = null
@@ -74,13 +77,14 @@ class McpTestDialog(
         val btnSendLast = findViewById<Button>(R.id.btn_mcp_send_last)
         btnTtsTest = findViewById(R.id.btn_mcp_tts_test)
         btnTtsDeviceTest = findViewById(R.id.btn_mcp_tts_device_test)
+        val btnVisionTest = findViewById<Button>(R.id.btn_mcp_vision_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnClose).forEach {
+        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnClose).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
@@ -94,8 +98,10 @@ class McpTestDialog(
         btnTtsTest?.nextFocusUpId = R.id.btn_mcp_send_last
         btnTtsTest?.nextFocusDownId = R.id.btn_mcp_tts_device_test
         btnTtsDeviceTest?.nextFocusUpId = R.id.btn_mcp_tts_test
-        btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_tts_device_test
+        btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_vision_test
+        btnVisionTest?.nextFocusUpId = R.id.btn_mcp_tts_device_test
+        btnVisionTest?.nextFocusDownId = R.id.btn_mcp_close
+        btnClose?.nextFocusUpId = R.id.btn_mcp_vision_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -106,6 +112,7 @@ class McpTestDialog(
             }
             btnTtsTest?.visibility = View.GONE
             btnTtsDeviceTest?.visibility = View.GONE
+            btnVisionTest?.visibility = View.GONE
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
@@ -113,6 +120,7 @@ class McpTestDialog(
             }
             btnTtsTest?.setOnClickListener { startTtsTest() }
             btnTtsDeviceTest?.setOnClickListener { startDeviceTtsTest() }
+            btnVisionTest?.setOnClickListener { startVisionTest() }
             // On-device test button: shown only after a positive readiness
             // probe — same hidden-when-unusable pattern as the server button.
             val engine = DeviceTts(context)
@@ -329,6 +337,67 @@ class McpTestDialog(
         btnTtsDeviceTest?.text = context.getString(R.string.mcp_tts_test_device)
     }
 
+    /**
+     * Vision harness (Phase 5c): send the bundled test photo to the
+     * `describe_image` tool and show the description. A second tap while
+     * one is in flight cancels the first. The asset is copied to a temp
+     * file first, so the real prepare step runs — it is exercised, not
+     * bypassed.
+     */
+    private fun startVisionTest() {
+        tvStatus?.text = context.getString(R.string.mcp_describing)
+        val client = McpClient(HttpUrlConnectionTransport(), config)
+        visionJob?.cancel()
+        visionJob =
+            scope.launch {
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        val assetFile = copyTestAsset()
+                        if (assetFile == null) {
+                            VisionOutcome.Failure(McpFailure.ToolError(context.getString(R.string.mcp_image_unreadable)))
+                        } else {
+                            describeImageFile(client, assetFile)
+                        }
+                    }
+                renderVisionOutcome(outcome)
+            }
+    }
+
+    private fun copyTestAsset(): File? {
+        val dir = File(context.cacheDir, "vision")
+        if (!dir.exists()) dir.mkdirs()
+        val file = File(dir, "mcp_test_image.jpg")
+        return try {
+            context.assets.open(VISION_TEST_ASSET).use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            file
+        } catch (ignored: IOException) {
+            null
+        }
+    }
+
+    private fun renderVisionOutcome(outcome: VisionOutcome) {
+        when (outcome) {
+            is VisionOutcome.Success -> {
+                tvStatus?.text = "Done"
+                val description = outcome.result.description
+                tvTranscript?.text = "${context.getString(R.string.mcp_description_label)} $description"
+                tvTranscript?.announceForAccessibility(description)
+            }
+            is VisionOutcome.Failure -> {
+                tvStatus?.text =
+                    when (val failure = outcome.failure) {
+                        McpFailure.NotConfigured -> context.getString(R.string.mcp_not_configured)
+                        McpFailure.Unreachable -> context.getString(R.string.mcp_server_unreachable)
+                        is McpFailure.ServerError -> "Server error (${failure.status})"
+                        is McpFailure.Protocol -> failure.message
+                        is McpFailure.ToolError -> failure.text
+                    }
+            }
+        }
+    }
+
     private fun formatElapsed(seconds: Int): String = "${seconds / SECONDS_PER_MINUTE}:${"%02d".format(seconds % SECONDS_PER_MINUTE)}"
 
     private fun updateSoftkeys() {
@@ -347,6 +416,8 @@ class McpTestDialog(
 
     override fun dismiss() {
         sendJob?.cancel()
+        visionJob?.cancel()
+        visionJob = null
         stopTtsTest()
         stopDeviceTtsTest()
         deviceTts?.shutdown()
@@ -383,3 +454,6 @@ private const val BYTES_PER_KB = 1024L
 
 /** Ground truth for the TTS test — the sentence the STT test clip speaks. */
 private const val TTS_TEST_SENTENCE = "Hello world, this is a test of the speech server."
+
+/** Bundled test photo for the vision harness (a small house scene). */
+private const val VISION_TEST_ASSET = "mcp_test_image.jpg"

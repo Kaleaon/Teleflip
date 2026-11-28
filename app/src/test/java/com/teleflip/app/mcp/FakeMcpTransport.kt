@@ -60,6 +60,16 @@ fun speakSuccessResponse(
     )
 }
 
+/** Canned `tools/call` success returning [description] as JSON text. */
+fun describeSuccessResponse(description: String = "a red house under a yellow sun"): McpHttpResponse {
+    val text = McpJsonRpc.jsonEscape("""{"description":"$description"}""")
+    return McpHttpResponse(
+        status = 200,
+        headers = emptyMap(),
+        body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$text"}]}}""",
+    )
+}
+
 /** A transport that answers the three-POST flow with a transcript. */
 fun successTransport(transcript: String = "hello world"): FakeMcpTransport =
     FakeMcpTransport { request ->

@@ -57,6 +57,8 @@ import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.TtsResult
 import com.teleflip.app.mcp.TtsSource
 import com.teleflip.app.mcp.TtsSourceSelector
+import com.teleflip.app.mcp.VisionOutcome
+import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
@@ -75,6 +77,7 @@ import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
+import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
@@ -86,6 +89,7 @@ import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.McpImageDescriptionDialog
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
 import com.teleflip.app.ui.MediaPickerBottomSheetDialog
@@ -249,6 +253,7 @@ class MainActivity : AppCompatActivity() {
     private var ttsJob: Job? = null
     private var ttsFile: File? = null
     private var ttsPlaying: Pair<Long, Long>? = null
+    private var visionJob: Job? = null
     private var deviceTts: DeviceTts? = null
     private var deviceTtsReady: Boolean? = null
     private var activeReplyMessage: MessageModel? = null
@@ -512,6 +517,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        visionJob?.cancel()
+        visionJob = null
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
         voicePlayer.stop()
@@ -2541,15 +2548,37 @@ class MainActivity : AppCompatActivity() {
             showToast(getString(R.string.mcp_tts_nothing), true)
             return
         }
+        speakTextAloud(
+            text,
+            msg,
+            onError = { line -> showToast(line, true) },
+        )
+    }
+
+    /**
+     * Speak [text] through the configured read-aloud source (Phase 5c
+     * extraction). [msg] is the message being read, or null for
+     * free-standing text (an image description): with a message, playback
+     * is tracked in `ttsPlaying` and the message softkeys refresh;
+     * without one, only [onDone]/[onError] report back. The length guard
+     * and the source selection live here, so every read-aloud — message
+     * or description — behaves the same.
+     */
+    private fun speakTextAloud(
+        text: String,
+        msg: MessageModel? = null,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
         if (McpTtsHelper.isTooLong(text)) {
-            showToast(getString(R.string.mcp_tts_too_long), true)
+            onError(getString(R.string.mcp_tts_too_long))
             return
         }
         val source = McpStorage.getTtsSource(this)
         val configured = McpConfig.isConfigured(McpStorage.getConfig(this))
         when (TtsSourceSelector.choose(source, configured, deviceTtsReady == true)) {
-            TtsSourceSelector.Choice.SERVER -> startServerReadAloud(msg, text)
-            TtsSourceSelector.Choice.DEVICE -> speakViaDevice(msg, text)
+            TtsSourceSelector.Choice.SERVER -> startServerSpeakAloud(text, msg, onDone, onError)
+            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
             TtsSourceSelector.Choice.NONE -> {
                 // Readiness unknown or a stale false, and the source could
                 // use the device: probe once before giving up.
@@ -2557,21 +2586,47 @@ class MainActivity : AppCompatActivity() {
                     getDeviceTts().ensureReady { available ->
                         deviceTtsReady = available
                         when (TtsSourceSelector.choose(source, configured, available)) {
-                            TtsSourceSelector.Choice.DEVICE -> speakViaDevice(msg, text)
-                            else -> showTtsUnavailable(source)
+                            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
+                            else -> onTtsUnavailable(source, msg, onError)
                         }
                     }
                 } else {
-                    showTtsUnavailable(source)
+                    onTtsUnavailable(source, msg, onError)
                 }
             }
         }
     }
 
+    /**
+     * No engine is usable for this source. A message read keeps the 5a
+     * behaviour (toast + settings dialog); free-standing text only
+     * reports the line to its caller.
+     */
+    private fun onTtsUnavailable(
+        source: TtsSource,
+        msg: MessageModel?,
+        onError: (String) -> Unit,
+    ) {
+        if (msg != null) {
+            showTtsUnavailable(source)
+        } else {
+            onError(ttsUnavailableLine(source))
+        }
+    }
+
+    private fun ttsUnavailableLine(source: TtsSource): String =
+        if (source == TtsSource.DEVICE) {
+            getString(R.string.mcp_tts_device_unavailable)
+        } else {
+            getString(R.string.mcp_not_configured)
+        }
+
     /** The 5a server path, unchanged apart from the failure routing. */
-    private fun startServerReadAloud(
-        msg: MessageModel,
+    private fun startServerSpeakAloud(
         text: String,
+        msg: MessageModel? = null,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {},
     ) {
         val config = McpStorage.getConfig(this)
         stopTts()
@@ -2583,44 +2638,48 @@ class MainActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         speakText(McpClient(HttpUrlConnectionTransport(), config), text)
                     }
-                renderTtsOutcome(msg, text, outcome)
+                renderSpeakAloudOutcome(msg, text, outcome, onDone, onError)
             }
     }
 
-    private fun renderTtsOutcome(
-        msg: MessageModel,
+    private fun renderSpeakAloudOutcome(
+        msg: MessageModel?,
         text: String,
         outcome: TtsOutcome,
+        onDone: () -> Unit,
+        onError: (String) -> Unit,
     ) {
         ttsJob = null
         when (outcome) {
-            is TtsOutcome.Success -> playTtsAudio(msg, outcome.result)
-            is TtsOutcome.Failure -> handleServerTtsFailure(msg, text, outcome.failure)
+            is TtsOutcome.Success -> playSpokenAudio(msg, outcome.result, onDone, onError)
+            is TtsOutcome.Failure -> handleSpeakAloudFailure(msg, text, outcome.failure, onDone, onError)
         }
     }
 
     /**
      * In AUTO, a transport/protocol server failure falls back to the
-     * device engine when one is available; anything else toasts the
+     * device engine when one is available; anything else reports the
      * failure line exactly as 5a did.
      */
-    private fun handleServerTtsFailure(
-        msg: MessageModel,
+    private fun handleSpeakAloudFailure(
+        msg: MessageModel?,
         text: String,
         failure: McpFailure,
+        onDone: () -> Unit,
+        onError: (String) -> Unit,
     ) {
         val source = McpStorage.getTtsSource(this)
         if (source != TtsSource.AUTO || !isTtsFallbackTrigger(failure)) {
-            showToast(mcpFailureLine(failure), true)
+            onError(mcpFailureLine(failure))
             return
         }
         getDeviceTts().ensureReady { available ->
             deviceTtsReady = available
             val choice = TtsSourceSelector.choose(TtsSource.AUTO, true, available, serverFailed = true)
             if (choice == TtsSourceSelector.Choice.DEVICE) {
-                speakViaDevice(msg, text)
+                speakTextViaDevice(text, msg, onDone, onError)
             } else {
-                showToast(mcpFailureLine(failure), true)
+                onError(mcpFailureLine(failure))
             }
         }
     }
@@ -2636,28 +2695,37 @@ class MainActivity : AppCompatActivity() {
         }
 
     /** Speak [text] live through the phone's own TTS engine. */
-    private fun speakViaDevice(
-        msg: MessageModel,
+    private fun speakTextViaDevice(
         text: String,
+        msg: MessageModel? = null,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {},
     ) {
         getDeviceTts().ensureReady { available ->
             deviceTtsReady = available
             if (!available) {
-                showToast(getString(R.string.mcp_tts_device_unavailable), true)
+                onError(getString(R.string.mcp_tts_device_unavailable))
                 return@ensureReady
             }
             stopTts()
-            ttsPlaying = msg.chatId to msg.id
+            if (msg != null) {
+                ttsPlaying = msg.chatId to msg.id
+            }
             showToast(getString(R.string.mcp_tts_reading_device))
             getDeviceTts().speak(
                 text,
-                onDone = { stopTts(msg) },
+                onDone = {
+                    stopTts(msg)
+                    onDone()
+                },
                 onError = {
                     stopTts(msg)
-                    showToast("Unable to play speech", true)
+                    onError("Unable to play speech")
                 },
             )
-            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+            if (msg != null) {
+                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+            }
         }
     }
 
@@ -2686,9 +2754,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Write the returned WAV to a temp file and play it through the shared player. */
-    private fun playTtsAudio(
-        msg: MessageModel,
+    private fun playSpokenAudio(
+        msg: MessageModel?,
         result: TtsResult,
+        onDone: () -> Unit,
+        onError: (String) -> Unit,
     ) {
         val dir = File(cacheDir, "tts")
         if (!dir.exists()) dir.mkdirs()
@@ -2696,27 +2766,32 @@ class MainActivity : AppCompatActivity() {
         try {
             file.writeBytes(result.audioBytes)
         } catch (ignored: IOException) {
-            showToast("Unable to play speech", true)
+            onError("Unable to play speech")
             return
         }
         val staleFiles =
             dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
         staleFiles?.forEach { stale -> stale.delete() }
         ttsFile = file
-        ttsPlaying = msg.chatId to msg.id
+        if (msg != null) {
+            ttsPlaying = msg.chatId to msg.id
+        }
         val success =
             voicePlayer.play(
                 path = file.absolutePath,
                 onError = {
                     stopTts(msg)
-                    showToast("Unable to play speech", true)
+                    onError("Unable to play speech")
                 },
-                onCompletion = { stopTts(msg) },
+                onCompletion = {
+                    stopTts(msg)
+                    onDone()
+                },
             )
         if (!success) {
             stopTts(msg)
-            showToast("Unable to play speech", true)
-        } else {
+            onError("Unable to play speech")
+        } else if (msg != null) {
             activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
         }
     }
@@ -2741,6 +2816,75 @@ class MainActivity : AppCompatActivity() {
         if (msg != null) {
             activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
         }
+    }
+
+    // =========================================================================
+    // IMAGE DESCRIPTION (Phase 5c — MCP vision via the `describe_image` tool)
+    // =========================================================================
+    // A received photo is downscaled on the phone and sent to the
+    // configured MCP server; the description comes back in a dialog that
+    // can read it aloud through the same source as message read-aloud.
+    // PHOTO only in v1; the file must already be downloaded — a vision
+    // call never silently pulls megabytes on a flip-phone connection.
+
+    /** True when the photo file is already on the device. */
+    private fun hasLocalPhotoFile(msg: MessageModel): Boolean {
+        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath) ?: return false
+        return File(path).exists()
+    }
+
+    private fun describeMessageImage(msg: MessageModel) {
+        val config = McpStorage.getConfig(this)
+        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath)
+        val file = path?.let { File(it) }?.takeIf { it.exists() }
+        if (file == null) {
+            showToast(getString(R.string.mcp_image_not_downloaded), true)
+            return
+        }
+        showToast(getString(R.string.mcp_describing))
+        visionJob?.cancel()
+        visionJob =
+            lifecycleScope.launch {
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        describeImageFile(McpClient(HttpUrlConnectionTransport(), config), file)
+                    }
+                visionJob = null
+                when (outcome) {
+                    is VisionOutcome.Success -> showImageDescription(outcome.result.description)
+                    is VisionOutcome.Failure -> {
+                        showToast(mcpFailureLine(outcome.failure), true)
+                        if (outcome.failure is McpFailure.NotConfigured) {
+                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
+                        }
+                    }
+                }
+            }
+    }
+
+    private fun showImageDescription(description: String) {
+        McpImageDescriptionDialog(
+            this,
+            description,
+            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
+            onStopReading = { stopTts() },
+        ).show()
+    }
+
+    /** Read free-standing text aloud (image descriptions; 5d later) — no message attached. */
+    private fun readTextAloud(
+        text: String,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        speakTextAloud(
+            text,
+            onDone = onDone,
+            onError = { line ->
+                showToast(line, true)
+                onError(line)
+            },
+        )
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
@@ -4778,6 +4922,13 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         }
+        if (msg.mediaType == MediaType.PHOTO && hasLocalPhotoFile(msg)) {
+            options.add(
+                MenuOption(options.size + 1, getString(R.string.mcp_describe_image)) {
+                    describeMessageImage(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.PAID_MEDIA) {
             if (msg.isPaidMediaLocked) {
                 options.add(
@@ -6773,8 +6924,15 @@ class MainActivity : AppCompatActivity() {
                         return true
                     }
                 } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    // Keep focus in compose input instead of falling out
-                    return true
+                    val cursor = etComposeInput?.selectionStart ?: 0
+                    val layout = etComposeInput?.layout
+                    val line = layout?.getLineForOffset(cursor) ?: 0
+                    val lastLine = ((layout?.lineCount ?: 1) - 1).coerceAtLeast(0)
+                    if (line >= lastLine) {
+                        // Already on the last line: keep focus in compose input instead of falling out
+                        return true
+                    }
+                    // Not on the last line: fall through so the EditText moves the cursor down a line
                 }
             } else if (vh != null) {
                 val rv = rvMessages!!

@@ -245,4 +245,73 @@ class McpClientTest {
             assertEquals(TtsOutcome.Failure(McpFailure.ToolError("synthesis failed")), outcome)
         }
     }
+
+    @Test
+    fun testDescribeImageRoundTripReturnsDescription() {
+        runBlocking {
+            val image = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> describeSuccessResponse("a red house under a yellow sun")
+                    }
+                }
+            val outcome = McpClient(transport, config).describeImage(image, "image/jpeg")
+            val success = outcome as VisionOutcome.Success
+            assertEquals("a red house under a yellow sun", success.result.description)
+
+            assertEquals(3, transport.requests.size)
+            assertTrue(transport.requests[2].body.contains("describe_image"))
+            assertTrue(transport.requests[2].body.contains("\"mime_type\":\"image/jpeg\""))
+            assertEquals("https://example.com/mcp", transport.requests[0].url)
+        }
+    }
+
+    @Test
+    fun testDescribeImageMethodNotFoundExplainsTheServer() {
+        runBlocking {
+            val errorBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}"""
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> McpHttpResponse(200, emptyMap(), errorBody)
+                    }
+                }
+            val outcome = McpClient(transport, config).describeImage(byteArrayOf(1, 2, 3), "image/jpeg")
+            val failure = (outcome as VisionOutcome.Failure).failure as McpFailure.ToolError
+            assertTrue(failure.text.contains("describe_image"))
+        }
+    }
+
+    @Test
+    fun testDescribeImageNotConfiguredShortCircuits() {
+        runBlocking {
+            val transport = successTransport()
+            val outcome = McpClient(transport, config.copy(enabled = false)).describeImage(byteArrayOf(1, 2, 3), "image/jpeg")
+            assertEquals(VisionOutcome.Failure(McpFailure.NotConfigured), outcome)
+            assertTrue(transport.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun testDescribeImageToolIsErrorBecomesToolError() {
+        runBlocking {
+            val errorBody =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"image description is not set up on this server yet"}],"isError":true}}"""
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> McpHttpResponse(200, emptyMap(), errorBody)
+                    }
+                }
+            val outcome = McpClient(transport, config).describeImage(byteArrayOf(1, 2, 3), "image/jpeg")
+            assertEquals(VisionOutcome.Failure(McpFailure.ToolError("image description is not set up on this server yet")), outcome)
+        }
+    }
 }

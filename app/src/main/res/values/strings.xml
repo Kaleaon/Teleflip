@@ -65,4 +65,12 @@
     <string name="mcp_tts_test_device">Read test sentence (on-device)</string>
     <string name="mcp_tts_reading_device">Reading aloud on this phone…</string>
     <string name="mcp_tts_device_unavailable">On-device speech not available on this phone</string>
+    <string name="mcp_describe_image">👁️ Describe image</string>
+    <string name="mcp_describing">Describing image…</string>
+    <string name="mcp_description_label">Description:</string>
+    <string name="mcp_vision_test">Describe test photo</string>
+    <string name="mcp_image_not_downloaded">Photo still downloading — try again in a moment</string>
+    <string name="mcp_image_unreadable">Could not read this photo</string>
+    <string name="mcp_image_too_large">Photo too large to send</string>
+    <string name="mcp_image_description_title">Image description</string>
 </resources>

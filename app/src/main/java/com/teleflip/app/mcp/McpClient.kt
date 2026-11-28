@@ -55,6 +55,17 @@ sealed interface TtsOutcome {
     ) : TtsOutcome
 }
 
+/** The outcome of one [McpClient.describeImage] call. Never throws. */
+sealed interface VisionOutcome {
+    data class Success(
+        val result: VisionResult,
+    ) : VisionOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : VisionOutcome
+}
+
 /** The parsed outcome of one `tools/call` round-trip, before tool-specific parsing. */
 private sealed interface ToolCallOutcome {
     data class Success(
@@ -120,8 +131,8 @@ class HttpUrlConnectionTransport : McpTransport {
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio] and [speakText] never throw: transport and protocol
- * failures come back as [TranscribeOutcome.Failure] / [TtsOutcome.Failure].
+ * [transcribeAudio], [speakText] and [describeImage] never throw:
+ * transport and protocol failures come back as outcome failures.
  */
 class McpClient(
     private val transport: McpTransport,
@@ -160,6 +171,24 @@ class McpClient(
             callSpeak(endpoint, headers, arguments)
         } catch (ignored: IOException) {
             TtsOutcome.Failure(McpFailure.Unreachable)
+        }
+    }
+
+    /** Send prepared [imageBytes] to the `describe_image` tool; the reply carries a description. */
+    suspend fun describeImage(
+        imageBytes: ByteArray,
+        mimeType: String,
+    ): VisionOutcome {
+        val (endpoint, headers) = prepareCall() ?: return VisionOutcome.Failure(McpFailure.NotConfigured)
+        val imageBase64 = Base64.getEncoder().encodeToString(imageBytes)
+        val arguments = buildDescribeArguments(imageBase64, mimeType)
+
+        return try {
+            val initFailure = initializeSession(endpoint, headers)
+            if (initFailure != null) return VisionOutcome.Failure(initFailure)
+            callDescribe(endpoint, headers, arguments)
+        } catch (ignored: IOException) {
+            VisionOutcome.Failure(McpFailure.Unreachable)
         }
     }
 
@@ -284,6 +313,30 @@ class McpClient(
                     TtsOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Speech server could not read that"))
                 } else {
                     TtsOutcome.Success(result)
+                }
+            }
+        }
+    }
+
+    /** The `tools/call` round-trip for `describe_image`, parsed to a description. */
+    private suspend fun callDescribe(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+    ): VisionOutcome {
+        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_DESCRIBE_IMAGE, arguments)) {
+            is ToolCallOutcome.Failure -> VisionOutcome.Failure(outcome.failure)
+            is ToolCallOutcome.Success -> {
+                val result =
+                    try {
+                        parseDescribeResult(outcome.result)
+                    } catch (e: McpProtocolException) {
+                        return VisionOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
+                    }
+                if (result.isError) {
+                    VisionOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Image server could not describe that"))
+                } else {
+                    VisionOutcome.Success(result)
                 }
             }
         }
