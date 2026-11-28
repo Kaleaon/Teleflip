@@ -406,4 +406,58 @@ class KeypadInputEngineTest {
         engine.handleKeyEvent(KeyEvent.KEYCODE_STAR, createDownEvent(KeyEvent.KEYCODE_STAR))
         org.junit.Assert.assertTrue(symbolRequested)
     }
+
+    @Test
+    fun testInsertTextInsertsAtCursorAndMovesCursor() {
+        val engine = KeypadInputEngine(editText)
+        editable.append("hello world")
+        editText.setSelection(5)
+
+        engine.insertText(" dear")
+
+        assertEquals("hello dear world", editable.toString())
+        assertEquals(10, selectionStart)
+        assertEquals(10, selectionEnd)
+    }
+
+    @Test
+    fun testInsertTextCommitsPendingMultiTapChar() {
+        val engine = KeypadInputEngine(editText, timeoutMs = 900L)
+
+        // Press key '2' ('A' in CAP_FIRST, still pending until committed).
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A", editable.toString())
+
+        // Dictated text must not eat the pending char, nor cycle it.
+        engine.insertText("bc")
+        assertEquals("Abc", editable.toString())
+        assertEquals(3, selectionStart)
+
+        // The next '2' press starts a fresh char instead of cycling the committed one.
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("Abca", editable.toString())
+    }
+
+    @Test
+    fun testInsertTextReplacesSelection() {
+        val engine = KeypadInputEngine(editText)
+        editable.append("hello world")
+        editText.setSelection(5, 11)
+
+        engine.insertText(" there")
+
+        assertEquals("hello there", editable.toString())
+        assertEquals(11, selectionStart)
+    }
+
+    @Test
+    fun testInsertSymbolStillInsertsAfterDelegation() {
+        val engine = KeypadInputEngine(editText, timeoutMs = 900L)
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        engine.insertSymbol("!")
+
+        assertEquals("A!", editable.toString())
+        assertEquals(2, selectionStart)
+    }
 }

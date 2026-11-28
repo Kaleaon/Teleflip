@@ -313,9 +313,14 @@ class KeypadInputEngine(
         }
     }
 
-    fun insertSymbol(symbol: String) {
+    /** Insert arbitrary text at the cursor (dictation), committing any pending multi-tap char first. */
+    fun insertText(text: String) {
         commitCurrentChar()
-        insertString(symbol)
+        insertString(text)
+    }
+
+    fun insertSymbol(symbol: String) {
+        insertText(symbol)
     }
 
     private fun updateModeIndicator() {

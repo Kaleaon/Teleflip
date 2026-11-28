@@ -46,7 +46,12 @@ import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.location.LocationHelper
+import com.teleflip.app.mcp.HttpUrlConnectionTransport
+import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
+import com.teleflip.app.mcp.McpFailure
+import com.teleflip.app.mcp.McpVoiceInputHelper
+import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ActiveCall
@@ -231,6 +236,8 @@ class MainActivity : AppCompatActivity() {
     private var etComposeInput: EditText? = null
     private var composeInputEngine: KeypadInputEngine? = null
     private var draftSyncJob: Job? = null
+    private var dictationJob: Job? = null
+    private var dictationConfig: McpConfig? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -2355,6 +2362,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun cancelActiveVoiceOperations(targetChat: ChatModel? = activeChat) {
+        dictationJob?.cancel()
+        dictationJob = null
+        dictationConfig = null
         if (voiceRecorder.isRecording()) {
             voiceRecorder.cancelRecording()
             layoutVoiceRecording?.visibility = View.GONE
@@ -2367,6 +2377,133 @@ class MainActivity : AppCompatActivity() {
     private fun cancelVoiceRecordingUI(chat: ChatModel) {
         cancelActiveVoiceOperations(chat)
         showToast("Recording discarded")
+    }
+
+    // =========================================================================
+    // DICTATION (Phase 4a — MCP speech-to-text into the compose box)
+    // =========================================================================
+    // Same recording screen as a voice note, new stop action: the clip is
+    // transcribed on the configured MCP server and the transcript is inserted
+    // at the compose-box cursor. Never auto-sends; the user reviews + Sends.
+    // The Call and Center keys route here while dictating via stopRecordingFlow
+    // because their key dispatch intercepts recording before the softkeys run.
+    private fun startDictationFlow(chat: ChatModel) {
+        if (dictationJob?.isActive == true) {
+            showToast("Already transcribing…")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO_PERM)
+            return
+        }
+        val config = McpStorage.getConfig(this)
+        if (!McpConfig.isConfigured(config)) {
+            showToast(getString(R.string.mcp_not_configured), true)
+            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
+            return
+        }
+
+        layoutCompose?.visibility = View.GONE
+        layoutVoiceRecording?.visibility = View.VISIBLE
+        tvRecordTimer?.text = "00:00"
+
+        val started =
+            voiceRecorder.startRecording { elapsedSec ->
+                val min = elapsedSec / 60
+                val sec = elapsedSec % 60
+                tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
+            }
+
+        if (!started) {
+            cancelDictationUI(chat)
+            showToast("Failed to start microphone recording", true)
+            return
+        }
+        dictationConfig = config
+
+        layoutVoiceRecording?.announceForAccessibility("Recording for dictation started")
+
+        softkeyManager.update(
+            left = "Cancel",
+            center = "Stop & Transcribe",
+            right = "Discard",
+            onLeft = { cancelDictationUI(chat) },
+            onCenter = { stopAndTranscribe(chat) },
+            onRight = { cancelDictationUI(chat) },
+        )
+    }
+
+    private fun stopAndTranscribe(chat: ChatModel) {
+        val config = dictationConfig ?: return
+        dictationConfig = null
+        val recording = voiceRecorder.stopRecording()
+        layoutVoiceRecording?.visibility = View.GONE
+        layoutCompose?.visibility = View.VISIBLE
+        restoreConversationSoftkeys(chat)
+        if (recording == null || !recording.file.exists()) {
+            showToast("Recording was too short or empty", true)
+            return
+        }
+        showToast("Transcribing…")
+        dictationJob?.cancel()
+        dictationJob =
+            lifecycleScope.launch {
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        McpVoiceInputHelper.transcribeClip(McpClient(HttpUrlConnectionTransport(), config), recording.file)
+                    }
+                insertDictationOutcome(outcome)
+            }
+    }
+
+    private fun insertDictationOutcome(outcome: TranscribeOutcome) {
+        when (outcome) {
+            is TranscribeOutcome.Success -> {
+                val transcript = outcome.result.transcript
+                if (transcript.isBlank()) {
+                    showToast("Nothing heard — try again", true)
+                    return
+                }
+                val engine = composeInputEngine
+                if (engine == null) {
+                    showToast("Could not insert dictation", true)
+                    return
+                }
+                val existing = etComposeInput?.text?.toString().orEmpty()
+                val start = etComposeInput?.selectionStart ?: existing.length
+                val end = etComposeInput?.selectionEnd ?: existing.length
+                val plan = McpVoiceInputHelper.planInsert(existing, start, end, transcript)
+                engine.insertText(plan.text)
+                etComposeInput?.setSelection(plan.cursorOffset.coerceIn(0, etComposeInput?.text?.length ?: plan.cursorOffset))
+                etComposeInput?.announceForAccessibility(transcript)
+                showToast("Dictation inserted")
+            }
+            is TranscribeOutcome.Failure -> {
+                val line =
+                    when (val failure = outcome.failure) {
+                        McpFailure.NotConfigured -> getString(R.string.mcp_not_configured)
+                        McpFailure.Unreachable -> getString(R.string.mcp_server_unreachable)
+                        is McpFailure.ServerError -> "Server error (${failure.status})"
+                        is McpFailure.Protocol -> failure.message
+                        is McpFailure.ToolError -> failure.text
+                    }
+                showToast(line, true)
+            }
+        }
+    }
+
+    private fun cancelDictationUI(chat: ChatModel) {
+        cancelActiveVoiceOperations(chat)
+        showToast("Recording discarded")
+    }
+
+    /** Stop the live recording: transcribe it when dictating, send it as a voice note otherwise. */
+    private fun stopRecordingFlow(chat: ChatModel) {
+        if (dictationConfig != null) {
+            stopAndTranscribe(chat)
+        } else {
+            stopAndSendVoiceRecording(chat)
+        }
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
@@ -2529,6 +2666,11 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "🎤 Record Voice Message (Push-to-Talk)") {
                 startVoiceRecordingFlow(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎤 Dictate into Message") {
+                startDictationFlow(chat)
             },
         )
         options.add(
@@ -6337,7 +6479,7 @@ class MainActivity : AppCompatActivity() {
             } else if (currentScreen == Screen.CONVERSATION) {
                 activeChat?.let { chat ->
                     if (voiceRecorder.isRecording()) {
-                        stopAndSendVoiceRecording(chat)
+                        stopRecordingFlow(chat)
                     } else if (chat.chatType == ChatType.DIRECT) {
                         initiateCallFlow(chat)
                     } else {
@@ -6359,7 +6501,7 @@ class MainActivity : AppCompatActivity() {
         // D-Pad Center / Enter Key
         if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
             if (voiceRecorder.isRecording()) {
-                activeChat?.let { stopAndSendVoiceRecording(it) }
+                activeChat?.let { stopRecordingFlow(it) }
                 return true
             }
             val focused = currentFocus ?: window.decorView.findFocus()
