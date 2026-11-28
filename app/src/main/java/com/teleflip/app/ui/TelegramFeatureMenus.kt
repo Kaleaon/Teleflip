@@ -5,6 +5,11 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.browser.BrowserActivity
+import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.browser.LinkDestination
+import com.teleflip.app.browser.LinkRouter
+import com.teleflip.app.browser.MessageLinks
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramFeatures
@@ -21,6 +26,7 @@ class TelegramFeatureMenus(
     private val openChat: (ChatModel) -> Unit,
     private val openMessage: (ChatModel, Long) -> Unit,
     private val shareLocation: (Long) -> Unit,
+    private val openBrowserUrl: (String) -> Unit,
 ) {
     private val api get() = manager.features
 
@@ -66,11 +72,24 @@ class TelegramFeatureMenus(
     }
 
     private fun browse(url: String) {
-        val uri = Uri.parse(url)
-        if (uri.scheme !in setOf("https", "http", "tg")) {
-            notify("Unsupported link type", true)
-            return
+        when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable())) {
+            LinkDestination.InAppBrowser -> openBrowserUrl(BrowserUrl.normalize(url) ?: url)
+            LinkDestination.ExternalBrowser -> openExternally(url)
+            LinkDestination.TelegramInternal -> openTelegramInternal(url)
+            LinkDestination.Unsupported -> notify("Unsupported link type", true)
         }
+    }
+
+    private fun openExternally(url: String) {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            notify("No application can open this link", true)
+        }
+    }
+
+    private fun openTelegramInternal(url: String) {
+        val uri = Uri.parse(url)
         if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
             if (path.firstOrNull()?.startsWith("+") == true || path.firstOrNull() == "joinchat") {
@@ -91,11 +110,9 @@ class TelegramFeatureMenus(
                 return
             }
         }
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: android.content.ActivityNotFoundException) {
-            notify("No application can open this link", true)
-        }
+        // tg:// links, and t.me paths no branch above recognised: hand to the
+        // system (Telegram resolves tg:// intents) — today's fall-through.
+        openExternally(url)
     }
 
     fun scheduled(chat: ChatModel) {
@@ -345,7 +362,7 @@ class TelegramFeatureMenus(
     }
 
     fun links(message: MessageModel) {
-        val urls = message.formatting.orEmpty().filter { it.kind == "url" }.map { it.url }.distinct()
+        val urls = MessageLinks.extract(message)
         menu("Message links", urls.mapIndexed { i, url -> MenuOption(i + 1, url) { confirm("Open link?", url) { browse(url) } } })
     }
 

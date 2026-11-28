@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
             activeChat?.takeIf {
                 it.id == chatId
             }?.let { sendLocationFlow(it) }
-        })
+        }, { url -> openBrowser(url) })
     }
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
@@ -5251,8 +5251,10 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION
     // =========================================================================
-    private fun openBrowser() {
-        startActivity(Intent(this, BrowserActivity::class.java))
+    private fun openBrowser(url: String? = null) {
+        val intent = Intent(this, BrowserActivity::class.java)
+        if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
+        startActivity(intent)
     }
 
     private fun showSettingsScreen() {

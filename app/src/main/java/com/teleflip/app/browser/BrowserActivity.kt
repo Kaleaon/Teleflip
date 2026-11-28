@@ -33,8 +33,9 @@ import com.teleflip.app.ui.SymbolsDialog
  * focus — while the address bar has focus, `*` is the engine's symbols
  * picker, as everywhere else in the app.
  *
- * Phase 1 loads a hardcoded test page (or the URL in [EXTRA_URL]); there is
- * no Telegram wiring, no bookmarks/history, and no downloads yet.
+ * Phase 1 loads a hardcoded test page (or the URL in [EXTRA_URL]); Phase 2a
+ * wires chat-message links in through that extra. There are still no
+ * bookmarks/history, and no downloads yet.
  */
 class BrowserActivity : AppCompatActivity() {
     private lateinit var webViewContainer: FrameLayout
@@ -130,13 +131,6 @@ class BrowserActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun isWebViewAvailable(): Boolean =
-        try {
-            WebView.getCurrentWebViewPackage() != null
-        } catch (e: RuntimeException) {
-            false
-        }
-
     private fun setupWebView() {
         webView = WebView(this)
         webView.layoutParams =
@@ -219,7 +213,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun loadPage(url: String) {
         readerMode = false
-        webView.loadUrl(url)
+        webView.loadUrl(BrowserUrl.normalize(url) ?: url)
     }
 
     private fun goFromAddressBar() {
@@ -460,6 +454,19 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
+
+        /**
+         * Device capability check: is there a System WebView package to host?
+         * Needs no Context — the call itself is the check — but callers pass
+         * the result in (see LinkRouter) so the decision stays testable.
+         */
+        fun isWebViewAvailable(): Boolean =
+            try {
+                WebView.getCurrentWebViewPackage() != null
+            } catch (e: RuntimeException) {
+                false
+            }
+
         private const val TEST_PAGE_BASE_URL = "https://example.test/"
         private const val CLEAR_HIGHLIGHT_INDEX = -1
     }
