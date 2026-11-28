@@ -3,6 +3,7 @@ package com.teleflip.app.storage
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.mcp.McpConfig
+import com.teleflip.app.mcp.TtsSource
 
 /**
  * MCP server settings (Phase 3a).
@@ -58,11 +59,35 @@ object McpStorage {
     ) {
         saveConfig(context, getConfig(context).copy(enabled = enabled))
     }
+
+    /**
+     * Read-aloud voice source (Phase 5b). A plain preference, not a
+     * secret — stored as the enum name, no encryption. An unrecognised
+     * stored value reads as [TtsSource.AUTO].
+     */
+    @Synchronized
+    fun getTtsSource(context: Context): TtsSource {
+        val name = getPrefs(context).getString(PREF_TTS_SOURCE, TtsSource.AUTO.name).orEmpty()
+        return try {
+            TtsSource.valueOf(name)
+        } catch (ignored: IllegalArgumentException) {
+            TtsSource.AUTO
+        }
+    }
+
+    @Synchronized
+    fun saveTtsSource(
+        context: Context,
+        source: TtsSource,
+    ) {
+        getPrefs(context).edit().putString(PREF_TTS_SOURCE, source.name).apply()
+    }
 }
 
 private const val PREFS_NAME = "teleflip_mcp_prefs"
 private const val PREF_SERVER_URL = "pref_mcp_server_url"
 private const val PREF_BEARER_TOKEN = "pref_mcp_bearer_token"
 private const val PREF_ENABLED = "pref_mcp_enabled"
+private const val PREF_TTS_SOURCE = "pref_tts_source"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

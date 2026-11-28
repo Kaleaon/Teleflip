@@ -16,6 +16,7 @@ import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.tools.isTooLarge
 import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
+import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import kotlinx.coroutines.CoroutineScope
@@ -53,11 +54,14 @@ class McpTestDialog(
     private var ttsJob: Job? = null
     private var ttsFile: File? = null
     private var ttsPlaying = false
+    private var deviceTts: DeviceTts? = null
+    private var deviceTtsPlaying = false
 
     private var tvStatus: TextView? = null
     private var tvTranscript: TextView? = null
     private var btnRecord: Button? = null
     private var btnTtsTest: Button? = null
+    private var btnTtsDeviceTest: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,13 +73,14 @@ class McpTestDialog(
         btnRecord = findViewById(R.id.btn_mcp_record)
         val btnSendLast = findViewById<Button>(R.id.btn_mcp_send_last)
         btnTtsTest = findViewById(R.id.btn_mcp_tts_test)
+        btnTtsDeviceTest = findViewById(R.id.btn_mcp_tts_device_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnClose).forEach {
+        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnClose).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
@@ -87,8 +92,10 @@ class McpTestDialog(
         btnSendLast?.nextFocusUpId = R.id.btn_mcp_record
         btnSendLast?.nextFocusDownId = R.id.btn_mcp_tts_test
         btnTtsTest?.nextFocusUpId = R.id.btn_mcp_send_last
-        btnTtsTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_tts_test
+        btnTtsTest?.nextFocusDownId = R.id.btn_mcp_tts_device_test
+        btnTtsDeviceTest?.nextFocusUpId = R.id.btn_mcp_tts_test
+        btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_close
+        btnClose?.nextFocusUpId = R.id.btn_mcp_tts_device_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -98,12 +105,21 @@ class McpTestDialog(
                 onOpenSettings?.invoke()
             }
             btnTtsTest?.visibility = View.GONE
+            btnTtsDeviceTest?.visibility = View.GONE
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
                 if (recording) stopAndSend() else startRecording()
             }
             btnTtsTest?.setOnClickListener { startTtsTest() }
+            btnTtsDeviceTest?.setOnClickListener { startDeviceTtsTest() }
+            // On-device test button: shown only after a positive readiness
+            // probe — same hidden-when-unusable pattern as the server button.
+            val engine = DeviceTts(context)
+            deviceTts = engine
+            engine.ensureReady { available ->
+                btnTtsDeviceTest?.visibility = if (available) View.VISIBLE else View.GONE
+            }
         }
 
         btnSendLast?.setOnClickListener { sendLastRecording() }
@@ -280,6 +296,39 @@ class McpTestDialog(
         btnTtsTest?.text = context.getString(R.string.mcp_tts_test)
     }
 
+    /**
+     * On-device TTS harness (Phase 5b): the same test sentence, spoken
+     * live through the phone's own engine — no server, no WAV file.
+     * Tapping again while it speaks stops it; the label toggles.
+     */
+    private fun startDeviceTtsTest() {
+        if (deviceTtsPlaying) {
+            stopDeviceTtsTest()
+            return
+        }
+        val engine = deviceTts ?: return
+        tvStatus?.text = context.getString(R.string.mcp_tts_reading_device)
+        deviceTtsPlaying = true
+        btnTtsDeviceTest?.text = context.getString(R.string.mcp_tts_stop)
+        engine.speak(
+            TTS_TEST_SENTENCE,
+            onDone = {
+                stopDeviceTtsTest()
+                tvStatus?.text = "Done"
+            },
+            onError = {
+                stopDeviceTtsTest()
+                tvStatus?.text = "Unable to play speech"
+            },
+        )
+    }
+
+    private fun stopDeviceTtsTest() {
+        deviceTts?.stop()
+        deviceTtsPlaying = false
+        btnTtsDeviceTest?.text = context.getString(R.string.mcp_tts_test_device)
+    }
+
     private fun formatElapsed(seconds: Int): String = "${seconds / SECONDS_PER_MINUTE}:${"%02d".format(seconds % SECONDS_PER_MINUTE)}"
 
     private fun updateSoftkeys() {
@@ -299,6 +348,9 @@ class McpTestDialog(
     override fun dismiss() {
         sendJob?.cancel()
         stopTtsTest()
+        stopDeviceTtsTest()
+        deviceTts?.shutdown()
+        deviceTts = null
         if (recording) {
             recorder?.cancelRecording()
             recording = false

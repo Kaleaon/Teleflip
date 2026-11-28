@@ -90,11 +90,34 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_mcp_server"
-                android:nextFocusDown="@+id/btn_mcp_save"
+                android:nextFocusDown="@+id/btn_mcp_tts_source"
                 app:inputLabel="Bearer Token (Optional):"
                 app:inputHint="@string/mcp_token_hint"
                 app:inputType="password"
                 app:inputSingleLine="true" />
+
+            <!-- Read-aloud voice source (Phase 5b): cycles Automatic / server / device -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mcp_tts_source"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="4dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_tts_source"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="@string/mcp_tts_source_auto"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/liv_mcp_token"
+                android:nextFocusDown="@+id/btn_mcp_save"
+                android:layout_marginBottom="8dp" />
 
             <!-- Action Buttons -->
             <Button
@@ -108,7 +131,7 @@
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/liv_mcp_token"
+                android:nextFocusUp="@+id/btn_mcp_tts_source"
                 android:nextFocusDown="@+id/btn_mcp_disable"
                 android:layout_marginBottom="6dp" />
 

@@ -58,4 +58,11 @@
     <string name="mcp_tts_reading">Reading aloud…</string>
     <string name="mcp_tts_nothing">Nothing to read aloud</string>
     <string name="mcp_tts_too_long">Message too long to read aloud</string>
+    <string name="mcp_tts_source">Read-aloud voice</string>
+    <string name="mcp_tts_source_auto">Automatic</string>
+    <string name="mcp_tts_source_server">Speech server</string>
+    <string name="mcp_tts_source_device">On this phone</string>
+    <string name="mcp_tts_test_device">Read test sentence (on-device)</string>
+    <string name="mcp_tts_reading_device">Reading aloud on this phone…</string>
+    <string name="mcp_tts_device_unavailable">On-device speech not available on this phone</string>
 </resources>

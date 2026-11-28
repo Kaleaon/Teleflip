@@ -55,7 +55,10 @@ import com.teleflip.app.mcp.McpVoiceInputHelper
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.TtsResult
+import com.teleflip.app.mcp.TtsSource
+import com.teleflip.app.mcp.TtsSourceSelector
 import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ActiveCall
@@ -246,6 +249,8 @@ class MainActivity : AppCompatActivity() {
     private var ttsJob: Job? = null
     private var ttsFile: File? = null
     private var ttsPlaying: Pair<Long, Long>? = null
+    private var deviceTts: DeviceTts? = null
+    private var deviceTtsReady: Boolean? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -510,6 +515,7 @@ class MainActivity : AppCompatActivity() {
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
         voicePlayer.stop()
+        deviceTts?.shutdown()
         cleanupInCallAudio()
         if (!telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
             telegramManager.stop()
@@ -2041,22 +2047,24 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             MediaType.PHOTO, MediaType.STICKER -> {
+                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
                 softkeyManager.update(
                     left = "Options",
-                    center = "Zoom/View",
+                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Zoom/View",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
                     onRight = { showChatListScreen() },
                 )
             }
             MediaType.VIDEO, MediaType.ANIMATION -> {
+                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
                 softkeyManager.update(
                     left = "Options",
-                    center = "Play",
+                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Play",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
                     onRight = { showChatListScreen() },
                 )
             }
@@ -2537,13 +2545,35 @@ class MainActivity : AppCompatActivity() {
             showToast(getString(R.string.mcp_tts_too_long), true)
             return
         }
-        val config = McpStorage.getConfig(this)
-        if (!McpConfig.isConfigured(config)) {
-            showToast(getString(R.string.mcp_not_configured), true)
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-            return
+        val source = McpStorage.getTtsSource(this)
+        val configured = McpConfig.isConfigured(McpStorage.getConfig(this))
+        when (TtsSourceSelector.choose(source, configured, deviceTtsReady == true)) {
+            TtsSourceSelector.Choice.SERVER -> startServerReadAloud(msg, text)
+            TtsSourceSelector.Choice.DEVICE -> speakViaDevice(msg, text)
+            TtsSourceSelector.Choice.NONE -> {
+                // Readiness unknown or a stale false, and the source could
+                // use the device: probe once before giving up.
+                if (source != TtsSource.SERVER && deviceTtsReady != true) {
+                    getDeviceTts().ensureReady { available ->
+                        deviceTtsReady = available
+                        when (TtsSourceSelector.choose(source, configured, available)) {
+                            TtsSourceSelector.Choice.DEVICE -> speakViaDevice(msg, text)
+                            else -> showTtsUnavailable(source)
+                        }
+                    }
+                } else {
+                    showTtsUnavailable(source)
+                }
+            }
         }
+    }
 
+    /** The 5a server path, unchanged apart from the failure routing. */
+    private fun startServerReadAloud(
+        msg: MessageModel,
+        text: String,
+    ) {
+        val config = McpStorage.getConfig(this)
         stopTts()
         messageAdapter?.setPlayingMessageId(null)
         showToast(getString(R.string.mcp_tts_reading))
@@ -2553,18 +2583,105 @@ class MainActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         speakText(McpClient(HttpUrlConnectionTransport(), config), text)
                     }
-                renderTtsOutcome(msg, outcome)
+                renderTtsOutcome(msg, text, outcome)
             }
     }
 
     private fun renderTtsOutcome(
         msg: MessageModel,
+        text: String,
         outcome: TtsOutcome,
     ) {
         ttsJob = null
         when (outcome) {
             is TtsOutcome.Success -> playTtsAudio(msg, outcome.result)
-            is TtsOutcome.Failure -> showToast(mcpFailureLine(outcome.failure), true)
+            is TtsOutcome.Failure -> handleServerTtsFailure(msg, text, outcome.failure)
+        }
+    }
+
+    /**
+     * In AUTO, a transport/protocol server failure falls back to the
+     * device engine when one is available; anything else toasts the
+     * failure line exactly as 5a did.
+     */
+    private fun handleServerTtsFailure(
+        msg: MessageModel,
+        text: String,
+        failure: McpFailure,
+    ) {
+        val source = McpStorage.getTtsSource(this)
+        if (source != TtsSource.AUTO || !isTtsFallbackTrigger(failure)) {
+            showToast(mcpFailureLine(failure), true)
+            return
+        }
+        getDeviceTts().ensureReady { available ->
+            deviceTtsReady = available
+            val choice = TtsSourceSelector.choose(TtsSource.AUTO, true, available, serverFailed = true)
+            if (choice == TtsSourceSelector.Choice.DEVICE) {
+                speakViaDevice(msg, text)
+            } else {
+                showToast(mcpFailureLine(failure), true)
+            }
+        }
+    }
+
+    /** Transport/protocol failures may fall back; input errors may not. */
+    private fun isTtsFallbackTrigger(failure: McpFailure): Boolean =
+        when (failure) {
+            McpFailure.NotConfigured -> true
+            McpFailure.Unreachable -> true
+            is McpFailure.ServerError -> true
+            is McpFailure.Protocol -> true
+            is McpFailure.ToolError -> false
+        }
+
+    /** Speak [text] live through the phone's own TTS engine. */
+    private fun speakViaDevice(
+        msg: MessageModel,
+        text: String,
+    ) {
+        getDeviceTts().ensureReady { available ->
+            deviceTtsReady = available
+            if (!available) {
+                showToast(getString(R.string.mcp_tts_device_unavailable), true)
+                return@ensureReady
+            }
+            stopTts()
+            ttsPlaying = msg.chatId to msg.id
+            showToast(getString(R.string.mcp_tts_reading_device))
+            getDeviceTts().speak(
+                text,
+                onDone = { stopTts(msg) },
+                onError = {
+                    stopTts(msg)
+                    showToast("Unable to play speech", true)
+                },
+            )
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+        }
+    }
+
+    private fun getDeviceTts(): DeviceTts {
+        var engine = deviceTts
+        if (engine == null) {
+            engine = DeviceTts(this)
+            deviceTts = engine
+        }
+        return engine
+    }
+
+    /**
+     * No engine is usable for this source. DEVICE-only toasts the
+     * device line; anything else keeps the 5a behaviour (toast +
+     * settings dialog), which is only reachable when no device engine
+     * is available either.
+     */
+    private fun showTtsUnavailable(source: TtsSource) {
+        if (source == TtsSource.DEVICE) {
+            showToast(getString(R.string.mcp_tts_device_unavailable), true)
+        } else {
+            showToast(getString(R.string.mcp_not_configured), true)
+            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
         }
     }
 
@@ -2617,6 +2734,7 @@ class MainActivity : AppCompatActivity() {
         if (file != null && voicePlayer.isPlayingPath(file.absolutePath)) {
             voicePlayer.stop()
         }
+        deviceTts?.stop()
         file?.delete()
         ttsFile = null
         ttsPlaying = null
