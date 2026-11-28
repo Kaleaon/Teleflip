@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
@@ -1397,6 +1398,11 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 showSettingsScreen()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🌐 Browser") {
+                openBrowser()
             },
         )
         options.add(
@@ -5245,6 +5251,10 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION
     // =========================================================================
+    private fun openBrowser() {
+        startActivity(Intent(this, BrowserActivity::class.java))
+    }
+
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
             renderSettingsScreen()

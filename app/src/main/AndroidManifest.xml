@@ -74,6 +74,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <service android:name=".calls.CallAudioService" android:exported="false" android:foregroundServiceType="microphone" />
 
         <service

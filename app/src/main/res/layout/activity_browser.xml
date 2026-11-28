@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg_dark">
+
+    <!-- Page title -->
+    <TextView
+        android:id="@+id/tv_browser_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/browser_title_default"
+        android:textColor="@color/softkey_text"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="2dp" />
+
+    <!-- Load progress -->
+    <TextView
+        android:id="@+id/tv_browser_progress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="@color/softkey_center"
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp" />
+
+    <!-- Address bar (T9 entry via KeypadInputEngine) -->
+    <com.teleflip.app.ui.LabeledInputView
+        android:id="@+id/browser_address_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        app:inputLabel="@string/browser_address_label"
+        app:inputHint="@string/browser_address_hint"
+        app:inputSingleLine="true" />
+
+    <!-- WebView is added here programmatically (never inflated from XML, so a
+         device without a WebView provider cannot crash layout inflation) -->
+    <FrameLayout
+        android:id="@+id/browser_webview_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Thin Divider -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/softkey_divider" />
+
+    <!-- Permanent Softkey Action Bar -->
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

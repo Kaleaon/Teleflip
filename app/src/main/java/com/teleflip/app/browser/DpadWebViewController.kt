@@ -1,0 +1,93 @@
+package com.teleflip.app.browser
+
+/** Navigation mode of the in-app browser. */
+enum class BrowserMode {
+    /** D-pad scrolls the viewport; `2`/`8` page up/down. */
+    SCROLL,
+
+    /** D-pad steps deterministically through the page's links. */
+    LINK_JUMP,
+}
+
+/**
+ * Pure-Kotlin state machine for D-pad browser navigation.
+ *
+ * Holds no Android or WebView reference, so it is unit-testable on the JVM.
+ * The Activity translates the returned indices into [BrowserFocusIndexer] calls.
+ */
+class DpadWebViewController {
+    var mode: BrowserMode = BrowserMode.SCROLL
+        private set
+
+    /** Number of actionable elements the indexer found on the current page. */
+    var linkCount: Int = 0
+        private set
+
+    /** Index of the currently highlighted link, or -1 when there is none. */
+    var currentIndex: Int = -1
+        private set
+
+    /**
+     * Called when a page finishes loading (or the indexer re-collects).
+     * Resets the highlight to the first link; drops back to [BrowserMode.SCROLL]
+     * when the page has no links at all.
+     */
+    fun onPageLoaded(count: Int) {
+        linkCount = count.coerceAtLeast(0)
+        currentIndex = if (linkCount > 0) 0 else -1
+        if (linkCount == 0) {
+            mode = BrowserMode.SCROLL
+        }
+    }
+
+    /** Clears link state without changing the mode (e.g. navigation started). */
+    fun reset() {
+        linkCount = 0
+        currentIndex = -1
+    }
+
+    /** Forces scroll mode, e.g. when reader mode strips the page's links. */
+    fun forceScrollMode() {
+        mode = BrowserMode.SCROLL
+        currentIndex = -1
+    }
+
+    /**
+     * Toggles between scroll and link-jump mode.
+     * Returns the mode in effect afterwards. Link-jump is refused when the
+     * page has no links, so the user is never stranded in an empty mode.
+     */
+    fun toggleMode(): BrowserMode {
+        mode =
+            if (mode == BrowserMode.SCROLL) {
+                if (linkCount == 0) BrowserMode.SCROLL else BrowserMode.LINK_JUMP
+            } else {
+                BrowserMode.SCROLL
+            }
+        return mode
+    }
+
+    /** Steps to the next link (wraps around). Returns the new index, or -1. */
+    fun nextLink(): Int {
+        if (linkCount == 0) return -1
+        currentIndex = (currentIndex + 1) % linkCount
+        return currentIndex
+    }
+
+    /** Steps to the previous link (wraps around). Returns the new index, or -1. */
+    fun previousLink(): Int {
+        if (linkCount == 0) return -1
+        currentIndex = (currentIndex - 1 + linkCount) % linkCount
+        return currentIndex
+    }
+
+    /**
+     * Jumps to the nth visible link (1-based, matching the `1`–`9` key idiom).
+     * Returns the new index, or null when [number] is out of range.
+     */
+    fun jumpToLink(number: Int): Int? {
+        if (number < 1 || number > linkCount) return null
+        currentIndex = number - 1
+        return currentIndex
+    }
+}

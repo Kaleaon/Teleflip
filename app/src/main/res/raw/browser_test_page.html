@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeleFlip Browser Test Page</title>
+<style>
+  body { font-family: sans-serif; font-size: 18px; line-height: 1.5; margin: 12px; color: #111; }
+  h1 { font-size: 24px; }
+  a { color: #0645ad; }
+  button, input { font-size: 18px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>TeleFlip Browser Test Page</h1>
+<p>This is the Phase 1 test page. It loads offline, so the browser skeleton
+can be verified without a network connection. Use the D-pad to scroll, press
+star to enter link-jump mode, and step through the links below.</p>
+<p>Scroll test: this page has enough paragraphs to need paging. Keep pressing
+D-pad Down (or 8) to move through it, and D-pad Up (or 2) to go back.</p>
+<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam,
+quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo
+consequat.</p>
+<p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore
+eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt
+in culpa qui officia deserunt mollit anim id est laborum.</p>
+<h2>Links (link-jump mode test)</h2>
+<ul>
+  <li><a href="https://example.com">Link 1: example.com</a></li>
+  <li><a href="https://example.org">Link 2: example.org</a></li>
+  <li><a href="https://example.net">Link 3: example.net</a></li>
+  <li><a href="https://duckduckgo.com">Link 4: duckduckgo.com</a></li>
+  <li><a href="https://en.wikipedia.org">Link 5: wikipedia.org</a></li>
+  <li><a href="https://github.com">Link 6: github.com</a></li>
+  <li><a href="https://www.mozilla.org">Link 7: mozilla.org</a></li>
+  <li><a href="https://www.kernel.org">Link 8: kernel.org</a></li>
+  <li><a href="https://www.debian.org">Link 9: debian.org</a></li>
+  <li><a href="https://www.ubuntu.com">Link 10: ubuntu.com</a></li>
+  <li><a href="#section2">Link 11: jump to Section 2 (same page)</a></li>
+  <li><a href="https://example.com">Link 12: example.com again</a></li>
+</ul>
+<h2>Buttons and inputs (indexer coverage)</h2>
+<p><button type="button" onclick="document.getElementById('out').textContent='Button 1 pressed'">Button 1</button></p>
+<p><button type="button" onclick="document.getElementById('out').textContent='Button 2 pressed'">Button 2</button></p>
+<p><button type="button" onclick="document.getElementById('out').textContent='Button 3 pressed'">Button 3</button></p>
+<p><label>Text input: <input type="text" value=""></label></p>
+<p><label><input type="checkbox"> A checkbox</label></p>
+<p id="out">Nothing pressed yet.</p>
+<h2 id="section2">Section 2</h2>
+<p>You reached Section 2 via the same-page link. RSK (or the Back menu item)
+should take you back to the top of this page, and again to close the browser.</p>
+<p>Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium
+doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore
+veritatis et quasi architecto beatae vitae dicta sunt explicabo.</p>
+<p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit,
+sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.</p>
+</body>
+</html>

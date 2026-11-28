@@ -14,4 +14,18 @@
     <string name="cd_video_state_paused">Video paused</string>
     <string name="cd_video_state_ended">Video ended</string>
     <string name="cd_zoom_scale_format">Zoom scale %1$s</string>
+
+    <!-- Browser -->
+    <string name="browser_title_default">Browser</string>
+    <string name="browser_menu_title">Browser</string>
+    <string name="browser_address_label">Address</string>
+    <string name="browser_address_hint">example.com</string>
+    <string name="browser_unavailable">Browser isn\'t available on this phone</string>
+    <string name="browser_no_links">No links on this page</string>
+    <string name="browser_enter_address">Enter an address</string>
+    <string name="browser_link_mode">Link mode</string>
+    <string name="browser_scroll_mode">Scroll mode</string>
+    <string name="browser_reader_on">Reader mode on</string>
+    <string name="browser_reader_off">Reader mode off</string>
+    <string name="browser_link_position">Link %1$d of %2$d</string>
 </resources>

@@ -1,0 +1,466 @@
+package com.teleflip.app.browser
+
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.SoftkeyManager
+import com.teleflip.app.ui.StatusMessageDispatcher
+import com.teleflip.app.ui.SymbolsDialog
+
+/**
+ * Keypad-driven in-app browser (Phase 1 skeleton).
+ *
+ * Two focus zones, one at a time: the address bar (a [LabeledInputView] wired
+ * to the existing [KeypadInputEngine] for T9 entry) and the [WebView].
+ * Inside the WebView, D-pad navigation runs in two modes (see
+ * [DpadWebViewController]): scroll mode (D-pad scrolls the viewport) and
+ * link-jump mode (D-pad steps through the page's links via the injected
+ * [BrowserFocusIndexer]). `*` toggles the mode only while the WebView has
+ * focus — while the address bar has focus, `*` is the engine's symbols
+ * picker, as everywhere else in the app.
+ *
+ * Phase 1 loads a hardcoded test page (or the URL in [EXTRA_URL]); there is
+ * no Telegram wiring, no bookmarks/history, and no downloads yet.
+ */
+class BrowserActivity : AppCompatActivity() {
+    private lateinit var webViewContainer: FrameLayout
+    private lateinit var webView: WebView
+    private lateinit var addressBar: LabeledInputView
+    private lateinit var tvTitle: TextView
+    private lateinit var tvProgress: TextView
+    private lateinit var softkeyManager: SoftkeyManager
+
+    private var inputEngine: KeypadInputEngine? = null
+    private val controller = DpadWebViewController()
+    private var readerMode = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!isWebViewAvailable()) {
+            StatusMessageDispatcher.showStatus(
+                this,
+                getString(R.string.browser_unavailable),
+                isError = true,
+            )
+            finish()
+            return
+        }
+        setContentView(R.layout.activity_browser)
+
+        tvTitle = findViewById(R.id.tv_browser_title)
+        tvProgress = findViewById(R.id.tv_browser_progress)
+        addressBar = findViewById(R.id.browser_address_bar)
+        webViewContainer = findViewById(R.id.browser_webview_container)
+
+        val softkeyBar = findViewById<View>(R.id.softkey_bar)
+        softkeyManager =
+            SoftkeyManager(
+                softkeyBar,
+                findViewById(R.id.tv_softkey_left),
+                findViewById(R.id.tv_softkey_center),
+                findViewById(R.id.tv_softkey_right),
+            )
+
+        setupWebView()
+        setupAddressBar()
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    handleBack()
+                }
+            },
+        )
+
+        val startUrl = intent.getStringExtra(EXTRA_URL)
+        if (!startUrl.isNullOrBlank()) {
+            loadPage(startUrl)
+        } else {
+            loadTestPage()
+        }
+        webView.requestFocus()
+        updateSoftkeys()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webViewContainer.removeView(webView)
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        if (::softkeyManager.isInitialized && softkeyManager.handleKeyEvent(keyCode, event)) return true
+
+        if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
+            if (inputEngine?.handleKeyEvent(keyCode, event) == true) return true
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        goFromAddressBar()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        focusWebView()
+                        return true
+                    }
+                }
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && handleBrowserKey(keyCode)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun isWebViewAvailable(): Boolean =
+        try {
+            WebView.getCurrentWebViewPackage() != null
+        } catch (e: RuntimeException) {
+            false
+        }
+
+    private fun setupWebView() {
+        webView = WebView(this)
+        webView.layoutParams =
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        webViewContainer.addView(webView)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+        }
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
+
+        webView.webViewClient =
+            object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    view.loadUrl(request.url.toString())
+                    return true
+                }
+
+                override fun onPageFinished(
+                    view: WebView,
+                    url: String,
+                ) {
+                    BrowserFocusIndexer.install(view)
+                    BrowserFocusIndexer.collect(view) { count ->
+                        controller.onPageLoaded(count)
+                        updateSoftkeys()
+                    }
+                }
+            }
+        webView.webChromeClient =
+            object : WebChromeClient() {
+                override fun onProgressChanged(
+                    view: WebView,
+                    newProgress: Int,
+                ) {
+                    tvProgress.text = if (newProgress < 100) "$newProgress%" else ""
+                }
+
+                override fun onReceivedTitle(
+                    view: WebView,
+                    title: String?,
+                ) {
+                    tvTitle.text = title ?: ""
+                }
+            }
+    }
+
+    private fun setupAddressBar() {
+        inputEngine =
+            KeypadInputEngine(
+                addressBar.editText,
+                addressBar.modeView,
+                onSymbolRequested = {
+                    SymbolsDialog(this) { symbol ->
+                        inputEngine?.insertSymbol(symbol)
+                    }.show()
+                },
+            )
+        addressBar.editText.setOnFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
+    }
+
+    private fun loadTestPage() {
+        val html =
+            resources.openRawResource(R.raw.browser_test_page).bufferedReader().use { it.readText() }
+        webView.loadDataWithBaseURL(TEST_PAGE_BASE_URL, html, "text/html", "utf-8", null)
+    }
+
+    private fun loadPage(url: String) {
+        readerMode = false
+        webView.loadUrl(url)
+    }
+
+    private fun goFromAddressBar() {
+        inputEngine?.commitCurrentChar()
+        val url = BrowserUrl.normalize(addressBar.text)
+        if (url == null) {
+            StatusMessageDispatcher.showStatus(
+                this,
+                getString(R.string.browser_enter_address),
+                isError = true,
+            )
+            return
+        }
+        loadPage(url)
+        focusWebView()
+    }
+
+    private fun focusWebView() {
+        webView.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun focusAddressBar() {
+        addressBar.editText.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun handleBrowserKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> handleDpadKey(keyCode)
+            KeyEvent.KEYCODE_STAR -> {
+                toggleLinkMode()
+                true
+            }
+            KeyEvent.KEYCODE_5 -> {
+                toggleReaderMode()
+                true
+            }
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3,
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7,
+            KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
+            -> handleNumberKey(keyCode)
+            else -> false
+        }
+
+    private fun handleDpadKey(keyCode: Int): Boolean {
+        val linkJump = controller.mode == BrowserMode.LINK_JUMP
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (linkJump) {
+                    stepLink(previous = true)
+                } else if (webView.scrollY <= 0) {
+                    focusAddressBar()
+                } else {
+                    webView.scrollBy(0, -pageStep())
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (linkJump) stepLink(previous = false) else webView.scrollBy(0, pageStep())
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (linkJump) stepLink(previous = true) else webView.scrollBy(-pageStep(), 0)
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (linkJump) stepLink(previous = false) else webView.scrollBy(pageStep(), 0)
+            }
+        }
+        return true
+    }
+
+    private fun handleNumberKey(keyCode: Int): Boolean {
+        if (controller.mode == BrowserMode.LINK_JUMP) {
+            jumpToLink(keyCode - KeyEvent.KEYCODE_1 + 1)
+            return true
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
+            KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
+        }
+        return true
+    }
+
+    private fun pageStep(): Int = webView.height.coerceAtLeast(1)
+
+    private fun stepLink(previous: Boolean) {
+        val index = if (previous) controller.previousLink() else controller.nextLink()
+        if (index >= 0) {
+            BrowserFocusIndexer.highlight(webView, index)
+            announceLinkPosition(index)
+        }
+    }
+
+    private fun jumpToLink(number: Int) {
+        val index = controller.jumpToLink(number) ?: return
+        BrowserFocusIndexer.highlight(webView, index)
+        announceLinkPosition(index)
+    }
+
+    private fun clickCurrentLink() {
+        val index = controller.currentIndex
+        if (index >= 0) {
+            BrowserFocusIndexer.click(webView, index)
+        }
+    }
+
+    private fun toggleLinkMode() {
+        val before = controller.mode
+        val after = controller.toggleMode()
+        if (before == BrowserMode.SCROLL && after == BrowserMode.SCROLL) {
+            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_no_links))
+            return
+        }
+        if (after == BrowserMode.LINK_JUMP) {
+            BrowserFocusIndexer.highlight(webView, controller.currentIndex)
+            announceLinkPosition(controller.currentIndex)
+            announce(getString(R.string.browser_link_mode))
+        } else {
+            BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
+            announce(getString(R.string.browser_scroll_mode))
+        }
+        updateSoftkeys()
+    }
+
+    private fun toggleReaderMode() {
+        if (readerMode) {
+            readerMode = false
+            webView.reload()
+            announce(getString(R.string.browser_reader_off))
+        } else {
+            readerMode = true
+            controller.forceScrollMode()
+            BrowserFocusIndexer.enableReaderMode(webView)
+            BrowserFocusIndexer.collect(webView) { count ->
+                controller.onPageLoaded(count)
+                updateSoftkeys()
+            }
+            announce(getString(R.string.browser_reader_on))
+        }
+        updateSoftkeys()
+    }
+
+    private fun announceLinkPosition(index: Int) {
+        announce(getString(R.string.browser_link_position, index + 1, controller.linkCount))
+    }
+
+    private fun announce(message: String) {
+        (currentFocus ?: webView).announceForAccessibility(message)
+    }
+
+    private fun handleBack() {
+        when {
+            ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
+            ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
+            else -> finish()
+        }
+    }
+
+    private fun updateSoftkeys() {
+        if (!::softkeyManager.isInitialized) return
+        val barFocused = ::addressBar.isInitialized && addressBar.editText.hasFocus()
+        when {
+            barFocused -> {
+                softkeyManager.update(
+                    left = "Menu",
+                    center = "Go",
+                    right = "Back",
+                    onLeft = { showBrowserMenu() },
+                    onCenter = { goFromAddressBar() },
+                    onRight = { handleBack() },
+                )
+            }
+            controller.mode == BrowserMode.LINK_JUMP -> {
+                softkeyManager.update(
+                    left = "Menu",
+                    center = "Open",
+                    right = "Back",
+                    onLeft = { showBrowserMenu() },
+                    onCenter = { clickCurrentLink() },
+                    onRight = { handleBack() },
+                )
+            }
+            else -> {
+                softkeyManager.update(
+                    left = "Menu",
+                    center = "",
+                    right = "Back",
+                    onLeft = { showBrowserMenu() },
+                    onCenter = null,
+                    onRight = { handleBack() },
+                )
+            }
+        }
+    }
+
+    private fun showBrowserMenu() {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "◀ Back") {
+                if (webView.canGoBack()) webView.goBack()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "▶ Forward") {
+                if (webView.canGoForward()) webView.goForward()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "↻ Reload") {
+                webView.reload()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📖 Reader mode") {
+                toggleReaderMode()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🔗 Toggle link mode") {
+                toggleLinkMode()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit address") {
+                addressBar.text = webView.url ?: ""
+                addressBar.editText.setSelection(addressBar.text.length)
+                addressBar.editText.requestFocus()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "✖ Close") {
+                finish()
+            },
+        )
+        OptionsMenuDialog(this, getString(R.string.browser_menu_title), options).show()
+    }
+
+    companion object {
+        const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
+        private const val TEST_PAGE_BASE_URL = "https://example.test/"
+        private const val CLEAR_HIGHLIGHT_INDEX = -1
+    }
+}
