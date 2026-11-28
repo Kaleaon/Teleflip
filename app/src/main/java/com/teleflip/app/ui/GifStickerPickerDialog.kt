@@ -1,5 +1,6 @@
 package com.teleflip.app.ui
 
+import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
@@ -7,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -297,25 +299,79 @@ class GifStickerPickerDialog(
         }
     }
 
-    internal fun sendFocusedItem() {
+    private fun focusedItem(): PickerItem? {
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
-        val pack = currentPack ?: return
-        if (pack.items.isEmpty()) return
+        val pack = currentPack ?: return null
+        if (pack.items.isEmpty()) return null
 
         val focused = rv?.findFocus()
-        var targetItem: PickerItem? = null
         if (rv != null && focused != null) {
             val vh = rv.findContainingViewHolder(focused)
             val pos = vh?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
             if (pos in pack.items.indices) {
-                targetItem = pack.items[pos]
+                return pack.items[pos]
             }
         }
-        if (targetItem == null) {
-            targetItem = pack.items.firstOrNull()
-        }
+        return pack.items.firstOrNull()
+    }
 
-        targetItem?.let { sendItem(it) }
+    internal fun sendFocusedItem() {
+        focusedItem()?.let { sendItem(it) }
+    }
+
+    /**
+     * Every GIF gets a popup: Center on a GIF in the picker previews it
+     * full-screen and animated before sending; Center in the preview sends
+     * it, Back closes the preview without sending.
+     */
+    private fun showGifPreview(item: PickerItem) {
+        val path = item.filePath ?: return
+        val preview = Dialog(context)
+        val container =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 16, 16, 16)
+            }
+        val title =
+            TextView(context).apply {
+                text = item.title.ifBlank { "GIF" }
+                textSize = 18f
+            }
+        val image =
+            ImageView(context).apply {
+                layoutParams =
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1f,
+                    )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                load(File(path))
+            }
+        val hint =
+            TextView(context).apply {
+                text = "Center: Send • Back: Close"
+                textSize = 14f
+            }
+        container.addView(title)
+        container.addView(image)
+        container.addView(hint)
+        preview.setContentView(container)
+        preview.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) {
+                false
+            } else if (SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL) {
+                preview.dismiss()
+                sendItem(item)
+                true
+            } else if (keyCode == KeyEvent.KEYCODE_BACK || SoftkeyUtils.isSoftRightKey(keyCode)) {
+                preview.dismiss()
+                true
+            } else {
+                false
+            }
+        }
+        preview.show()
     }
 
     private fun sendItem(item: PickerItem) {
@@ -365,7 +421,12 @@ class GifStickerPickerDialog(
                 true
             }
             SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL -> {
-                sendFocusedItem()
+                val item = focusedItem()
+                if (item != null && item.isGif && !item.filePath.isNullOrBlank()) {
+                    showGifPreview(item)
+                } else {
+                    sendFocusedItem()
+                }
                 true
             }
             keyCode == KeyEvent.KEYCODE_BACK -> {

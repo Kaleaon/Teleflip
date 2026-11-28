@@ -2279,6 +2279,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun openDocument(msg: MessageModel) {
         withDownloadedMedia(msg) { ready ->
+            // A GIF sent as a document gets the in-app popup viewer like every
+            // other GIF, not a hand-off to an external app that may not exist.
+            val readyPath = ready.mediaFilePath
+            if (ready.mediaMimeType.equals("image/gif", ignoreCase = true) ||
+                (readyPath != null && File(readyPath).extension.equals("gif", ignoreCase = true))
+            ) {
+                openMediaViewer(ready)
+                return@withDownloadedMedia
+            }
             try {
                 val file = File(requireNotNull(ready.mediaFilePath))
                 val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
@@ -3037,6 +3046,25 @@ class MainActivity : AppCompatActivity() {
     private fun showAttachMenu(chat: ChatModel) {
         commitActiveInputEngines()
         val options = mutableListOf<MenuOption>()
+        // Paste is a menu item because this phone has no touch long-press or
+        // Ctrl+V: when something is copied, Paste appears at the top of the
+        // menu and inserts at the compose cursor.
+        val clipboardText =
+            (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                ?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+                .orEmpty()
+        if (clipboardText.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "📋 Paste") {
+                    etComposeInput?.requestFocus()
+                    composeInputEngine?.insertText(clipboardText)
+                },
+            )
+        }
         if (chat.chatType == ChatType.DIRECT) {
             options.add(
                 MenuOption(options.size + 1, "📞 Call Contact") {
@@ -3050,7 +3078,7 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🎤 Dictate into Message") {
+            MenuOption(options.size + 1, "🎤 Speech-to-Text (Dictate into Message)") {
                 startDictationFlow(chat)
             },
         )
@@ -3080,18 +3108,13 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🎞️ Open GIFs") {
+            MenuOption(options.size + 1, "🎞️ Send GIF") {
                 showGifStickerPickerDialog(chat, initialIsGif = true)
             },
         )
         options.add(
             MenuOption(options.size + 1, "🎨 Send Sticker") {
                 showGifStickerPickerDialog(chat, initialIsGif = false)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎞️ Send GIF / Animation") {
-                showGifStickerPickerDialog(chat, initialIsGif = true)
             },
         )
         if (chat.chatType == ChatType.BOT || chat.chatType == ChatType.GROUP) {

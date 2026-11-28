@@ -482,6 +482,21 @@ class SearchDialog(
                     keypadEngine?.handleKeyEvent(keyCode, event)
                     return true
                 }
+                // Let the EditText move the cursor when there is text to move
+                // through; Left/Right only cycle tabs at the edges of the text,
+                // so the search box cursor is never trapped one-way.
+                val selStart = etSearchInput.selectionStart
+                val selEnd = etSearchInput.selectionEnd
+                val textLen = etSearchInput.text?.length ?: 0
+                val canMove =
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                        selStart > 0 || selEnd > 0
+                    } else {
+                        selStart < textLen || selEnd < textLen
+                    }
+                if (canMove) {
+                    return super.onKeyDown(keyCode, event)
+                }
                 keypadEngine?.commitCurrentChar()
                 val tabs = SearchTab.values()
                 val index =
