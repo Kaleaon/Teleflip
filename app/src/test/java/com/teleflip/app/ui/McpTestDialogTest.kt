@@ -1,0 +1,67 @@
+package com.teleflip.app.ui
+
+import android.app.Application
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import com.teleflip.app.mcp.McpConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class McpTestDialogTest {
+    private val scope = CoroutineScope(Job() + Dispatchers.Main)
+
+    private fun appContext(): Application {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        context.setTheme(R.style.Theme_TeleFlip)
+        return context
+    }
+
+    @Test
+    fun testNotConfiguredOpensSettingsInsteadOfRecording() {
+        val context = appContext()
+        var settingsOpened = false
+        val dialog = McpTestDialog(context, scope, McpConfig("", "", false)) { settingsOpened = true }
+        dialog.show()
+
+        val btnRecord = dialog.findViewById<Button>(R.id.btn_mcp_record)
+        assertEquals("Open MCP settings", btnRecord.text.toString())
+        val status = dialog.findViewById<TextView>(R.id.tv_mcp_test_status)
+        assertTrue(status.text.toString().contains("not set up", ignoreCase = true))
+
+        btnRecord.performClick()
+        assertTrue(settingsOpened)
+    }
+
+    @Test
+    fun testConfiguredShowsRecordButton() {
+        val context = appContext()
+        val dialog = McpTestDialog(context, scope, McpConfig("https://example.com", "", true))
+        dialog.show()
+
+        val btnRecord = dialog.findViewById<Button>(R.id.btn_mcp_record)
+        assertEquals(context.getString(R.string.mcp_record_clip), btnRecord.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSendLastWithNoRecordingExplainsItself() {
+        val context = appContext()
+        val dialog = McpTestDialog(context, scope, McpConfig("https://example.com", "", true))
+        dialog.show()
+
+        dialog.findViewById<Button>(R.id.btn_mcp_send_last).performClick()
+
+        val status = dialog.findViewById<TextView>(R.id.tv_mcp_test_status)
+        assertEquals(context.getString(R.string.mcp_no_recording), status.text.toString())
+        dialog.dismiss()
+    }
+}

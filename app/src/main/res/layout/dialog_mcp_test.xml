@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/bg_dark_card">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mcp_test_title"
+                android:textColor="@color/focus_highlight_gold"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:paddingBottom="6dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/softkey_divider"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tv_mcp_test_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mcp_not_configured"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:accessibilityLiveRegion="polite"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tv_mcp_test_transcript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:accessibilityLiveRegion="polite"
+                android:layout_marginBottom="8dp" />
+
+            <!-- Action Buttons: full-width, D-pad reachable, no key interception -->
+            <Button
+                android:id="@+id/btn_mcp_record"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="@string/mcp_record_clip"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_close"
+                android:nextFocusDown="@+id/btn_mcp_send_last"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_send_last"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="@string/mcp_send_last"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_record"
+                android:nextFocusDown="@+id/btn_mcp_close"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_close"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="Close"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_send_last"
+                android:layout_marginTop="4dp" />
+
+        </LinearLayout>
+
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/softkey_divider" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

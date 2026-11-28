@@ -1,0 +1,113 @@
+package com.teleflip.app.ui
+
+import android.app.Application
+import android.content.Context
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import com.teleflip.app.mcp.McpConfig
+import com.teleflip.app.storage.McpStorage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class McpSettingsDialogTest {
+    private lateinit var context: Application
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.setTheme(R.style.Theme_TeleFlip)
+        McpStorage.clearCache()
+        val prefs = context.getSharedPreferences("teleflip_mcp_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        McpStorage.clearCache()
+    }
+
+    @Test
+    fun testDialogPrefillsStoredConfig() {
+        McpStorage.saveConfig(context, McpConfig("https://example.com", "tok", true))
+        val dialog = McpSettingsDialog(context)
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
+        val etToken = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_token).editText
+        assertEquals("https://example.com", etServer.text.toString())
+        assertEquals("tok", etToken.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testInvalidUrlRejectedOnSave() {
+        val dialog = McpSettingsDialog(context)
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
+        etServer.setText("not a url at all")
+        dialog.findViewById<Button>(R.id.btn_mcp_save).performClick()
+
+        val error = dialog.findViewById<TextView>(R.id.tv_mcp_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertFalse(McpStorage.getConfig(context).enabled)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testValidUrlSavedAndEnabled() {
+        var changed = false
+        val dialog = McpSettingsDialog(context, onChanged = { changed = true })
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
+        val etToken = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_token).editText
+        etServer.setText("example.com")
+        etToken.setText("tok")
+        dialog.findViewById<Button>(R.id.btn_mcp_save).performClick()
+
+        val config = McpStorage.getConfig(context)
+        assertEquals("https://example.com", config.serverUrl)
+        assertEquals("tok", config.bearerToken)
+        assertTrue(config.enabled)
+        assertTrue(changed)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testDisableKeepsUrlAndToken() {
+        McpStorage.saveConfig(context, McpConfig("https://example.com", "tok", true))
+        val dialog = McpSettingsDialog(context)
+        dialog.show()
+
+        dialog.findViewById<Button>(R.id.btn_mcp_disable).performClick()
+
+        val config = McpStorage.getConfig(context)
+        assertFalse(config.enabled)
+        assertEquals("https://example.com", config.serverUrl)
+        assertEquals("tok", config.bearerToken)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testInputKeysConsumedWhenEditTextFocused() {
+        val dialog = McpSettingsDialog(context)
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
+        etServer.requestFocus()
+
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
+        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, event)
+
+        assertTrue("KEYCODE_2 should be consumed when EditText is focused", handled)
+        assertEquals("A", etServer.text.toString())
+        dialog.dismiss()
+    }
+}

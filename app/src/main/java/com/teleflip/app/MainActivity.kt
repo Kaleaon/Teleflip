@@ -46,6 +46,7 @@ import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.location.LocationHelper
+import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ActiveCall
@@ -62,6 +63,7 @@ import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
+import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
@@ -72,6 +74,8 @@ import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.McpSettingsDialog
+import com.teleflip.app.ui.McpTestDialog
 import com.teleflip.app.ui.MediaPickerBottomSheetDialog
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
@@ -94,6 +98,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.URI
 import java.util.Locale
 
 enum class Screen {
@@ -1403,6 +1408,11 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "🌐 Browser") {
                 openBrowser()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎤 MCP Speech Test") {
+                showMcpTestDialog()
             },
         )
         options.add(
@@ -5261,6 +5271,13 @@ class MainActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
+    private fun showMcpTestDialog() {
+        val config = McpStorage.getConfig(this)
+        McpTestDialog(this, lifecycleScope, config) {
+            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
+        }.show()
+    }
+
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
             renderSettingsScreen()
@@ -5288,6 +5305,7 @@ class MainActivity : AppCompatActivity() {
         val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = view.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = view.findViewById<Button>(R.id.btn_proxy_settings)
+        val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
@@ -5363,6 +5381,23 @@ class MainActivity : AppCompatActivity() {
         btnProxySettings?.setOnClickListener {
             com.teleflip.app.ui.ProxySettingsDialog(this, telegramManager, telegramManager.keypadTimeoutMs) {
                 updateProxyLabel()
+            }.show()
+        }
+
+        fun updateMcpLabel() {
+            val config = McpStorage.getConfig(this)
+            val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
+            btnMcpSettings?.text =
+                when {
+                    normalized == null -> "🎤 Speech Server: Not set up"
+                    !config.enabled -> "🎤 Speech Server: Disabled"
+                    else -> "🎤 Speech Server: ${URI(normalized).host ?: normalized}"
+                }
+        }
+        updateMcpLabel()
+        btnMcpSettings?.setOnClickListener {
+            McpSettingsDialog(this, telegramManager.keypadTimeoutMs) {
+                updateMcpLabel()
             }.show()
         }
 

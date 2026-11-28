@@ -1,0 +1,195 @@
+package com.teleflip.app.mcp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class McpJsonRpcTest {
+    @Test
+    fun testBuildInitializeShape() {
+        val json = McpJsonRpc.buildInitialize(1)
+        assertTrue(json.contains("\"method\":\"initialize\""))
+        assertTrue(json.contains("\"id\":1"))
+        assertTrue(json.contains("\"protocolVersion\":\"2025-03-26\""))
+        assertTrue(json.contains("\"name\":\"Teleflip\""))
+    }
+
+    @Test
+    fun testBuildInitializedNotificationHasNoId() {
+        val json = McpJsonRpc.buildInitializedNotification()
+        assertTrue(json.contains("\"method\":\"notifications/initialized\""))
+        assertFalse(json.contains("\"id\""))
+    }
+
+    @Test
+    fun testBuildToolsCallShape() {
+        val json = McpJsonRpc.buildToolsCall(2, "transcribe_audio", """{"a":1}""")
+        assertTrue(json.contains("\"method\":\"tools/call\""))
+        assertTrue(json.contains("\"id\":2"))
+        assertTrue(json.contains("\"name\":\"transcribe_audio\""))
+        assertTrue(json.contains("\"arguments\":{\"a\":1}"))
+    }
+
+    @Test
+    fun testBuildTranscribeArgumentsWithAndWithoutLanguage() {
+        val withLanguage = McpJsonRpc.buildTranscribeArguments("QUJD", "audio/mp4", "en")
+        assertTrue(withLanguage.contains("\"audio_base64\":\"QUJD\""))
+        assertTrue(withLanguage.contains("\"mime_type\":\"audio/mp4\""))
+        assertTrue(withLanguage.contains("\"language\":\"en\""))
+        val withoutLanguage = McpJsonRpc.buildTranscribeArguments("QUJD", "audio/mp4", null)
+        assertFalse(withoutLanguage.contains("language"))
+    }
+
+    @Test
+    fun testJsonEscape() {
+        assertEquals("\\\"a\\\\b\\nc\\u0001d", McpJsonRpc.jsonEscape("\"a\\b\nc\u0001d"))
+    }
+
+    @Test
+    fun testExtractSseDataSkipsDoneAndNonDataLines() {
+        val body = "event: message\ndata: {\"a\":1}\n\ndata: [DONE]\n\ndata: {\"b\":2}\n\n"
+        assertEquals(listOf("{\"a\":1}", "{\"b\":2}"), McpJsonRpc.extractSseData(body))
+    }
+
+    @Test
+    fun testExtractSseDataPassesPlainJsonThrough() {
+        val body = "  {\"jsonrpc\":\"2.0\",\"id\":1}  "
+        assertEquals(listOf("{\"jsonrpc\":\"2.0\",\"id\":1}"), McpJsonRpc.extractSseData(body))
+    }
+
+    @Test
+    fun testParseResponseSuccess() {
+        val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""")
+        val success = parsed as McpResponse.Success
+        assertEquals(JsonValue.JsonNumber("1"), success.id)
+        val result = success.result as JsonValue.JsonObject
+        assertEquals(JsonValue.JsonString("2025-03-26"), result.entries["protocolVersion"])
+    }
+
+    @Test
+    fun testParseResponseError() {
+        val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}""")
+        val error = parsed as McpResponse.Error
+        assertEquals(-32601, error.code)
+        assertEquals("Method not found", error.message)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseResponseRejectsMissingId() {
+        McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","result":{}}""")
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseResponseRejectsNeitherResultNorError() {
+        McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1}""")
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseResponseRejectsNonObjectResult() {
+        McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":"nope"}""")
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseResponseRejectsMalformedJson() {
+        McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{""")
+    }
+
+    @Test
+    fun testParseToolsCallResultJsonText() {
+        val result =
+            JsonValue.JsonObject(
+                mapOf(
+                    "content" to
+                        JsonValue.JsonArray(
+                            listOf(
+                                JsonValue.JsonObject(
+                                    mapOf(
+                                        "type" to JsonValue.JsonString("text"),
+                                        "text" to JsonValue.JsonString("""{"transcript":"hello world","language":"en"}"""),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    "isError" to JsonValue.JsonBoolean(false),
+                ),
+            )
+        val parsed = McpJsonRpc.parseToolsCallResult(result)
+        assertEquals("hello world", parsed.transcript)
+        assertEquals("en", parsed.language)
+        assertFalse(parsed.isError)
+        assertNull(parsed.errorText)
+    }
+
+    @Test
+    fun testParseToolsCallResultBareTextFallback() {
+        val result =
+            JsonValue.JsonObject(
+                mapOf(
+                    "content" to
+                        JsonValue.JsonArray(
+                            listOf(
+                                JsonValue.JsonObject(
+                                    mapOf(
+                                        "type" to JsonValue.JsonString("text"),
+                                        "text" to JsonValue.JsonString("just words"),
+                                    ),
+                                ),
+                            ),
+                        ),
+                ),
+            )
+        val parsed = McpJsonRpc.parseToolsCallResult(result)
+        assertEquals("just words", parsed.transcript)
+        assertNull(parsed.language)
+    }
+
+    @Test
+    fun testParseToolsCallResultIsError() {
+        val result =
+            JsonValue.JsonObject(
+                mapOf(
+                    "content" to
+                        JsonValue.JsonArray(
+                            listOf(
+                                JsonValue.JsonObject(
+                                    mapOf(
+                                        "type" to JsonValue.JsonString("text"),
+                                        "text" to JsonValue.JsonString("audio too quiet"),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    "isError" to JsonValue.JsonBoolean(true),
+                ),
+            )
+        val parsed = McpJsonRpc.parseToolsCallResult(result)
+        assertTrue(parsed.isError)
+        assertEquals("audio too quiet", parsed.errorText)
+        assertEquals("", parsed.transcript)
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseToolsCallResultRejectsMissingContent() {
+        McpJsonRpc.parseToolsCallResult(JsonValue.JsonObject(emptyMap()))
+    }
+
+    @Test(expected = McpProtocolException::class)
+    fun testParseToolsCallResultRejectsNonTextBlock() {
+        val result =
+            JsonValue.JsonObject(
+                mapOf(
+                    "content" to
+                        JsonValue.JsonArray(
+                            listOf(
+                                JsonValue.JsonObject(
+                                    mapOf("type" to JsonValue.JsonString("image"), "data" to JsonValue.JsonString("x")),
+                                ),
+                            ),
+                        ),
+                ),
+            )
+        McpJsonRpc.parseToolsCallResult(result)
+    }
+}

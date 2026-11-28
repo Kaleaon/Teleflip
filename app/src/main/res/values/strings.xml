@@ -37,4 +37,19 @@
     <string name="browser_history_cleared">History cleared</string>
     <string name="browser_remove_bookmark_title">Remove a bookmark</string>
     <string name="browser_clear_history_confirm">Clear history?</string>
+
+    <!-- MCP speech server -->
+    <string name="mcp_settings_title">🎤 Speech Server Settings</string>
+    <string name="mcp_server_url_hint">https://your-server.example</string>
+    <string name="mcp_token_hint">Bearer token (optional)</string>
+    <string name="mcp_not_configured">Speech server not set up yet</string>
+    <string name="mcp_server_unreachable">Server unreachable</string>
+    <string name="mcp_test_title">🎤 MCP Speech Test</string>
+    <string name="mcp_record_clip">Record test clip</string>
+    <string name="mcp_stop_and_send">Stop &amp; send</string>
+    <string name="mcp_send_last">Send last recording</string>
+    <string name="mcp_no_recording">No recording yet — record one first</string>
+    <string name="mcp_recording_too_long">Recording too long to send</string>
+    <string name="mcp_sending">Sending…</string>
+    <string name="mcp_transcript_label">Transcript:</string>
 </resources>
