@@ -122,6 +122,10 @@ class KeypadInputEngine(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        if (dpadRightFallsThrough(keyCode)) {
+            return false
+        }
+
         if (lastKeyCode != -1) {
             val curStart = editText.selectionStart
             val curEnd = editText.selectionEnd
@@ -130,11 +134,7 @@ class KeypadInputEngine(
             }
         }
 
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-        ) {
-            commitCurrentChar()
-        }
+        commitForDpadKey(keyCode)
 
         val isHandledKey =
             keyCode in keyMap.keys ||
@@ -249,6 +249,21 @@ class KeypadInputEngine(
         charIndex = 0
         expectedSelection = -1
         handler.removeCallbacks(commitRunnable)
+    }
+
+    // D-Pad Right doubles as the multi-tap commit key, but only while a
+    // multi-tap character is actually pending. With nothing pending it must
+    // fall through untouched so the EditText can move the cursor right —
+    // consuming it unconditionally made rightward cursor movement impossible
+    // after navigating left.
+    private fun dpadRightFallsThrough(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && lastKeyCode == -1
+
+    private fun commitForDpadKey(keyCode: Int) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        ) {
+            commitCurrentChar()
+        }
     }
 
     private fun isSentenceBoundary(
