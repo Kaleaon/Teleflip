@@ -30,7 +30,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testPollSubmission_missingQuestion_showsInlineErrorAndFocusesQuestionInput() {
+    fun testPollSubmissionMissingQuestionShowsInlineErrorAndFocusesQuestionInput() {
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> })
         dialog.show()
 
@@ -46,7 +46,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testPollSubmission_missingOptions_showsInlineErrorAndFocusesOptionInput() {
+    fun testPollSubmissionMissingOptionsShowsInlineErrorAndFocusesOptionInput() {
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> })
         dialog.show()
 
@@ -64,7 +64,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testPollSubmission_validInput_clearsErrorAndSubmits() {
+    fun testPollSubmissionValidInputClearsErrorAndSubmits() {
         var createdQuestion = ""
         var createdOptions = emptyList<String>()
         val dialog =
@@ -132,7 +132,12 @@ class PollDialogTest {
 
         val eventRight = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
         val handled = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, eventRight)
-        assertTrue("KEYCODE_DPAD_RIGHT should be handled as input key", handled)
+        // 3a2d1c8 contract: DPAD_RIGHT falls through when no multi-tap char
+        // is pending in the engine. PollDialog pre-commits the pending char
+        // itself for every D-pad key (onKeyDown, above), so by the time the
+        // engine sees DPAD_RIGHT nothing is pending and it returns false.
+        // The commit still happened — the "Aa" assertion below proves it.
+        assertFalse("KEYCODE_DPAD_RIGHT falls through once the dialog pre-committed", handled)
 
         // Key '2' again should now append 'a' rather than cycling 'A' to 'b'
         dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
@@ -158,7 +163,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testOnKeyDown_inputKeysConsumedWhenEditTextFocused() {
+    fun testOnKeyDownInputKeysConsumedWhenEditTextFocused() {
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> })
         dialog.show()
 
@@ -193,7 +198,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testSubmit_emptyQuestion_setsFieldErrorFocusesAndPreservesDialog() {
+    fun testSubmitEmptyQuestionSetsFieldErrorFocusesAndPreservesDialog() {
         var callbackCalled = false
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> callbackCalled = true })
         dialog.show()
@@ -210,7 +215,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testSubmit_fewerThanTwoOptions_setsFieldErrorFocusesAndPreservesDialog() {
+    fun testSubmitFewerThanTwoOptionsSetsFieldErrorFocusesAndPreservesDialog() {
         var callbackCalled = false
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> callbackCalled = true })
         dialog.show()
@@ -241,7 +246,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testSubmit_whitespaceOnlyOptions_treatedAsEmpty() {
+    fun testSubmitWhitespaceOnlyOptionsTreatedAsEmpty() {
         var callbackCalled = false
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> callbackCalled = true })
         dialog.show()
@@ -278,7 +283,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testNext_emptyQuestion_setsFieldErrorFocusesAndPreservesStep1() {
+    fun testNextEmptyQuestionSetsFieldErrorFocusesAndPreservesStep1() {
         var callbackCalled = false
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> callbackCalled = true })
         dialog.show()
@@ -296,7 +301,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testNext_fewerThanTwoOptions_setsFieldErrorFocusesAndPreservesStep1() {
+    fun testNextFewerThanTwoOptionsSetsFieldErrorFocusesAndPreservesStep1() {
         var callbackCalled = false
         val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> callbackCalled = true })
         dialog.show()
@@ -326,7 +331,7 @@ class PollDialogTest {
     }
 
     @Test
-    fun testSubmit_validSubmission_invokesCallbackAndDismissesDialog() {
+    fun testSubmitValidSubmissionInvokesCallbackAndDismissesDialog() {
         var submittedQuestion = ""
         var submittedOptions = emptyList<String>()
         var submittedAnon = false

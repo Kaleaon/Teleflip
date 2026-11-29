@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -155,8 +156,15 @@ class GifStickerPickerDialogTest {
         dialog.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        // Center / Enter to select & send
+        // Center / Enter to select & send. Center on a GIF first opens the
+        // full-screen preview (showGifPreview); Center in the preview sends it.
         dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val preview = ShadowDialog.getLatestDialog()
+        assertNotNull("Center key should have opened the GIF preview", preview)
+        preview!!
+            .dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertNotNull("Center key should have sent an item", sentGif)
@@ -253,7 +261,7 @@ class GifStickerPickerDialogTest {
     }
 
     @Test
-    fun testAttachMenuContainsOpenGifsOptionAndOpensPicker() {
+    fun testAttachMenuContainsSendGifOptionAndOpensPicker() {
         val controller = org.robolectric.Robolectric.buildActivity(com.teleflip.app.MainActivity::class.java).setup()
         val activity = controller.get()
         val showAttachMenuMethod = com.teleflip.app.MainActivity::class.java.getDeclaredMethod("showAttachMenu", ChatModel::class.java)
@@ -270,7 +278,8 @@ class GifStickerPickerDialogTest {
         @Suppress("UNCHECKED_CAST")
         val options = optionsField.get(latestDialog) as List<MenuOption>
 
-        val openGifsOption = options.find { it.title.contains("Open GIFs", ignoreCase = true) }
+        // Attach menu renamed the entry from "Open GIFs" to "Send GIF".
+        val openGifsOption = options.find { it.title.contains("Send GIF", ignoreCase = true) }
         assertNotNull("Attach options menu must contain an option to open gifs", openGifsOption)
 
         openGifsOption?.action?.invoke()
