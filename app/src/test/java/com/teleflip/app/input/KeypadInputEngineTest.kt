@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -195,12 +196,15 @@ class KeypadInputEngineTest {
         val eventDown = createDownEvent(KeyEvent.KEYCODE_DPAD_RIGHT)
         val eventUp = createUpEvent(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        // Press DPAD_RIGHT without active buffer
+        // Press DPAD_RIGHT without an active multi-tap buffer: it falls
+        // through so the focused view can move the cursor (one-way cursor
+        // fix). Manual commit is covered by
+        // testDpadRightCommitsCharacterImmediatelyInCapFirstMode.
         val handledDown = engine.handleKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, eventDown)
         val handledUp = engine.handleKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, eventUp)
 
-        assertTrue("DPAD_RIGHT ACTION_DOWN should be handled", handledDown)
-        assertTrue("DPAD_RIGHT ACTION_UP should be handled", handledUp)
+        assertFalse("DPAD_RIGHT ACTION_DOWN should fall through with no pending char", handledDown)
+        assertFalse("DPAD_RIGHT ACTION_UP should fall through with no pending char", handledUp)
     }
 
     @Test
