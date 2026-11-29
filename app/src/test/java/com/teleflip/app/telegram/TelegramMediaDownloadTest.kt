@@ -5,10 +5,18 @@ import android.content.SharedPreferences
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.StickerItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -19,6 +27,7 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.any
 import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anyString
+import org.mockito.Mockito.atLeastOnce
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -29,17 +38,43 @@ class TelegramMediaDownloadTest {
     @get:Rule val folder = TemporaryFolder()
     private lateinit var manager: TelegramManager
     private lateinit var client: Client
+    private val pendingDownloadStore = mutableSetOf<String>()
 
     @Before
     fun setUp() {
+        // runTest installs a test Main dispatcher that outlives the test and breaks
+        // the next scope.launch(Dispatchers.Main) ("main looper is not available");
+        // Unconfined keeps Main usable for every test in this file (speech-test fix).
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         val context = mock(Context::class.java)
         val prefs = mock(SharedPreferences::class.java)
         `when`(context.getSharedPreferences(anyString(), anyInt())).thenReturn(prefs)
         `when`(prefs.getString(anyString(), any())).thenReturn("NEVER")
+        val editor = mock(SharedPreferences.Editor::class.java)
+        `when`(prefs.edit()).thenReturn(editor)
+        `when`(prefs.getStringSet(anyString(), any())).thenAnswer { invocation ->
+            val key = invocation.getArgument<String>(0)
+            if (key == "pending_download_file_ids") pendingDownloadStore.toSet() else emptySet<String>()
+        }
+        `when`(editor.putStringSet(anyString(), any())).thenAnswer { invocation ->
+            val key = invocation.getArgument<String>(0)
+            if (key == "pending_download_file_ids") {
+                @Suppress("UNCHECKED_CAST")
+                val next = invocation.getArgument<Set<String>>(1)
+                pendingDownloadStore.clear()
+                pendingDownloadStore.addAll(next)
+            }
+            editor
+        }
         manager = TelegramManager(context)
         client = mock(Client::class.java)
         manager.setTdClientForTesting(client)
         TelegramManager.clearCustomEmojiCache()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     private fun file(
@@ -53,6 +88,21 @@ class TelegramMediaDownloadTest {
                 this.path = path
                 isDownloadingCompleted = complete
                 canBeDownloaded = true
+            }
+    }
+
+    private fun progressFile(
+        id: Int,
+        downloadedSize: Long,
+    ) = TdApi.File().apply {
+        this.id = id
+        local =
+            TdApi.LocalFile().apply {
+                path = ""
+                isDownloadingActive = true
+                isDownloadingCompleted = false
+                canBeDownloaded = true
+                this.downloadedSize = downloadedSize
             }
     }
 
@@ -156,6 +206,132 @@ class TelegramMediaDownloadTest {
             )
         manager.onResult(TdApi.UpdateNewMessage(message))
         assertEquals(7, manager.messages.value[10L]?.single()?.mediaFileId)
+    }
+
+    @Test
+    fun downloadRequestRecordsPendingId() {
+        manager.downloadFilePriority(7)
+        assertTrue(pendingDownloadStore.contains("7"))
+    }
+
+    @Test
+    fun downloadFilePriorityUsesHighPriority() {
+        manager.downloadFilePriority(7)
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(client).send(captor.capture(), any())
+        val download = captor.value as TdApi.DownloadFile
+        assertEquals(7, download.fileId)
+        assertEquals(32, download.priority)
+    }
+
+    @Test
+    fun completedUpdateClearsPendingId() {
+        val actual = folder.newFile("photo.jpg")
+        manager.downloadFilePriority(7)
+        assertTrue(pendingDownloadStore.contains("7"))
+        manager.onResult(TdApi.UpdateFile(file(7, actual.path, true)))
+        assertTrue(pendingDownloadStore.isEmpty())
+    }
+
+    @Test
+    fun downloadErrorClearsPendingId() {
+        doAnswer { invocation ->
+            invocation.getArgument<Client.ResultHandler>(1).onResult(TdApi.Error(400, "FILE_REFERENCE_EXPIRED"))
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+        manager.downloadFilePriority(7)
+        assertTrue(pendingDownloadStore.isEmpty())
+    }
+
+    @Test
+    fun resumePendingDownloadsReissuesIncompleteAndSkipsComplete() =
+        runTest {
+            val complete = folder.newFile("done.jpg")
+            pendingDownloadStore.addAll(listOf("7", "8"))
+            doAnswer { invocation ->
+                val fn = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                when (fn) {
+                    is TdApi.GetFile -> handler.onResult(if (fn.fileId == 8) file(8, complete.path, true) else file(fn.fileId))
+                    is TdApi.DownloadFile -> handler.onResult(file(fn.fileId))
+                    else -> handler.onResult(TdApi.Error(400, "unexpected"))
+                }
+                null
+            }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+            manager.resumePendingDownloads()
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(client, atLeastOnce()).send(captor.capture(), any())
+            val downloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
+            assertEquals(listOf(7), downloads.map { it.fileId })
+            assertEquals(listOf(1), downloads.map { it.priority })
+            assertEquals(setOf("7"), pendingDownloadStore)
+        }
+
+    @Test
+    fun downloadSurvivesStallFreeProgressButTimesOutOnStall() =
+        runTest {
+            doAnswer { invocation ->
+                val fn = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (fn is TdApi.GetFile) handler.onResult(file(7))
+                null
+            }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+            val result = async { manager.downloadFileSuspending(7) }
+            advanceTimeBy(10_000)
+            manager.onResult(TdApi.UpdateFile(progressFile(7, 5_000)))
+            advanceTimeBy(15_000)
+            manager.onResult(TdApi.UpdateFile(progressFile(7, 12_000)))
+            advanceTimeBy(15_000)
+            assertFalse(result.isCompleted)
+            advanceTimeBy(30_000)
+            assertNull(result.await())
+        }
+
+    @Test
+    fun savedGifsFunnelThroughRequestFileDownloadAtLowPriority() {
+        doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            if (fn is TdApi.GetSavedAnimations) {
+                val anim =
+                    TdApi.Animation().apply {
+                        animation = file(9)
+                        duration = 3
+                        fileName = "gif"
+                    }
+                handler.onResult(TdApi.Animations(arrayOf(anim)))
+            }
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+        manager.loadSavedGifs { }
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(client, atLeastOnce()).send(captor.capture(), any())
+        val downloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
+        assertEquals(listOf(9), downloads.map { it.fileId })
+        assertEquals(listOf(1), downloads.map { it.priority })
+        assertTrue(pendingDownloadStore.contains("9"))
+    }
+
+    @Test
+    fun chatAvatarFunnelUsesHighPriority() {
+        val chat =
+            TdApi.Chat().apply {
+                id = 10L
+                title = "Avatar Chat"
+                type = TdApi.ChatTypePrivate()
+                photo =
+                    TdApi.ChatPhotoInfo().apply {
+                        small = file(11)
+                        big = file(12)
+                    }
+            }
+        manager.onResult(chat)
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(client, atLeastOnce()).send(captor.capture(), any())
+        val downloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
+        assertEquals(listOf(11), downloads.map { it.fileId })
+        assertEquals(listOf(32), downloads.map { it.priority })
+        assertTrue(pendingDownloadStore.contains("11"))
     }
 
     @Test

@@ -366,10 +366,13 @@ class TelegramManager(
     private val prefChatSoundUriPrefix = "teleflip_chat_sound_uri_"
     private val prefSavedStickersKey = "teleflip_saved_stickers"
     private val prefSavedGifsKey = "teleflip_saved_gifs"
+    private val prefPendingDownloadsKey = "pending_download_file_ids"
+    private val maxPendingDownloads = 200
     private val localSavedStickers = java.util.concurrent.CopyOnWriteArrayList<StickerItem>()
     private val localSavedGifs = java.util.concurrent.CopyOnWriteArrayList<SavedGifItem>()
     val fileDownloadWaiters =
         java.util.concurrent.ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>()
+    private val downloadProgressSizes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     private val _chatFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
     val chatFolders: StateFlow<List<ChatFolderModel>> = _chatFolders.asStateFlow()
@@ -1577,7 +1580,7 @@ class TelegramManager(
                                             st.sticker.local.path
                                         } else {
                                             if (!st.sticker.local.isDownloadingActive) {
-                                                client.send(TdApi.DownloadFile(st.sticker.id, 1, 0, 0, false), null)
+                                                requestFileDownload(st.sticker.id, 1)
                                             }
                                             null
                                         }
@@ -1846,7 +1849,7 @@ class TelegramManager(
                             file.local.path
                         } else {
                             if (file.local.canBeDownloaded && !file.local.isDownloadingActive) {
-                                client.send(TdApi.DownloadFile(file.id, 1, 0, 0, false), this)
+                                requestFileDownload(file.id, 1)
                             }
                             null
                         }
@@ -1904,7 +1907,7 @@ class TelegramManager(
                                 if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                                     filePath = file.local.path
                                 } else if (!file.local.isDownloadingActive) {
-                                    client.send(TdApi.DownloadFile(file.id, 1, 0, 0, false), null)
+                                    requestFileDownload(file.id, 1)
                                 }
                                 items.add(
                                     SavedGifItem(
@@ -3191,10 +3194,11 @@ class TelegramManager(
 
     suspend fun downloadFileSuspending(
         fileId: Int,
-        timeoutMs: Long = 30_000L,
+        noProgressTimeoutMs: Long = 30_000L,
+        totalTimeoutMs: Long = 10 * 60_000L,
     ): String? {
         if (fileId <= 0 || tdClient == null) return null
-        return withTimeoutOrNull(timeoutMs) {
+        return withTimeoutOrNull(totalTimeoutMs) {
             val current = sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
             current?.let { localFilePath(it) }?.let { return@withTimeoutOrNull it }
             val deferred = CompletableDeferred<String?>()
@@ -3202,6 +3206,17 @@ class TelegramManager(
             waiters.add(deferred)
             try {
                 requestFileDownload(fileId)
+                var lastSize = current?.local?.downloadedSize ?: 0L
+                while (!deferred.isCompleted) {
+                    withTimeoutOrNull(noProgressTimeoutMs) { deferred.await() }
+                    if (deferred.isCompleted) break
+                    val size = downloadProgressSizes[fileId] ?: lastSize
+                    if (size > lastSize) {
+                        lastSize = size
+                    } else {
+                        return@withTimeoutOrNull null
+                    }
+                }
                 deferred.await()
             } finally {
                 waiters.remove(deferred)
@@ -3274,7 +3289,7 @@ class TelegramManager(
                 for (msg in rawMessages) {
                     val mediaInfo = extractMediaFileInfo(msg.content)
                     if (mediaInfo.first != 0 && mediaInfo.second.isNullOrBlank()) {
-                        tdClient?.send(TdApi.DownloadFile(mediaInfo.first, 1, 0, 0, false), this@TelegramManager)
+                        requestFileDownload(mediaInfo.first, 1)
                         queuedMediaCount++
                         onProgress?.invoke(rawMessages.size, queuedMediaCount)
                     }
@@ -4223,24 +4238,92 @@ class TelegramManager(
         requestFileDownload(fileId)
     }
 
-    private fun requestFileDownload(fileId: Int) {
+    private fun readPendingDownloadIds(): Set<Int> {
+        val raw = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return emptySet()
+        return raw.mapNotNull { it.toIntOrNull() }.toSet()
+    }
+
+    private fun recordPendingDownload(fileId: Int) {
+        if (fileId <= 0) return
+        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.add(fileId.toString())
+        val trimmed =
+            if (current.size > maxPendingDownloads) {
+                val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
+                (live + fileId.toString()).take(maxPendingDownloads).toSet()
+            } else {
+                current
+            }
+        prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+    }
+
+    private fun clearPendingDownload(fileId: Int) {
+        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
+        if (!current.contains(fileId.toString())) return
+        val updated = current.toMutableSet().apply { remove(fileId.toString()) }
+        prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+    }
+
+    /**
+     * Re-issues downloads that were in flight when the process died or TDLib closed.
+     * TDLib keeps the partial file under its filesDirectory and resumes from it on a
+     * re-issued DownloadFile, so this needs re-issue, not offset math. Runs once per
+     * AuthorizationStateReady — never on reconnect — and skips ids that are already
+     * complete or gone server-side.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun resumePendingDownloads() {
+        val pending = readPendingDownloadIds()
+        if (pending.isEmpty()) return
+        for (fileId in pending) {
+            if (fileId <= 0) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            val current =
+                try {
+                    sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
+                } catch (e: Exception) {
+                    null
+                }
+            if (current == null) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            if (localFilePath(current) != null) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            requestFileDownload(fileId, 1)
+        }
+    }
+
+    private fun requestFileDownload(
+        fileId: Int,
+        priority: Int = 32,
+    ) {
         val client = tdClient
         if (client == null) {
             reportOperationError("Cannot download media: TDLib is not initialized")
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             return
         }
+        recordPendingDownload(fileId)
         try {
-            client.send(TdApi.DownloadFile(fileId, 32, 0, 0, false)) { result ->
+            client.send(TdApi.DownloadFile(fileId, priority, 0, 0, false)) { result ->
                 when (result) {
                     is TdApi.File -> handleFileUpdate(result)
                     is TdApi.Error -> {
+                        clearPendingDownload(fileId)
+                        downloadProgressSizes.remove(fileId)
                         fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
                         reportOperationError("Media download failed: ${result.message}")
                     }
                 }
             }
         } catch (e: Exception) {
+            clearPendingDownload(fileId)
+            downloadProgressSizes.remove(fileId)
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             reportOperationError(e.message ?: "Media download failed")
         }
@@ -5451,6 +5534,7 @@ class TelegramManager(
                 loadChatFolders()
                 loadScopeNotificationSettings()
                 syncContacts()
+                scope.launch { resumePendingDownloads() }
             }
             TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is closing gracefully...")
@@ -5631,7 +5715,7 @@ class TelegramManager(
             if (resolvedAvatar != null) {
                 avatarPath = resolvedAvatar
             } else if (small.local.canBeDownloaded && !small.local.isDownloadingActive) {
-                tdClient?.send(TdApi.DownloadFile(small.id, 32, 0, 0, false), this)
+                requestFileDownload(small.id, 32)
             }
         }
 
@@ -6237,9 +6321,19 @@ class TelegramManager(
         val path = localFilePath(file)
         if (path != null) {
             downloadedFilePaths[file.id] = path
+            downloadProgressSizes.remove(file.id)
+            clearPendingDownload(file.id)
             fileDownloadWaiters.remove(file.id)?.forEach { it.complete(path) }
         } else {
             downloadedFilePaths.remove(file.id)
+            file.local?.let { local ->
+                if (local.isDownloadingActive) {
+                    val size = local.downloadedSize
+                    downloadProgressSizes.compute(file.id) { _, old ->
+                        if (old == null || size > old) size else old
+                    }
+                }
+            }
             if (file.local?.isDownloadingActive == true) return
         }
         customEmojiCache.replaceAll { _, item -> if (item.fileId == file.id) item.copy(filePath = path) else item }
