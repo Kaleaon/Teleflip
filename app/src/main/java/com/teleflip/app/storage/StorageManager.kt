@@ -67,11 +67,15 @@ object StorageManager {
     @Volatile
     private var sdCardCache: SdCardCache? = null
 
+    @Volatile
+    private var cacheMigrationDone = false
+
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
     @Synchronized
     fun invalidateCache() {
         sdCardCache = null
+        cacheMigrationDone = false
     }
 
     fun formatStorageSize(bytes: Long): String {
@@ -308,6 +312,75 @@ object StorageManager {
             target.mkdirs()
         }
         return target
+    }
+
+    /**
+     * App cache dir: the SD external-cache dir when the selected storage
+     * type is SD and one is present, else the internal cacheDir. Never
+     * null; the dir is created. The first SD-targeted call migrates the
+     * known internal-cache contents over (once per process).
+     */
+    fun getCacheDirectory(context: Context): File {
+        val internalCacheDir = context.cacheDir ?: context.filesDir
+        val target = resolveSdCacheDirectory(context) ?: internalCacheDir
+        if (target != internalCacheDir) {
+            migrateCacheOnce(internalCacheDir, target)
+        }
+        if (!target.exists()) {
+            target.mkdirs()
+        }
+        return target
+    }
+
+    /** Named cache subdir (e.g. "voice_recordings", "tts", "vision"), created. */
+    fun getCacheSubdirectory(
+        context: Context,
+        name: String,
+    ): File {
+        val dir = File(getCacheDirectory(context), name)
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    private fun migrateCacheOnce(
+        internalCacheDir: File,
+        target: File,
+    ) {
+        if (cacheMigrationDone) return
+        synchronized(this) {
+            if (cacheMigrationDone) return
+            cacheMigrationDone = true
+            migrateInternalCacheTo(internalCacheDir, target)
+        }
+    }
+
+    /**
+     * SD cache dir, first hit wins: a non-primary `getExternalCacheDirs`
+     * entry, else the `cache` sibling of the detected SD files dir.
+     * Null when the storage type is not SD or no SD cache dir resolves.
+     */
+    private fun resolveSdCacheDirectory(context: Context): File? {
+        if (getSelectedStorageType(context) != StorageLocationType.SD_CARD) return null
+        try {
+            val dirs = ContextCompat.getExternalCacheDirs(context)
+            for (i in 1 until dirs.size) {
+                val dir = dirs[i]
+                if (dir != null && dir.exists() && dir.canWrite()) {
+                    return dir
+                }
+            }
+        } catch (ignored: Throwable) {
+        }
+        val sdFilesDir = detectSdCardDirectory(context)
+        if (sdFilesDir != null) {
+            val derived = cacheDirForFilesDir(sdFilesDir)
+            if ((derived.mkdirs() || derived.exists()) && derived.canWrite()) {
+                return derived
+            }
+        }
+        return null
     }
 
     fun getAutoDownloadMode(context: Context): AutoDownloadMode {

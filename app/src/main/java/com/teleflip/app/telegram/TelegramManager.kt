@@ -44,6 +44,7 @@ import com.teleflip.app.storage.ChatExportManager
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ProxyStorage
+import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1489,7 +1490,7 @@ class TelegramManager(
                 val bitmap = android.graphics.BitmapFactory.decodeFile(filePath, options) ?: error("Cannot read sticker image")
                 val scale = 512f / maxOf(bitmap.width, bitmap.height)
                 val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
-                val file = File.createTempFile("sticker_", ".webp", context.cacheDir)
+                val file = File.createTempFile("sticker_", ".webp", StorageManager.getCacheDirectory(context))
                 try {
                     file.outputStream().use {
                         @Suppress("DEPRECATION")
@@ -4011,6 +4012,13 @@ class TelegramManager(
                 cacheDir?.listFiles()?.forEach { file ->
                     freedBytes += file.length()
                     file.deleteRecursively()
+                }
+                val sdCacheDir = StorageManager.getCacheDirectory(context)
+                if (sdCacheDir != cacheDir) {
+                    sdCacheDir.listFiles()?.forEach { file ->
+                        freedBytes += file.length()
+                        file.deleteRecursively()
+                    }
                 }
                 val extCache = context.externalCacheDir
                 extCache?.listFiles()?.forEach { file ->

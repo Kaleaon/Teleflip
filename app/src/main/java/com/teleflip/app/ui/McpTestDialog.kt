@@ -23,6 +23,7 @@ import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
+import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -177,7 +178,7 @@ class McpTestDialog(
     }
 
     private fun sendLastRecording() {
-        val dir = File(context.cacheDir, "voice_recordings")
+        val dir = StorageManager.getCacheSubdirectory(context, "voice_recordings")
         val latest =
             dir
                 .listFiles { file -> file.isFile && file.name.endsWith(".m4a") }
@@ -256,8 +257,7 @@ class McpTestDialog(
     private fun renderTtsOutcome(outcome: TtsOutcome) {
         when (outcome) {
             is TtsOutcome.Success -> {
-                val dir = File(context.cacheDir, "tts")
-                if (!dir.exists()) dir.mkdirs()
+                val dir = StorageManager.getCacheSubdirectory(context, "tts")
                 val file = File(dir, "tts-test.wav")
                 try {
                     file.writeBytes(outcome.result.audioBytes)
@@ -373,8 +373,7 @@ class McpTestDialog(
     }
 
     private fun copyTestAsset(): File? {
-        val dir = File(context.cacheDir, "vision")
-        if (!dir.exists()) dir.mkdirs()
+        val dir = StorageManager.getCacheSubdirectory(context, "vision")
         val file = File(dir, "mcp_test_image.jpg")
         return try {
             context.assets.open(VISION_TEST_ASSET).use { input ->

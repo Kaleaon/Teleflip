@@ -173,6 +173,63 @@ class StorageManagerTest {
     }
 
     @Test
+    fun testGetCacheDirectoryReturnsExistingDir() {
+        val dir = StorageManager.getCacheDirectory(context)
+        assertNotNull(dir)
+        assertTrue(dir.exists())
+        assertTrue(dir.isDirectory)
+    }
+
+    @Test
+    fun testGetCacheDirectoryInternalStaysInternal() {
+        StorageManager.setSelectedStorageType(context, StorageLocationType.INTERNAL)
+        assertEquals(StorageLocationType.INTERNAL, StorageManager.getSelectedStorageType(context))
+        assertEquals(context.cacheDir, StorageManager.getCacheDirectory(context))
+    }
+
+    @Test
+    fun testGetCacheDirectoryFallsBackToInternalWithoutSdCard() {
+        // Pref says SD but no SD card is present under Robolectric: the
+        // cache must fall back to the internal cacheDir, never crash.
+        context
+            .getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("pref_storage_location", "sd_card")
+            .apply()
+        StorageManager.invalidateCache()
+        assertEquals(StorageLocationType.INTERNAL, StorageManager.getSelectedStorageType(context))
+        assertEquals(context.cacheDir, StorageManager.getCacheDirectory(context))
+    }
+
+    @Test
+    fun testGetCacheSubdirectoryCreatesAndIsIdempotent() {
+        val first = StorageManager.getCacheSubdirectory(context, "tts")
+        assertTrue(first.exists())
+        assertTrue(first.isDirectory)
+        val second = StorageManager.getCacheSubdirectory(context, "tts")
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun testMigrateInternalCacheToMovesSeededFiles() {
+        val internal = context.cacheDir
+        val seedDir = File(internal, "tts")
+        seedDir.mkdirs()
+        val seed = File(seedDir, "seed.wav")
+        seed.writeText("seed")
+        val target = File(internal, "migration_target_${System.currentTimeMillis()}")
+        try {
+            val moved = migrateInternalCacheTo(internal, target)
+            assertTrue(moved >= 1)
+            assertTrue(File(target, "tts/seed.wav").exists())
+            assertFalse(seed.exists())
+        } finally {
+            target.deleteRecursively()
+            seedDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun testCopyMediaFiles() {
         val srcDir = File(context.cacheDir, "test_src_${System.currentTimeMillis()}")
         val dstDir = File(context.cacheDir, "test_dst_${System.currentTimeMillis()}")

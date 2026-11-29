@@ -2778,8 +2778,7 @@ class MainActivity : AppCompatActivity() {
         onDone: () -> Unit,
         onError: (String) -> Unit,
     ) {
-        val dir = File(cacheDir, "tts")
-        if (!dir.exists()) dir.mkdirs()
+        val dir = StorageManager.getCacheSubdirectory(this, "tts")
         val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
         try {
             file.writeBytes(result.audioBytes)
@@ -7412,6 +7411,7 @@ class MainActivity : AppCompatActivity() {
             showToast("Select 2–10 photos for an album", true)
             return
         }
+        val albumCacheDir = StorageManager.getCacheDirectory(this)
         lifecycleScope.launch {
             val files = mutableListOf<File>()
             try {
@@ -7419,7 +7419,7 @@ class MainActivity : AppCompatActivity() {
                     uris.forEach { uri ->
                         val mime = contentResolver.getType(uri).orEmpty()
                         require(mime.startsWith("image/")) { "Choose image files only" }
-                        val file = File.createTempFile("album_", ".image", cacheDir)
+                        val file = File.createTempFile("album_", ".image", albumCacheDir)
                         files.add(file)
                         val stream = contentResolver.openInputStream(uri) ?: error("Cannot read selected photo")
                         stream.use { source -> file.outputStream().use { target -> source.copyTo(target) } }
@@ -7459,7 +7459,7 @@ class MainActivity : AppCompatActivity() {
         val uri = result.data?.data ?: return
         val chat = activeChat ?: return
         try {
-            val tempFile = File(cacheDir, "upload_${System.currentTimeMillis()}.$ext")
+            val tempFile = File(StorageManager.getCacheDirectory(this), "upload_${System.currentTimeMillis()}.$ext")
             contentResolver.openInputStream(uri)?.use { input ->
                 tempFile.outputStream().use { output ->
                     input.copyTo(output)

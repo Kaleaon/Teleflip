@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.storage.StorageManager
 import java.io.File
 
 data class VoiceRecording(
@@ -47,8 +48,7 @@ class VoiceRecorder(private val context: Context) {
         if (isRecording) return false
 
         try {
-            val audioDir = File(context.cacheDir, "voice_recordings")
-            if (!audioDir.exists()) audioDir.mkdirs()
+            val audioDir = StorageManager.getCacheSubdirectory(context, "voice_recordings")
 
             val file = File(audioDir, "voice_${System.currentTimeMillis()}.m4a")
             currentFile = file
