@@ -5604,6 +5604,38 @@ class MainActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener { doSubmit() }
         btnConfig.setOnClickListener { showSettingsScreen() }
 
+        // Paste for the login fields: keypad phones have no long-press, so a
+        // copied phone number / verification code / password could not be
+        // entered at all. The button only appears when the input is visible
+        // and the clipboard holds text.
+        val btnPaste = view.findViewById<Button>(R.id.btn_paste_login)
+        val clipboardText =
+            (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                ?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+                .orEmpty()
+        val inputVisible = livLoginInput?.visibility == View.VISIBLE
+        btnPaste?.visibility = if (inputVisible && clipboardText.isNotBlank()) View.VISIBLE else View.GONE
+        btnPaste?.setOnClickListener {
+            val (digitsOnly, allowLeadingPlus) =
+                when (telegramManager.authState.value) {
+                    is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> true to false
+                    is AuthState.WaitPhoneNumber -> true to true
+                    else -> false to false
+                }
+            val pasted = com.teleflip.app.input.LoginPasteSanitizer.sanitize(clipboardText, digitsOnly, allowLeadingPlus)
+            if (pasted.isEmpty()) {
+                showToast("Clipboard has nothing to paste here", true)
+            } else {
+                etLoginInput?.requestFocus()
+                loginInputEngine?.insertText(pasted)
+                showToast("Pasted")
+            }
+        }
+
         updateLoginConnectionState(telegramManager.connectionState.value)
         updateLoginProgressState(telegramManager.isAuthQueryInProgress)
 
@@ -5698,8 +5730,16 @@ class MainActivity : AppCompatActivity() {
         val btnSim = findViewById<Button>(R.id.btn_use_sim_number) ?: return
         val btnConfig = findViewById<Button>(R.id.btn_config_credentials) ?: return
 
-        etInput.nextFocusDownId = R.id.btn_login_submit
-        btnSubmit.nextFocusUpId = R.id.liv_login_input
+        val btnPaste = findViewById<Button>(R.id.btn_paste_login)
+        if (btnPaste != null && btnPaste.visibility == View.VISIBLE) {
+            etInput.nextFocusDownId = R.id.btn_paste_login
+            btnPaste.nextFocusUpId = R.id.liv_login_input
+            btnPaste.nextFocusDownId = R.id.btn_login_submit
+            btnSubmit.nextFocusUpId = R.id.btn_paste_login
+        } else {
+            etInput.nextFocusDownId = R.id.btn_login_submit
+            btnSubmit.nextFocusUpId = R.id.liv_login_input
+        }
 
         var prevId = R.id.btn_login_submit
 
