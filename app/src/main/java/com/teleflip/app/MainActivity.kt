@@ -50,9 +50,12 @@ import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
+import com.teleflip.app.mcp.McpTranslateHelper
 import com.teleflip.app.mcp.McpTtsHelper
 import com.teleflip.app.mcp.McpVoiceInputHelper
 import com.teleflip.app.mcp.TranscribeOutcome
+import com.teleflip.app.mcp.TranslationOutcome
+import com.teleflip.app.mcp.TranslationResult
 import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.TtsResult
 import com.teleflip.app.mcp.TtsSource
@@ -60,6 +63,7 @@ import com.teleflip.app.mcp.TtsSourceSelector
 import com.teleflip.app.mcp.VisionOutcome
 import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -92,6 +96,7 @@ import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.McpImageDescriptionDialog
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
+import com.teleflip.app.ui.McpTranslationDialog
 import com.teleflip.app.ui.MediaPickerBottomSheetDialog
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
@@ -254,6 +259,7 @@ class MainActivity : AppCompatActivity() {
     private var ttsFile: File? = null
     private var ttsPlaying: Pair<Long, Long>? = null
     private var visionJob: Job? = null
+    private var translateJob: Job? = null
     private var deviceTts: DeviceTts? = null
     private var deviceTtsReady: Boolean? = null
     private var activeReplyMessage: MessageModel? = null
@@ -519,6 +525,8 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         visionJob?.cancel()
         visionJob = null
+        translateJob?.cancel()
+        translateJob = null
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
         voicePlayer.stop()
@@ -2880,7 +2888,54 @@ class MainActivity : AppCompatActivity() {
         ).show()
     }
 
-    /** Read free-standing text aloud (image descriptions; 5d later) — no message attached. */
+    /**
+     * Translate a selected message to English (Phase 5d). One in-flight
+     * translation: starting a second cancels the first. A failure shows
+     * the shared plain-language line; an unconfigured server also opens
+     * the settings dialog, mirroring the read-aloud / describe paths.
+     */
+    private fun translateMessage(msg: MessageModel) {
+        val text = McpTranslateHelper.selectTranslatableText(msg.text, msg.mediaCaption)
+        if (text == null) {
+            showToast(getString(R.string.mcp_translate_nothing), true)
+            return
+        }
+        if (McpTranslateHelper.isTooLong(text)) {
+            showToast(getString(R.string.mcp_translate_too_long), true)
+            return
+        }
+        val config = McpStorage.getConfig(this)
+        showToast(getString(R.string.mcp_translating))
+        translateJob?.cancel()
+        translateJob =
+            lifecycleScope.launch {
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        translateMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
+                    }
+                translateJob = null
+                when (outcome) {
+                    is TranslationOutcome.Success -> showTranslation(outcome.result)
+                    is TranslationOutcome.Failure -> {
+                        showToast(mcpFailureLine(outcome.failure), true)
+                        if (outcome.failure is McpFailure.NotConfigured) {
+                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
+                        }
+                    }
+                }
+            }
+    }
+
+    private fun showTranslation(result: TranslationResult) {
+        McpTranslationDialog(
+            this,
+            result,
+            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
+            onStopReading = { stopTts() },
+        ).show()
+    }
+
+    /** Read free-standing text aloud (image descriptions and translations) — no message attached. */
     private fun readTextAloud(
         text: String,
         onDone: () -> Unit = {},
@@ -4929,6 +4984,11 @@ class MainActivity : AppCompatActivity() {
             options.add(
                 MenuOption(options.size + 1, getString(R.string.mcp_read_aloud)) {
                     readMessageAloud(msg)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, getString(R.string.mcp_translate)) {
+                    translateMessage(msg)
                 },
             )
         }

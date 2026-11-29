@@ -88,4 +88,27 @@ class McpTestDialogTest {
         assertEquals(View.GONE, btnVision.visibility)
         dialog.dismiss()
     }
+
+    @Test
+    fun testTranslateButtonPresentWhenConfigured() {
+        val context = appContext()
+        val dialog = McpTestDialog(context, scope, McpConfig("https://example.com", "", true))
+        dialog.show()
+
+        val btnTranslate = dialog.findViewById<Button>(R.id.btn_mcp_translate_test)
+        assertEquals(View.VISIBLE, btnTranslate.visibility)
+        assertEquals(context.getString(R.string.mcp_translate_test), btnTranslate.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testTranslateButtonHiddenWhenNotConfigured() {
+        val context = appContext()
+        val dialog = McpTestDialog(context, scope, McpConfig("", "", false))
+        dialog.show()
+
+        val btnTranslate = dialog.findViewById<Button>(R.id.btn_mcp_translate_test)
+        assertEquals(View.GONE, btnTranslate.visibility)
+        dialog.dismiss()
+    }
 }

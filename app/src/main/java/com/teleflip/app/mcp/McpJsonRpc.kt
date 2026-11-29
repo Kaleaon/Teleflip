@@ -88,6 +88,7 @@ object McpJsonRpc {
     const val TOOL_TRANSCRIBE_AUDIO = "transcribe_audio"
     const val TOOL_SPEAK_TEXT = "speak_text"
     const val TOOL_DESCRIBE_IMAGE = "describe_image"
+    const val TOOL_TRANSLATE_TEXT = "translate_text"
 
     fun buildInitialize(id: Int): String =
         """{"jsonrpc":"2.0","id":$id,"method":"initialize","params":""" +
@@ -245,6 +246,33 @@ fun parseDescribeResult(result: JsonValue): VisionResult {
     return parseDescribeText(text)
 }
 
+/**
+ * Arguments object for `translate_text` (see the tool contract).
+ * Package-visible, next to [parseTranslateResult]: the object stays
+ * under detekt's function-count threshold, and the tests call this
+ * builder directly (the 5c pattern for `describe_image`).
+ */
+fun buildTranslateArguments(
+    text: String,
+    targetLanguage: String,
+): String = """{"text":${jsonString(text)},"target_language":${jsonString(targetLanguage)}}"""
+
+/**
+ * Read a `tools/call` result for `translate_text`: one `text` content
+ * block whose text is `{"translation", "source_language"}` JSON — or a
+ * bare translation (the STT/vision leniency, deliberately: a server
+ * returning a bare translation still works). Package-visible, next to
+ * [parseTranslateText]: the object stays under detekt's function-count
+ * threshold.
+ */
+fun parseTranslateResult(result: JsonValue): TranslationResult {
+    val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
+    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val text = extractToolText(obj)
+    if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = text)
+    return parseTranslateText(text)
+}
+
 private fun isTextBlock(value: JsonValue): Boolean {
     val obj = value as? JsonValue.JsonObject ?: return false
     return (obj.entries["type"] as? JsonValue.JsonString)?.value == "text"
@@ -279,6 +307,34 @@ private fun parseTranscriptText(text: String): SttResult {
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
+}
+
+/**
+ * Parse the JSON text of a `translate_text` result into [TranslationResult].
+ * A JSON `{"translation", "source_language"}` wins; otherwise the bare
+ * text *is* the translation. Throws [McpProtocolException] on a missing
+ * or blank translation — an empty translation is not a translation. A
+ * present-but-blank `source_language` reads as null.
+ */
+private fun parseTranslateText(text: String): TranslationResult {
+    val parsed =
+        try {
+            JsonParser(text).parse()
+        } catch (ignored: McpProtocolException) {
+            null
+        }
+    val obj = parsed as? JsonValue.JsonObject
+    if (obj != null) {
+        val translation =
+            (obj.entries["translation"] as? JsonValue.JsonString)?.value
+                ?: throw McpProtocolException("Translation is empty")
+        if (translation.isBlank()) throw McpProtocolException("Translation is empty")
+        val sourceLanguage =
+            (obj.entries["source_language"] as? JsonValue.JsonString)?.value?.takeIf { it.isNotBlank() }
+        return TranslationResult(translation = translation, sourceLanguage = sourceLanguage, isError = false, errorText = null)
+    }
+    if (text.isBlank()) throw McpProtocolException("Translation is empty")
+    return TranslationResult(translation = text, sourceLanguage = null, isError = false, errorText = null)
 }
 
 /**

@@ -73,4 +73,12 @@
     <string name="mcp_image_unreadable">Could not read this photo</string>
     <string name="mcp_image_too_large">Photo too large to send</string>
     <string name="mcp_image_description_title">Image description</string>
+    <string name="mcp_translate">🌐 Translate to English</string>
+    <string name="mcp_translating">Translating…</string>
+    <string name="mcp_translation_label">Translation:</string>
+    <string name="mcp_translate_test">Translate test sentence</string>
+    <string name="mcp_translate_nothing">Nothing to translate</string>
+    <string name="mcp_translate_too_long">Message too long to translate</string>
+    <string name="mcp_translation_title">Translation</string>
+    <string name="mcp_translated_from">Translated from %1$s</string>
 </resources>

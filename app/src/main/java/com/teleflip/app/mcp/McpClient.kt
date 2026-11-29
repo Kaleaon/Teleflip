@@ -66,6 +66,17 @@ sealed interface VisionOutcome {
     ) : VisionOutcome
 }
 
+/** The outcome of one [McpClient.translateText] call. Never throws. */
+sealed interface TranslationOutcome {
+    data class Success(
+        val result: TranslationResult,
+    ) : TranslationOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : TranslationOutcome
+}
+
 /** The parsed outcome of one `tools/call` round-trip, before tool-specific parsing. */
 private sealed interface ToolCallOutcome {
     data class Success(
@@ -131,8 +142,9 @@ class HttpUrlConnectionTransport : McpTransport {
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio], [speakText] and [describeImage] never throw:
- * transport and protocol failures come back as outcome failures.
+ * [transcribeAudio], [speakText], [describeImage] and [translateText]
+ * never throw: transport and protocol failures come back as outcome
+ * failures.
  */
 class McpClient(
     private val transport: McpTransport,
@@ -189,6 +201,23 @@ class McpClient(
             callDescribe(endpoint, headers, arguments)
         } catch (ignored: IOException) {
             VisionOutcome.Failure(McpFailure.Unreachable)
+        }
+    }
+
+    /** Send [text] to the `translate_text` tool; the reply carries an English translation. */
+    suspend fun translateText(
+        text: String,
+        targetLanguage: String = "en",
+    ): TranslationOutcome {
+        val (endpoint, headers) = prepareCall() ?: return TranslationOutcome.Failure(McpFailure.NotConfigured)
+        val arguments = buildTranslateArguments(text, targetLanguage)
+
+        return try {
+            val initFailure = initializeSession(endpoint, headers)
+            if (initFailure != null) return TranslationOutcome.Failure(initFailure)
+            callTranslate(endpoint, headers, arguments)
+        } catch (ignored: IOException) {
+            TranslationOutcome.Failure(McpFailure.Unreachable)
         }
     }
 
@@ -337,6 +366,30 @@ class McpClient(
                     VisionOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Image server could not describe that"))
                 } else {
                     VisionOutcome.Success(result)
+                }
+            }
+        }
+    }
+
+    /** The `tools/call` round-trip for `translate_text`, parsed to a translation. */
+    private suspend fun callTranslate(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+    ): TranslationOutcome {
+        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_TRANSLATE_TEXT, arguments)) {
+            is ToolCallOutcome.Failure -> TranslationOutcome.Failure(outcome.failure)
+            is ToolCallOutcome.Success -> {
+                val result =
+                    try {
+                        parseTranslateResult(outcome.result)
+                    } catch (e: McpProtocolException) {
+                        return TranslationOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
+                    }
+                if (result.isError) {
+                    TranslationOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Translation server could not translate that"))
+                } else {
+                    TranslationOutcome.Success(result)
                 }
             }
         }

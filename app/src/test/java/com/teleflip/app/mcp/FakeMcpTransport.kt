@@ -70,6 +70,20 @@ fun describeSuccessResponse(description: String = "a red house under a yellow su
     )
 }
 
+/** Canned `tools/call` success returning [translation] as JSON text, with [sourceLanguage] when given. */
+fun translateSuccessResponse(
+    translation: String = "Hello, how are you?",
+    sourceLanguage: String? = "es",
+): McpHttpResponse {
+    val languagePart = if (sourceLanguage == null) "" else ""","source_language":"$sourceLanguage""""
+    val text = McpJsonRpc.jsonEscape("""{"translation":"$translation"$languagePart}""")
+    return McpHttpResponse(
+        status = 200,
+        headers = emptyMap(),
+        body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$text"}]}}""",
+    )
+}
+
 /** A transport that answers the three-POST flow with a transcript. */
 fun successTransport(transcript: String = "hello world"): FakeMcpTransport =
     FakeMcpTransport { request ->

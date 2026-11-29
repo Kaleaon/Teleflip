@@ -12,12 +12,14 @@ import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.TranscribeOutcome
+import com.teleflip.app.mcp.TranslationOutcome
 import com.teleflip.app.mcp.TtsOutcome
 import com.teleflip.app.mcp.VisionOutcome
 import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.isTooLarge
 import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
+import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -59,12 +61,14 @@ class McpTestDialog(
     private var deviceTts: DeviceTts? = null
     private var deviceTtsPlaying = false
     private var visionJob: Job? = null
+    private var translateJob: Job? = null
 
     private var tvStatus: TextView? = null
     private var tvTranscript: TextView? = null
     private var btnRecord: Button? = null
     private var btnTtsTest: Button? = null
     private var btnTtsDeviceTest: Button? = null
+    private var btnTranslateTest: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,13 +82,14 @@ class McpTestDialog(
         btnTtsTest = findViewById(R.id.btn_mcp_tts_test)
         btnTtsDeviceTest = findViewById(R.id.btn_mcp_tts_device_test)
         val btnVisionTest = findViewById<Button>(R.id.btn_mcp_vision_test)
+        btnTranslateTest = findViewById(R.id.btn_mcp_translate_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnClose).forEach {
+        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnTranslateTest, btnClose).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
@@ -100,8 +105,10 @@ class McpTestDialog(
         btnTtsDeviceTest?.nextFocusUpId = R.id.btn_mcp_tts_test
         btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_vision_test
         btnVisionTest?.nextFocusUpId = R.id.btn_mcp_tts_device_test
-        btnVisionTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_vision_test
+        btnVisionTest?.nextFocusDownId = R.id.btn_mcp_translate_test
+        btnTranslateTest?.nextFocusUpId = R.id.btn_mcp_vision_test
+        btnTranslateTest?.nextFocusDownId = R.id.btn_mcp_close
+        btnClose?.nextFocusUpId = R.id.btn_mcp_translate_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -113,6 +120,7 @@ class McpTestDialog(
             btnTtsTest?.visibility = View.GONE
             btnTtsDeviceTest?.visibility = View.GONE
             btnVisionTest?.visibility = View.GONE
+            btnTranslateTest?.visibility = View.GONE
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
@@ -121,6 +129,7 @@ class McpTestDialog(
             btnTtsTest?.setOnClickListener { startTtsTest() }
             btnTtsDeviceTest?.setOnClickListener { startDeviceTtsTest() }
             btnVisionTest?.setOnClickListener { startVisionTest() }
+            btnTranslateTest?.setOnClickListener { startTranslateTest() }
             // On-device test button: shown only after a positive readiness
             // probe — same hidden-when-unusable pattern as the server button.
             val engine = DeviceTts(context)
@@ -398,6 +407,46 @@ class McpTestDialog(
         }
     }
 
+    /**
+     * Translation harness (Phase 5d): send the fixed Spanish test
+     * sentence to the `translate_text` tool and show the English
+     * translation. A second tap while one is in flight cancels the
+     * first. No recording, no asset — translation needs no media.
+     */
+    private fun startTranslateTest() {
+        tvStatus?.text = context.getString(R.string.mcp_translating)
+        val client = McpClient(HttpUrlConnectionTransport(), config)
+        translateJob?.cancel()
+        translateJob =
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) { translateMessageText(client, TRANSLATE_TEST_SENTENCE) }
+                renderTranslateOutcome(outcome)
+            }
+    }
+
+    private fun renderTranslateOutcome(outcome: TranslationOutcome) {
+        when (outcome) {
+            is TranslationOutcome.Success -> {
+                tvStatus?.text = "Done"
+                val result = outcome.result
+                val sourceLine =
+                    result.sourceLanguage?.let { "\n${context.getString(R.string.mcp_translated_from, translateLanguageName(it))}" }.orEmpty()
+                tvTranscript?.text = "${context.getString(R.string.mcp_translation_label)} ${result.translation}$sourceLine"
+                tvTranscript?.announceForAccessibility(result.translation)
+            }
+            is TranslationOutcome.Failure -> {
+                tvStatus?.text =
+                    when (val failure = outcome.failure) {
+                        McpFailure.NotConfigured -> context.getString(R.string.mcp_not_configured)
+                        McpFailure.Unreachable -> context.getString(R.string.mcp_server_unreachable)
+                        is McpFailure.ServerError -> "Server error (${failure.status})"
+                        is McpFailure.Protocol -> failure.message
+                        is McpFailure.ToolError -> failure.text
+                    }
+            }
+        }
+    }
+
     private fun formatElapsed(seconds: Int): String = "${seconds / SECONDS_PER_MINUTE}:${"%02d".format(seconds % SECONDS_PER_MINUTE)}"
 
     private fun updateSoftkeys() {
@@ -418,6 +467,8 @@ class McpTestDialog(
         sendJob?.cancel()
         visionJob?.cancel()
         visionJob = null
+        translateJob?.cancel()
+        translateJob = null
         stopTtsTest()
         stopDeviceTtsTest()
         deviceTts?.shutdown()
@@ -457,3 +508,6 @@ private const val TTS_TEST_SENTENCE = "Hello world, this is a test of the speech
 
 /** Bundled test photo for the vision harness (a small house scene). */
 private const val VISION_TEST_ASSET = "mcp_test_image.jpg"
+
+/** Fixed Spanish test sentence for the translation harness (ground truth: "Hello, how are you?"). */
+private const val TRANSLATE_TEST_SENTENCE = "Hola, ¿cómo estás?"
