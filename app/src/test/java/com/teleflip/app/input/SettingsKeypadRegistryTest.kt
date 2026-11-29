@@ -75,6 +75,11 @@ class SettingsKeypadRegistryTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("[#] abc", tvMode.text.toString())
 
+        // The settings screen pre-fills this field from the stored api_hash
+        // (TelegramManager falls back to BuildVars.APP_HASH), so clear it
+        // first: this test checks key routing, not the pre-fill.
+        etHash.setText("")
+
         // Dispatch key '2' to et_api_hash (multi-tap 'a')
         val handledDown2 = activity.dispatchKeyEvent(down2)
         activity.dispatchKeyEvent(up2)
