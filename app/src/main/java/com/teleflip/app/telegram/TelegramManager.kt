@@ -374,6 +374,11 @@ class TelegramManager(
         java.util.concurrent.ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>()
     private val downloadProgressSizes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
+    private val _downloadProgress = MutableStateFlow<Map<Int, DownloadProgress>>(emptyMap())
+    val downloadProgress: StateFlow<Map<Int, DownloadProgress>> = _downloadProgress.asStateFlow()
+    private val lastProgressEmittedAtMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val lastProgressEmittedPercent = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+
     private val _chatFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
     val chatFolders: StateFlow<List<ChatFolderModel>> = _chatFolders.asStateFlow()
 
@@ -4316,6 +4321,7 @@ class TelegramManager(
                     is TdApi.Error -> {
                         clearPendingDownload(fileId)
                         downloadProgressSizes.remove(fileId)
+                        removeDownloadProgress(fileId)
                         fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
                         reportOperationError("Media download failed: ${result.message}")
                     }
@@ -4324,6 +4330,7 @@ class TelegramManager(
         } catch (e: Exception) {
             clearPendingDownload(fileId)
             downloadProgressSizes.remove(fileId)
+            removeDownloadProgress(fileId)
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             reportOperationError(e.message ?: "Media download failed")
         }
@@ -6309,6 +6316,12 @@ class TelegramManager(
         }
     }
 
+    private fun removeDownloadProgress(fileId: Int) {
+        lastProgressEmittedAtMs.remove(fileId)
+        lastProgressEmittedPercent.remove(fileId)
+        _downloadProgress.update { it - fileId }
+    }
+
     private fun handleFileUpdate(file: TdApi.File) {
         fileUpdateListeners.forEach { listener ->
             try {
@@ -6322,6 +6335,7 @@ class TelegramManager(
         if (path != null) {
             downloadedFilePaths[file.id] = path
             downloadProgressSizes.remove(file.id)
+            removeDownloadProgress(file.id)
             clearPendingDownload(file.id)
             fileDownloadWaiters.remove(file.id)?.forEach { it.complete(path) }
         } else {
@@ -6331,6 +6345,14 @@ class TelegramManager(
                     val size = local.downloadedSize
                     downloadProgressSizes.compute(file.id) { _, old ->
                         if (old == null || size > old) size else old
+                    }
+                    val total = if (file.expectedSize > 0) file.expectedSize else file.size
+                    val percent = DownloadProgressFormatter.percentOf(size, total)
+                    val now = System.currentTimeMillis()
+                    if (shouldEmitProgress(now, lastProgressEmittedAtMs[file.id], lastProgressEmittedPercent[file.id], percent)) {
+                        lastProgressEmittedAtMs[file.id] = now
+                        lastProgressEmittedPercent[file.id] = percent
+                        _downloadProgress.update { it + (file.id to DownloadProgress(file.id, size, total, true)) }
                     }
                 }
             }

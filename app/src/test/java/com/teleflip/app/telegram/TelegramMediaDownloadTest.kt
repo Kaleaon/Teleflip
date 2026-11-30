@@ -94,8 +94,12 @@ class TelegramMediaDownloadTest {
     private fun progressFile(
         id: Int,
         downloadedSize: Long,
+        expectedSize: Long = 0L,
+        size: Long = 0L,
     ) = TdApi.File().apply {
         this.id = id
+        this.expectedSize = expectedSize
+        this.size = size
         local =
             TdApi.LocalFile().apply {
                 path = ""
@@ -332,6 +336,47 @@ class TelegramMediaDownloadTest {
         assertEquals(listOf(11), downloads.map { it.fileId })
         assertEquals(listOf(32), downloads.map { it.priority })
         assertTrue(pendingDownloadStore.contains("11"))
+    }
+
+    @Test
+    fun downloadProgressFlowEmitsThrottledProgress() {
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 1_258_291, expectedSize = 5_033_164)))
+        assertEquals(DownloadProgress(7, 1_258_291, 5_033_164, true), manager.downloadProgress.value[7])
+        // Same integer percent inside the throttle window: suppressed.
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 1_300_000, expectedSize = 5_033_164)))
+        assertEquals(1_258_291L, manager.downloadProgress.value[7]?.downloadedBytes)
+        // Percent changed: emitted even inside the window.
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 1_510_000, expectedSize = 5_033_164)))
+        assertEquals(1_510_000L, manager.downloadProgress.value[7]?.downloadedBytes)
+    }
+
+    @Test
+    fun downloadProgressFlowRemovesEntryOnCompletion() {
+        val actual = folder.newFile("done.jpg")
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 1_258_291, expectedSize = 5_033_164)))
+        assertTrue(manager.downloadProgress.value.containsKey(7))
+        manager.onResult(TdApi.UpdateFile(file(7, actual.path, true)))
+        assertFalse(manager.downloadProgress.value.containsKey(7))
+    }
+
+    @Test
+    fun downloadProgressFlowRemovesEntryOnError() {
+        doAnswer { invocation ->
+            invocation.getArgument<Client.ResultHandler>(1).onResult(TdApi.Error(400, "FILE_REFERENCE_EXPIRED"))
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 1_258_291, expectedSize = 5_033_164)))
+        assertTrue(manager.downloadProgress.value.containsKey(7))
+        manager.downloadFilePriority(7)
+        assertFalse(manager.downloadProgress.value.containsKey(7))
+    }
+
+    @Test
+    fun downloadProgressFallsBackToFileSizeWhenExpectedSizeIsZero() {
+        manager.onResult(TdApi.UpdateFile(progressFile(7, 500, size = 2_000)))
+        assertEquals(2_000L, manager.downloadProgress.value[7]?.totalBytes)
+        manager.onResult(TdApi.UpdateFile(progressFile(8, 500)))
+        assertEquals(0L, manager.downloadProgress.value[8]?.totalBytes)
     }
 
     @Test

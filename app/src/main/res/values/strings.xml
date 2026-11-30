@@ -70,6 +70,10 @@
     <string name="mcp_description_label">Description:</string>
     <string name="mcp_vision_test">Describe test photo</string>
     <string name="mcp_image_not_downloaded">Photo still downloading — try again in a moment</string>
+    <string name="download_progress_label">%1$s of %2$s · %3$d%%</string>
+    <string name="download_progress_unknown_total">%1$s downloaded</string>
+    <string name="download_progress_description">Downloading, %1$d percent, %2$s of %3$s</string>
+    <string name="download_progress_unknown_description">Downloading, %1$s downloaded</string>
     <string name="mcp_image_unreadable">Could not read this photo</string>
     <string name="mcp_image_too_large">Photo too large to send</string>
     <string name="mcp_image_description_title">Image description</string>

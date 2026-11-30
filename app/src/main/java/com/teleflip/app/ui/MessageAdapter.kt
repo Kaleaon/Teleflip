@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -26,6 +27,8 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.telegram.DownloadProgress
+import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
 import java.util.Locale
@@ -42,6 +45,7 @@ class MessageAdapter(
 ) : ListAdapter<MessageModel, MessageAdapter.MessageViewHolder>(MessageDiffCallback()) {
     companion object {
         const val PAYLOAD_PLAYBACK_STATE = "PAYLOAD_PLAYBACK_STATE"
+        const val PAYLOAD_DOWNLOAD_PROGRESS = "PAYLOAD_DOWNLOAD_PROGRESS"
         private val REDUNDANT_MEDIA_TAGS =
             setOf(
                 "📷 [Photo]",
@@ -56,6 +60,9 @@ class MessageAdapter(
 
     private var playingMessageId: Long? = null
     private var currentSpeed: Float = 1.0f
+
+    /** Latest download progress by file id; written on Main by MainActivity. */
+    var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
 
     private var attachedRecyclerView: RecyclerView? = null
 
@@ -196,6 +203,10 @@ class MessageAdapter(
                     holder.bindPlaybackState(getItem(position))
                     handled = true
                 }
+                if (payload == PAYLOAD_DOWNLOAD_PROGRESS) {
+                    holder.bindDownloadProgress(getItem(position), progressByFileId[getItem(position).mediaFileId])
+                    handled = true
+                }
             }
             if (!handled) {
                 super.onBindViewHolder(holder, position, payloads)
@@ -206,6 +217,7 @@ class MessageAdapter(
     override fun onViewRecycled(holder: MessageViewHolder) {
         super.onViewRecycled(holder)
         holder.clearImage()
+        holder.clearDownloadProgress()
         AccessibilityActionManager.clearActions(holder.itemView)
     }
 
@@ -218,6 +230,9 @@ class MessageAdapter(
         private val tvMedia: TextView = itemView.findViewById(R.id.tv_media_indicator)
         private val ivPhoto: ImageView = itemView.findViewById(R.id.iv_message_photo)
         private val tvStarBadge: TextView? = itemView.findViewById(R.id.tv_star_badge)
+        private val layoutDownloadProgress: LinearLayout? = itemView.findViewById(R.id.layout_download_progress)
+        private val pbDownload: ProgressBar? = itemView.findViewById(R.id.pb_download_progress)
+        private val tvDownloadProgress: TextView? = itemView.findViewById(R.id.tv_download_progress)
         private val tvText: TextView = itemView.findViewById(R.id.tv_message_text)
         private val btnTranscribe: TextView? = itemView.findViewById(R.id.btn_transcribe)
         private val tvTranscript: TextView? = itemView.findViewById(R.id.tv_transcript)
@@ -247,6 +262,43 @@ class MessageAdapter(
                         "🎤 [Voice Message] $icon"
                     }
             }
+        }
+
+        /**
+         * Download progress row (1.0.6c): visible only while the row's file is
+         * downloading (progress entry present, file not yet local). Never
+         * focusable — status, not an action. The payload path calls this alone
+         * so a progress tick never disturbs D-pad focus.
+         */
+        fun bindDownloadProgress(
+            message: MessageModel,
+            progress: DownloadProgress?,
+        ) {
+            val row = layoutDownloadProgress ?: return
+            if (progress == null || message.mediaFileId <= 0 || message.mediaFilePath != null) {
+                row.visibility = View.GONE
+                return
+            }
+            row.visibility = View.VISIBLE
+            val context = itemView.context
+            val downloaded = DownloadProgressFormatter.formatBytes(progress.downloadedBytes)
+            if (progress.totalBytes > 0) {
+                val percent = DownloadProgressFormatter.percentOf(progress.downloadedBytes, progress.totalBytes)
+                val total = DownloadProgressFormatter.formatBytes(progress.totalBytes)
+                pbDownload?.isIndeterminate = false
+                pbDownload?.max = 100
+                pbDownload?.progress = percent
+                tvDownloadProgress?.text = context.getString(R.string.download_progress_label, downloaded, total, percent)
+                row.contentDescription = context.getString(R.string.download_progress_description, percent, downloaded, total)
+            } else {
+                pbDownload?.isIndeterminate = true
+                tvDownloadProgress?.text = context.getString(R.string.download_progress_unknown_total, downloaded)
+                row.contentDescription = context.getString(R.string.download_progress_unknown_description, downloaded)
+            }
+        }
+
+        fun clearDownloadProgress() {
+            layoutDownloadProgress?.visibility = View.GONE
         }
 
         /**
@@ -692,6 +744,8 @@ class MessageAdapter(
             AccessibilityActionManager.bindActions(itemView, message) { actionId, item ->
                 onMessageAccessibilityAction?.invoke(actionId, item) ?: false
             }
+
+            bindDownloadProgress(message, progressByFileId[message.mediaFileId])
         }
 
         fun clearImage() {

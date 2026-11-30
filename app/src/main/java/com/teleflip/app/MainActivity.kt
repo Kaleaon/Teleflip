@@ -814,6 +814,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
+            telegramManager.downloadProgress.collect { progressMap ->
+                val adapter = messageAdapter ?: return@collect
+                val old = adapter.progressByFileId
+                adapter.progressByFileId = progressMap
+                if (currentScreen != Screen.CONVERSATION) return@collect
+                // A file id can appear in several messages (forwarded copies) —
+                // poke every matching row, and only rows whose entry changed.
+                val changedIds = (old.keys + progressMap.keys).filter { old[it] != progressMap[it] }
+                val list = adapter.currentList
+                for (fileId in changedIds) {
+                    list.forEachIndexed { index, message ->
+                        if (message.mediaFileId == fileId) {
+                            adapter.notifyItemChanged(index, MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS)
+                        }
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
             telegramManager.activeCall.collectLatest { call ->
                 if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
                     if (currentScreen == Screen.IN_CALL) {
