@@ -136,6 +136,20 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_vision_test"
+                android:nextFocusDown="@+id/btn_mcp_summarize_test"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_summarize_test"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="@string/mcp_summarize_test"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_translate_test"
                 android:nextFocusDown="@+id/btn_mcp_close"
                 android:layout_marginBottom="6dp" />
 
@@ -149,7 +163,7 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_translate_test"
+                android:nextFocusUp="@+id/btn_mcp_summarize_test"
                 android:layout_marginTop="4dp" />
 
         </LinearLayout>

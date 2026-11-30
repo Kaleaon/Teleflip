@@ -85,4 +85,11 @@
     <string name="mcp_translate_too_long">Message too long to translate</string>
     <string name="mcp_translation_title">Translation</string>
     <string name="mcp_translated_from">Translated from %1$s</string>
+    <string name="mcp_summarize">📝 Summarise</string>
+    <string name="mcp_summarizing">Summarising…</string>
+    <string name="mcp_summary_label">Summary:</string>
+    <string name="mcp_summarize_test">Summarise test message</string>
+    <string name="mcp_summarize_nothing">Nothing to summarise</string>
+    <string name="mcp_summarize_too_long">Message too long to summarise</string>
+    <string name="mcp_summary_title">Summary</string>
 </resources>

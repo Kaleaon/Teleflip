@@ -84,6 +84,16 @@ fun translateSuccessResponse(
     )
 }
 
+/** Canned `tools/call` success returning [summary] as JSON text. */
+fun summarizeSuccessResponse(summary: String = "TeleFlip is a keypad Telegram client."): McpHttpResponse {
+    val text = McpJsonRpc.jsonEscape("""{"summary":"$summary"}""")
+    return McpHttpResponse(
+        status = 200,
+        headers = emptyMap(),
+        body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$text"}]}}""",
+    )
+}
+
 /** A transport that answers the three-POST flow with a transcript. */
 fun successTransport(transcript: String = "hello world"): FakeMcpTransport =
     FakeMcpTransport { request ->

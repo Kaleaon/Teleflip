@@ -77,6 +77,17 @@ sealed interface TranslationOutcome {
     ) : TranslationOutcome
 }
 
+/** The outcome of one [McpClient.summarizeText] call. Never throws. */
+sealed interface SummarizeOutcome {
+    data class Success(
+        val result: SummaryResult,
+    ) : SummarizeOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : SummarizeOutcome
+}
+
 /** The parsed outcome of one `tools/call` round-trip, before tool-specific parsing. */
 private sealed interface ToolCallOutcome {
     data class Success(
@@ -142,9 +153,9 @@ class HttpUrlConnectionTransport : McpTransport {
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio], [speakText], [describeImage] and [translateText]
- * never throw: transport and protocol failures come back as outcome
- * failures.
+ * [transcribeAudio], [speakText], [describeImage], [translateText]
+ * and [summarizeText] never throw: transport and protocol failures come
+ * back as outcome failures.
  */
 class McpClient(
     private val transport: McpTransport,
@@ -218,6 +229,20 @@ class McpClient(
             callTranslate(endpoint, headers, arguments)
         } catch (ignored: IOException) {
             TranslationOutcome.Failure(McpFailure.Unreachable)
+        }
+    }
+
+    /** Send [text] to the `summarize_text` tool; the reply carries a short summary. */
+    suspend fun summarizeText(text: String): SummarizeOutcome {
+        val (endpoint, headers) = prepareCall() ?: return SummarizeOutcome.Failure(McpFailure.NotConfigured)
+        val arguments = buildSummarizeArguments(text)
+
+        return try {
+            val initFailure = initializeSession(endpoint, headers)
+            if (initFailure != null) return SummarizeOutcome.Failure(initFailure)
+            callSummarize(endpoint, headers, arguments)
+        } catch (ignored: IOException) {
+            SummarizeOutcome.Failure(McpFailure.Unreachable)
         }
     }
 
@@ -390,6 +415,30 @@ class McpClient(
                     TranslationOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Translation server could not translate that"))
                 } else {
                     TranslationOutcome.Success(result)
+                }
+            }
+        }
+    }
+
+    /** The `tools/call` round-trip for `summarize_text`, parsed to a summary. */
+    private suspend fun callSummarize(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+    ): SummarizeOutcome {
+        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_SUMMARIZE_TEXT, arguments)) {
+            is ToolCallOutcome.Failure -> SummarizeOutcome.Failure(outcome.failure)
+            is ToolCallOutcome.Success -> {
+                val result =
+                    try {
+                        parseSummarizeResult(outcome.result)
+                    } catch (e: McpProtocolException) {
+                        return SummarizeOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
+                    }
+                if (result.isError) {
+                    SummarizeOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Summary server could not summarise that"))
+                } else {
+                    SummarizeOutcome.Success(result)
                 }
             }
         }

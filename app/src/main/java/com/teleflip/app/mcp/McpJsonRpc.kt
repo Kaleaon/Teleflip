@@ -89,6 +89,7 @@ object McpJsonRpc {
     const val TOOL_SPEAK_TEXT = "speak_text"
     const val TOOL_DESCRIBE_IMAGE = "describe_image"
     const val TOOL_TRANSLATE_TEXT = "translate_text"
+    const val TOOL_SUMMARIZE_TEXT = "summarize_text"
 
     fun buildInitialize(id: Int): String =
         """{"jsonrpc":"2.0","id":$id,"method":"initialize","params":""" +
@@ -273,6 +274,29 @@ fun parseTranslateResult(result: JsonValue): TranslationResult {
     return parseTranslateText(text)
 }
 
+/**
+ * Arguments object for `summarize_text` (see the tool contract).
+ * Package-visible, next to [parseSummarizeResult]: the object stays
+ * under detekt's function-count threshold, and the tests call this
+ * builder directly (the 5c/5d pattern).
+ */
+fun buildSummarizeArguments(text: String): String = """{"text":${jsonString(text)}}"""
+
+/**
+ * Read a `tools/call` result for `summarize_text`: one `text` content
+ * block whose text is `{"summary"}` JSON — or a bare summary (the
+ * STT/vision/translate leniency, deliberately: a server returning a bare
+ * summary still works). Package-visible, next to [parseSummarizeText]:
+ * the object stays under detekt's function-count threshold.
+ */
+fun parseSummarizeResult(result: JsonValue): SummaryResult {
+    val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
+    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val text = extractToolText(obj)
+    if (isError) return SummaryResult(summary = "", isError = true, errorText = text)
+    return parseSummarizeText(text)
+}
+
 private fun isTextBlock(value: JsonValue): Boolean {
     val obj = value as? JsonValue.JsonObject ?: return false
     return (obj.entries["type"] as? JsonValue.JsonString)?.value == "text"
@@ -335,6 +359,31 @@ private fun parseTranslateText(text: String): TranslationResult {
     }
     if (text.isBlank()) throw McpProtocolException("Translation is empty")
     return TranslationResult(translation = text, sourceLanguage = null, isError = false, errorText = null)
+}
+
+/**
+ * Parse the JSON text of a `summarize_text` result into [SummaryResult].
+ * A JSON `{"summary"}` wins; otherwise the bare text *is* the summary.
+ * Throws [McpProtocolException] on a missing or blank summary — an empty
+ * summary is not a summary.
+ */
+private fun parseSummarizeText(text: String): SummaryResult {
+    val parsed =
+        try {
+            JsonParser(text).parse()
+        } catch (ignored: McpProtocolException) {
+            null
+        }
+    val obj = parsed as? JsonValue.JsonObject
+    if (obj != null) {
+        val summary =
+            (obj.entries["summary"] as? JsonValue.JsonString)?.value
+                ?: throw McpProtocolException("Summary is empty")
+        if (summary.isBlank()) throw McpProtocolException("Summary is empty")
+        return SummaryResult(summary = summary, isError = false, errorText = null)
+    }
+    if (text.isBlank()) throw McpProtocolException("Summary is empty")
+    return SummaryResult(summary = text, isError = false, errorText = null)
 }
 
 /**

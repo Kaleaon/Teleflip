@@ -11,6 +11,7 @@ import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
+import com.teleflip.app.mcp.SummarizeOutcome
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.mcp.TranslationOutcome
 import com.teleflip.app.mcp.TtsOutcome
@@ -18,6 +19,7 @@ import com.teleflip.app.mcp.VisionOutcome
 import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.isTooLarge
 import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.mcp.tools.summarizeMessageText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
 import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
@@ -63,6 +65,7 @@ class McpTestDialog(
     private var deviceTtsPlaying = false
     private var visionJob: Job? = null
     private var translateJob: Job? = null
+    private var summarizeJob: Job? = null
 
     private var tvStatus: TextView? = null
     private var tvTranscript: TextView? = null
@@ -70,6 +73,7 @@ class McpTestDialog(
     private var btnTtsTest: Button? = null
     private var btnTtsDeviceTest: Button? = null
     private var btnTranslateTest: Button? = null
+    private var btnSummarizeTest: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,13 +88,14 @@ class McpTestDialog(
         btnTtsDeviceTest = findViewById(R.id.btn_mcp_tts_device_test)
         val btnVisionTest = findViewById<Button>(R.id.btn_mcp_vision_test)
         btnTranslateTest = findViewById(R.id.btn_mcp_translate_test)
+        btnSummarizeTest = findViewById(R.id.btn_mcp_summarize_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnTranslateTest, btnClose).forEach {
+        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnTranslateTest, btnSummarizeTest, btnClose).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
@@ -108,8 +113,10 @@ class McpTestDialog(
         btnVisionTest?.nextFocusUpId = R.id.btn_mcp_tts_device_test
         btnVisionTest?.nextFocusDownId = R.id.btn_mcp_translate_test
         btnTranslateTest?.nextFocusUpId = R.id.btn_mcp_vision_test
-        btnTranslateTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_translate_test
+        btnTranslateTest?.nextFocusDownId = R.id.btn_mcp_summarize_test
+        btnSummarizeTest?.nextFocusUpId = R.id.btn_mcp_translate_test
+        btnSummarizeTest?.nextFocusDownId = R.id.btn_mcp_close
+        btnClose?.nextFocusUpId = R.id.btn_mcp_summarize_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -122,6 +129,7 @@ class McpTestDialog(
             btnTtsDeviceTest?.visibility = View.GONE
             btnVisionTest?.visibility = View.GONE
             btnTranslateTest?.visibility = View.GONE
+            btnSummarizeTest?.visibility = View.GONE
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
@@ -131,6 +139,7 @@ class McpTestDialog(
             btnTtsDeviceTest?.setOnClickListener { startDeviceTtsTest() }
             btnVisionTest?.setOnClickListener { startVisionTest() }
             btnTranslateTest?.setOnClickListener { startTranslateTest() }
+            btnSummarizeTest?.setOnClickListener { startSummarizeTest() }
             // On-device test button: shown only after a positive readiness
             // probe — same hidden-when-unusable pattern as the server button.
             val engine = DeviceTts(context)
@@ -446,6 +455,44 @@ class McpTestDialog(
         }
     }
 
+    /**
+     * Summarisation harness (Phase 5e): send the fixed TeleFlip passage
+     * to the `summarize_text` tool and show the summary. A second tap
+     * while one is in flight cancels the first. No recording, no asset —
+     * summarisation needs no media.
+     */
+    private fun startSummarizeTest() {
+        tvStatus?.text = context.getString(R.string.mcp_summarizing)
+        val client = McpClient(HttpUrlConnectionTransport(), config)
+        summarizeJob?.cancel()
+        summarizeJob =
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) { summarizeMessageText(client, SUMMARIZE_TEST_PASSAGE) }
+                renderSummarizeOutcome(outcome)
+            }
+    }
+
+    private fun renderSummarizeOutcome(outcome: SummarizeOutcome) {
+        when (outcome) {
+            is SummarizeOutcome.Success -> {
+                tvStatus?.text = "Done"
+                val summary = outcome.result.summary
+                tvTranscript?.text = "${context.getString(R.string.mcp_summary_label)} $summary"
+                tvTranscript?.announceForAccessibility(summary)
+            }
+            is SummarizeOutcome.Failure -> {
+                tvStatus?.text =
+                    when (val failure = outcome.failure) {
+                        McpFailure.NotConfigured -> context.getString(R.string.mcp_not_configured)
+                        McpFailure.Unreachable -> context.getString(R.string.mcp_server_unreachable)
+                        is McpFailure.ServerError -> "Server error (${failure.status})"
+                        is McpFailure.Protocol -> failure.message
+                        is McpFailure.ToolError -> failure.text
+                    }
+            }
+        }
+    }
+
     private fun formatElapsed(seconds: Int): String = "${seconds / SECONDS_PER_MINUTE}:${"%02d".format(seconds % SECONDS_PER_MINUTE)}"
 
     private fun updateSoftkeys() {
@@ -468,6 +515,8 @@ class McpTestDialog(
         visionJob = null
         translateJob?.cancel()
         translateJob = null
+        summarizeJob?.cancel()
+        summarizeJob = null
         stopTtsTest()
         stopDeviceTtsTest()
         deviceTts?.shutdown()
@@ -510,3 +559,17 @@ private const val VISION_TEST_ASSET = "mcp_test_image.jpg"
 
 /** Fixed Spanish test sentence for the translation harness (ground truth: "Hello, how are you?"). */
 private const val TRANSLATE_TEST_SENTENCE = "Hola, ¿cómo estás?"
+
+/**
+ * Fixed TeleFlip passage for the summarisation harness (ground-truth
+ * keywords: "flip" + "Telegram"). One topic, so any real summary keeps
+ * them.
+ */
+private const val SUMMARIZE_TEST_PASSAGE =
+    "TeleFlip is a Telegram client built for flip phones with keypads " +
+        "and no touchscreen. It runs on the Schok Classic, a small Android " +
+        "Go phone with a physical keypad and a 480 by 800 screen. Because " +
+        "the phone has no touchscreen, every screen is navigated with the " +
+        "D-pad and soft keys. Messages, voice notes, photos and calls all " +
+        "work through the keypad, and a speech server can read messages " +
+        "aloud or turn dictation into text."

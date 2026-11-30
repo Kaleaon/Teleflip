@@ -383,4 +383,57 @@ class McpClientTest {
             assertEquals(TranslationOutcome.Failure(McpFailure.ToolError("translation isn't set up on this server yet")), outcome)
         }
     }
+
+    @Test
+    fun testSummarizeTextRoundTrip() {
+        runBlocking {
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> summarizeSuccessResponse("TeleFlip is a keypad Telegram client.")
+                    }
+                }
+            val outcome = McpClient(transport, config).summarizeText("A long message about TeleFlip.")
+            val success = outcome as SummarizeOutcome.Success
+            assertEquals("TeleFlip is a keypad Telegram client.", success.result.summary)
+
+            assertEquals(3, transport.requests.size)
+            assertTrue(transport.requests[0].body.contains("\"method\":\"initialize\""))
+            assertTrue(transport.requests[1].body.contains("notifications/initialized"))
+            assertTrue(transport.requests[2].body.contains("summarize_text"))
+            assertEquals("sess-1", transport.requests[1].headers["Mcp-Session-Id"])
+            assertEquals("sess-1", transport.requests[2].headers["Mcp-Session-Id"])
+            assertEquals("https://example.com/mcp", transport.requests[0].url)
+        }
+    }
+
+    @Test
+    fun testSummarizeTextNotConfiguredShortCircuits() {
+        runBlocking {
+            val transport = successTransport()
+            val outcome = McpClient(transport, config.copy(enabled = false)).summarizeText("a message")
+            assertEquals(SummarizeOutcome.Failure(McpFailure.NotConfigured), outcome)
+            assertTrue(transport.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun testSummarizeTextMethodNotFoundExplainsTheServer() {
+        runBlocking {
+            val errorBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}"""
+            val transport =
+                FakeMcpTransport { request ->
+                    when {
+                        request.body.contains("\"method\":\"initialize\"") -> initializeResponse()
+                        request.body.contains("notifications/initialized") -> McpHttpResponse(200, emptyMap(), "")
+                        else -> McpHttpResponse(200, emptyMap(), errorBody)
+                    }
+                }
+            val outcome = McpClient(transport, config).summarizeText("a message")
+            val failure = (outcome as SummarizeOutcome.Failure).failure as McpFailure.ToolError
+            assertTrue(failure.text.contains("summarize_text"))
+        }
+    }
 }
