@@ -193,6 +193,50 @@ class TelegramManager(
     private val _contacts = MutableStateFlow<List<ContactModel>>(emptyList())
     val contacts: StateFlow<List<ContactModel>> = _contacts.asStateFlow()
 
+    // Live presence: TDLib reports status changes as updateUserStatus, which
+    // the dispatcher applies here. The map is the source of truth for "is
+    // this user online right now"; readers fall back to the cached User
+    // object for users whose status has never arrived live.
+    private val _userStatuses = MutableStateFlow<Map<Long, TdApi.UserStatus>>(emptyMap())
+    val userStatuses: StateFlow<Map<Long, TdApi.UserStatus>> = _userStatuses.asStateFlow()
+
+    /** Last status TDLib reported for [userId], from live updates or the user cache. */
+    fun getUserStatus(userId: Long): TdApi.UserStatus? = _userStatuses.value[userId] ?: userCache[userId]?.status
+
+    /**
+     * Apply a status TDLib reported for a user: keep the live map fresh and
+     * refresh the contacts entry, so online / last-seen never goes stale
+     * after the initial load.
+     */
+    fun applyUserStatus(
+        userId: Long,
+        status: TdApi.UserStatus?,
+    ) {
+        if (status == null) return
+        _userStatuses.update { it + (userId to status) }
+        val current = _contacts.value
+        val index = current.indexOfFirst { it.userId == userId }
+        if (index < 0) return
+        val old = current[index]
+        val newIsOnline = isUserOnline(status)
+        val newLastSeen = lastSeenMillis(status)
+        if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) return
+        val updated = current.toMutableList()
+        updated[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+        _contacts.value = updated
+    }
+
+    /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
+    fun refreshUserStatus(userId: Long) {
+        scope.launch {
+            val user =
+                withTimeoutOrNull(3000L) {
+                    sendQuery(TdApi.GetUser(userId))
+                } as? TdApi.User
+            if (user != null) updateUserCache(user)
+        }
+    }
+
     var syncContactsEnabled: Boolean
         get() = prefs.getBoolean("pref_sync_contacts", true)
         set(value) {
@@ -3675,7 +3719,7 @@ class TelegramManager(
                 for (uid in userIds) {
                     client.send(TdApi.GetUser(uid)) { uObj ->
                         if (uObj is TdApi.User) {
-                            val isOnline = uObj.status is TdApi.UserStatusOnline
+                            applyUserStatus(uObj.id, uObj.status)
                             contacts.add(
                                 ContactModel(
                                     userId = uObj.id,
@@ -3683,7 +3727,8 @@ class TelegramManager(
                                     lastName = uObj.lastName,
                                     phoneNumber = uObj.phoneNumber,
                                     username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                                    isOnline = isOnline,
+                                    isOnline = isUserOnline(uObj.status),
+                                    lastSeenMillis = lastSeenMillis(uObj.status),
                                 ),
                             )
                         }
@@ -4683,13 +4728,7 @@ class TelegramManager(
                     if (userObj != null) {
                         username = userObj.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" } ?: ""
                         phone = userObj.phoneNumber ?: ""
-                        statusText =
-                            when (userObj.status?.constructor) {
-                                TdApi.UserStatusOnline.CONSTRUCTOR -> "Online"
-                                TdApi.UserStatusOffline.CONSTRUCTOR -> "Offline"
-                                TdApi.UserStatusRecently.CONSTRUCTOR -> "Last seen recently"
-                                else -> "Offline"
-                            }
+                        statusText = userStatusText(userObj.status)
                     }
                     bio = fullInfo?.bio?.text ?: ""
                 } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
@@ -5284,6 +5323,10 @@ class TelegramManager(
                 val updateUser = obj as TdApi.UpdateUser
                 updateUserCache(updateUser.user)
             }
+            TdApi.UpdateUserStatus.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateUserStatus
+                applyUserStatus(update.userId, update.status)
+            }
             TdApi.User.CONSTRUCTOR -> {
                 val user = obj as TdApi.User
                 updateUserCache(user)
@@ -5600,6 +5643,7 @@ class TelegramManager(
 
     fun updateUserCache(user: TdApi.User) {
         userCache[user.id] = user
+        user.status?.let { applyUserStatus(user.id, it) }
         userSubscriberCache[user.id] = user.isPremium
         subscriberCache[user.id] = user.isPremium
         if (!user.phoneNumber.isNullOrBlank()) {

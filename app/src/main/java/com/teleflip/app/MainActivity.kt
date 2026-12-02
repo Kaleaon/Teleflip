@@ -91,6 +91,8 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.formatLastSeenMillis
+import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
@@ -259,6 +261,8 @@ class MainActivity : AppCompatActivity() {
     private var etComposeInput: EditText? = null
     private var composeInputEngine: KeypadInputEngine? = null
     private var draftSyncJob: Job? = null
+    private var conversationStatusJob: Job? = null
+    private var tvConvSubtitle: TextView? = null
     private var dictationJob: Job? = null
     private var dictationConfig: McpConfig? = null
     private var ttsJob: Job? = null
@@ -889,6 +893,9 @@ class MainActivity : AppCompatActivity() {
         commitActiveInputEngines()
         draftSyncJob?.cancel()
         draftSyncJob = null
+        conversationStatusJob?.cancel()
+        conversationStatusJob = null
+        tvConvSubtitle = null
         if (currentScreen == Screen.CONVERSATION && activeEditMessage == null) {
             activeChat?.let { chat ->
                 val currentDraft = etComposeInput?.text?.toString()?.trim().orEmpty()
@@ -1653,6 +1660,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Presence line for the conversation header. A direct chat shows the
+     * peer's real status ("Online", "Last seen yesterday at 21:30"); blank
+     * while the status is still unknown, filled in by
+     * [startConversationStatusUpdates] once TDLib answers.
+     */
+    private fun conversationStatusText(chat: ChatModel): String {
+        if (chat.chatType != ChatType.DIRECT) return ""
+        val userId = telegramManager.getDirectChatUserId(chat.id) ?: return ""
+        return telegramManager.getUserStatus(userId)?.let { userStatusText(it) } ?: ""
+    }
+
+    /**
+     * Keep the conversation header's presence line live while the chat is
+     * open: TDLib reports status changes via updateUserStatus, and a fresh
+     * fetch covers the first open when the peer is not cached yet.
+     */
+    private fun startConversationStatusUpdates(chat: ChatModel) {
+        conversationStatusJob?.cancel()
+        conversationStatusJob = null
+        if (chat.chatType != ChatType.DIRECT) return
+        val userId = telegramManager.getDirectChatUserId(chat.id) ?: return
+        conversationStatusJob =
+            lifecycleScope.launch {
+                telegramManager.userStatuses.collect { statuses ->
+                    val status = statuses[userId] ?: return@collect
+                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
+                        tvConvSubtitle?.text = userStatusText(status)
+                    }
+                }
+            }
+        telegramManager.refreshUserStatus(userId)
+    }
+
     private fun renderConversation(
         chat: ChatModel,
         targetMessageId: Long? = null,
@@ -1674,6 +1715,7 @@ class MainActivity : AppCompatActivity() {
         val tvConvStarBadge = view.findViewById<TextView>(R.id.tv_conv_star_badge)
         tvConvStarBadge?.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
         val subtitle = view.findViewById<TextView>(R.id.tv_conv_subtitle)
+        tvConvSubtitle = subtitle
         subtitle.text =
             when {
                 chat.isSecretChat -> {
@@ -1684,8 +1726,9 @@ class MainActivity : AppCompatActivity() {
                 chat.chatType == ChatType.CHANNEL -> "Channel"
                 chat.chatType == ChatType.GROUP -> "Group"
                 chat.chatType == ChatType.BOT -> "Bot"
-                else -> "online"
+                else -> conversationStatusText(chat)
             }
+        startConversationStatusUpdates(chat)
 
         val ivConvAvatar = view.findViewById<ImageView>(R.id.iv_conv_avatar)
         val tvConvAvatar = view.findViewById<TextView>(R.id.tv_conv_avatar)
@@ -3888,8 +3931,14 @@ class MainActivity : AppCompatActivity() {
                 val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
                 val statusIcon = if (contact.isOnline) "🟢" else "👤"
                 val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
+                val lastSeenSuffix =
+                    if (!contact.isOnline && contact.lastSeenMillis != null) {
+                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis)}"
+                    } else {
+                        ""
+                    }
                 options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet") {
+                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
                         val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
                         telegramManager.resolveAndCreateChat(query) { directChat, _ ->
                             if (directChat != null) openConversation(directChat)

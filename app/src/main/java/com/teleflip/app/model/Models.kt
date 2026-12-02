@@ -249,6 +249,8 @@ data class ContactModel(
     val phoneNumber: String,
     val username: String = "",
     val isOnline: Boolean = false,
+    /** Epoch millis of the last-seen moment for offline contacts, null when unknown or online. */
+    val lastSeenMillis: Long? = null,
 )
 
 data class UserProfileModel(
