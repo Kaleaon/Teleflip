@@ -92,4 +92,5 @@
     <string name="mcp_summarize_nothing">Nothing to summarise</string>
     <string name="mcp_summarize_too_long">Message too long to summarise</string>
     <string name="mcp_summary_title">Summary</string>
+    <string name="update_title">Update</string>
 </resources>
