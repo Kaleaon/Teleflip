@@ -116,7 +116,7 @@ class UpdateManager(
             try {
                 fetcher(updateJsonUrl)
             } catch (e: IOException) {
-                return UpdateState.Error("Could not check for updates — no connection")
+                return UpdateState.Error(NO_CONNECTION_ERROR)
             }
         val info =
             try {
@@ -177,6 +177,13 @@ class UpdateManager(
         }
 
     companion object {
+        /**
+         * Reason for a check that failed before any response arrived
+         * (transient: worth retrying). The daily worker retries on
+         * exactly this reason ([UpdateCheckPolicy]).
+         */
+        const val NO_CONNECTION_ERROR = "Could not check for updates — no connection"
+
         /** File name of the downloaded update APK under filesDir/update/. */
         const val UPDATE_FILE_NAME = "teleflip-update.apk"
 

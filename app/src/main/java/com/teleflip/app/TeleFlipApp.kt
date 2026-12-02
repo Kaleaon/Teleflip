@@ -13,6 +13,7 @@ import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.update.UpdateCheckWorker
 import org.telegram.messenger.ApplicationLoader
 
 class TeleFlipApp : Application() {
@@ -21,6 +22,9 @@ class TeleFlipApp : Application() {
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         NotificationHelper.ensureChannels(this)
+
+        // Daily self-update check (1.0.7): KEEP means one schedule only.
+        UpdateCheckWorker.enqueueDaily(this)
 
         val telegramManager = TelegramManager.getInstance(this)
         if (telegramManager.backgroundPushEnabled) {
