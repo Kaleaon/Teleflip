@@ -24,6 +24,7 @@ class VoicePlayer(private val context: Context) {
 
     private var progressRunnable: Runnable? = null
     private var currentOnStateChanged: ((PlayerState) -> Unit)? = null
+    private var currentOnProgress: ((currentMs: Int, totalMs: Int) -> Unit)? = null
 
     internal var audioManager: AudioManager? = null
     private val activeAudioManager: AudioManager?
@@ -177,6 +178,7 @@ class VoicePlayer(private val context: Context) {
         try {
             stop()
             currentOnStateChanged = onStateChanged
+            currentOnProgress = onProgress
             val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, path) ?: path
             val file = File(resolvedPath)
             val player =
@@ -264,12 +266,39 @@ class VoicePlayer(private val context: Context) {
         }
     }
 
+    /**
+     * Resume a paused voice note from where it left off. MediaPlayer keeps
+     * the position across pause(), so start() continues mid-message instead
+     * of restarting from zero. Returns false when there is nothing paused
+     * (or audio focus is refused) and the state stays PAUSED.
+     */
+    fun resume(): Boolean {
+        val player = mediaPlayer ?: return false
+        if (currentState != PlayerState.PAUSED) return false
+        return try {
+            if (!requestAudioFocus()) {
+                Log.e(tag, "Audio focus request denied on resume")
+                return false
+            }
+            player.start()
+            applyPlaybackSpeed()
+            currentState = PlayerState.PLAYING
+            currentOnStateChanged?.invoke(PlayerState.PLAYING)
+            startProgressTimer(currentOnProgress)
+            true
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to resume playback: ${e.message}")
+            false
+        }
+    }
+
     fun stop() {
         abandonAudioFocus()
         stopProgressTimer()
         val player = mediaPlayer
         mediaPlayer = null
         currentPlayingPath = null
+        currentOnProgress = null
 
         if (currentState != PlayerState.IDLE) {
             currentState = PlayerState.IDLE
@@ -295,7 +324,10 @@ class VoicePlayer(private val context: Context) {
         }
     }
 
-    fun isPlayingPath(path: String): Boolean {
-        return currentPlayingPath == path && mediaPlayer != null
-    }
+    fun isPlayingPath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null && currentState == PlayerState.PLAYING
+
+    fun isPausedPath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null && currentState == PlayerState.PAUSED
+
+    /** Playing or paused on this path — the player still holds the file. */
+    fun isActivePath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null
 }

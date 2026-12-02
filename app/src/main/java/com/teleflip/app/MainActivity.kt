@@ -2098,11 +2098,12 @@ class MainActivity : AppCompatActivity() {
             }
             MediaType.VOICE, MediaType.AUDIO -> {
                 val isPlaying = msg.mediaFilePath != null && voicePlayer.isPlayingPath(msg.mediaFilePath)
-                if (isPlaying) {
+                val isPaused = msg.mediaFilePath != null && voicePlayer.isPausedPath(msg.mediaFilePath)
+                if (isPlaying || isPaused) {
                     val speedText = String.format(Locale.US, "Speed %.1fx", voicePlayer.currentSpeed)
                     softkeyManager.update(
                         left = speedText,
-                        center = "Pause",
+                        center = if (isPlaying) "Pause" else "Resume",
                         right = "Back",
                         onLeft = {
                             voicePlayer.cyclePlaybackSpeed()
@@ -2393,31 +2394,57 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (voicePlayer.isPlayingPath(path)) {
-            voicePlayer.stop()
-            messageAdapter?.setPlayingMessageId(null)
+            // Pause keeps the position: the next tap resumes where it left
+            // off instead of restarting the note from zero.
+            voicePlayer.pause()
+            messageAdapter?.setPausedMessageId(msg.id)
             activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+        } else if (voicePlayer.isPausedPath(path)) {
+            resumePausedVoiceMessage(msg)
+        } else {
+            startVoiceMessagePlayback(msg, path)
+        }
+    }
+
+    /** Resume a paused note from its kept position; on failure clear the row. */
+    private fun resumePausedVoiceMessage(msg: MessageModel) {
+        val resumed = voicePlayer.resume()
+        if (!resumed) {
+            messageAdapter?.setPlayingMessageId(null)
+            messageAdapter?.setPausedMessageId(null)
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+            showToast("Unable to play audio recording", true)
         } else {
             messageAdapter?.setPlayingMessageId(msg.id, voicePlayer.currentSpeed)
-            val success =
-                voicePlayer.play(
-                    path = path,
-                    onError = {
-                        messageAdapter?.setPlayingMessageId(null)
-                        activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                        showToast("Unable to play audio recording", true)
-                    },
-                    onCompletion = {
-                        messageAdapter?.setPlayingMessageId(null)
-                        activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                    },
-                )
-            if (!success) {
-                messageAdapter?.setPlayingMessageId(null)
-                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                showToast("Unable to play audio recording", true)
-            } else {
-                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-            }
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+        }
+    }
+
+    /** Play a voice note from the start (nothing paused for this path). */
+    private fun startVoiceMessagePlayback(
+        msg: MessageModel,
+        path: String,
+    ) {
+        messageAdapter?.setPlayingMessageId(msg.id, voicePlayer.currentSpeed)
+        val success =
+            voicePlayer.play(
+                path = path,
+                onError = {
+                    messageAdapter?.setPlayingMessageId(null)
+                    activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                    showToast("Unable to play audio recording", true)
+                },
+                onCompletion = {
+                    messageAdapter?.setPlayingMessageId(null)
+                    activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                },
+            )
+        if (!success) {
+            messageAdapter?.setPlayingMessageId(null)
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+            showToast("Unable to play audio recording", true)
+        } else {
+            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
         }
     }
 
@@ -2894,7 +2921,7 @@ class MainActivity : AppCompatActivity() {
         ttsJob?.cancel()
         ttsJob = null
         val file = ttsFile
-        if (file != null && voicePlayer.isPlayingPath(file.absolutePath)) {
+        if (file != null && voicePlayer.isActivePath(file.absolutePath)) {
             voicePlayer.stop()
         }
         deviceTts?.stop()
@@ -5225,8 +5252,15 @@ class MainActivity : AppCompatActivity() {
 
         if (msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
             val isPlaying = msg.mediaFilePath != null && voicePlayer.isPlayingPath(msg.mediaFilePath)
+            val isPaused = msg.mediaFilePath != null && voicePlayer.isPausedPath(msg.mediaFilePath)
+            val voiceActionLabel =
+                when {
+                    isPlaying -> "Pause Voice Note"
+                    isPaused -> "Resume Voice Note"
+                    else -> "Play Voice Note"
+                }
             options.add(
-                MenuOption(options.size + 1, if (isPlaying) "Pause Voice Note" else "Play Voice Note") {
+                MenuOption(options.size + 1, voiceActionLabel) {
                     handlePlayVoiceMessage(msg)
                 },
             )
@@ -7148,6 +7182,12 @@ class MainActivity : AppCompatActivity() {
 
         // D-Pad Center / Enter Key
         if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
+            // A held Center key repeats DOWN events, and each repeat would
+            // re-run the softkey action — for a play/pause toggle that means
+            // one long press looks like two taps (play, then stop). Only the
+            // first DOWN of a press acts; repeats are swallowed. Same guard
+            // the Call key already has at the top of this function.
+            if (event.repeatCount > 0) return true
             if (voiceRecorder.isRecording()) {
                 activeChat?.let { stopRecordingFlow(it) }
                 return true

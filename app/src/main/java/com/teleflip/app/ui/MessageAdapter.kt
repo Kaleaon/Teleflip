@@ -59,6 +59,7 @@ class MessageAdapter(
     }
 
     private var playingMessageId: Long? = null
+    private var pausedMessageId: Long? = null
     private var currentSpeed: Float = 1.0f
 
     /** Latest download progress by file id; written on Main by MainActivity. */
@@ -138,28 +139,41 @@ class MessageAdapter(
         )
     }
 
+    private fun notifyPlaybackPositions(vararg ids: Long?) {
+        val seen = mutableSetOf<Int>()
+        for (id in ids) {
+            val pos = id?.let { getPositionForMessageId(it) } ?: -1
+            if (pos != -1 && seen.add(pos)) {
+                notifyItemChanged(pos, PAYLOAD_PLAYBACK_STATE)
+            }
+        }
+    }
+
     fun setPlayingMessageId(
         id: Long?,
         speed: Float = currentSpeed,
     ) {
         val previousId = playingMessageId
+        val previousPausedId = pausedMessageId
         playingMessageId = id
         currentSpeed = speed
+        // A note starting to play supersedes any paused one.
+        if (id != null) pausedMessageId = null
+        notifyPlaybackPositions(previousId, previousPausedId, id)
+    }
 
-        val previousPos = previousId?.let { getPositionForMessageId(it) } ?: -1
-        val currentPos = id?.let { getPositionForMessageId(it) } ?: -1
-
-        if (previousPos != -1) {
-            notifyItemChanged(previousPos, PAYLOAD_PLAYBACK_STATE)
-        }
-        if (currentPos != -1 && currentPos != previousPos) {
-            notifyItemChanged(currentPos, PAYLOAD_PLAYBACK_STATE)
-        }
+    /** Mark a voice note paused (position kept) or clear the paused mark. */
+    fun setPausedMessageId(id: Long?) {
+        val previousPausedId = pausedMessageId
+        val previousPlayingId = playingMessageId
+        pausedMessageId = id
+        if (id != null) playingMessageId = null
+        notifyPlaybackPositions(previousPausedId, previousPlayingId, id)
     }
 
     fun setPlaybackSpeed(speed: Float) {
         currentSpeed = speed
-        val activeId = playingMessageId ?: return
+        val activeId = playingMessageId ?: pausedMessageId ?: return
         val activePos = getPositionForMessageId(activeId)
         if (activePos != -1) {
             notifyItemChanged(activePos, PAYLOAD_PLAYBACK_STATE)
@@ -251,8 +265,14 @@ class MessageAdapter(
             if (message.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
                 tvMedia.visibility = View.VISIBLE
                 val isPlaying = (playingMessageId == message.id)
+                val isPaused = (pausedMessageId == message.id)
                 val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
-                val icon = if (isPlaying) "⏸ Playing ($speedStr)" else "▶ Play (${message.durationSeconds}s)"
+                val icon =
+                    when {
+                        isPlaying -> "⏸ Playing ($speedStr)"
+                        isPaused -> "⏸ Paused ($speedStr)"
+                        else -> "▶ Play (${message.durationSeconds}s)"
+                    }
                 tvMedia.text =
                     if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
                         mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
@@ -386,8 +406,14 @@ class MessageAdapter(
                 MediaType.VOICE, MediaType.AUDIO -> {
                     tvMedia.visibility = View.VISIBLE
                     val isPlaying = (playingMessageId == message.id)
+                    val isPaused = (pausedMessageId == message.id)
                     val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
-                    val icon = if (isPlaying) "⏸ Playing ($speedStr)" else "▶ Play (${message.durationSeconds}s)"
+                    val icon =
+                        when {
+                            isPlaying -> "⏸ Playing ($speedStr)"
+                            isPaused -> "⏸ Paused ($speedStr)"
+                            else -> "▶ Play (${message.durationSeconds}s)"
+                        }
                     tvMedia.text =
                         if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
                             mediaTextWithCaption("🎵 [Audio] ", message, " $icon")

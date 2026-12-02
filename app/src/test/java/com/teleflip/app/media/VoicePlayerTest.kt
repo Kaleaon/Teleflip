@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Build
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,8 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyFloat
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
@@ -176,6 +180,78 @@ class VoicePlayerTest {
         player.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
         verify(mockMediaPlayer).stop()
         assertEquals(PlayerState.IDLE, player.currentState)
+    }
+
+    @Test
+    fun testVoicePlayerPauseThenResumeKeepsPosition() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        player.mediaPlayer = mockMediaPlayer
+
+        player.pause()
+        assertEquals(PlayerState.PAUSED, player.currentState)
+        verify(mockMediaPlayer).pause()
+
+        // Resume continues from the paused position: start() with no seek,
+        // so the note picks up where it left off instead of restarting.
+        assertTrue(player.resume())
+        verify(mockMediaPlayer).start()
+        verify(mockMediaPlayer, never()).seekTo(anyInt())
+        assertEquals(PlayerState.PLAYING, player.currentState)
+    }
+
+    @Test
+    fun testVoicePlayerResumeWithNothingPausedReturnsFalse() {
+        val player = VoicePlayer(dummyContext())
+        assertFalse(player.resume())
+        assertEquals(PlayerState.IDLE, player.currentState)
+
+        // Paused state but no player left (stopped underneath): still false.
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        player.mediaPlayer = mockMediaPlayer
+        player.pause()
+        assertEquals(PlayerState.PAUSED, player.currentState)
+        player.mediaPlayer = null
+        assertFalse(player.resume())
+        assertEquals(PlayerState.PAUSED, player.currentState)
+    }
+
+    @Test
+    fun testVoicePlayerFocusLossPauseThenResume() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        player.mediaPlayer = mockMediaPlayer
+
+        // Transient focus loss pauses (as before); the next tap resumes
+        // from the same spot instead of the toggle stopping the note.
+        player.audioFocusChangeListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(PlayerState.PAUSED, player.currentState)
+
+        assertTrue(player.resume())
+        verify(mockMediaPlayer).start()
+        assertEquals(PlayerState.PLAYING, player.currentState)
+    }
+
+    @Test
+    fun testVoicePlayerPausedPathIsNotPlayingPath() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        player.mediaPlayer = mockMediaPlayer
+
+        // No path is loaded, so neither query matches anything.
+        assertFalse(player.isPlayingPath("/fake/path.m4a"))
+        assertFalse(player.isPausedPath("/fake/path.m4a"))
+        assertFalse(player.isActivePath("/fake/path.m4a"))
     }
 
     private fun dummyContext(): Context {
