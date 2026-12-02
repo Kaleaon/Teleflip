@@ -268,6 +268,18 @@
             android:focusable="true"
             android:layout_marginBottom="14dp" />
 
+        <!-- Check for Updates Button (1.0.7 self-update) -->
+        <Button
+            android:id="@+id/btn_check_updates"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🔄 Check for Updates"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="14dp" />
+
         <!-- Save Button -->
         <Button
             android:id="@+id/btn_save_config"

@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.BuildConfig
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
@@ -117,7 +118,15 @@ import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TelegramFeatureMenus
+import com.teleflip.app.ui.UpdateDialog
 import com.teleflip.app.ui.loadCircularAvatarOrFallback
+import com.teleflip.app.update.PackageManagerSignerChecker
+import com.teleflip.app.update.SystemUpdateInstaller
+import com.teleflip.app.update.UpdateCheck
+import com.teleflip.app.update.UpdateManager
+import com.teleflip.app.update.UpdateState
+import com.teleflip.app.update.UpdateStore
+import com.teleflip.app.update.unknownAppSourcesIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -299,6 +308,10 @@ class MainActivity : AppCompatActivity() {
 
     // Settings State
     private val settingsInputEngines = mutableMapOf<Int, KeypadInputEngine>()
+
+    // Self-update State (1.0.7): the daily worker's pending-update prompt
+    // shows once per launch, never on every return to the chat list.
+    private var pendingUpdatePromptShown = false
 
     // Passcode Lock State
     internal var passcodeEntry: String = ""
@@ -588,6 +601,7 @@ class MainActivity : AppCompatActivity() {
                             } else {
                                 showChatListScreen()
                             }
+                            maybeShowPendingUpdatePrompt()
                         }
                     }
                 }
@@ -6102,6 +6116,94 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
+    // ---- Self-update (1.0.7, Phase 1.0.7 spec §2 / §4) ----
+
+    private fun updateManager(): UpdateManager =
+        UpdateManager(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            signerChecker = PackageManagerSignerChecker(this),
+            installer = SystemUpdateInstaller(this),
+        )
+
+    /**
+     * The dialog the manual check and the launch prompt share: the
+     * caller drives the UpdateManager and renders each state; LSK /
+     * Center downloads or installs, RSK / Back dismisses (Later).
+     * Installing clears the worker's pending record — the update is
+     * in the system installer's hands, so the next launch must not
+     * re-prompt for the version just installed.
+     */
+    private fun newUpdateDialog(manager: UpdateManager): UpdateDialog {
+        var dialog: UpdateDialog? = null
+        dialog =
+            UpdateDialog(
+                context = this,
+                onDownload = { info ->
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val result =
+                            manager.downloadUpdate(
+                                info,
+                                UpdateManager.targetFile(filesDir),
+                            ) { state -> dialog?.render(state) }
+                        withContext(Dispatchers.Main) {
+                            dialog?.render(result)
+                        }
+                    }
+                },
+                onInstall = { apkFile ->
+                    val result = manager.installUpdate(apkFile)
+                    dialog?.render(result)
+                    if (result is UpdateState.Installing) {
+                        UpdateStore.clearPendingUpdate(this)
+                    }
+                },
+                onOpenUnknownSources = {
+                    startActivity(unknownAppSourcesIntent(this))
+                },
+            )
+        return requireNotNull(dialog)
+    }
+
+    /**
+     * Shows the daily worker's pending update once per launch, on
+     * the chat list the login lands on. Nothing when there is no
+     * record, the record is stale, or the version is not newer than
+     * the installed one. Tapping Later leaves the record in place —
+     * the next launch offers the same update again.
+     */
+    private fun maybeShowPendingUpdatePrompt() {
+        if (pendingUpdatePromptShown) return
+        pendingUpdatePromptShown = true
+        val info = UpdateStore.pendingUpdate(this) ?: return
+        if (!UpdateCheck.isUpdateAvailable(info, BuildConfig.VERSION_CODE)) return
+        val dialog = newUpdateDialog(updateManager())
+        dialog.show()
+        dialog.render(UpdateState.UpdateAvailable(info))
+    }
+
+    /**
+     * Manual "Check for Updates" from Settings: runs the live check
+     * on a background thread and renders the result — the prompt when
+     * an update exists, "You're up to date" when there is none, the
+     * plain-language reason on a failed check. Up-to-date also drops
+     * a stale pending record so the launch prompt stays quiet.
+     */
+    private fun runManualUpdateCheck() {
+        val manager = updateManager()
+        val dialog = newUpdateDialog(manager)
+        dialog.show()
+        dialog.render(UpdateState.Checking)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val state = manager.checkForUpdates()
+            withContext(Dispatchers.Main) {
+                dialog.render(state)
+                if (state is UpdateState.UpToDate) {
+                    UpdateStore.clearPendingUpdate(this@MainActivity)
+                }
+            }
+        }
+    }
+
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
             renderSettingsScreen()
@@ -6135,6 +6237,7 @@ class MainActivity : AppCompatActivity() {
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
+        val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
         val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
@@ -6240,6 +6343,11 @@ class MainActivity : AppCompatActivity() {
                 showToast("Cleared media cache ($mb MB freed)")
             }
         }
+
+        // 1.0.7 self-update: manual check from Settings. The label shows
+        // the installed version so Joe can see what he is running.
+        btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
+        btnCheckUpdates?.setOnClickListener { runManualUpdateCheck() }
 
         fun updateBgPushLabel(enabled: Boolean) {
             btnBgPush?.text =
