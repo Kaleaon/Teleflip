@@ -38,6 +38,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -100,6 +101,7 @@ import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
+import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.McpImageDescriptionDialog
@@ -521,6 +523,27 @@ class MainActivity : AppCompatActivity() {
                 }
             navigateTo(targetScreen, restorationAction)
         }
+        reopenActiveChatIfReturning()
+    }
+
+    /**
+     * Returning to the foreground with a conversation open: the chat was
+     * closed in onStop, so re-open it. (When locked, the
+     * passcode-restoration path above re-renders the conversation, which
+     * re-opens it.)
+     */
+    private fun reopenActiveChatIfReturning() {
+        if (PasscodeManager.isLocked(this) || currentScreen != Screen.CONVERSATION) return
+        activeChat?.let { telegramManager.openChat(it.id) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Messages that arrived while backgrounded produce no fresh
+        // collector emission on return, so re-mark what is now visibly
+        // open. markVisibleConversationRead re-checks the gate: nothing
+        // is marked unless the conversation is current and resumed.
+        markVisibleConversationRead()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -558,6 +581,12 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         cancelActiveVoiceOperations()
         PasscodeManager.onAppBackgrounded()
+        // The conversation is no longer on screen: close the TDLib chat
+        // so its open state — and the read marking that rides on it —
+        // does not linger while the app is backgrounded (Joe-reported
+        // 1.0.7 bug (d): phantom read receipts). Re-opened in onStart
+        // when the user returns to the conversation.
+        activeChat?.let { telegramManager.closeChat(it.id) }
     }
 
     override fun onDestroy() {
@@ -838,10 +867,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         updatePinnedMessageBanner(chat, list)
-                        val unread = list.filter { !it.isOutbound }.map { it.id }.toLongArray()
-                        if (unread.isNotEmpty()) {
-                            telegramManager.markMessagesAsRead(chat.id, unread)
-                        }
+                        markVisibleConversationRead()
                         if (list.size in 1..9) {
                             val oldestId = list.first().id
                             if (oldestId != 0L && oldestId != lastAutoLoadedOldestMsgId) {
@@ -1688,6 +1714,36 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         telegramManager.refreshUserStatus(userId)
+    }
+
+    /**
+     * Mark the open conversation's unread messages as read — but only
+     * when the conversation is actually on screen in a resumed
+     * activity (ChatReadGate). Called from the messages collector on
+     * every emission and from onResume for messages that arrived while
+     * backgrounded. Joe-reported 1.0.7 bug (d): without the resumed
+     * check, the collector marked messages read while the app was
+     * backgrounded with a conversation open.
+     */
+    private fun markVisibleConversationRead() {
+        val chat = activeChat ?: return
+        val mayMarkRead =
+            ChatReadGate.shouldMarkAsRead(
+                isConversationScreen = currentScreen == Screen.CONVERSATION,
+                isActivityResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            )
+        if (!mayMarkRead) return
+        val rawList = telegramManager.messages.value[chat.id] ?: return
+        val list =
+            if (chat.isForum && chat.activeTopicId != 0L) {
+                rawList.filter { it.messageThreadId == 0L || it.messageThreadId == chat.activeTopicId }
+            } else {
+                rawList
+            }
+        val unread = list.filter { !it.isOutbound }.map { it.id }.toLongArray()
+        if (unread.isNotEmpty()) {
+            telegramManager.markMessagesAsRead(chat.id, unread)
+        }
     }
 
     private fun renderConversation(

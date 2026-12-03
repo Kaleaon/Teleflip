@@ -1548,7 +1548,9 @@ class TelegramManager(
         val chatMsgs = _messages.value[chatId] ?: emptyList()
         val unreadIds = chatMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()
         if (unreadIds.isNotEmpty()) {
-            markMessagesAsRead(chatId, unreadIds)
+            // Explicit user action from the chat-list menu on a closed
+            // chat: force-read is correct here (see markMessagesAsRead).
+            markMessagesAsRead(chatId, unreadIds, forceRead = true)
         }
         synchronized(chatMap) {
             val existing = chatMap[chatId]
@@ -4408,14 +4410,22 @@ class TelegramManager(
 
     // =========================================================================
     // Telegram API ToS §1.4 Compliance: Read receipts
-    // Messages must be marked as read when viewed — no "ghost mode"
+    // Messages must be marked as read when viewed — no "ghost mode".
+    // forceRead defaults to false: TDLib then marks read only when the
+    // chat is actually open (source null guesses from the open state).
+    // Only the explicit "Mark as Read" menu action passes true, because
+    // that chat is closed (the user is on the chat list) and the mark is
+    // deliberate. Joe-reported 1.0.7 bug (d): the automatic paths used
+    // to force-read unconditionally, so a backgrounded conversation
+    // marked every incoming message read while Joe was not looking.
     // =========================================================================
     fun markMessagesAsRead(
         chatId: Long,
         messageIds: LongArray,
+        forceRead: Boolean = false,
     ) {
         if (messageIds.isEmpty()) return
-        tdClient?.send(TdApi.ViewMessages(chatId, messageIds, null, true), this)
+        tdClient?.send(TdApi.ViewMessages(chatId, messageIds, null, forceRead), this)
     }
 
     // =========================================================================
