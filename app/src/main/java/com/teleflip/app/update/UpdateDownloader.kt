@@ -60,9 +60,10 @@ object UpdateDownloader {
      * the server honours Range.
      *
      * `urlValidator` defaults to the spec §2 trust rule (HTTPS on
-     * github.com / objects.githubusercontent.com) and is re-checked on
-     * the final URL after redirects, so a redirect can never smuggle in
-     * another host. `connectionFactory` defaults to `URL.openConnection`
+     * github.com / release-assets.githubusercontent.com /
+     * objects.githubusercontent.com) and is re-checked on the final
+     * URL after redirects, so a redirect can never smuggle in another
+     * host. `connectionFactory` defaults to `URL.openConnection`
      * and exists only so plain-JUnit tests can substitute a stub
      * connection — JVM-originated localhost TCP is intercepted in this
      * VM's sandbox, so tests cannot run against a live local server.

@@ -54,6 +54,17 @@ class UpdateCheckTest {
     }
 
     @Test
+    fun parseReleaseAssetsHostIsAllowed() {
+        val json =
+            validJson.replace(
+                "github.com/Kaleaon/Teleflip/releases/download/v1.0.7/TeleFlip-1.0.7.apk",
+                "release-assets.githubusercontent.com/abc123/TeleFlip-1.0.7.apk",
+            )
+        val info = UpdateCheck.parseUpdateJson(json)
+        assertTrue(info.apkUrl.contains("release-assets.githubusercontent.com"))
+    }
+
+    @Test
     fun updateAvailableWhenNewer() {
         val info = UpdateCheck.parseUpdateJson(validJson)
         assertTrue(UpdateCheck.isUpdateAvailable(info, 7))
@@ -172,9 +183,11 @@ class UpdateCheckTest {
     fun allowedHostsOnly() {
         assertTrue(UpdateCheck.isAllowedApkUrl("https://github.com/a/b.apk"))
         assertTrue(UpdateCheck.isAllowedApkUrl("https://objects.githubusercontent.com/a/b.apk"))
+        assertTrue(UpdateCheck.isAllowedApkUrl("https://release-assets.githubusercontent.com/a/b.apk"))
         assertFalse(UpdateCheck.isAllowedApkUrl("http://github.com/a/b.apk"))
         assertFalse(UpdateCheck.isAllowedApkUrl("https://evil.example.com/a.apk"))
         assertFalse(UpdateCheck.isAllowedApkUrl("https://github.com.evil.example.com/a.apk"))
+        assertFalse(UpdateCheck.isAllowedApkUrl("https://release-assets.githubusercontent.com.evil.example.com/a.apk"))
         assertFalse(UpdateCheck.isAllowedApkUrl("ftp://github.com/a/b.apk"))
     }
 }

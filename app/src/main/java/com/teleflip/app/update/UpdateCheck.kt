@@ -18,9 +18,11 @@ package com.teleflip.app.update
  * grow a note or a changelog later without breaking old clients.
  *
  * Trust rule (spec §2): an apkUrl is only ever honoured when it is HTTPS
- * on github.com or objects.githubusercontent.com — the two hosts a
- * Kaleaon/Teleflip release asset can come from. Anything else is a
- * malformed update, never a download source.
+ * on one of three hosts — github.com (the releases/download URL in
+ * update.json), release-assets.githubusercontent.com (where that URL
+ * 302-redirects for the real asset), or objects.githubusercontent.com
+ * (the API asset route). Anything else is a malformed update, never a
+ * download source.
  */
 
 /** One parsed update.json document. `sizeBytes` is null when unstated. */
@@ -43,7 +45,8 @@ object UpdateCheck {
         "https://raw.githubusercontent.com/Kaleaon/Teleflip/main/update.json"
 
     /** The only hosts an update APK may ever be downloaded from. */
-    private val ALLOWED_APK_HOSTS = setOf("github.com", "objects.githubusercontent.com")
+    private val ALLOWED_APK_HOSTS =
+        setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 
     /** True when the published version is newer than the installed one. */
     fun isUpdateAvailable(
@@ -101,7 +104,7 @@ object UpdateCheck {
         )
     }
 
-    /** HTTPS on github.com or objects.githubusercontent.com, nothing else. */
+    /** HTTPS on github.com, release-assets.githubusercontent.com or objects.githubusercontent.com. */
     fun isAllowedApkUrl(url: String): Boolean {
         val rest = url.removePrefix("https://")
         if (rest == url) return false

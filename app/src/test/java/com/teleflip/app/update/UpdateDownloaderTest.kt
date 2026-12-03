@@ -204,6 +204,32 @@ class UpdateDownloaderTest {
         assertTrue(!target.exists())
     }
 
+    @Test
+    fun acceptsRedirectToReleaseAssetsHost() {
+        val target = File(tempDir, "update.apk")
+        // The stub's URL is the post-redirect URL: GitHub's
+        // releases/download link 302-redirects to this host, so the
+        // default trust rule must accept it or no real release asset
+        // could ever download.
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("https://release-assets.githubusercontent.com/abc/TeleFlip-1.0.8.apk"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = content,
+            )
+        val result =
+            UpdateDownloader.download(
+                apkUrl = "https://github.com/Kaleaon/Teleflip/releases/download/v1.0.8/TeleFlip-1.0.8.apk",
+                targetFile = target,
+                onProgress = {},
+                connectionFactory = { fake },
+            )
+        val success = result as UpdateDownloadResult.Success
+        assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
+        assertTrue(content.contentEquals(target.readBytes()))
+    }
+
     private fun download(
         target: File,
         progress: MutableList<UpdateDownloadProgress> = mutableListOf(),
