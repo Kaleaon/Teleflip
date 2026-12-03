@@ -1677,6 +1677,14 @@ class MainActivity : AppCompatActivity() {
         chat: ChatModel,
         targetMessageId: Long? = null,
     ) {
+        // Joe-reported 1.0.7 bug (e): tapping a notification didn't
+        // clear it. The notification's own auto-cancel is defeated
+        // whenever a TDLib replay re-posts it after the tap, so opening
+        // the chat cancels its notification outright — this is the one
+        // funnel every open path runs through (chat list, notification
+        // tap, deep link, passcode restore), so it also covers the
+        // cold-start race where the replay lands before the open.
+        NotificationHelper.cancelMessageNotification(this, chat.id)
         navigateTo(Screen.CONVERSATION) {
             renderConversation(chat, targetMessageId)
         }

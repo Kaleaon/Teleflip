@@ -49,6 +49,7 @@ import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ProxyStorage
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.ui.ChatNotificationGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +265,22 @@ class TelegramManager(
     @Volatile private var callRequestPending = false
 
     @Volatile private var cancelCallRequest = false
+
+    /**
+     * Id of the chat currently open on screen (0 = none). Mirrors the
+     * TDLib open-chat state MainActivity drives via [openChat] /
+     * [closeChat]: set when a conversation is rendered, cleared when
+     * Joe leaves it or the app backgrounds. Joe-reported 1.0.7 bug
+     * (e): a message notification must never post for this chat — a
+     * TDLib replay on (re)connect would otherwise re-post the
+     * notification for the chat Joe just opened from a tap.
+     */
+    @Volatile
+    private var openChatId: Long = 0L
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getOpenChatIdForTesting(): Long = openChatId
+
     val hasOngoingCall: Boolean get() = callRequestPending || _activeCall.value?.state?.let { it != CallState.ERROR && it != CallState.DISCARDED } == true
     private val callTransportDelegate =
         lazy {
@@ -3783,11 +3800,13 @@ class TelegramManager(
     // Required so that last-seen/online statuses are reported correctly
     // =========================================================================
     fun openChat(chatId: Long) {
+        openChatId = chatId
         if (synchronized(chatMap) { chatMap[chatId]?.isMarkedUnread == true }) markChatUnread(chatId, false) { }
         tdClient?.send(TdApi.OpenChat(chatId), this)
     }
 
     fun closeChat(chatId: Long) {
+        if (openChatId == chatId) openChatId = 0L
         tdClient?.send(TdApi.CloseChat(chatId), this)
     }
 
@@ -6484,65 +6503,117 @@ class TelegramManager(
         val alreadyPresent = _messages.value[msg.chatId].orEmpty().any { it.id == msg.id }
         val model = toMessageModel(msg)
         appendMessage(msg.chatId, model)
-        if (!alreadyPresent && !msg.isOutgoing && backgroundPushEnabled) {
-            val targetChat = chatMap[msg.chatId]
-            val cachedSettings = chatNotificationSettingsCache[msg.chatId]
-            if (targetChat == null && cachedSettings == null) {
-                val client = tdClient
-                if (client != null) {
-                    client.send(TdApi.GetChat(msg.chatId)) { obj ->
-                        if (obj is TdApi.Chat) {
-                            val settings = obj.notificationSettings
-                            if (settings != null) {
-                                chatNotificationSettingsCache[msg.chatId] = settings
-                                val isMuted = isNotificationSettingsMuted(settings, ChatType.DIRECT)
-                                persistChatMuted(msg.chatId, isMuted)
-                                if (!isMuted) {
-                                    NotificationHelper.showIncomingMessageNotification(
-                                        context = context,
-                                        chatId = msg.chatId,
-                                        chatTitle = obj.title.ifBlank { "Telegram" },
-                                        senderName = model.senderName,
-                                        messageText = model.text,
-                                    )
-                                }
-                            } else if (!isChatMuted(msg.chatId)) {
-                                NotificationHelper.showIncomingMessageNotification(
-                                    context = context,
-                                    chatId = msg.chatId,
-                                    chatTitle = obj.title.ifBlank { "Telegram" },
-                                    senderName = model.senderName,
-                                    messageText = model.text,
-                                )
-                            }
-                        } else {
-                            if (!isChatMuted(msg.chatId)) {
-                                NotificationHelper.showIncomingMessageNotification(
-                                    context = context,
-                                    chatId = msg.chatId,
-                                    chatTitle = "Telegram",
-                                    senderName = model.senderName,
-                                    messageText = model.text,
-                                )
-                            }
-                        }
-                    }
-                    return
+        // Joe-reported 1.0.7 bug (e): never notify for the chat Joe is
+        // currently looking at. A TDLib replay on (re)connect would
+        // otherwise re-post the notification for the chat he just
+        // opened from a tap, and a message arriving while he reads the
+        // chat would sit in the shade until cleared by hand.
+        if (!ChatNotificationGate.shouldPostMessageNotification(
+                chatId = msg.chatId,
+                openChatId = openChatId,
+                alreadyPresent = alreadyPresent,
+                isOutgoing = msg.isOutgoing,
+                backgroundPushEnabled = backgroundPushEnabled,
+                isMuted = isChatMuted(msg.chatId),
+            )
+        ) {
+            return
+        }
+        val targetChat = chatMap[msg.chatId]
+        val cachedSettings = chatNotificationSettingsCache[msg.chatId]
+        if (targetChat == null && cachedSettings == null) {
+            val client = tdClient
+            if (client != null) {
+                client.send(TdApi.GetChat(msg.chatId)) { obj ->
+                    handleUnknownChatNotification(obj, msg, model)
                 }
+                return
             }
-            if (!isChatMuted(msg.chatId)) {
-                val chatTitle = targetChat?.title ?: "Telegram"
-                NotificationHelper.showIncomingMessageNotification(
-                    context = context,
+        }
+        if (!isChatMuted(msg.chatId)) {
+            val chatTitle = targetChat?.title ?: "Telegram"
+            postMessageNotification(
+                chatId = msg.chatId,
+                chatTitle = chatTitle,
+                senderName = model.senderName,
+                messageText = model.text,
+                isSoundMuted = isChatSoundMuted(msg.chatId),
+                customSoundUri = getChatSoundUri(msg.chatId),
+            )
+        }
+    }
+
+    /**
+     * Notification decision for a message from a chat whose settings
+     * the app has never seen: fetches them via GetChat and posts only
+     * when they say the chat is not muted — and, re-checked here at
+     * post time, only when Joe is not looking at the chat (the
+     * round-trip is async; the chat may have opened meanwhile).
+     * Split out of handleIncomingMessage so that function stays under
+     * the detekt cyclomatic-complexity threshold.
+     */
+    private fun handleUnknownChatNotification(
+        obj: TdApi.Object,
+        msg: TdApi.Message,
+        model: MessageModel,
+    ) {
+        if (obj is TdApi.Chat) {
+            val settings = obj.notificationSettings
+            if (settings != null) {
+                chatNotificationSettingsCache[msg.chatId] = settings
+                val isMuted = isNotificationSettingsMuted(settings, ChatType.DIRECT)
+                persistChatMuted(msg.chatId, isMuted)
+                if (!isMuted) {
+                    postMessageNotification(
+                        chatId = msg.chatId,
+                        chatTitle = obj.title.ifBlank { "Telegram" },
+                        senderName = model.senderName,
+                        messageText = model.text,
+                    )
+                }
+            } else if (!isChatMuted(msg.chatId)) {
+                postMessageNotification(
                     chatId = msg.chatId,
-                    chatTitle = chatTitle,
+                    chatTitle = obj.title.ifBlank { "Telegram" },
                     senderName = model.senderName,
                     messageText = model.text,
-                    isSoundMuted = isChatSoundMuted(msg.chatId),
-                    customSoundUri = getChatSoundUri(msg.chatId),
+                )
+            }
+        } else {
+            if (!isChatMuted(msg.chatId)) {
+                postMessageNotification(
+                    chatId = msg.chatId,
+                    chatTitle = "Telegram",
+                    senderName = model.senderName,
+                    messageText = model.text,
                 )
             }
         }
+    }
+
+    /**
+     * Single post site for incoming-message notifications. Re-checks
+     * the open-chat gate at post time: the GetChat callback above is
+     * async, and the chat may have opened mid-round-trip.
+     */
+    private fun postMessageNotification(
+        chatId: Long,
+        chatTitle: String,
+        senderName: String,
+        messageText: String,
+        isSoundMuted: Boolean = false,
+        customSoundUri: String? = null,
+    ) {
+        if (chatId == openChatId) return
+        NotificationHelper.showIncomingMessageNotification(
+            context = context,
+            chatId = chatId,
+            chatTitle = chatTitle,
+            senderName = senderName,
+            messageText = messageText,
+            isSoundMuted = isSoundMuted,
+            customSoundUri = customSoundUri,
+        )
     }
 
     private fun handleMessagesList(msgs: Array<TdApi.Message>) {
