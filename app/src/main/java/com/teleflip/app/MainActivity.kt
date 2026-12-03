@@ -117,6 +117,7 @@ import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.SymbolsDialog
+import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.UpdateDialog
 import com.teleflip.app.ui.loadCircularAvatarOrFallback
@@ -1194,12 +1195,8 @@ class MainActivity : AppCompatActivity() {
                         applyChatFilterAndDebounce(null, foldersMode = true)
                     }
 
-                    setOnFocusChangeListener { _, hasFocus ->
-                        if (hasFocus) {
-                            activeFolderFilter = folder.title
-                            applyChatFilterAndDebounce(null, foldersMode = true)
-                        }
-                    }
+                    // No OnFocusChangeListener here either (1.0.8 bug (i)):
+                    // focus gain must not change the filter — see setupTabs.
                 }
 
             val lp =
@@ -1273,43 +1270,14 @@ class MainActivity : AppCompatActivity() {
             applyChatFilterAndDebounce(null, archivedMode = true)
         }
 
-        tabAll?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(null)
-            }
-        }
-        tabDirect?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(ChatType.DIRECT)
-            }
-        }
-        tabGroups?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(ChatType.GROUP)
-            }
-        }
-        tabChannels?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(ChatType.CHANNEL)
-            }
-        }
-        tabBots?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(ChatType.BOT)
-            }
-        }
-        tabFolders?.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) applyChatFilterAndDebounce(null, foldersMode = true) }
-        tabArchived?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(null, archivedMode = true)
-            }
-        }
+        // Deliberately NO OnFocusChangeListener on any tab (Joe-reported
+        // 1.0.8 bug (i)): a tab gaining focus must not change the filter.
+        // Cycling the filter from the list swaps the list contents, the
+        // focused chat item is detached by the DiffUtil swap, and the
+        // framework restores focus onto a tab — the old listeners then
+        // re-applied that tab's filter (in practice All) and the view
+        // snapped straight back. Only explicit actions change the filter:
+        // click above, Center, and cycleTabs in dispatchKeyEvent.
     }
 
     private fun showFolderFilterMenu() {
@@ -7631,27 +7599,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
-        val totalTabs = 7
         val currentIndex =
-            when {
-                isArchivedTabSelected -> 6
-                isFoldersTabSelected -> 5
-                currentChatTypeFilter == ChatType.BOT -> 4
-                currentChatTypeFilter == ChatType.CHANNEL -> 3
-                currentChatTypeFilter == ChatType.GROUP -> 2
-                currentChatTypeFilter == ChatType.DIRECT -> 1
-                else -> 0
-            }
-        val nextIndex = (currentIndex + direction + totalTabs) % totalTabs
-        when (nextIndex) {
-            0 -> applyChatFilterAndDebounce(null)
-            1 -> applyChatFilterAndDebounce(ChatType.DIRECT)
-            2 -> applyChatFilterAndDebounce(ChatType.GROUP)
-            3 -> applyChatFilterAndDebounce(ChatType.CHANNEL)
-            4 -> applyChatFilterAndDebounce(ChatType.BOT)
-            5 -> applyChatFilterAndDebounce(null, foldersMode = true)
-            6 -> applyChatFilterAndDebounce(null, archivedMode = true)
-        }
+            TabCycle.indexFor(currentChatTypeFilter, isArchivedTabSelected, isFoldersTabSelected)
+        val selection = TabCycle.selectionForIndex(TabCycle.nextIndex(currentIndex, direction))
+        applyChatFilterAndDebounce(
+            selection.filter,
+            archivedMode = selection.archivedMode,
+            foldersMode = selection.foldersMode,
+        )
     }
 
     private fun pickPhotoAlbum(chat: ChatModel) {
