@@ -2,6 +2,7 @@ package com.teleflip.app.update
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -232,6 +233,137 @@ class UpdateDownloaderTest {
     }
 
     @Test
+    fun shortStreamReturnsIncompleteAndKeepsPartial() {
+        val target = File(tempDir, "update.apk")
+        // The server advertises the full length, then the stream ends
+        // early: a truncated download must never look like a success
+        // the SHA-256 gate would then delete.
+        val shortBody = content.copyOfRange(0, PARTIAL_SIZE)
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = shortBody,
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        val incomplete = result as UpdateDownloadResult.Incomplete
+        assertTrue(incomplete.reason.contains("stopped short"))
+        assertEquals(PARTIAL_SIZE.toLong(), target.length())
+        assertTrue(shortBody.contentEquals(target.readBytes()))
+        // The identity record was written when the download started,
+        // so the next attempt can resume this partial.
+        assertTrue(UpdateDownloader.identityFileFor(target).exists())
+    }
+
+    @Test
+    fun stalePartialWithoutIdentityIsDiscarded() {
+        val target = File(tempDir, "update.apk")
+        // A partial left by an older build carries no identity
+        // record: resuming it would splice old bytes onto the new
+        // APK, so it is discarded and the download starts from zero.
+        target.writeBytes(content.copyOfRange(0, PARTIAL_SIZE))
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = content,
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        val success = result as UpdateDownloadResult.Success
+        assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
+        assertTrue(content.contentEquals(target.readBytes()))
+        assertNull(fake.getRequestProperty("Range"))
+        assertEquals(
+            "$BASE_URL/apk\n$SHA_HEX\n$FILE_SIZE",
+            UpdateDownloader.identityFileFor(target).readText(),
+        )
+    }
+
+    @Test
+    fun partialWithMismatchedIdentityIsDiscarded() {
+        val target = File(tempDir, "update.apk")
+        target.writeBytes(content.copyOfRange(0, PARTIAL_SIZE))
+        UpdateDownloader.identityFileFor(target).writeText(
+            "$BASE_URL/apk\n${"0".repeat(64)}\n$FILE_SIZE",
+        )
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = content,
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        val success = result as UpdateDownloadResult.Success
+        assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
+        assertTrue(content.contentEquals(target.readBytes()))
+        assertNull(fake.getRequestProperty("Range"))
+    }
+
+    @Test
+    fun partialWithMatchingIdentityResumes() {
+        val target = File(tempDir, "update.apk")
+        target.writeBytes(content.copyOfRange(0, PARTIAL_SIZE))
+        UpdateDownloader.identityFileFor(target).writeText(
+            "$BASE_URL/apk\n$SHA_HEX\n$FILE_SIZE",
+        )
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = HttpURLConnection.HTTP_PARTIAL,
+                length = (FILE_SIZE - PARTIAL_SIZE).toLong(),
+                body = content.copyOfRange(PARTIAL_SIZE, FILE_SIZE),
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        val success = result as UpdateDownloadResult.Success
+        assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
+        assertTrue(content.contentEquals(target.readBytes()))
+        assertEquals("bytes=$PARTIAL_SIZE-", fake.getRequestProperty("Range"))
+    }
+
+    @Test
+    fun oversizedPartialIsDiscarded() {
+        val target = File(tempDir, "update.apk")
+        target.writeBytes(content + ByteArray(EXTRA_BYTES))
+        UpdateDownloader.identityFileFor(target).writeText(
+            "$BASE_URL/apk\n$SHA_HEX\n$FILE_SIZE",
+        )
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = content,
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        val success = result as UpdateDownloadResult.Success
+        assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
+        assertTrue(content.contentEquals(target.readBytes()))
+        assertNull(fake.getRequestProperty("Range"))
+    }
+
+    @Test
+    fun rangeNotSatisfiableShortOfExpectedSizeIsIncomplete() {
+        val target = File(tempDir, "update.apk")
+        target.writeBytes(content.copyOfRange(0, PARTIAL_SIZE))
+        UpdateDownloader.identityFileFor(target).writeText(
+            "$BASE_URL/apk\n$SHA_HEX\n$FILE_SIZE",
+        )
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/apk"),
+                code = 416,
+                length = -1L,
+                body = ByteArray(0),
+            )
+        val result = download(target, connection = fake, expected = expectedInfo())
+        assertTrue(result is UpdateDownloadResult.Incomplete)
+        assertEquals(PARTIAL_SIZE.toLong(), target.length())
+    }
+
+    @Test
     fun cancelledBeforeStartWritesNothing() {
         val target = File(tempDir, "update.apk")
         val result =
@@ -280,10 +412,20 @@ class UpdateDownloaderTest {
         assertTrue(progress.none { it.downloadedBytes == FILE_SIZE.toLong() })
     }
 
+    private fun expectedInfo(): UpdateInfo =
+        UpdateInfo(
+            versionCode = 8,
+            versionName = "1.0.8",
+            apkUrl = "$BASE_URL/apk",
+            sha256 = SHA_HEX,
+            sizeBytes = FILE_SIZE.toLong(),
+        )
+
     private fun download(
         target: File,
         progress: MutableList<UpdateDownloadProgress> = mutableListOf(),
         connection: FakeHttpURLConnection? = null,
+        expected: UpdateInfo? = null,
     ): UpdateDownloadResult {
         val fake =
             connection ?: FakeHttpURLConnection(
@@ -298,6 +440,7 @@ class UpdateDownloaderTest {
             onProgress = { progress.add(it) },
             urlValidator = { url -> url.startsWith("$BASE_URL/") },
             connectionFactory = { fake },
+            expected = expected,
         )
     }
 
@@ -331,5 +474,6 @@ class UpdateDownloaderTest {
         const val FILE_SIZE = 100_000
         const val PARTIAL_SIZE = 40_000
         const val EXTRA_BYTES = 100
+        const val SHA_HEX = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
     }
 }

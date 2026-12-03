@@ -21,6 +21,18 @@ import java.net.URL
  * reports plainly, never offers install. installUpdate() hands the
  * verified file to the system installer through the seam.
  *
+ * Robustness (1.0.7 bug (h)): a download that fails or stops short
+ * is retried up to [MAX_DOWNLOAD_ATTEMPTS] times, resuming the kept
+ * partial each time — a flaky connection no longer ends the flow on
+ * the first drop. A short file never reaches the SHA-256 gate: the
+ * gate would fail and delete the partial the next attempt could have
+ * resumed, which is exactly the "checksum mismatch deletes every
+ * download attempt" Joe reported. Only a file of the full expected
+ * length that still fails the hash is deleted, because its bytes are
+ * genuinely wrong. The downloader's identity sidecar (see
+ * [UpdateDownloader]) keeps a stale partial from an older version
+ * from resuming into a hybrid file.
+ *
  * Nothing here touches the UI or a thread: the caller (dialog or
  * worker) runs these on a background thread and renders the
  * UpdateState values. No auto-download, no auto-install — the user
@@ -108,6 +120,11 @@ fun interface UpdateInstaller {
  * between the two verify gates. A cancelled download returns
  * [UpdateState.Cancelled], keeps the partial file for Range resume,
  * and never runs a verify gate on a partial file.
+ *
+ * Retries: a failed or incomplete download is retried up to
+ * `maxDownloadAttempts` times, with a short pause between attempts
+ * (`retrySleeper`, `Thread.sleep` in production, a no-op in tests).
+ * Cancellation is never retried.
  */
 class UpdateManager(
     private val currentVersionCode: Int,
@@ -116,15 +133,23 @@ class UpdateManager(
     private val updateJsonUrl: String = UpdateCheck.UPDATE_JSON_URL,
     private val fetcher: (String) -> String = ::fetchUpdateJsonText,
     private val downloader: (
-        String,
+        UpdateInfo,
         File,
         (UpdateDownloadProgress) -> Unit,
         () -> Boolean,
     ) -> UpdateDownloadResult =
-        { url, file, onProgress, isCancelled ->
-            UpdateDownloader.download(url, file, onProgress, isCancelled = isCancelled)
+        { info, file, onProgress, isCancelled ->
+            UpdateDownloader.download(
+                info.apkUrl,
+                file,
+                onProgress,
+                isCancelled = isCancelled,
+                expected = info,
+            )
         },
     private val shaVerifier: (File, String) -> Boolean = UpdateVerifier::verifySha256,
+    private val maxDownloadAttempts: Int = MAX_DOWNLOAD_ATTEMPTS,
+    private val retrySleeper: (Long) -> Unit = Thread::sleep,
 ) {
     /**
      * Fetches update.json and compares its versionCode with the
@@ -156,11 +181,17 @@ class UpdateManager(
      * Downloads `info`'s APK into `targetFile`, then runs both gates.
      * Progress is reported through `onState` as
      * [UpdateState.Downloading], then [UpdateState.Verifying].
-     * A download failure keeps the partial file for the next attempt
-     * (Range resume); a SHA-256 or signer failure deletes the file
-     * and returns [UpdateState.Error] — never an install offer.
-     * A cancelled download returns [UpdateState.Cancelled]: the
-     * partial file is kept for resume and neither gate runs on it.
+     * A download failure or a download that stops short is retried
+     * up to [MAX_DOWNLOAD_ATTEMPTS] times, resuming the kept partial
+     * each time; only after the last attempt does it report an error
+     * — and the partial is still kept, so Joe's next tap resumes it
+     * instead of starting over. A SHA-256 or signer failure deletes
+     * the file and returns [UpdateState.Error] — never an install
+     * offer — but only after the size check below has confirmed the
+     * file is actually complete: a short file is never deleted for
+     * failing a hash it could not pass. A cancelled download returns
+     * [UpdateState.Cancelled]: the partial file is kept for resume
+     * and neither gate runs on it.
      */
     fun downloadUpdate(
         info: UpdateInfo,
@@ -168,16 +199,9 @@ class UpdateManager(
         isCancelled: () -> Boolean = { false },
         onState: (UpdateState) -> Unit = {},
     ): UpdateState {
-        val result =
-            downloader(info.apkUrl, targetFile, { progress ->
-                onState(UpdateState.Downloading(progress))
-            }, isCancelled)
+        val result = downloadWithRetries(info, targetFile, isCancelled, onState)
         if (result is UpdateDownloadResult.Cancelled) {
             return UpdateState.Cancelled
-        }
-        val failure = result as? UpdateDownloadResult.Failed
-        if (failure != null) {
-            return UpdateState.Error(failure.reason)
         }
         // Cancelled after the last byte landed but before verify: do
         // not spend the gates on a file Joe has already walked away
@@ -185,19 +209,71 @@ class UpdateManager(
         if (isCancelled()) {
             return UpdateState.Cancelled
         }
+        val failed = result as? UpdateDownloadResult.Failed
+        if (failed != null) {
+            return UpdateState.Error(failed.reason)
+        }
+        if (result is UpdateDownloadResult.Incomplete) {
+            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR)
+        }
         onState(UpdateState.Verifying)
+        // A short file must never reach the SHA-256 gate: the gate
+        // would fail and delete the partial the next attempt could
+        // have resumed (1.0.7 bug (h)). The downloader already
+        // reports this as Incomplete when it knows the expected size;
+        // this check is the net for a seam that did not.
+        if (info.sizeBytes != null && targetFile.length() != info.sizeBytes) {
+            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR)
+        }
         if (!shaVerifier(targetFile, info.sha256)) {
-            targetFile.delete()
+            UpdateDownloader.deleteDownload(targetFile)
             return UpdateState.Error("The downloaded update did not match its checksum, so it was deleted")
         }
         if (isCancelled()) {
             return UpdateState.Cancelled
         }
         if (!signerChecker.signaturesMatch(targetFile)) {
-            targetFile.delete()
+            UpdateDownloader.deleteDownload(targetFile)
             return UpdateState.Error("The downloaded update is not signed by TeleFlip, so it was deleted")
         }
         return UpdateState.ReadyToInstall(info, targetFile)
+    }
+
+    /**
+     * Downloads `info`'s APK, retrying a failed or incomplete attempt
+     * up to [MAX_DOWNLOAD_ATTEMPTS] times with a short pause between
+     * attempts — each retry resumes the kept partial. Returns the
+     * terminal result: [UpdateDownloadResult.Success] when a full
+     * download landed, the last failure otherwise. Cancellation is
+     * never retried.
+     */
+    private fun downloadWithRetries(
+        info: UpdateInfo,
+        targetFile: File,
+        isCancelled: () -> Boolean,
+        onState: (UpdateState) -> Unit,
+    ): UpdateDownloadResult {
+        var attempt = 0
+        while (true) {
+            attempt++
+            val result =
+                downloader(info, targetFile, { progress ->
+                    onState(UpdateState.Downloading(progress))
+                }, isCancelled)
+            if (result is UpdateDownloadResult.Cancelled) {
+                return result
+            }
+            val transient =
+                result as? UpdateDownloadResult.Failed
+                    ?: result as? UpdateDownloadResult.Incomplete
+            if (transient == null) {
+                return result
+            }
+            if (attempt >= maxDownloadAttempts || isCancelled()) {
+                return transient
+            }
+            retrySleeper(RETRY_DELAY_MS)
+        }
     }
 
     /**
@@ -223,12 +299,30 @@ class UpdateManager(
         /** File name of the downloaded update APK under filesDir/update/. */
         const val UPDATE_FILE_NAME = "teleflip-update.apk"
 
+        /**
+         * Download attempts before a transient failure is reported
+         * (1.0.7 bug (h)): the first attempt plus two retries, each
+         * resuming the kept partial.
+         */
+        const val MAX_DOWNLOAD_ATTEMPTS = 3
+
+        /** Pause between download retries; the manager runs on a background thread. */
+        const val RETRY_DELAY_MS = 1_000L
+
+        /**
+         * Reason for a download that stopped short of the full file
+         * after every retry. The partial is kept, so the next attempt
+         * resumes it instead of starting over.
+         */
+        const val INCOMPLETE_DOWNLOAD_ERROR =
+            "The update download did not finish — try Download again and it will pick up where it stopped"
+
         /** Where a downloaded update APK lives (FileProvider can share it). */
         fun targetFile(filesDir: File): File = File(filesDir, "update/$UPDATE_FILE_NAME")
 
         /** Deletes any stale downloaded update (BootReceiver calls this on MY_PACKAGE_REPLACED). */
         fun deleteStaleUpdate(filesDir: File) {
-            targetFile(filesDir).delete()
+            UpdateDownloader.deleteDownload(targetFile(filesDir))
         }
     }
 }

@@ -41,7 +41,7 @@ class UpdateManagerTest {
         json: String = UPDATE_JSON_NEWER,
         fetcherThrows: Boolean = false,
         downloader: (
-            String,
+            UpdateInfo,
             File,
             (UpdateDownloadProgress) -> Unit,
             () -> Boolean,
@@ -49,6 +49,7 @@ class UpdateManagerTest {
             fakeDownloaderSuccess,
         gates: GateResults = GateResults(),
         probe: GateProbe = GateProbe(),
+        retrySleeper: (Long) -> Unit = {},
     ): UpdateManager {
         val fetcher: (String) -> String = { url ->
             assertEquals(UpdateCheck.UPDATE_JSON_URL, url)
@@ -70,6 +71,7 @@ class UpdateManagerTest {
                 probe.onShaVerify?.invoke()
                 gates.shaOk
             },
+            retrySleeper = retrySleeper,
         )
     }
 
@@ -93,13 +95,13 @@ class UpdateManagerTest {
 
     private val fakeDownloaderSuccess:
         (
-            String,
+            UpdateInfo,
             File,
             (UpdateDownloadProgress) -> Unit,
             () -> Boolean,
         ) -> UpdateDownloadResult =
-        { url, target, onProgress, _ ->
-            assertTrue(UpdateCheck.isAllowedApkUrl(url))
+        { info, target, onProgress, _ ->
+            assertTrue(UpdateCheck.isAllowedApkUrl(info.apkUrl))
             target.parentFile?.mkdirs()
             target.writeBytes(APK_BYTES)
             onProgress(UpdateDownloadProgress(APK_BYTES.size.toLong(), APK_BYTES.size.toLong()))
@@ -109,7 +111,7 @@ class UpdateManagerTest {
     private fun fakeDownloaderFailed(
         reason: String,
     ): (
-        String,
+        UpdateInfo,
         File,
         (UpdateDownloadProgress) -> Unit,
         () -> Boolean,
@@ -121,7 +123,7 @@ class UpdateManagerTest {
         }
 
     private fun fakeDownloaderCancelled(): (
-        String,
+        UpdateInfo,
         File,
         (UpdateDownloadProgress) -> Unit,
         () -> Boolean,
@@ -130,6 +132,34 @@ class UpdateManagerTest {
             target.parentFile?.mkdirs()
             target.writeBytes(PARTIAL_BYTES)
             UpdateDownloadResult.Cancelled
+        }
+
+    /**
+     * Fails `failures` times with the given transient result, then
+     * downloads the full APK: the retry loop's happy path.
+     */
+    private fun fakeDownloaderFlaky(
+        failures: Int,
+        calls: AtomicInteger,
+        transient: (String) -> UpdateDownloadResult,
+    ): (
+        UpdateInfo,
+        File,
+        (UpdateDownloadProgress) -> Unit,
+        () -> Boolean,
+    ) -> UpdateDownloadResult =
+        { info, target, onProgress, _ ->
+            assertTrue(UpdateCheck.isAllowedApkUrl(info.apkUrl))
+            calls.incrementAndGet()
+            target.parentFile?.mkdirs()
+            if (calls.get() <= failures) {
+                target.writeBytes(PARTIAL_BYTES)
+                transient("flaky connection")
+            } else {
+                target.writeBytes(APK_BYTES)
+                onProgress(UpdateDownloadProgress(APK_BYTES.size.toLong(), APK_BYTES.size.toLong()))
+                UpdateDownloadResult.Success(APK_BYTES.size.toLong(), APK_BYTES.size.toLong())
+            }
         }
 
     @Test
@@ -212,6 +242,151 @@ class UpdateManagerTest {
         assertTrue(error.reason.contains("network error"))
         assertTrue(target.exists())
         assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun downloadRetriesFailedAttemptsThenSucceeds() {
+        val calls = AtomicInteger(0)
+        val sleeps = AtomicInteger(0)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader =
+                    fakeDownloaderFlaky(
+                        failures = 2,
+                        calls = calls,
+                        transient = { reason -> UpdateDownloadResult.Failed("Update download failed: $reason") },
+                    ),
+                retrySleeper = { sleeps.incrementAndGet() },
+            ).downloadUpdate(info, target)
+        assertTrue(state is UpdateState.ReadyToInstall)
+        assertEquals(3, calls.get())
+        assertEquals(2, sleeps.get())
+        assertTrue(APK_BYTES.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun downloadRetriesIncompleteAttemptsThenSucceeds() {
+        val calls = AtomicInteger(0)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader =
+                    fakeDownloaderFlaky(
+                        failures = 2,
+                        calls = calls,
+                        transient = { reason -> UpdateDownloadResult.Incomplete(reason) },
+                    ),
+            ).downloadUpdate(info, target)
+        assertTrue(state is UpdateState.ReadyToInstall)
+        assertEquals(3, calls.get())
+        assertTrue(APK_BYTES.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun downloadReturnsErrorAfterRetriesExhaustedAndKeepsPartial() {
+        val calls = AtomicInteger(0)
+        val sleeps = AtomicInteger(0)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader =
+                    fakeDownloaderFlaky(
+                        failures = 99,
+                        calls = calls,
+                        transient = { reason -> UpdateDownloadResult.Failed("Update download failed: $reason") },
+                    ),
+                retrySleeper = { sleeps.incrementAndGet() },
+            ).downloadUpdate(info, target)
+        val error = state as UpdateState.Error
+        assertTrue(error.reason.contains("flaky connection"))
+        assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS, calls.get())
+        assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS - 1, sleeps.get())
+        // The partial is kept: the next tap resumes it instead of
+        // starting over.
+        assertTrue(target.exists())
+        assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun downloadReturnsIncompleteErrorAfterRetriesExhausted() {
+        val calls = AtomicInteger(0)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader =
+                    fakeDownloaderFlaky(
+                        failures = 99,
+                        calls = calls,
+                        transient = { reason -> UpdateDownloadResult.Incomplete(reason) },
+                    ),
+            ).downloadUpdate(info, target)
+        val error = state as UpdateState.Error
+        assertTrue(error.reason.contains("did not finish"))
+        assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS, calls.get())
+        assertTrue(target.exists())
+        assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun downloadDoesNotRetryCancelled() {
+        val calls = AtomicInteger(0)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader = { _, file, _, _ ->
+                    calls.incrementAndGet()
+                    file.parentFile?.mkdirs()
+                    file.writeBytes(PARTIAL_BYTES)
+                    UpdateDownloadResult.Cancelled
+                },
+            ).downloadUpdate(info, target)
+        assertEquals(UpdateState.Cancelled, state)
+        assertEquals(1, calls.get())
+        assertTrue(target.exists())
+    }
+
+    @Test
+    fun downloadKeepsShortFileOnShaMismatch() {
+        val probe = GateProbe()
+        val target = File(tempDir, "teleflip-update.apk")
+        // update.json says 2048 bytes; the downloader delivered only
+        // 1024. The file is short, not wrong: it must be kept for
+        // resume, never deleted for failing a hash it could not pass.
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER_SHORT)
+        val state =
+            manager(
+                gates = GateResults(shaOk = false),
+                probe = probe,
+            ).downloadUpdate(info, target)
+        val error = state as UpdateState.Error
+        assertTrue(error.reason.contains("did not finish"))
+        assertTrue(target.exists())
+        assertTrue(APK_BYTES.contentEquals(target.readBytes()))
+        assertEquals(0, probe.shaCalls.get())
+    }
+
+    @Test
+    fun downloadDeletesFileOnShaMismatchWhenSizeMatches() {
+        val probe = GateProbe()
+        val target = File(tempDir, "teleflip-update.apk")
+        // The full 1024 bytes arrived and still fail the hash: the
+        // bytes are genuinely wrong, so the file is deleted.
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER_SIZED)
+        val state =
+            manager(
+                gates = GateResults(shaOk = false),
+                probe = probe,
+            ).downloadUpdate(info, target)
+        val error = state as UpdateState.Error
+        assertTrue(error.reason.contains("checksum"))
+        assertFalse(target.exists())
+        assertEquals(1, probe.shaCalls.get())
     }
 
     @Test
@@ -311,6 +486,14 @@ class UpdateManagerTest {
             "{\"versionCode\": 8, \"versionName\": \"1.0.7\", " +
                 "\"apkUrl\": \"https://github.com/Kaleaon/Teleflip/releases/download/v1.0.7/TeleFlip-1.0.7.apk\", " +
                 "\"sha256\": \"$SHA_HEX\"}"
+        private const val UPDATE_JSON_NEWER_SIZED =
+            "{\"versionCode\": 8, \"versionName\": \"1.0.7\", " +
+                "\"apkUrl\": \"https://github.com/Kaleaon/Teleflip/releases/download/v1.0.7/TeleFlip-1.0.7.apk\", " +
+                "\"sha256\": \"$SHA_HEX\", \"sizeBytes\": 1024}"
+        private const val UPDATE_JSON_NEWER_SHORT =
+            "{\"versionCode\": 8, \"versionName\": \"1.0.7\", " +
+                "\"apkUrl\": \"https://github.com/Kaleaon/Teleflip/releases/download/v1.0.7/TeleFlip-1.0.7.apk\", " +
+                "\"sha256\": \"$SHA_HEX\", \"sizeBytes\": 2048}"
         private val APK_BYTES = ByteArray(1024) { (it % 251).toByte() }
         private val PARTIAL_BYTES = ByteArray(256) { (it % 251).toByte() }
     }

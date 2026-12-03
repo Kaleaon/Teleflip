@@ -22,6 +22,18 @@ import java.net.URL
  * the signer match) before offering any install. A failed download
  * keeps the partial file so the next attempt resumes it instead of
  * re-pulling the whole APK.
+ *
+ * Resume is only ever trusted for a partial that belongs to the exact
+ * update being downloaded: the caller passes the parsed update.json
+ * entry as `expected`, and the downloader records it in a sidecar
+ * file next to the APK. A partial with no sidecar, a mismatching
+ * sidecar, or more bytes than the update has is discarded and the
+ * download starts from zero — otherwise a stale partial from an older
+ * version would resume into a hybrid file of the right length but
+ * wrong bytes, and the SHA-256 gate would delete every attempt
+ * (1.0.7 bug (h)). A stream that ends short of the advertised length
+ * is reported as [UpdateDownloadResult.Incomplete], never as a
+ * success: the caller retries it and the partial is kept.
  */
 
 /** One progress snapshot while an update APK downloads. `totalBytes` 0 = unknown. */
@@ -50,6 +62,17 @@ sealed interface UpdateDownloadResult {
     data class Failed(
         val reason: String,
     ) : UpdateDownloadResult
+
+    /**
+     * The download stopped short of the full file: the stream ended
+     * before the advertised length arrived, or the file is shorter
+     * than update.json's sizeBytes. The partial file is kept, so the
+     * next attempt resumes it with Range — an incomplete download is
+     * never verified and never deleted.
+     */
+    data class Incomplete(
+        val reason: String,
+    ) : UpdateDownloadResult
 }
 
 /** Downloads an update APK over plain HTTPS, resuming partial files. */
@@ -59,6 +82,9 @@ object UpdateDownloader {
 
     /** Read timeout per socket read while streaming the APK. */
     const val READ_TIMEOUT_MS = 15_000
+
+    /** Plain-language reason for a download that stopped short of the full file. */
+    const val INCOMPLETE_REASON = "Update download stopped short of the full file"
 
     private const val BUFFER_SIZE = 8192
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
@@ -78,8 +104,17 @@ object UpdateDownloader {
      * `isCancelled` is checked before every socket read (and once
      * before connecting): when it turns true mid-download the streams
      * close cleanly, the partial file is kept for Range resume, and
-     * [UpdateDownloadResult.Cancelled] is returned. Returns
-     * [UpdateDownloadResult.Failed] on any error; the partial
+     * [UpdateDownloadResult.Cancelled] is returned.
+     *
+     * `expected` is the update.json entry being downloaded. When it
+     * is given, a partial file resumes only when its identity sidecar
+     * matches this exact update (same URL, checksum and size); any
+     * other partial is discarded and the download starts from zero.
+     * A stream that ends short of the advertised length — or of
+     * `expected.sizeBytes` when stated — returns
+     * [UpdateDownloadResult.Incomplete] with the partial kept, never
+     * a success the caller's SHA-256 gate would then delete.
+     * Returns [UpdateDownloadResult.Failed] on any error; the partial
      * file is kept for the next attempt.
      */
     fun download(
@@ -89,6 +124,7 @@ object UpdateDownloader {
         isCancelled: () -> Boolean = { false },
         urlValidator: (String) -> Boolean = UpdateCheck::isAllowedApkUrl,
         connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+        expected: UpdateInfo? = null,
     ): UpdateDownloadResult {
         if (!urlValidator(apkUrl)) {
             return UpdateDownloadResult.Failed("Update download URL is not a trusted host")
@@ -96,7 +132,15 @@ object UpdateDownloader {
         if (isCancelled()) {
             return UpdateDownloadResult.Cancelled
         }
-        val existingBytes = if (targetFile.exists()) targetFile.length() else 0L
+        var existingBytes = if (targetFile.exists()) targetFile.length() else 0L
+        if (expected != null) {
+            if (existingBytes > 0 && !canResume(targetFile, expected, existingBytes)) {
+                targetFile.delete()
+                identityFileFor(targetFile).delete()
+                existingBytes = 0L
+            }
+            writeIdentity(targetFile, expected)
+        }
         return try {
             val connection = openConnection(apkUrl, existingBytes, connectionFactory)
             try {
@@ -107,6 +151,7 @@ object UpdateDownloader {
                     onProgress,
                     isCancelled,
                     urlValidator,
+                    expected,
                 )
             } finally {
                 connection.disconnect()
@@ -116,6 +161,57 @@ object UpdateDownloader {
                 "Update download failed: ${e.message ?: "network error"}",
             )
         }
+    }
+
+    /**
+     * The sidecar that records which update a partial download
+     * belongs to: `<apk file name>.identity`, three lines — apkUrl,
+     * sha256, sizeBytes (-1 when unstated). Written when a download
+     * starts; read before any resume.
+     */
+    fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, "${targetFile.name}.identity")
+
+    /** Deletes a downloaded APK and its identity record. */
+    fun deleteDownload(targetFile: File) {
+        targetFile.delete()
+        identityFileFor(targetFile).delete()
+    }
+
+    private fun writeIdentity(
+        targetFile: File,
+        expected: UpdateInfo,
+    ) {
+        targetFile.parentFile?.mkdirs()
+        identityFileFor(targetFile).writeText(
+            "${expected.apkUrl}\n${expected.sha256}\n${expected.sizeBytes ?: -1L}",
+        )
+    }
+
+    /**
+     * True only when the partial file may be resumed for `expected`:
+     * its identity sidecar exists and names the same URL, checksum
+     * and size, and it holds no more bytes than this update has.
+     * Anything else is a stale partial from another update — or a
+     * file no update produced — and must start from zero.
+     */
+    private fun canResume(
+        targetFile: File,
+        expected: UpdateInfo,
+        existingBytes: Long,
+    ): Boolean {
+        if (expected.sizeBytes != null && existingBytes > expected.sizeBytes) return false
+        val identity = identityFileFor(targetFile)
+        if (!identity.exists()) return false
+        val lines =
+            try {
+                identity.readLines()
+            } catch (e: IOException) {
+                return false
+            }
+        if (lines.size < 3) return false
+        return lines[0] == expected.apkUrl &&
+            lines[1] == expected.sha256 &&
+            (lines[2].toLongOrNull() ?: -1L) == (expected.sizeBytes ?: -1L)
     }
 
     private fun openConnection(
@@ -143,6 +239,7 @@ object UpdateDownloader {
         onProgress: (UpdateDownloadProgress) -> Unit,
         isCancelled: () -> Boolean,
         urlValidator: (String) -> Boolean,
+        expected: UpdateInfo?,
     ): UpdateDownloadResult {
         if (!urlValidator(connection.url.toString())) {
             return UpdateDownloadResult.Failed(
@@ -162,6 +259,7 @@ object UpdateDownloader {
                     startBytes = 0L,
                     onProgress,
                     isCancelled,
+                    expected,
                 )
             // Server honours Range: append to the partial file.
             HttpURLConnection.HTTP_PARTIAL ->
@@ -172,11 +270,19 @@ object UpdateDownloader {
                     startBytes = existingBytes,
                     onProgress,
                     isCancelled,
+                    expected,
                 )
             // The partial file already covers the remote content; the
-            // caller's SHA-256 gate decides whether it is the real APK.
+            // caller's SHA-256 gate decides whether it is the real
+            // APK — unless the partial is shorter than the update
+            // states, in which case the remote file changed under
+            // it and the download is incomplete, not complete.
             HTTP_RANGE_NOT_SATISFIABLE ->
-                UpdateDownloadResult.Success(existingBytes, existingBytes)
+                if (expected?.sizeBytes != null && existingBytes != expected.sizeBytes) {
+                    UpdateDownloadResult.Incomplete(INCOMPLETE_REASON)
+                } else {
+                    UpdateDownloadResult.Success(existingBytes, existingBytes)
+                }
             else ->
                 UpdateDownloadResult.Failed(
                     "Update server returned HTTP ${connection.responseCode}",
@@ -191,6 +297,7 @@ object UpdateDownloader {
         startBytes: Long,
         onProgress: (UpdateDownloadProgress) -> Unit,
         isCancelled: () -> Boolean,
+        expected: UpdateInfo?,
     ): UpdateDownloadResult {
         val remaining = connection.contentLengthLong // -1 = unknown
         val totalBytes =
@@ -218,10 +325,30 @@ object UpdateDownloader {
         if (downloaded == null) {
             return UpdateDownloadResult.Cancelled
         }
+        // A stream that ended early is incomplete, never a success:
+        // a short file would fail the SHA-256 gate and be deleted,
+        // destroying the partial the next attempt could have resumed.
+        if (isShortDownload(downloaded, totalBytes, expected)) {
+            return UpdateDownloadResult.Incomplete(INCOMPLETE_REASON)
+        }
         // Always emit the terminal state so the UI lands on the final
         // byte count (100% when the total is known).
         onProgress(UpdateDownloadProgress(downloaded, totalBytes))
         return UpdateDownloadResult.Success(downloaded, totalBytes)
+    }
+
+    /**
+     * True when the stream delivered fewer bytes than the download
+     * advertised — either the Content-Length total or update.json's
+     * sizeBytes, whichever the download actually knows.
+     */
+    private fun isShortDownload(
+        downloaded: Long,
+        totalBytes: Long,
+        expected: UpdateInfo?,
+    ): Boolean {
+        if (totalBytes > 0 && downloaded != totalBytes) return true
+        return expected?.sizeBytes != null && downloaded != expected.sizeBytes
     }
 
     /**
