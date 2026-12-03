@@ -2768,25 +2768,13 @@ class TelegramManager(
                     }
 
                 if (chatObj != null) {
-                    addOrUpdateChat(chatObj)
-                    val title = chatObj.title.ifBlank { trimmed }
-                    val letters =
-                        title.split(" ")
-                            .filter { it.isNotBlank() }
-                            .take(2)
-                            .map { it.first().uppercaseChar() }
-                            .joinToString("")
-                            .ifEmpty { "TG" }
-                    val createdModel =
-                        ChatModel(
-                            id = chatObj.id,
-                            title = title,
-                            lastMessage = extractMessageText(chatObj.lastMessage?.content),
-                            time = "",
-                            unreadCount = chatObj.unreadCount,
-                            chatType = ChatType.DIRECT,
-                            avatarLetters = letters,
-                        )
+                    // cacheCreatedChat returns the model addOrUpdateChat
+                    // built, with the chat's real type (channel / group /
+                    // DM). The old hand-built model hardcoded DIRECT, so a
+                    // resolved channel opened as a DM: wrong subtitle, no
+                    // channel handling, presence lookup for a user that
+                    // does not exist.
+                    val createdModel = cacheCreatedChat(chatObj)
                     withContext(Dispatchers.Main) { onResult(createdModel, null) }
                 } else {
                     withContext(Dispatchers.Main) {

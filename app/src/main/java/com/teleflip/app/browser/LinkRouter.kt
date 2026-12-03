@@ -38,9 +38,23 @@ object LinkRouter {
         url: String,
         webViewAvailable: Boolean,
     ): LinkDestination {
+        if (!url.contains("://")) {
+            // Schemeless form ("t.me/username"): the form Telegram itself
+            // linkifies in messages and the form a keypad user types into
+            // "Open a Telegram link". Only a Telegram host is internal —
+            // anything else stays unsupported, never a guessed scheme.
+            val host =
+                url
+                    .substringBefore("/")
+                    .substringBefore("?")
+                    .substringBefore(":")
+                    .substringAfter("@")
+                    .lowercase()
+            if (host in TELEGRAM_HOSTS) return LinkDestination.TelegramInternal
+            return LinkDestination.Unsupported
+        }
         val scheme = url.substringBefore(":").lowercase()
         if (scheme != "http" && scheme != "https" && scheme != "tg") return LinkDestination.Unsupported
-        if (!url.contains("://")) return LinkDestination.Unsupported
         if (scheme == "tg") return LinkDestination.TelegramInternal
         val host =
             url

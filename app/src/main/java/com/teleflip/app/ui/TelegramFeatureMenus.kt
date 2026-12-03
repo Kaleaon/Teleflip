@@ -89,15 +89,23 @@ class TelegramFeatureMenus(
     }
 
     private fun openTelegramInternal(url: String) {
-        val uri = Uri.parse(url)
+        // Schemeless t.me / telegram.me links ("t.me/username", as posted
+        // in messages and as typed into "Open a Telegram link") carry no
+        // scheme, so Uri.parse finds no host and the old code fell through
+        // to the external browser, which cannot open a schemeless URL
+        // either. Normalise first; BrowserUrl only prepends https:// for
+        // dotted input, which a routed Telegram link always is, and leaves
+        // tg:// links untouched.
+        val normalizedUrl = BrowserUrl.normalize(url) ?: url
+        val uri = Uri.parse(normalizedUrl)
         if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
             if (path.firstOrNull()?.startsWith("+") == true || path.firstOrNull() == "joinchat") {
-                inviteLink(url)
+                inviteLink(normalizedUrl)
                 return
             }
             if (path.size >= 2 && (path.last().toLongOrNull() != null)) {
-                api.linkedMessage(url) {
+                api.linkedMessage(normalizedUrl) {
                     display(it) { info ->
                         val message = info.message
                         if (message == null) notify("The linked message is unavailable", true) else api.chat(info.chatId) { display(it) { chat -> openMessage(manager.featureChat(chat), message.id) } }
@@ -112,7 +120,7 @@ class TelegramFeatureMenus(
         }
         // tg:// links, and t.me paths no branch above recognised: hand to the
         // system (Telegram resolves tg:// intents) — today's fall-through.
-        openExternally(url)
+        openExternally(normalizedUrl)
     }
 
     fun scheduled(chat: ChatModel) {

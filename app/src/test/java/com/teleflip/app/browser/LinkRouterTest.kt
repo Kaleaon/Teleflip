@@ -68,6 +68,24 @@ class LinkRouterTest {
     }
 
     @Test
+    fun testSchemelessTelegramLinksAreInternal() {
+        // The form Telegram linkifies in messages and the form a keypad
+        // user types into "Open a Telegram link": no https:// prefix.
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("t.me/someuser", true))
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("t.me/linkpoint_releases", false))
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("telegram.me/someuser", true))
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("www.t.me/joinchat/abc", true))
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("T.ME/SomeUser", true))
+        assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("t.me", true))
+    }
+
+    @Test
+    fun testSchemelessNonTelegramHostsStayUnsupported() {
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("t.me.evil.com/x", true))
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("nottelegram.me/x", true))
+    }
+
+    @Test
     fun testLookalikeTelegramHostIsNotInternal() {
         assertEquals(LinkDestination.InAppBrowser, LinkRouter.route("https://t.me.example.com/x", true))
         assertEquals(LinkDestination.InAppBrowser, LinkRouter.route("https://nottelegram.me/x", true))
