@@ -244,6 +244,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
+        <Button
+            android:id="@+id/btn_chat_cache_size"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="💬 Chat Cache Size: 2 GB"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Save Media to Public Downloads Setting -->
         <Button
             android:id="@+id/btn_save_to_gallery"

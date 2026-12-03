@@ -42,6 +42,7 @@ import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
+import com.teleflip.app.storage.ChatCacheLimits
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportManager
 import com.teleflip.app.storage.ChatExportOptions
@@ -513,6 +514,48 @@ class TelegramManager(
     var chatCacheSnapshotDelayMs: Long = 2_000L
 
     private val chatCacheStore: ChatCacheStore by lazy { chatCacheStoreFactory(context) }
+
+    /**
+     * Chat-cache size control (Joe-reported 1.0.7 bug (b), step 3):
+     * the cap lives in the cache's own meta.json — the store is the
+     * single source of truth, so the Settings button reads it here
+     * and writes it here, with no second preference to drift.
+     * Setting a smaller cap shrinks the cache to it right away
+     * (oldest unpinned chats first; pinned chats and the chat list
+     * are never evicted); the callback reports the bytes freed, on
+     * the main thread, so Settings can toast it like the Keep-Media
+     * dialog. The getter reads one tiny file; the setters run the
+     * file walk off the main thread.
+     */
+    fun getChatCacheMaxBytes(): Long = chatCacheStore.getMaxBytes()
+
+    fun setChatCacheMaxBytes(
+        bytes: Long,
+        onResult: (Long) -> Unit,
+    ) {
+        scope.launch(Dispatchers.IO) {
+            chatCacheStore.setMaxBytes(ChatCacheLimits.clamp(bytes))
+            val freed = chatCacheStore.enforceLimit()
+            withContext(Dispatchers.Main) {
+                onResult(freed)
+            }
+        }
+    }
+
+    /** Current cache usage in bytes, read off the main thread for the Settings dialog title. */
+    fun getChatCacheUsageBytes(onResult: (Long) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val used =
+                try {
+                    chatCacheStore.totalBytes()
+                } catch (_: Exception) {
+                    0L
+                }
+            withContext(Dispatchers.Main) {
+                onResult(used)
+            }
+        }
+    }
 
     private var chatCacheRestored = false
     private var chatCacheCollectorsStarted = false

@@ -85,6 +85,7 @@ import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
 import com.teleflip.app.storage.FallbackMediaResolver
@@ -4196,6 +4197,24 @@ class MainActivity : AppCompatActivity() {
         OptionsMenuDialog(this, "📥 Auto-Download Media", menuOptions).show()
     }
 
+    private fun showChatCacheSizeDialog(onChanged: () -> Unit) {
+        telegramManager.getChatCacheUsageBytes { used ->
+            val current = ChatCacheSizeOptions.optionFor(telegramManager.getChatCacheMaxBytes())
+            val menuOptions =
+                ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
+                    val check = if (opt == current) "✓ " else ""
+                    MenuOption(idx + 1, "$check💬 ${opt.label}") {
+                        telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
+                            val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
+                            showToast("Chat cache size: ${opt.label}$cleaned")
+                            onChanged()
+                        }
+                    }
+                }
+            OptionsMenuDialog(this, "💬 Chat Cache Size (${ChatCacheSizeOptions.formatBytes(used)} used)", menuOptions).show()
+        }
+    }
+
     private fun showKeepMediaDialog(onChanged: () -> Unit) {
         val durations = com.teleflip.app.storage.KeepMediaDuration.values()
         val currentDur = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(this)
@@ -6203,6 +6222,7 @@ class MainActivity : AppCompatActivity() {
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
+        val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
         val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
@@ -6241,6 +6261,8 @@ class MainActivity : AppCompatActivity() {
 
             val keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(this)
             btnKeepMedia?.text = "⏳ Keep Media: ${keepMedia.label}"
+
+            btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(telegramManager.getChatCacheMaxBytes())}"
 
             val saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
             btnSaveToGallery?.text = "📁 Save to Downloads: ${if (saveEnabled) "ON" else "OFF"}"
@@ -6299,6 +6321,7 @@ class MainActivity : AppCompatActivity() {
         btnStorageLocation?.setOnClickListener { showStorageLocationDialog { updateStorageLabels() } }
         btnAutoDownload?.setOnClickListener { showAutoDownloadDialog { updateStorageLabels() } }
         btnKeepMedia?.setOnClickListener { showKeepMediaDialog { updateStorageLabels() } }
+        btnChatCacheSize?.setOnClickListener { showChatCacheSizeDialog { updateStorageLabels() } }
         btnSaveToGallery?.setOnClickListener {
             val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
             com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(this, newState)
