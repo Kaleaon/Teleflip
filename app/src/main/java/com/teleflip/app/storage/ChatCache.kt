@@ -977,9 +977,19 @@ class ChatCacheStore(
     }
 
     companion object {
-        private const val CHATS_FILE = "chats.jsonl"
-        private const val MESSAGES_DIR = "messages"
+        internal const val CHATS_FILE = "chats.jsonl"
+        internal const val MESSAGES_DIR = "messages"
         private const val MESSAGES_SUFFIX = ".jsonl"
-        private const val META_FILE = "meta.json"
+        internal const val META_FILE = "meta.json"
+
+        /**
+         * True when [name] is a file or directory the chat cache owns
+         * under its root. The media-cache cleaner skips these: the
+         * chat cache is persistent by design (bug (b)) and must
+         * survive Settings "Clear cache" / Keep-Media — TDLib re-syncs
+         * it, but only the size cap (or a future explicit clear)
+         * should drop it.
+         */
+        internal fun ownsEntry(name: String): Boolean = name == CHATS_FILE || name == MESSAGES_DIR || name == META_FILE
     }
 }

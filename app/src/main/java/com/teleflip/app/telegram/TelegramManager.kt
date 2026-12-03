@@ -40,6 +40,9 @@ import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.storage.CachedChat
+import com.teleflip.app.storage.CachedMessage
+import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportManager
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
@@ -55,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -107,6 +111,7 @@ class TelegramManager(
     private val audioFactory: (Context) -> CallAudioSession = { AndroidCallAudioSession(it) },
     private val callTaskDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
     private val tonePlayerFactory: (Context) -> CallTonePlayer = { AndroidCallTonePlayer(it) },
+    private val chatCacheStoreFactory: (Context) -> ChatCacheStore = { ctx -> ChatCacheStore(StorageManager.getCacheDirectory(ctx)) },
 ) : Client.ResultHandler {
     private val context: Context = paramContext.applicationContext ?: paramContext
     private val tag = "TelegramManager"
@@ -480,6 +485,114 @@ class TelegramManager(
         _chatFolders.value = folders
     }
 
+    // =========================================================================
+    // Persistent chat cache (Joe-reported 1.0.7 bug (b), Dec 3 2026)
+    // =========================================================================
+    //
+    // The chat list and every conversation used to live only in memory:
+    // on a cold start the UI was empty until TDLib synced. The cache
+    // core (`storage/ChatCache.kt`) holds the snapshots; this section
+    // wires it in:
+    //   - restoreChatCache(): on start, before TDLib connects, load the
+    //     saved chat list + each chat's messages into _chats/_messages
+    //     so the UI is populated instantly. Live sync merges over it:
+    //     handleMessagesList merges by id, and addOrUpdateChat keeps
+    //     the restored pin/order for stale snapshots (pins fix).
+    //   - snapshot collectors: every _chats / _messages emission is
+    //     debounced (chatCacheSnapshotDelayMs) and then written back,
+    //     so every mutation site is covered without touching ~30 call
+    //     sites. An empty chat list is never persisted — before the
+    //     first sync the flow is transiently empty and must not wipe
+    //     a saved cache.
+    // A cache failure must never block login: start() wraps the
+    // restore + collector start, and the snapshot writers log and
+    // swallow storage errors (a failed write retries on the next
+    // change).
+
+    /** Debounce between the last _chats/_messages emission and its snapshot write. */
+    var chatCacheSnapshotDelayMs: Long = 2_000L
+
+    private val chatCacheStore: ChatCacheStore by lazy { chatCacheStoreFactory(context) }
+
+    private var chatCacheRestored = false
+    private var chatCacheCollectorsStarted = false
+    private var lastSavedChats: List<ChatModel>? = null
+    private var lastSavedMessages: Map<Long, List<MessageModel>> = emptyMap()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun restoreChatCache() {
+        if (chatCacheRestored) return
+        if (chatMap.isEmpty() && _chats.value.isEmpty()) {
+            val cachedChats = chatCacheStore.loadChats()
+            if (cachedChats.isNotEmpty()) {
+                val models = cachedChats.map { it.toModel() }
+                synchronized(chatMap) {
+                    models.forEach { chatMap[it.id] = it }
+                }
+                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
+                for (chat in models) {
+                    val cached = chatCacheStore.loadMessages(chat.id)
+                    if (cached.isNotEmpty()) {
+                        restoredMessages[chat.id] = cached.map { it.toModel() }
+                    }
+                }
+                if (restoredMessages.isNotEmpty()) {
+                    _messages.value = restoredMessages
+                }
+                lastSavedChats = models
+                lastSavedMessages = restoredMessages
+            }
+        }
+        // Live data already present (reconnect, or a test seeded it):
+        // the cache must never overwrite it.
+        chatCacheRestored = true
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun startChatCacheSnapshotCollectors() {
+        if (chatCacheCollectorsStarted) return
+        chatCacheCollectorsStarted = true
+        scope.launch {
+            _chats.collectLatest {
+                delay(chatCacheSnapshotDelayMs)
+                snapshotChats()
+            }
+        }
+        scope.launch {
+            _messages.collectLatest {
+                delay(chatCacheSnapshotDelayMs)
+                snapshotMessages()
+            }
+        }
+    }
+
+    private fun snapshotChats() {
+        val chats = _chats.value
+        if (chats.isEmpty() || chats == lastSavedChats) return
+        try {
+            chatCacheStore.saveChats(chats.map { CachedChat.fromModel(it) })
+            chatCacheStore.enforceLimit()
+            lastSavedChats = chats
+        } catch (e: Exception) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        }
+    }
+
+    private fun snapshotMessages() {
+        val current = _messages.value
+        try {
+            for ((chatId, messages) in current) {
+                if (messages == lastSavedMessages[chatId]) continue
+                chatCacheStore.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
+                if (messages.isNotEmpty()) chatCacheStore.touchChat(chatId)
+            }
+            lastSavedMessages = current
+        } catch (e: Exception) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        }
+    }
+
     var chatBatchSize: Int = DEFAULT_CHAT_BATCH_SIZE
 
     companion object {
@@ -692,6 +805,12 @@ class TelegramManager(
             isStartingClient = true
         }
         scope.launch(Dispatchers.IO) {
+            try {
+                restoreChatCache()
+                startChatCacheSnapshotCollectors()
+            } catch (e: Exception) {
+                com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache restore failed: ${e.message}")
+            }
             try {
                 _connectionState.value = "Connecting..."
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "Creating TDLib Client...")
@@ -4122,12 +4241,19 @@ class TelegramManager(
             try {
                 val cacheDir = context.cacheDir
                 cacheDir?.listFiles()?.forEach { file ->
+                    // The persistent chat cache lives in this dir too
+                    // (bug (b)) and survives a media-cache clear: only
+                    // the size cap (or a future explicit clear) drops
+                    // it — Settings "Clear cache" must not silently
+                    // wipe the chats Joe asked to keep.
+                    if (ChatCacheStore.ownsEntry(file.name)) return@forEach
                     freedBytes += file.length()
                     file.deleteRecursively()
                 }
                 val sdCacheDir = StorageManager.getCacheDirectory(context)
                 if (sdCacheDir != cacheDir) {
                     sdCacheDir.listFiles()?.forEach { file ->
+                        if (ChatCacheStore.ownsEntry(file.name)) return@forEach
                         freedBytes += file.length()
                         file.deleteRecursively()
                     }
