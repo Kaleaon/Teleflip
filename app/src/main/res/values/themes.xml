@@ -8,4 +8,184 @@
         <item name="android:colorAccent">@color/tg_blue</item>
         <item name="android:defaultFocusHighlightEnabled">true</item>
     </style>
+
+    <!-- TeleFlip Dark — values verbatim from ThemePalettes.kt (teleflip-dark); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.Dark" parent="Theme.TeleFlip">
+        <item name="tfBackground">#12161D</item>
+        <item name="tfSurface">#1C222D</item>
+        <item name="tfSurfaceFocused">#5B78A5</item>
+        <item name="tfFocus">#00D2FF</item>
+        <item name="tfFocusGold">#FFC837</item>
+        <item name="tfAccent">#1A6C99</item>
+        <item name="tfAccentDark">#061A28</item>
+        <item name="tfBubbleOut">#1E3A5F</item>
+        <item name="tfBubbleIn">#242D3D</item>
+        <item name="tfTextPrimary">#F5F7FA</item>
+        <item name="tfTextSecondary">#98A8BA</item>
+        <item name="tfTextHint">#8A9BAE</item>
+        <item name="tfTextAccent">#00D2FF</item>
+        <item name="tfTextError">#FF5252</item>
+        <item name="tfSoftkeyBg">#0D1117</item>
+        <item name="tfSoftkeyText">#FFFFFF</item>
+        <item name="tfSoftkeyCenter">#FFC837</item>
+        <item name="tfSoftkeyDivider">#263040</item>
+        <item name="tfBadge">#24A1DE</item>
+        <item name="tfBadgeText">#0D1117</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
+
+    <!-- TeleFlip Light — values verbatim from ThemePalettes.kt (teleflip-light); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.Light" parent="Theme.TeleFlip">
+        <item name="tfBackground">#F5F7FA</item>
+        <item name="tfSurface">#FFFFFF</item>
+        <item name="tfSurfaceFocused">#BFD9EC</item>
+        <item name="tfFocus">#0077A8</item>
+        <item name="tfFocusGold">#8A6D00</item>
+        <item name="tfAccent">#1A6C99</item>
+        <item name="tfAccentDark">#061A28</item>
+        <item name="tfBubbleOut">#D6E9F5</item>
+        <item name="tfBubbleIn">#E8ECF0</item>
+        <item name="tfTextPrimary">#12161D</item>
+        <item name="tfTextSecondary">#4A5A6A</item>
+        <item name="tfTextHint">#6B7B8C</item>
+        <item name="tfTextAccent">#0077A8</item>
+        <item name="tfTextError">#D32F2F</item>
+        <item name="tfSoftkeyBg">#E8ECF0</item>
+        <item name="tfSoftkeyText">#12161D</item>
+        <item name="tfSoftkeyCenter">#8A6D00</item>
+        <item name="tfSoftkeyDivider">#C5D0DB</item>
+        <item name="tfBadge">#1A6C99</item>
+        <item name="tfBadgeText">#FFFFFF</item>
+        <item name="tfOnline">#2E7D32</item>
+        <item name="tfOffline">#6B7B8C</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
+
+    <!-- LCARS — TNG — values verbatim from ThemePalettes.kt (lcars-tng); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.LcarsTng" parent="Theme.TeleFlip">
+        <item name="tfBackground">#000000</item>
+        <item name="tfSurface">#1F1F3D</item>
+        <item name="tfSurfaceFocused">#FF9900</item>
+        <item name="tfFocus">#FF9900</item>
+        <item name="tfFocusGold">#FFCC99</item>
+        <item name="tfAccent">#FF9900</item>
+        <item name="tfAccentDark">#1F1F3D</item>
+        <item name="tfBubbleOut">#CC6699</item>
+        <item name="tfBubbleIn">#1F1F3D</item>
+        <item name="tfTextPrimary">#FFCC99</item>
+        <item name="tfTextSecondary">#CC99CC</item>
+        <item name="tfTextHint">#9999CC</item>
+        <item name="tfTextAccent">#FF9900</item>
+        <item name="tfTextError">#FF0000</item>
+        <item name="tfSoftkeyBg">#000000</item>
+        <item name="tfSoftkeyText">#FFCC99</item>
+        <item name="tfSoftkeyCenter">#FF9900</item>
+        <item name="tfSoftkeyDivider">#FF9900</item>
+        <item name="tfBadge">#FF9900</item>
+        <item name="tfBadgeText">#000000</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
+
+    <!-- LCARS — Blue — values verbatim from ThemePalettes.kt (lcars-blue); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.LcarsBlue" parent="Theme.TeleFlip">
+        <item name="tfBackground">#0C0814</item>
+        <item name="tfSurface">#281E3D</item>
+        <item name="tfSurfaceFocused">#5599FF</item>
+        <item name="tfFocus">#5599FF</item>
+        <item name="tfFocusGold">#FF9900</item>
+        <item name="tfAccent">#5599FF</item>
+        <item name="tfAccentDark">#161024</item>
+        <item name="tfBubbleOut">#3164CA</item>
+        <item name="tfBubbleIn">#281E3D</item>
+        <item name="tfTextPrimary">#F0E6FF</item>
+        <item name="tfTextSecondary">#C5B5E6</item>
+        <item name="tfTextHint">#7A6AA8</item>
+        <item name="tfTextAccent">#5599FF</item>
+        <item name="tfTextError">#FF4444</item>
+        <item name="tfSoftkeyBg">#0C0814</item>
+        <item name="tfSoftkeyText">#F0E6FF</item>
+        <item name="tfSoftkeyCenter">#FF9900</item>
+        <item name="tfSoftkeyDivider">#3D305C</item>
+        <item name="tfBadge">#5599FF</item>
+        <item name="tfBadgeText">#0C0814</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
+
+    <!-- Metro — Zune — values verbatim from ThemePalettes.kt (metro-zune); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.MetroZune" parent="Theme.TeleFlip">
+        <item name="tfBackground">#000000</item>
+        <item name="tfSurface">#242424</item>
+        <item name="tfSurfaceFocused">#F09609</item>
+        <item name="tfFocus">#F09609</item>
+        <item name="tfFocusGold">#9F6306</item>
+        <item name="tfAccent">#F09609</item>
+        <item name="tfAccentDark">#242424</item>
+        <item name="tfBubbleOut">#333333</item>
+        <item name="tfBubbleIn">#242424</item>
+        <item name="tfTextPrimary">#FFFFFF</item>
+        <item name="tfTextSecondary">#CCCCCC</item>
+        <item name="tfTextHint">#999999</item>
+        <item name="tfTextAccent">#F09609</item>
+        <item name="tfTextError">#E81123</item>
+        <item name="tfSoftkeyBg">#000000</item>
+        <item name="tfSoftkeyText">#FFFFFF</item>
+        <item name="tfSoftkeyCenter">#F09609</item>
+        <item name="tfSoftkeyDivider">#333333</item>
+        <item name="tfBadge">#F09609</item>
+        <item name="tfBadgeText">#000000</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
+
+    <!-- Metro — Magenta — values verbatim from ThemePalettes.kt (metro-magenta); the default theme is Theme.TeleFlip itself. -->
+    <style name="Theme.TeleFlip.MetroMagenta" parent="Theme.TeleFlip">
+        <item name="tfBackground">#000000</item>
+        <item name="tfSurface">#282828</item>
+        <item name="tfSurfaceFocused">#E0115F</item>
+        <item name="tfFocus">#E0115F</item>
+        <item name="tfFocusGold">#A00040</item>
+        <item name="tfAccent">#E0115F</item>
+        <item name="tfAccentDark">#141414</item>
+        <item name="tfBubbleOut">#6E0038</item>
+        <item name="tfBubbleIn">#282828</item>
+        <item name="tfTextPrimary">#FFFFFF</item>
+        <item name="tfTextSecondary">#B3B3B3</item>
+        <item name="tfTextHint">#A66A80</item>
+        <item name="tfTextAccent">#E0115F</item>
+        <item name="tfTextError">#FF3366</item>
+        <item name="tfSoftkeyBg">#000000</item>
+        <item name="tfSoftkeyText">#FFFFFF</item>
+        <item name="tfSoftkeyCenter">#E0115F</item>
+        <item name="tfSoftkeyDivider">#404040</item>
+        <item name="tfBadge">#E0115F</item>
+        <item name="tfBadgeText">#FFFFFF</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
+        <item name="android:windowBackground">?attr/tfBackground</item>
+        <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
+        <item name="android:colorAccent">?attr/tfAccent</item>
+    </style>
 </resources>

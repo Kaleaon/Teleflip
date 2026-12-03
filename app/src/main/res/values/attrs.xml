@@ -14,4 +14,34 @@
         <attr name="inputSingleLine" format="boolean" />
         <attr name="inputMaxLines" format="integer" />
     </declare-styleable>
+
+    <!-- Semantic theme attributes for the TeleFlip theme picker (1.1.0
+         scope, Joe-reported 1.0.7 bug (f)). One attribute per token in
+         ui/ThemePalettes.kt; each style in themes.xml assigns them, so
+         layouts + drawables migrated to ?attr/ in F3 resolve per theme.
+         tg_green has no attribute on purpose: the palette core carries
+         no per-palette green value (the design-agent per-theme pass
+         decides whether it follows tfOnline or gets its own token). -->
+    <attr name="tfBackground" format="color" />
+    <attr name="tfSurface" format="color" />
+    <attr name="tfSurfaceFocused" format="color" />
+    <attr name="tfFocus" format="color" />
+    <attr name="tfFocusGold" format="color" />
+    <attr name="tfAccent" format="color" />
+    <attr name="tfAccentDark" format="color" />
+    <attr name="tfBubbleOut" format="color" />
+    <attr name="tfBubbleIn" format="color" />
+    <attr name="tfTextPrimary" format="color" />
+    <attr name="tfTextSecondary" format="color" />
+    <attr name="tfTextHint" format="color" />
+    <attr name="tfTextAccent" format="color" />
+    <attr name="tfTextError" format="color" />
+    <attr name="tfSoftkeyBg" format="color" />
+    <attr name="tfSoftkeyText" format="color" />
+    <attr name="tfSoftkeyCenter" format="color" />
+    <attr name="tfSoftkeyDivider" format="color" />
+    <attr name="tfBadge" format="color" />
+    <attr name="tfBadgeText" format="color" />
+    <attr name="tfOnline" format="color" />
+    <attr name="tfOffline" format="color" />
 </resources>

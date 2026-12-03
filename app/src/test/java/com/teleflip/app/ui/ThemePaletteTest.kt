@@ -153,6 +153,28 @@ class ThemePaletteTest {
     }
 
     @Test
+    fun nextStepsForwardAndWraps() {
+        val all = ThemePalettes.ALL
+        for (i in all.indices) {
+            assertEquals(all[(i + 1) % all.size], ThemePalettes.next(all[i].id))
+        }
+        assertEquals(all.first(), ThemePalettes.next(all.last().id))
+    }
+
+    @Test
+    fun nextUnknownStepsFromDefault() {
+        assertEquals(ThemePalettes.TELEFLIP_LIGHT, ThemePalettes.next("no-such-theme"))
+        assertEquals(ThemePalettes.TELEFLIP_LIGHT, ThemePalettes.next(""))
+    }
+
+    @Test
+    fun fullCycleReturnsToStart() {
+        var current = ThemePalettes.DEFAULT
+        repeat(ThemePalettes.ALL.size) { current = ThemePalettes.next(current.id) }
+        assertEquals(ThemePalettes.DEFAULT, current)
+    }
+
+    @Test
     fun prefKeyIsStable() {
         assertEquals("pref_theme_palette", ThemePalettes.PREF_KEY)
     }

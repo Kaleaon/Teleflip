@@ -277,4 +277,15 @@ object ThemePalettes {
 
     /** The Settings button label for a stored id ("TeleFlip Dark"). */
     fun labelFor(id: String): String = byId(id).displayName
+
+    /**
+     * The next palette in picker order, wrapping from the last back
+     * to the first — what the Settings cycle button steps through.
+     * An unknown stored id resolves to the default first, so it
+     * steps to the palette after the default.
+     */
+    fun next(id: String): Palette {
+        val index = ALL.indexOf(byId(id))
+        return ALL[(index + 1) % ALL.size]
+    }
 }
