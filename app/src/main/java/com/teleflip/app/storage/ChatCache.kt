@@ -1,0 +1,985 @@
+package com.teleflip.app.storage
+
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PollOption
+import java.io.File
+
+/*
+ * Persistent chat cache (Joe-reported 1.0.7 bug (b), Dec 3 2026: "the
+ * app has no working persistent chat cache").
+ *
+ * Diagnosis (traced in main `a84fcc8d`): the chat list and every
+ * conversation live only in memory — `TelegramManager._chats` /
+ * `_messages` (plus the `chatMap` behind them) are populated
+ * exclusively by TDLib `GetChats` / `GetChatHistory` calls, and
+ * nothing in the app ever writes a chat or a message to disk. The
+ * only on-disk state is TDLib's own database
+ * (`filesDir/tdlib_<apiId>`), which the app treats as a black box:
+ * on a cold start (or with no network) the UI is empty until TDLib
+ * syncs, and every message page is re-fetched. The existing
+ * "cache" is media-only (`StorageManager.getCacheDirectory`,
+ * `TelegramManager.clearMediaCache`, the Settings "Clear cache"
+ * button) — it holds downloaded files, never chat data, and it has
+ * no size limit at all.
+ *
+ * This file is the cache's dependency-free core: snapshot models
+ * (`CachedChat` / `CachedMessage`), a hand-rolled JSON-lines codec
+ * (no org.json — its android.jar stubs throw under plain JUnit, the
+ * same reason `UpdateCheck` parses by hand), and a file-backed
+ * `ChatCacheStore` with atomic writes, size accounting and LRU
+ * eviction. It knows nothing about Android: the directory it writes
+ * under is injected, so `TelegramManager` will hand it
+ * `StorageManager.getCacheDirectory()` (SD when selected, internal
+ * otherwise) and a later step adds the Settings size-limit control.
+ * Media bytes are NOT duplicated here — messages snapshot the
+ * `mediaFileId` (and the media cache keeps the file); the live path
+ * re-links them. Absolute `mediaFilePath`s are deliberately dropped
+ * (they do not survive a reinstall or a storage-location switch).
+ *
+ * Layout under the root dir:
+ *   chats.jsonl            one CachedChat JSON object per line
+ *   messages/<chatId>.jsonl  one CachedMessage JSON object per line
+ *   meta.json              {"version":1,"maxBytes":<limit>}
+ * A corrupt line is skipped, never fatal; a missing file reads as
+ * empty. Eviction deletes the oldest-accessed unpinned chat's
+ * messages first and never touches `chats.jsonl` — the list is
+ * small and is what makes the cold start instant.
+ */
+
+/** Size-limit rules for the chat cache (bytes). */
+object ChatCacheLimits {
+    /** Default cap: 2 GiB. Large enough for years of text, small enough to never surprise. */
+    const val DEFAULT_MAX_BYTES: Long = 2L * 1024L * 1024L * 1024L
+
+    /** Smallest limit the Settings control offers: 100 MiB. */
+    const val MIN_MAX_BYTES: Long = 100L * 1024L * 1024L
+
+    /** Largest limit the Settings control offers: 100 GiB (Joe's SD-card ceiling). */
+    const val MAX_MAX_BYTES: Long = 100L * 1024L * 1024L * 1024L
+
+    /** Clamp a requested limit into the [MIN_MAX_BYTES, MAX_MAX_BYTES] band. */
+    fun clamp(bytes: Long): Long = bytes.coerceIn(MIN_MAX_BYTES, MAX_MAX_BYTES)
+}
+
+/**
+ * Snapshot of one chat row — the fields the chat list renders, plus
+ * the identity fields a restore needs. Detail-screen fields
+ * (`isPremium`, `isSecretChat`, `isForum`, …) are left out on
+ * purpose: they are re-fetched live when the chat is opened.
+ */
+data class CachedChat(
+    val id: Long,
+    val title: String,
+    val lastMessage: String,
+    val time: String,
+    val unreadCount: Int,
+    val chatType: ChatType,
+    val avatarLetters: String,
+    val isPinned: Boolean,
+    val avatarFileId: Int,
+    val isMuted: Boolean,
+    val draftText: String,
+    val pinnedMessageIds: List<Long>,
+    val isArchived: Boolean,
+    val folderName: String,
+    val order: Long,
+    val lastMessageDate: Long,
+    val lastMessageId: Long,
+    val isMarkedUnread: Boolean,
+) {
+    fun toModel(): ChatModel =
+        ChatModel(
+            id = id,
+            title = title,
+            lastMessage = lastMessage,
+            time = time,
+            unreadCount = unreadCount,
+            chatType = chatType,
+            avatarLetters = avatarLetters,
+            isPinned = isPinned,
+            avatarFileId = avatarFileId,
+            isMuted = isMuted,
+            draftText = draftText,
+            pinnedMessageIds = pinnedMessageIds,
+            isArchived = isArchived,
+            folderName = folderName,
+            order = order,
+            lastMessageDate = lastMessageDate,
+            lastMessageId = lastMessageId,
+            isMarkedUnread = isMarkedUnread,
+        )
+
+    companion object {
+        fun fromModel(model: ChatModel): CachedChat =
+            CachedChat(
+                id = model.id,
+                title = model.title,
+                lastMessage = model.lastMessage,
+                time = model.time,
+                unreadCount = model.unreadCount,
+                chatType = model.chatType,
+                avatarLetters = model.avatarLetters,
+                isPinned = model.isPinned,
+                avatarFileId = model.avatarFileId,
+                isMuted = model.isMuted,
+                draftText = model.draftText,
+                pinnedMessageIds = model.pinnedMessageIds,
+                isArchived = model.isArchived,
+                folderName = model.folderName,
+                order = model.order,
+                lastMessageDate = model.lastMessageDate,
+                lastMessageId = model.lastMessageId,
+                isMarkedUnread = model.isMarkedUnread,
+            )
+    }
+}
+
+/**
+ * Snapshot of one message — the fields a conversation renders.
+ * `mediaFilePath` is dropped (absolute paths do not survive) and
+ * `formatting` is rebuilt live; everything else round-trips.
+ */
+data class CachedMessage(
+    val id: Long,
+    val chatId: Long,
+    val senderName: String,
+    val text: String,
+    val time: String,
+    val isOutbound: Boolean,
+    val status: MessageStatus,
+    val mediaType: MediaType,
+    val mediaCaption: String,
+    val mediaFileId: Int,
+    val durationSeconds: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val stickerEmoji: String,
+    val isPremiumSticker: Boolean,
+    val replyToMessageId: Long,
+    val replyToPreview: String,
+    val isEdited: Boolean,
+    val isPinned: Boolean,
+    val reactions: List<String>,
+    val forwardedFrom: String,
+    val pollQuestion: String,
+    val pollOptions: List<PollOption>,
+    val pollIsAnonymous: Boolean,
+    val pollIsClosed: Boolean,
+    val pollTotalVoters: Int,
+    val pollIsQuiz: Boolean,
+    val pollCorrectOptionIndex: Int,
+    val pollExplanation: String,
+    val pollAllowsMultipleAnswers: Boolean,
+    val messageThreadId: Long,
+    val selfDestructSeconds: Int,
+    val transcript: String,
+    val starCount: Long,
+    val isPaidMediaLocked: Boolean,
+    val mediaMimeType: String,
+    val stickerFormat: String,
+    val hasBotButtons: Boolean,
+) {
+    fun toModel(): MessageModel =
+        MessageModel(
+            id = id,
+            chatId = chatId,
+            senderName = senderName,
+            text = text,
+            time = time,
+            isOutbound = isOutbound,
+            status = status,
+            mediaType = mediaType,
+            mediaCaption = mediaCaption,
+            mediaFileId = mediaFileId,
+            durationSeconds = durationSeconds,
+            latitude = latitude,
+            longitude = longitude,
+            stickerEmoji = stickerEmoji,
+            isPremiumSticker = isPremiumSticker,
+            replyToMessageId = replyToMessageId,
+            replyToPreview = replyToPreview,
+            isEdited = isEdited,
+            isPinned = isPinned,
+            reactions = reactions,
+            forwardedFrom = forwardedFrom,
+            pollQuestion = pollQuestion,
+            pollOptions = pollOptions,
+            pollIsAnonymous = pollIsAnonymous,
+            pollIsClosed = pollIsClosed,
+            pollTotalVoters = pollTotalVoters,
+            pollIsQuiz = pollIsQuiz,
+            pollCorrectOptionIndex = pollCorrectOptionIndex,
+            pollExplanation = pollExplanation,
+            pollAllowsMultipleAnswers = pollAllowsMultipleAnswers,
+            messageThreadId = messageThreadId,
+            selfDestructSeconds = selfDestructSeconds,
+            transcript = transcript,
+            starCount = starCount,
+            isPaidMediaLocked = isPaidMediaLocked,
+            mediaMimeType = mediaMimeType,
+            stickerFormat = stickerFormat,
+            hasBotButtons = hasBotButtons,
+        )
+
+    companion object {
+        fun fromModel(model: MessageModel): CachedMessage =
+            CachedMessage(
+                id = model.id,
+                chatId = model.chatId,
+                senderName = model.senderName,
+                text = model.text,
+                time = model.time,
+                isOutbound = model.isOutbound,
+                status = model.status,
+                mediaType = model.mediaType,
+                mediaCaption = model.mediaCaption,
+                mediaFileId = model.mediaFileId,
+                durationSeconds = model.durationSeconds,
+                latitude = model.latitude,
+                longitude = model.longitude,
+                stickerEmoji = model.stickerEmoji,
+                isPremiumSticker = model.isPremiumSticker,
+                replyToMessageId = model.replyToMessageId,
+                replyToPreview = model.replyToPreview,
+                isEdited = model.isEdited,
+                isPinned = model.isPinned,
+                reactions = model.reactions,
+                forwardedFrom = model.forwardedFrom,
+                pollQuestion = model.pollQuestion,
+                pollOptions = model.pollOptions,
+                pollIsAnonymous = model.pollIsAnonymous,
+                pollIsClosed = model.pollIsClosed,
+                pollTotalVoters = model.pollTotalVoters,
+                pollIsQuiz = model.pollIsQuiz,
+                pollCorrectOptionIndex = model.pollCorrectOptionIndex,
+                pollExplanation = model.pollExplanation,
+                pollAllowsMultipleAnswers = model.pollAllowsMultipleAnswers,
+                messageThreadId = model.messageThreadId,
+                selfDestructSeconds = model.selfDestructSeconds,
+                transcript = model.transcript,
+                starCount = model.starCount,
+                isPaidMediaLocked = model.isPaidMediaLocked,
+                mediaMimeType = model.mediaMimeType,
+                stickerFormat = model.stickerFormat,
+                hasBotButtons = model.hasBotButtons,
+            )
+    }
+}
+
+/** Minimal JSON string escaping (encode) shared by the codec below. */
+internal fun jsonQuote(value: String): String {
+    val out = StringBuilder(value.length + 2)
+    out.append('"')
+    for (ch in value) {
+        when (ch) {
+            '"' -> out.append("\\\"")
+            '\\' -> out.append("\\\\")
+            '\n' -> out.append("\\n")
+            '\r' -> out.append("\\r")
+            '\t' -> out.append("\\t")
+            '\b' -> out.append("\\b")
+            '\u000C' -> out.append("\\f")
+            else -> {
+                if (ch.code < 0x20) {
+                    out.append("\\u%04x".format(ch.code))
+                } else {
+                    out.append(ch)
+                }
+            }
+        }
+    }
+    out.append('"')
+    return out.toString()
+}
+
+/** Builds one flat JSON object; keys are written in call order. */
+private class JsonObjectWriter {
+    private val sb = StringBuilder()
+    private var first = true
+
+    init {
+        sb.append('{')
+    }
+
+    private fun separator() {
+        if (first) {
+            first = false
+        } else {
+            sb.append(',')
+        }
+    }
+
+    fun stringField(
+        name: String,
+        value: String,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(':').append(jsonQuote(value))
+    }
+
+    fun longField(
+        name: String,
+        value: Long,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(':').append(value)
+    }
+
+    fun intField(
+        name: String,
+        value: Int,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(':').append(value)
+    }
+
+    fun doubleField(
+        name: String,
+        value: Double,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(':').append(value)
+    }
+
+    fun booleanField(
+        name: String,
+        value: Boolean,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(':').append(value)
+    }
+
+    fun stringListField(
+        name: String,
+        values: List<String>,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(":[")
+        values.forEachIndexed { index, item ->
+            if (index > 0) sb.append(',')
+            sb.append(jsonQuote(item))
+        }
+        sb.append(']')
+    }
+
+    fun longListField(
+        name: String,
+        values: List<Long>,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(":[")
+        values.forEachIndexed { index, item ->
+            if (index > 0) sb.append(',')
+            sb.append(item)
+        }
+        sb.append(']')
+    }
+
+    fun pollOptionsField(
+        name: String,
+        options: List<PollOption>,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(":[")
+        options.forEachIndexed { index, option ->
+            if (index > 0) sb.append(',')
+            sb.append('{')
+            sb
+                .append(jsonQuote("text"))
+                .append(':')
+                .append(jsonQuote(option.text))
+                .append(',')
+            sb
+                .append(jsonQuote("voterCount"))
+                .append(':')
+                .append(option.voterCount)
+                .append(',')
+            sb
+                .append(jsonQuote("votePercentage"))
+                .append(':')
+                .append(option.votePercentage)
+                .append(',')
+            sb.append(jsonQuote("isChosen")).append(':').append(option.isChosen)
+            sb.append('}')
+        }
+        sb.append(']')
+    }
+
+    fun build(): String {
+        sb.append('}')
+        return sb.toString()
+    }
+}
+
+/** Sentinel for "malformed JSON" inside [JsonParser] (distinct from JSON null). */
+private object ParseFailed
+
+/**
+ * Minimal JSON parser: objects, arrays, strings, numbers, booleans,
+ * null. Unknown keys are kept (callers ignore them) so a newer writer
+ * stays readable by an older reader. Returns null on any malformed
+ * input instead of throwing.
+ */
+private class JsonParser(
+    private val text: String,
+) {
+    private var pos = 0
+
+    fun parseObject(): Map<String, Any?>? {
+        skipWhitespace()
+        if (!consume('{')) return null
+        val result = linkedMapOf<String, Any?>()
+        skipWhitespace()
+        if (consume('}')) return result
+        while (true) {
+            skipWhitespace()
+            val key = parseString() ?: return null
+            skipWhitespace()
+            if (!consume(':')) return null
+            val value = parseValue()
+            if (value === ParseFailed) return null
+            result[key] = value
+            skipWhitespace()
+            if (consume('}')) return result
+            if (!consume(',')) return null
+        }
+    }
+
+    /**
+     * One parsed value, or [ParseFailed] when the input is malformed.
+     * A JSON `null` is a real value (Kotlin null), not a failure — the
+     * sentinel keeps the two apart.
+     */
+    private fun parseValue(): Any? {
+        skipWhitespace()
+        if (pos >= text.length) return ParseFailed
+        return when (text[pos]) {
+            '"' -> parseString() ?: ParseFailed
+            '{' -> parseObject() ?: ParseFailed
+            '[' -> parseArray() ?: ParseFailed
+            't' -> parseLiteral("true", true)
+            'f' -> parseLiteral("false", false)
+            'n' -> parseLiteral("null", null)
+            '-', in '0'..'9' -> parseNumber() ?: ParseFailed
+            else -> ParseFailed
+        }
+    }
+
+    private fun parseArray(): List<Any?>? {
+        if (!consume('[')) return null
+        val result = mutableListOf<Any?>()
+        skipWhitespace()
+        if (consume(']')) return result
+        while (true) {
+            val value = parseValue()
+            if (value === ParseFailed) return null
+            result.add(value)
+            skipWhitespace()
+            if (consume(']')) return result
+            if (!consume(',')) return null
+        }
+    }
+
+    private fun parseLiteral(
+        word: String,
+        value: Any?,
+    ): Any? {
+        if (text.startsWith(word, pos)) {
+            pos += word.length
+            return value
+        }
+        return ParseFailed
+    }
+
+    private fun parseNumber(): Number? {
+        val start = pos
+        if (pos < text.length && text[pos] == '-') pos++
+        while (pos < text.length && isNumberChar(text[pos])) {
+            pos++
+        }
+        val raw = text.substring(start, pos)
+        if (raw.isEmpty() || raw == "-") return null
+        return if (raw.contains('.') || raw.contains('e') || raw.contains('E')) {
+            raw.toDoubleOrNull() ?: return null
+        } else {
+            raw.toLongOrNull() ?: raw.toDoubleOrNull() ?: return null
+        }
+    }
+
+    private fun isNumberChar(ch: Char): Boolean = ch in '0'..'9' || ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-'
+
+    private fun parseString(): String? {
+        if (!consume('"')) return null
+        val out = StringBuilder()
+        while (pos < text.length) {
+            val ch = text[pos++]
+            when (ch) {
+                '"' -> return out.toString()
+                '\\' -> {
+                    if (!appendEscape(out)) return null
+                }
+                else -> {
+                    if (ch.code < 0x20) return null
+                    out.append(ch)
+                }
+            }
+        }
+        return null
+    }
+
+    /** Consume one `\x` escape after the backslash and append its char. False when malformed. */
+    private fun appendEscape(out: StringBuilder): Boolean {
+        if (pos >= text.length) return false
+        when (val esc = text[pos++]) {
+            '"' -> out.append('"')
+            '\\' -> out.append('\\')
+            '/' -> out.append('/')
+            'b' -> out.append('\b')
+            'f' -> out.append('\u000C')
+            'n' -> out.append('\n')
+            'r' -> out.append('\r')
+            't' -> out.append('\t')
+            'u' -> {
+                if (pos + 4 > text.length) return false
+                val hex = text.substring(pos, pos + 4)
+                val code = hex.toIntOrNull(16) ?: return false
+                pos += 4
+                out.append(code.toChar())
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun skipWhitespace() {
+        while (pos < text.length && text[pos] in " \t\n\r") pos++
+    }
+
+    private fun consume(expected: Char): Boolean {
+        if (pos < text.length && text[pos] == expected) {
+            pos++
+            return true
+        }
+        return false
+    }
+}
+
+private fun fieldString(
+    fields: Map<String, Any?>,
+    name: String,
+    default: String,
+): String = fields[name] as? String ?: default
+
+private fun fieldLong(
+    fields: Map<String, Any?>,
+    name: String,
+    default: Long,
+): Long = (fields[name] as? Number)?.toLong() ?: default
+
+private fun fieldInt(
+    fields: Map<String, Any?>,
+    name: String,
+    default: Int,
+): Int = (fields[name] as? Number)?.toInt() ?: default
+
+private fun fieldDouble(
+    fields: Map<String, Any?>,
+    name: String,
+    default: Double,
+): Double = (fields[name] as? Number)?.toDouble() ?: default
+
+private fun fieldBoolean(
+    fields: Map<String, Any?>,
+    name: String,
+    default: Boolean,
+): Boolean = fields[name] as? Boolean ?: default
+
+private fun fieldStringList(
+    fields: Map<String, Any?>,
+    name: String,
+): List<String> = (fields[name] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+
+private fun fieldLongList(
+    fields: Map<String, Any?>,
+    name: String,
+): List<Long> = (fields[name] as? List<*>)?.mapNotNull { (it as? Number)?.toLong() } ?: emptyList()
+
+private fun fieldPollOptions(
+    fields: Map<String, Any?>,
+    name: String,
+): List<PollOption> {
+    val raw = fields[name] as? List<*> ?: return emptyList()
+    return raw.mapNotNull { item ->
+        val obj = item as? Map<*, *> ?: return@mapNotNull null
+
+        @Suppress("UNCHECKED_CAST")
+        val typed = obj as Map<String, Any?>
+        PollOption(
+            text = fieldString(typed, "text", ""),
+            voterCount = fieldInt(typed, "voterCount", 0),
+            votePercentage = fieldInt(typed, "votePercentage", 0),
+            isChosen = fieldBoolean(typed, "isChosen", false),
+        )
+    }
+}
+
+/** Encode/decode for one-line JSON snapshots. Decode returns null on malformed input. */
+object ChatCacheCodec {
+    fun encodeChat(chat: CachedChat): String {
+        val w = JsonObjectWriter()
+        w.longField("id", chat.id)
+        w.stringField("title", chat.title)
+        w.stringField("lastMessage", chat.lastMessage)
+        w.stringField("time", chat.time)
+        w.intField("unreadCount", chat.unreadCount)
+        w.stringField("chatType", chat.chatType.name)
+        w.stringField("avatarLetters", chat.avatarLetters)
+        w.booleanField("isPinned", chat.isPinned)
+        w.intField("avatarFileId", chat.avatarFileId)
+        w.booleanField("isMuted", chat.isMuted)
+        w.stringField("draftText", chat.draftText)
+        w.longListField("pinnedMessageIds", chat.pinnedMessageIds)
+        w.booleanField("isArchived", chat.isArchived)
+        w.stringField("folderName", chat.folderName)
+        w.longField("order", chat.order)
+        w.longField("lastMessageDate", chat.lastMessageDate)
+        w.longField("lastMessageId", chat.lastMessageId)
+        w.booleanField("isMarkedUnread", chat.isMarkedUnread)
+        return w.build()
+    }
+
+    fun decodeChat(line: String): CachedChat? {
+        val fields = JsonParser(line).parseObject() ?: return null
+        val chatType =
+            try {
+                ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name))
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        return CachedChat(
+            id = fieldLong(fields, "id", 0L),
+            title = fieldString(fields, "title", ""),
+            lastMessage = fieldString(fields, "lastMessage", ""),
+            time = fieldString(fields, "time", ""),
+            unreadCount = fieldInt(fields, "unreadCount", 0),
+            chatType = chatType,
+            avatarLetters = fieldString(fields, "avatarLetters", ""),
+            isPinned = fieldBoolean(fields, "isPinned", false),
+            avatarFileId = fieldInt(fields, "avatarFileId", 0),
+            isMuted = fieldBoolean(fields, "isMuted", false),
+            draftText = fieldString(fields, "draftText", ""),
+            pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"),
+            isArchived = fieldBoolean(fields, "isArchived", false),
+            folderName = fieldString(fields, "folderName", ""),
+            order = fieldLong(fields, "order", 0L),
+            lastMessageDate = fieldLong(fields, "lastMessageDate", 0L),
+            lastMessageId = fieldLong(fields, "lastMessageId", 0L),
+            isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
+        )
+    }
+
+    fun encodeMessage(message: CachedMessage): String {
+        val w = JsonObjectWriter()
+        w.longField("id", message.id)
+        w.longField("chatId", message.chatId)
+        w.stringField("senderName", message.senderName)
+        w.stringField("text", message.text)
+        w.stringField("time", message.time)
+        w.booleanField("isOutbound", message.isOutbound)
+        w.stringField("status", message.status.name)
+        w.stringField("mediaType", message.mediaType.name)
+        w.stringField("mediaCaption", message.mediaCaption)
+        w.intField("mediaFileId", message.mediaFileId)
+        w.intField("durationSeconds", message.durationSeconds)
+        w.doubleField("latitude", message.latitude)
+        w.doubleField("longitude", message.longitude)
+        w.stringField("stickerEmoji", message.stickerEmoji)
+        w.booleanField("isPremiumSticker", message.isPremiumSticker)
+        w.longField("replyToMessageId", message.replyToMessageId)
+        w.stringField("replyToPreview", message.replyToPreview)
+        w.booleanField("isEdited", message.isEdited)
+        w.booleanField("isPinned", message.isPinned)
+        w.stringListField("reactions", message.reactions)
+        w.stringField("forwardedFrom", message.forwardedFrom)
+        w.stringField("pollQuestion", message.pollQuestion)
+        w.pollOptionsField("pollOptions", message.pollOptions)
+        w.booleanField("pollIsAnonymous", message.pollIsAnonymous)
+        w.booleanField("pollIsClosed", message.pollIsClosed)
+        w.intField("pollTotalVoters", message.pollTotalVoters)
+        w.booleanField("pollIsQuiz", message.pollIsQuiz)
+        w.intField("pollCorrectOptionIndex", message.pollCorrectOptionIndex)
+        w.stringField("pollExplanation", message.pollExplanation)
+        w.booleanField("pollAllowsMultipleAnswers", message.pollAllowsMultipleAnswers)
+        w.longField("messageThreadId", message.messageThreadId)
+        w.intField("selfDestructSeconds", message.selfDestructSeconds)
+        w.stringField("transcript", message.transcript)
+        w.longField("starCount", message.starCount)
+        w.booleanField("isPaidMediaLocked", message.isPaidMediaLocked)
+        w.stringField("mediaMimeType", message.mediaMimeType)
+        w.stringField("stickerFormat", message.stickerFormat)
+        w.booleanField("hasBotButtons", message.hasBotButtons)
+        return w.build()
+    }
+
+    fun decodeMessage(line: String): CachedMessage? {
+        val fields = JsonParser(line).parseObject() ?: return null
+        val status =
+            try {
+                MessageStatus.valueOf(fieldString(fields, "status", MessageStatus.SENT.name))
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        val mediaType =
+            try {
+                MediaType.valueOf(fieldString(fields, "mediaType", MediaType.NONE.name))
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        return CachedMessage(
+            id = fieldLong(fields, "id", 0L),
+            chatId = fieldLong(fields, "chatId", 0L),
+            senderName = fieldString(fields, "senderName", ""),
+            text = fieldString(fields, "text", ""),
+            time = fieldString(fields, "time", ""),
+            isOutbound = fieldBoolean(fields, "isOutbound", false),
+            status = status,
+            mediaType = mediaType,
+            mediaCaption = fieldString(fields, "mediaCaption", ""),
+            mediaFileId = fieldInt(fields, "mediaFileId", 0),
+            durationSeconds = fieldInt(fields, "durationSeconds", 0),
+            latitude = fieldDouble(fields, "latitude", 0.0),
+            longitude = fieldDouble(fields, "longitude", 0.0),
+            stickerEmoji = fieldString(fields, "stickerEmoji", ""),
+            isPremiumSticker = fieldBoolean(fields, "isPremiumSticker", false),
+            replyToMessageId = fieldLong(fields, "replyToMessageId", 0L),
+            replyToPreview = fieldString(fields, "replyToPreview", ""),
+            isEdited = fieldBoolean(fields, "isEdited", false),
+            isPinned = fieldBoolean(fields, "isPinned", false),
+            reactions = fieldStringList(fields, "reactions"),
+            forwardedFrom = fieldString(fields, "forwardedFrom", ""),
+            pollQuestion = fieldString(fields, "pollQuestion", ""),
+            pollOptions = fieldPollOptions(fields, "pollOptions"),
+            pollIsAnonymous = fieldBoolean(fields, "pollIsAnonymous", true),
+            pollIsClosed = fieldBoolean(fields, "pollIsClosed", false),
+            pollTotalVoters = fieldInt(fields, "pollTotalVoters", 0),
+            pollIsQuiz = fieldBoolean(fields, "pollIsQuiz", false),
+            pollCorrectOptionIndex = fieldInt(fields, "pollCorrectOptionIndex", -1),
+            pollExplanation = fieldString(fields, "pollExplanation", ""),
+            pollAllowsMultipleAnswers = fieldBoolean(fields, "pollAllowsMultipleAnswers", false),
+            messageThreadId = fieldLong(fields, "messageThreadId", 0L),
+            selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
+            transcript = fieldString(fields, "transcript", ""),
+            starCount = fieldLong(fields, "starCount", 0L),
+            isPaidMediaLocked = fieldBoolean(fields, "isPaidMediaLocked", false),
+            mediaMimeType = fieldString(fields, "mediaMimeType", ""),
+            stickerFormat = fieldString(fields, "stickerFormat", ""),
+            hasBotButtons = fieldBoolean(fields, "hasBotButtons", false),
+        )
+    }
+}
+
+/**
+ * File-backed persistent chat cache.
+ *
+ * The root dir is injected so the store stays free of Android: on
+ * the phone `TelegramManager` will pass
+ * `StorageManager.getCacheDirectory(context)` (the SD cache dir when
+ * SD storage is selected, internal otherwise — the same dir the
+ * media cache already migrates to). Tests pass a temp dir.
+ *
+ * Threading: the store does plain blocking file I/O; callers run it
+ * off the main thread (the `TelegramManager` wiring will use
+ * `Dispatchers.IO`, like `clearMediaCache` does). All reads are
+ * failure-tolerant: a missing or unreadable file reads as empty, a
+ * corrupt line is skipped, and no read ever throws.
+ */
+class ChatCacheStore(
+    private val rootDir: File,
+) {
+    private val chatsFile: File get() = File(rootDir, CHATS_FILE)
+    private val messagesDir: File get() = File(rootDir, MESSAGES_DIR)
+    private val metaFile: File get() = File(rootDir, META_FILE)
+
+    /** Snapshot the whole chat list (replaces the previous snapshot atomically). */
+    fun saveChats(chats: List<CachedChat>) {
+        val lines = chats.map { ChatCacheCodec.encodeChat(it) }
+        writeLinesAtomically(chatsFile, lines)
+    }
+
+    /** The cached chat list, in saved order; empty when nothing was ever saved. */
+    fun loadChats(): List<CachedChat> {
+        return try {
+            if (!chatsFile.isFile) return emptyList()
+            chatsFile.readLines(Charsets.UTF_8).mapNotNull { line ->
+                if (line.isBlank()) null else ChatCacheCodec.decodeChat(line)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Snapshot one chat's messages (replaces the previous snapshot atomically). */
+    fun saveMessages(
+        chatId: Long,
+        messages: List<CachedMessage>,
+    ) {
+        val lines = messages.map { ChatCacheCodec.encodeMessage(it) }
+        writeLinesAtomically(messagesFile(chatId), lines)
+    }
+
+    /** The cached messages for one chat, in saved order; empty when nothing was saved. */
+    fun loadMessages(chatId: Long): List<CachedMessage> {
+        val file = messagesFile(chatId)
+        return try {
+            if (!file.isFile) return emptyList()
+            file.readLines(Charsets.UTF_8).mapNotNull { line ->
+                if (line.isBlank()) null else ChatCacheCodec.decodeMessage(line)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Forget one chat's cached messages. Returns true when a file was removed. */
+    fun deleteChat(chatId: Long): Boolean =
+        try {
+            messagesFile(chatId).delete()
+        } catch (_: Exception) {
+            false
+        }
+
+    /** Mark a chat's messages as recently used (drives LRU eviction). */
+    fun touchChat(chatId: Long) {
+        try {
+            messagesFile(chatId).setLastModified(System.currentTimeMillis())
+        } catch (ignored: Exception) {
+        }
+    }
+
+    /** Total bytes the cache currently occupies on disk (all files under the root). */
+    fun totalBytes(): Long =
+        try {
+            var total = 0L
+            rootDir.walkTopDown().forEach { file ->
+                if (file.isFile) total += file.length()
+            }
+            total
+        } catch (_: Exception) {
+            0L
+        }
+
+    /** The configured size cap, read from `meta.json` (default when absent or corrupt). */
+    fun getMaxBytes(): Long {
+        return try {
+            if (!metaFile.isFile) return ChatCacheLimits.DEFAULT_MAX_BYTES
+            val fields = JsonParser(metaFile.readText(Charsets.UTF_8)).parseObject() ?: return ChatCacheLimits.DEFAULT_MAX_BYTES
+            val raw = fieldLong(fields, "maxBytes", ChatCacheLimits.DEFAULT_MAX_BYTES)
+            raw.coerceAtLeast(0L)
+        } catch (_: Exception) {
+            ChatCacheLimits.DEFAULT_MAX_BYTES
+        }
+    }
+
+    /**
+     * Set the size cap and persist it. The store keeps the value as
+     * given (floored at 0) — the [ChatCacheLimits] min/max band is a
+     * Settings-UI policy, not a store rule, so tests and tooling can
+     * use small caps. Returns the stored value. Does not itself
+     * evict — call [enforceLimit] after changing the cap to shrink
+     * to it.
+     */
+    fun setMaxBytes(bytes: Long): Long {
+        val stored = bytes.coerceAtLeast(0L)
+        val text = "{\"version\":1,\"maxBytes\":$stored}"
+        try {
+            writeLinesAtomically(metaFile, listOf(text))
+        } catch (ignored: Exception) {
+        }
+        return stored
+    }
+
+    /**
+     * Shrink the cache to the configured cap. Deletes the
+     * oldest-accessed unpinned chat's messages first; pinned chats'
+     * messages and the chat list are never evicted. Returns the bytes
+     * freed (0 when already under the cap).
+     */
+    fun enforceLimit(): Long {
+        val maxBytes = getMaxBytes()
+        var total = totalBytes()
+        if (total <= maxBytes) return 0L
+        val pinnedIds =
+            try {
+                loadChats().filter { it.isPinned }.map { it.id }.toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
+        val candidates =
+            try {
+                val dir = messagesDir
+                if (!dir.isDirectory) return 0L
+                (dir.listFiles() ?: emptyArray())
+                    .filter { it.isFile && it.name.endsWith(MESSAGES_SUFFIX) }
+                    .mapNotNull { file ->
+                        val chatId = file.name.removeSuffix(MESSAGES_SUFFIX).toLongOrNull() ?: return@mapNotNull null
+                        if (chatId in pinnedIds) null else file
+                    }.sortedBy { it.lastModified() }
+            } catch (_: Exception) {
+                return 0L
+            }
+        var freed = 0L
+        for (file in candidates) {
+            if (total <= maxBytes) break
+            val size =
+                try {
+                    file.length()
+                } catch (_: Exception) {
+                    0L
+                }
+            if (file.delete()) {
+                freed += size
+                total -= size
+            }
+        }
+        return freed
+    }
+
+    /** Remove every cached file (chat list, messages, meta). */
+    fun clear() {
+        try {
+            rootDir.deleteRecursively()
+        } catch (ignored: Exception) {
+        }
+    }
+
+    private fun messagesFile(chatId: Long): File = File(messagesDir, "$chatId$MESSAGES_SUFFIX")
+
+    private fun writeLinesAtomically(
+        target: File,
+        lines: List<String>,
+    ) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
+            for (line in lines) {
+                writer.write(line)
+                writer.newLine()
+            }
+        }
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            tmp.renameTo(target)
+        }
+    }
+
+    companion object {
+        private const val CHATS_FILE = "chats.jsonl"
+        private const val MESSAGES_DIR = "messages"
+        private const val MESSAGES_SUFFIX = ".jsonl"
+        private const val META_FILE = "meta.json"
+    }
+}

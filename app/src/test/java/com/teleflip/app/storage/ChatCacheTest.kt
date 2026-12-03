@@ -1,0 +1,298 @@
+package com.teleflip.app.storage
+
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PollOption
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class ChatCacheTest {
+    private lateinit var root: File
+    private lateinit var store: ChatCacheStore
+
+    @Before
+    fun setUp() {
+        root = Files.createTempDirectory("chat-cache-test").toFile()
+        store = ChatCacheStore(root)
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    private fun sampleChat(id: Long): CachedChat =
+        CachedChat(
+            id = id,
+            title = "Family \"Group\" \n Chat ☃",
+            lastMessage = "hello \"world\" \\ backslash\ttab",
+            time = "06:20",
+            unreadCount = 3,
+            chatType = ChatType.GROUP,
+            avatarLetters = "FG",
+            isPinned = true,
+            avatarFileId = 42,
+            isMuted = true,
+            draftText = "draft…",
+            pinnedMessageIds = listOf(7L, 9L),
+            isArchived = false,
+            folderName = "Work",
+            order = 123456789L,
+            lastMessageDate = 1_700_000_000L,
+            lastMessageId = 99L,
+            isMarkedUnread = true,
+        )
+
+    private fun sampleMessage(
+        id: Long,
+        chatId: Long,
+    ): CachedMessage =
+        CachedMessage(
+            id = id,
+            chatId = chatId,
+            senderName = "Pyn \"the fox\"",
+            text = "line one\nline two ☃",
+            time = "06:21",
+            isOutbound = true,
+            status = MessageStatus.READ,
+            mediaType = MediaType.POLL,
+            mediaCaption = "caption",
+            mediaFileId = 77,
+            durationSeconds = 47,
+            latitude = 40.6936,
+            longitude = -89.589,
+            stickerEmoji = "🦊",
+            isPremiumSticker = false,
+            replyToMessageId = 5L,
+            replyToPreview = "quoted",
+            isEdited = true,
+            isPinned = true,
+            reactions = listOf("❤️", "👍"),
+            forwardedFrom = "Some Channel",
+            pollQuestion = "Best snack?",
+            pollOptions = listOf(PollOption("Pizza", 3, 60, true), PollOption("Tacos", 2, 40, false)),
+            pollIsAnonymous = false,
+            pollIsClosed = true,
+            pollTotalVoters = 5,
+            pollIsQuiz = true,
+            pollCorrectOptionIndex = 0,
+            pollExplanation = "Because pizza.",
+            pollAllowsMultipleAnswers = true,
+            messageThreadId = 11L,
+            selfDestructSeconds = 60,
+            transcript = "voice transcript",
+            starCount = 2L,
+            isPaidMediaLocked = true,
+            mediaMimeType = "image/jpeg",
+            stickerFormat = "webp",
+            hasBotButtons = true,
+        )
+
+    @Test
+    fun chatRoundTripPreservesAllFields() {
+        val chat = sampleChat(1L)
+        assertEquals(chat, ChatCacheCodec.decodeChat(ChatCacheCodec.encodeChat(chat)))
+    }
+
+    @Test
+    fun messageRoundTripPreservesAllFields() {
+        val message = sampleMessage(10L, 1L)
+        assertEquals(message, ChatCacheCodec.decodeMessage(ChatCacheCodec.encodeMessage(message)))
+    }
+
+    @Test
+    fun decodeChatReturnsNullOnMalformedInput() {
+        assertNull(ChatCacheCodec.decodeChat("not json at all"))
+        assertNull(ChatCacheCodec.decodeChat("{\"id\": 1, \"chatType\": \"NOPE\"}"))
+        assertNull(ChatCacheCodec.decodeChat("{\"id\": 1,"))
+        assertNull(ChatCacheCodec.decodeChat(""))
+    }
+
+    @Test
+    fun decodeMessageReturnsNullOnMalformedInput() {
+        assertNull(ChatCacheCodec.decodeMessage("not json at all"))
+        assertNull(ChatCacheCodec.decodeMessage("{\"id\": 1, \"status\": \"NOPE\"}"))
+        assertNull(ChatCacheCodec.decodeMessage("{\"id\": 1, \"mediaType\": \"NOPE\"}"))
+        assertNull(ChatCacheCodec.decodeMessage(""))
+    }
+
+    @Test
+    fun decodeIgnoresUnknownFieldsAndExplicitNulls() {
+        val chat = ChatCacheCodec.decodeChat("{\"id\": 5, \"title\": null, \"futureField\": 123, \"chatType\": \"DIRECT\"}")
+        assertEquals(5L, chat?.id)
+        assertEquals("", chat?.title)
+        assertEquals(ChatType.DIRECT, chat?.chatType)
+    }
+
+    @Test
+    fun loadReturnsEmptyWhenNothingSaved() {
+        assertEquals(emptyList<CachedChat>(), store.loadChats())
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+    }
+
+    @Test
+    fun chatsAndMessagesPersistAcrossStoreInstances() {
+        store.saveChats(listOf(sampleChat(1L), sampleChat(2L).copy(isPinned = false)))
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L), sampleMessage(11L, 1L)))
+        val reopened = ChatCacheStore(root)
+        assertEquals(listOf(sampleChat(1L), sampleChat(2L).copy(isPinned = false)), reopened.loadChats())
+        assertEquals(listOf(sampleMessage(10L, 1L), sampleMessage(11L, 1L)), reopened.loadMessages(1L))
+    }
+
+    @Test
+    fun messagesAreIsolatedPerChat() {
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(sampleMessage(20L, 2L)))
+        assertEquals(listOf(sampleMessage(10L, 1L)), store.loadMessages(1L))
+        assertEquals(listOf(sampleMessage(20L, 2L)), store.loadMessages(2L))
+    }
+
+    @Test
+    fun corruptLineIsSkippedAndGoodLinesStillLoad() {
+        store.saveChats(listOf(sampleChat(1L)))
+        val chatsFile = File(root, "chats.jsonl")
+        val good = ChatCacheCodec.encodeChat(sampleChat(2L))
+        chatsFile.writeText("{\"id\": broken\n$good\nnot json\n", Charsets.UTF_8)
+        assertEquals(listOf(sampleChat(2L)), store.loadChats())
+    }
+
+    @Test
+    fun modelRoundTripPreservesRenderFields() {
+        val model =
+            ChatModel(
+                id = 1L,
+                title = "Chat",
+                lastMessage = "hi",
+                time = "06:20",
+                unreadCount = 2,
+                chatType = ChatType.CHANNEL,
+                avatarLetters = "CH",
+                isPinned = true,
+                avatarFileId = 9,
+                isMuted = true,
+                draftText = "d",
+                pinnedMessageIds = listOf(4L),
+                isArchived = true,
+                folderName = "F",
+                order = 55L,
+                lastMessageDate = 100L,
+                lastMessageId = 8L,
+                isMarkedUnread = true,
+            )
+        assertEquals(model, CachedChat.fromModel(model).toModel())
+        val message =
+            MessageModel(
+                id = 3L,
+                chatId = 1L,
+                senderName = "Sen",
+                text = "hey cub",
+                time = "06:21",
+                isOutbound = false,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.VOICE,
+                mediaCaption = "",
+                mediaFilePath = "/tmp/should-not-survive.ogg",
+                mediaFileId = 12,
+                durationSeconds = 30,
+            )
+        val restored = CachedMessage.fromModel(message).toModel()
+        assertEquals(message.copy(mediaFilePath = null), restored)
+    }
+
+    @Test
+    fun deleteChatRemovesOnlyThatChatsMessages() {
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(sampleMessage(20L, 2L)))
+        assertTrue(store.deleteChat(1L))
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(sampleMessage(20L, 2L)), store.loadMessages(2L))
+        assertFalse(store.deleteChat(1L))
+    }
+
+    @Test
+    fun totalBytesCountsCacheAndEnforceLimitEvictsOldestUnpinnedFirst() {
+        val chats =
+            listOf(
+                sampleChat(1L).copy(isPinned = false),
+                sampleChat(2L).copy(isPinned = false),
+                sampleChat(3L).copy(isPinned = true),
+            )
+        store.saveChats(chats)
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(sampleMessage(20L, 2L)))
+        store.saveMessages(3L, listOf(sampleMessage(30L, 3L)))
+        // Oldest access first: chat 1, then chat 2; pinned chat 3 is newest anyway.
+        File(root, "messages/1.jsonl").setLastModified(1_000L)
+        File(root, "messages/2.jsonl").setLastModified(2_000L)
+        File(root, "messages/3.jsonl").setLastModified(3_000L)
+        // Write meta once first, then measure: the cap rewrite below
+        // can only shrink meta (fewer digits than the default cap),
+        // so the measured total stays valid for the eviction math.
+        store.setMaxBytes(ChatCacheLimits.DEFAULT_MAX_BYTES)
+        val total = store.totalBytes()
+        assertTrue(total > 0L)
+        val chat1Size = File(root, "messages/1.jsonl").length()
+        store.setMaxBytes(total - chat1Size)
+        val freed = store.enforceLimit()
+        assertEquals(chat1Size, freed)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(sampleMessage(20L, 2L)), store.loadMessages(2L))
+        assertEquals(listOf(sampleMessage(30L, 3L)), store.loadMessages(3L))
+        assertEquals(chats, store.loadChats())
+        assertTrue(store.totalBytes() <= store.getMaxBytes())
+    }
+
+    @Test
+    fun enforceLimitNeverEvictsPinnedChatsMessages() {
+        store.saveChats(listOf(sampleChat(1L).copy(isPinned = true)))
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        val smallTotal = store.totalBytes()
+        // Stuff the only chat far over a cap set to the small size:
+        // every message file belongs to a pinned chat, so nothing is
+        // evictable and the store keeps everything.
+        store.saveMessages(1L, (1..200).map { sampleMessage(it.toLong(), 1L) })
+        assertTrue(store.totalBytes() > smallTotal)
+        store.setMaxBytes(smallTotal)
+        val freed = store.enforceLimit()
+        assertEquals(0L, freed)
+        assertEquals(200, store.loadMessages(1L).size)
+    }
+
+    @Test
+    fun maxBytesPersistsAcrossInstances() {
+        assertEquals(ChatCacheLimits.DEFAULT_MAX_BYTES, store.getMaxBytes())
+        assertEquals(512L * 1024L * 1024L, store.setMaxBytes(512L * 1024L * 1024L))
+        assertEquals(512L * 1024L * 1024L, ChatCacheStore(root).getMaxBytes())
+        assertEquals(0L, store.setMaxBytes(-5L))
+        assertEquals(0L, ChatCacheStore(root).getMaxBytes())
+    }
+
+    @Test
+    fun limitsClampIntoSettingsBand() {
+        assertEquals(ChatCacheLimits.MIN_MAX_BYTES, ChatCacheLimits.clamp(1L))
+        assertEquals(ChatCacheLimits.MAX_MAX_BYTES, ChatCacheLimits.clamp(Long.MAX_VALUE))
+        assertEquals(512L * 1024L * 1024L, ChatCacheLimits.clamp(512L * 1024L * 1024L))
+    }
+
+    @Test
+    fun clearRemovesEverything() {
+        store.saveChats(listOf(sampleChat(1L)))
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        store.setMaxBytes(512L * 1024L * 1024L)
+        assertTrue(store.totalBytes() > 0L)
+        store.clear()
+        assertFalse(root.exists())
+        assertEquals(0L, store.totalBytes())
+        assertEquals(emptyList<CachedChat>(), store.loadChats())
+    }
+}
