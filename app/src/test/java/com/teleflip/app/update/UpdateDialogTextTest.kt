@@ -55,7 +55,8 @@ class UpdateDialogTextTest {
         assertEquals("1.0 MB of 4.0 MB · 25%", content.message)
         assertEquals(25, content.progressPercent)
         assertTrue(content.showProgressBar)
-        assertEquals("Later", content.rightLabel)
+        // RSK / Back cancels the download (1.0.7 bug (c)).
+        assertEquals("Cancel", content.rightLabel)
     }
 
     @Test
@@ -73,7 +74,17 @@ class UpdateDialogTextTest {
         assertEquals("Checking update", content.title)
         assertNull(content.progressPercent)
         assertTrue(content.showProgressBar)
-        assertEquals("Later", content.rightLabel)
+        // RSK / Back cancels the verify too (1.0.7 bug (c)).
+        assertEquals("Cancel", content.rightLabel)
+    }
+
+    @Test
+    fun cancelledShowsResumeHint() {
+        val content = UpdateDialogText.forState(UpdateState.Cancelled)
+        assertEquals("Download cancelled", content.title)
+        assertTrue(content.message.contains("kept"))
+        assertTrue(content.message.contains("resume"))
+        assertEquals("Close", content.rightLabel)
     }
 
     @Test

@@ -28,9 +28,10 @@ import java.io.File
  * entry / the UpdateCheckWorker step) drives the UpdateManager and
  * calls render(state) with each new state; render() posts to the main
  * thread when it is called from a background one. Dismissing mid-
- * download is allowed — the download keeps running on the caller's
- * thread and the next check finds the verified file ready — so
- * render() no-ops once the dialog is gone.
+ * download CANCELS it (1.0.7 bug (c)): the caller's onClosed stops the
+ * download job, the partial file is kept, and tapping Download again
+ * resumes it with Range — so render() no-ops once the dialog is gone,
+ * and a cancelled download never renders an install offer.
  *
  * Install goes through onInstall only after the system reports
  * installs are allowed; when it does not, the dialog shows the

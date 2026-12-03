@@ -82,14 +82,17 @@ object UpdateDialogText {
                             state.progress.totalBytes,
                         ),
                     showProgressBar = true,
-                    rightLabel = "Later",
+                    // RSK / Back cancels the download (1.0.7 bug (c)):
+                    // the partial file is kept, so tapping Download
+                    // again resumes it instead of starting over.
+                    rightLabel = "Cancel",
                 )
             UpdateState.Verifying ->
                 UpdateDialogContent(
                     title = "Checking update",
                     message = "Verifying the download…",
                     showProgressBar = true,
-                    rightLabel = "Later",
+                    rightLabel = "Cancel",
                 )
             is UpdateState.ReadyToInstall ->
                 UpdateDialogContent(
@@ -103,6 +106,11 @@ object UpdateDialogText {
                 UpdateDialogContent(
                     title = "Installing update",
                     message = "The installer is open — follow the prompts to finish.",
+                )
+            UpdateState.Cancelled ->
+                UpdateDialogContent(
+                    title = "Download cancelled",
+                    message = "The download was cancelled. What already downloaded is kept — tap Download to resume it.",
                 )
             is UpdateState.Error ->
                 UpdateDialogContent(

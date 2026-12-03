@@ -9,6 +9,8 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Plain-JUnit tests for [UpdateManager] with faked seams.
@@ -38,11 +40,15 @@ class UpdateManagerTest {
         currentVersionCode: Int = CURRENT_VERSION,
         json: String = UPDATE_JSON_NEWER,
         fetcherThrows: Boolean = false,
-        downloader: (String, File, (UpdateDownloadProgress) -> Unit) -> UpdateDownloadResult =
+        downloader: (
+            String,
+            File,
+            (UpdateDownloadProgress) -> Unit,
+            () -> Boolean,
+        ) -> UpdateDownloadResult =
             fakeDownloaderSuccess,
-        shaOk: Boolean = true,
-        signerOk: Boolean = true,
-        installerOk: Boolean = true,
+        gates: GateResults = GateResults(),
+        probe: GateProbe = GateProbe(),
     ): UpdateManager {
         val fetcher: (String) -> String = { url ->
             assertEquals(UpdateCheck.UPDATE_JSON_URL, url)
@@ -51,17 +57,48 @@ class UpdateManagerTest {
         }
         return UpdateManager(
             currentVersionCode = currentVersionCode,
-            signerChecker = UpdateSignerChecker { signerOk },
-            installer = UpdateInstaller { installerOk },
+            signerChecker =
+                UpdateSignerChecker {
+                    probe.signerCalls.incrementAndGet()
+                    gates.signerOk
+                },
+            installer = UpdateInstaller { gates.installerOk },
             fetcher = fetcher,
             downloader = downloader,
-            shaVerifier = { _, _ -> shaOk },
+            shaVerifier = { _, _ ->
+                probe.shaCalls.incrementAndGet()
+                probe.onShaVerify?.invoke()
+                gates.shaOk
+            },
         )
     }
 
+    /** One switch per verify/install gate the fake seams can fail. */
+    private data class GateResults(
+        val shaOk: Boolean = true,
+        val signerOk: Boolean = true,
+        val installerOk: Boolean = true,
+    )
+
+    /**
+     * Counts how often each verify gate ran, with a hook that fires
+     * when the SHA gate runs — the cancel tests use it to flip the
+     * cancellation flag between the two gates.
+     */
+    private class GateProbe {
+        val shaCalls = AtomicInteger(0)
+        val signerCalls = AtomicInteger(0)
+        var onShaVerify: (() -> Unit)? = null
+    }
+
     private val fakeDownloaderSuccess:
-        (String, File, (UpdateDownloadProgress) -> Unit) -> UpdateDownloadResult =
-        { url, target, onProgress ->
+        (
+            String,
+            File,
+            (UpdateDownloadProgress) -> Unit,
+            () -> Boolean,
+        ) -> UpdateDownloadResult =
+        { url, target, onProgress, _ ->
             assertTrue(UpdateCheck.isAllowedApkUrl(url))
             target.parentFile?.mkdirs()
             target.writeBytes(APK_BYTES)
@@ -69,11 +106,30 @@ class UpdateManagerTest {
             UpdateDownloadResult.Success(APK_BYTES.size.toLong(), APK_BYTES.size.toLong())
         }
 
-    private fun fakeDownloaderFailed(reason: String): (String, File, (UpdateDownloadProgress) -> Unit) -> UpdateDownloadResult =
-        { _, target, _ ->
+    private fun fakeDownloaderFailed(
+        reason: String,
+    ): (
+        String,
+        File,
+        (UpdateDownloadProgress) -> Unit,
+        () -> Boolean,
+    ) -> UpdateDownloadResult =
+        { _, target, _, _ ->
             target.parentFile?.mkdirs()
             target.writeBytes(PARTIAL_BYTES)
             UpdateDownloadResult.Failed(reason)
+        }
+
+    private fun fakeDownloaderCancelled(): (
+        String,
+        File,
+        (UpdateDownloadProgress) -> Unit,
+        () -> Boolean,
+    ) -> UpdateDownloadResult =
+        { _, target, _, _ ->
+            target.parentFile?.mkdirs()
+            target.writeBytes(PARTIAL_BYTES)
+            UpdateDownloadResult.Cancelled
         }
 
     @Test
@@ -129,7 +185,7 @@ class UpdateManagerTest {
     fun downloadDeletesFileOnShaMismatch() {
         val target = File(tempDir, "teleflip-update.apk")
         val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
-        val state = manager(shaOk = false).downloadUpdate(info, target)
+        val state = manager(gates = GateResults(shaOk = false)).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("checksum"))
         assertFalse(target.exists())
@@ -139,7 +195,7 @@ class UpdateManagerTest {
     fun downloadDeletesFileOnSignerMismatch() {
         val target = File(tempDir, "teleflip-update.apk")
         val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
-        val state = manager(signerOk = false).downloadUpdate(info, target)
+        val state = manager(gates = GateResults(signerOk = false)).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("not signed by TeleFlip"))
         assertFalse(target.exists())
@@ -159,6 +215,61 @@ class UpdateManagerTest {
     }
 
     @Test
+    fun downloadReturnsCancelledAndSkipsGates() {
+        val probe = GateProbe()
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(
+                downloader = fakeDownloaderCancelled(),
+                probe = probe,
+            ).downloadUpdate(info, target)
+        assertEquals(UpdateState.Cancelled, state)
+        // The partial file is kept for Range resume, and neither gate
+        // ran on it — a cancelled download is never verified.
+        assertTrue(target.exists())
+        assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
+        assertEquals(0, probe.shaCalls.get())
+        assertEquals(0, probe.signerCalls.get())
+    }
+
+    @Test
+    fun downloadReturnsCancelledWhenCancelledAfterDownload() {
+        val probe = GateProbe()
+        val cancel = AtomicBoolean(true)
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(probe = probe)
+                .downloadUpdate(info, target, isCancelled = { cancel.get() })
+        assertEquals(UpdateState.Cancelled, state)
+        // The full file stays (resume finds it complete); the gates
+        // never ran because Joe had already walked away.
+        assertTrue(target.exists())
+        assertTrue(APK_BYTES.contentEquals(target.readBytes()))
+        assertEquals(0, probe.shaCalls.get())
+        assertEquals(0, probe.signerCalls.get())
+    }
+
+    @Test
+    fun downloadReturnsCancelledBetweenShaAndSignerGates() {
+        val probe = GateProbe()
+        val cancel = AtomicBoolean(false)
+        probe.onShaVerify = { cancel.set(true) }
+        val target = File(tempDir, "teleflip-update.apk")
+        val info = UpdateCheck.parseUpdateJson(UPDATE_JSON_NEWER)
+        val state =
+            manager(probe = probe)
+                .downloadUpdate(info, target, isCancelled = { cancel.get() })
+        assertEquals(UpdateState.Cancelled, state)
+        // SHA passed, so the file is complete and is NOT deleted; the
+        // signer gate never ran.
+        assertTrue(target.exists())
+        assertTrue(APK_BYTES.contentEquals(target.readBytes()))
+        assertEquals(0, probe.signerCalls.get())
+    }
+
+    @Test
     fun installReturnsInstallingWhenLaunched() {
         val target = File(tempDir, "teleflip-update.apk")
         val state = manager().installUpdate(target)
@@ -168,7 +279,7 @@ class UpdateManagerTest {
     @Test
     fun installReturnsErrorWhenNotLaunched() {
         val target = File(tempDir, "teleflip-update.apk")
-        val state = manager(installerOk = false).installUpdate(target)
+        val state = manager(gates = GateResults(installerOk = false)).installUpdate(target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("Could not open the installer"))
     }

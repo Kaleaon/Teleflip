@@ -11,6 +11,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -228,6 +229,55 @@ class UpdateDownloaderTest {
         val success = result as UpdateDownloadResult.Success
         assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
         assertTrue(content.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun cancelledBeforeStartWritesNothing() {
+        val target = File(tempDir, "update.apk")
+        val result =
+            UpdateDownloader.download(
+                apkUrl = "$BASE_URL/apk",
+                targetFile = target,
+                onProgress = {},
+                isCancelled = { true },
+                urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                connectionFactory = {
+                    FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
+                },
+            )
+        assertTrue(result is UpdateDownloadResult.Cancelled)
+        assertTrue(!target.exists())
+    }
+
+    @Test
+    fun cancelledMidStreamKeepsPartialFile() {
+        val target = File(tempDir, "update.apk")
+        // Cancel the moment the first progress emission lands: the
+        // copy loop stops at its next check, so exactly one 8 KB
+        // chunk is on disk — the partial a later attempt resumes.
+        val cancel = AtomicBoolean(false)
+        val progress = mutableListOf<UpdateDownloadProgress>()
+        val result =
+            UpdateDownloader.download(
+                apkUrl = "$BASE_URL/apk",
+                targetFile = target,
+                onProgress = {
+                    progress.add(it)
+                    cancel.set(true)
+                },
+                isCancelled = { cancel.get() },
+                urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                connectionFactory = {
+                    FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
+                },
+            )
+        assertTrue(result is UpdateDownloadResult.Cancelled)
+        assertTrue(target.exists())
+        assertEquals(8192L, target.length())
+        assertTrue(content.copyOfRange(0, 8192).contentEquals(target.readBytes()))
+        assertTrue(progress.isNotEmpty())
+        // No terminal 100% emission: the dialog is already gone.
+        assertTrue(progress.none { it.downloadedBytes == FILE_SIZE.toLong() })
     }
 
     private fun download(

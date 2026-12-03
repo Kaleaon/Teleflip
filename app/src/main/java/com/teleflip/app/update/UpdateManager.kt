@@ -60,6 +60,14 @@ sealed interface UpdateState {
     /** The system installer was opened. */
     data object Installing : UpdateState
 
+    /**
+     * The download was cancelled (Back / Cancel in the dialog) before
+     * it finished. The partial file is kept for Range resume, and no
+     * verify gate ran on it — a cancelled download is never offered
+     * for install and never reported as an error.
+     */
+    data object Cancelled : UpdateState
+
     /** Plain-language reason, safe to show Joe. Never a stack trace. */
     data class Error(
         val reason: String,
@@ -94,6 +102,12 @@ fun interface UpdateInstaller {
  * in this VM's sandbox, so tests cannot run against a live server.
  * `signerChecker` and `installer` have no pure default: they need
  * PackageManager / an Activity, so the Android caller supplies them.
+ *
+ * Cancellation: `downloadUpdate` takes `isCancelled`, checked before
+ * the download starts, inside the downloader's copy loop, and again
+ * between the two verify gates. A cancelled download returns
+ * [UpdateState.Cancelled], keeps the partial file for Range resume,
+ * and never runs a verify gate on a partial file.
  */
 class UpdateManager(
     private val currentVersionCode: Int,
@@ -101,8 +115,15 @@ class UpdateManager(
     private val installer: UpdateInstaller,
     private val updateJsonUrl: String = UpdateCheck.UPDATE_JSON_URL,
     private val fetcher: (String) -> String = ::fetchUpdateJsonText,
-    private val downloader: (String, File, (UpdateDownloadProgress) -> Unit) -> UpdateDownloadResult =
-        { url, file, onProgress -> UpdateDownloader.download(url, file, onProgress) },
+    private val downloader: (
+        String,
+        File,
+        (UpdateDownloadProgress) -> Unit,
+        () -> Boolean,
+    ) -> UpdateDownloadResult =
+        { url, file, onProgress, isCancelled ->
+            UpdateDownloader.download(url, file, onProgress, isCancelled = isCancelled)
+        },
     private val shaVerifier: (File, String) -> Boolean = UpdateVerifier::verifySha256,
 ) {
     /**
@@ -138,24 +159,39 @@ class UpdateManager(
      * A download failure keeps the partial file for the next attempt
      * (Range resume); a SHA-256 or signer failure deletes the file
      * and returns [UpdateState.Error] — never an install offer.
+     * A cancelled download returns [UpdateState.Cancelled]: the
+     * partial file is kept for resume and neither gate runs on it.
      */
     fun downloadUpdate(
         info: UpdateInfo,
         targetFile: File,
+        isCancelled: () -> Boolean = { false },
         onState: (UpdateState) -> Unit = {},
     ): UpdateState {
         val result =
-            downloader(info.apkUrl, targetFile) { progress ->
+            downloader(info.apkUrl, targetFile, { progress ->
                 onState(UpdateState.Downloading(progress))
-            }
+            }, isCancelled)
+        if (result is UpdateDownloadResult.Cancelled) {
+            return UpdateState.Cancelled
+        }
         val failure = result as? UpdateDownloadResult.Failed
         if (failure != null) {
             return UpdateState.Error(failure.reason)
+        }
+        // Cancelled after the last byte landed but before verify: do
+        // not spend the gates on a file Joe has already walked away
+        // from — the partial stays, resume picks it up next time.
+        if (isCancelled()) {
+            return UpdateState.Cancelled
         }
         onState(UpdateState.Verifying)
         if (!shaVerifier(targetFile, info.sha256)) {
             targetFile.delete()
             return UpdateState.Error("The downloaded update did not match its checksum, so it was deleted")
+        }
+        if (isCancelled()) {
+            return UpdateState.Cancelled
         }
         if (!signerChecker.signaturesMatch(targetFile)) {
             targetFile.delete()

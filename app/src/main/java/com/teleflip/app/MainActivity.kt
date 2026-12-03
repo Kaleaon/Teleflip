@@ -131,6 +131,7 @@ import com.teleflip.app.update.UpdateStore
 import com.teleflip.app.update.unknownAppSourcesIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
@@ -141,6 +142,7 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class Screen {
     LOGIN,
@@ -314,6 +316,17 @@ class MainActivity : AppCompatActivity() {
     // Self-update State (1.0.7): the daily worker's pending-update prompt
     // shows once per launch, never on every return to the chat list.
     private var pendingUpdatePromptShown = false
+
+    // Self-update download (1.0.7 bug (c)): one download at a time on
+    // the one update file. `updateDownloadJob` is the in-flight
+    // download, `updateDownloadCancelled` its per-attempt flag (a fresh
+    // flag per attempt, so cancelling one attempt can never stop the
+    // next), and `updateDownloadStarting` serialises the restart
+    // queue — a second Download tap while a restart is already queued
+    // is ignored instead of starting a second writer on the file.
+    private var updateDownloadJob: Job? = null
+    private var updateDownloadCancelled: AtomicBoolean? = null
+    private var updateDownloadStarting = false
 
     // Passcode Lock State
     internal var passcodeEntry: String = ""
@@ -6119,6 +6132,15 @@ class MainActivity : AppCompatActivity() {
      * Installing clears the worker's pending record — the update is
      * in the system installer's hands, so the next launch must not
      * re-prompt for the version just installed.
+     *
+     * Bug (c): Back / RSK during a download CANCELS it (the dialog's
+     * Downloading / Verifying states label the key "Cancel"), and a
+     * Download tap never starts a second writer on the same APK file
+     * — a restart first cancels-and-joins any in-flight download, so
+     * two coroutines can never interleave bytes into one file (that
+     * corruption is what the SHA-256 gate was deleting, bug (h)).
+     * The partial file is kept either way, so the next attempt
+     * resumes it with Range.
      */
     private fun newUpdateDialog(manager: UpdateManager): UpdateDialog {
         var dialog: UpdateDialog? = null
@@ -6126,14 +6148,28 @@ class MainActivity : AppCompatActivity() {
             UpdateDialog(
                 context = this,
                 onDownload = { info ->
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val result =
-                            manager.downloadUpdate(
-                                info,
-                                UpdateManager.targetFile(filesDir),
-                            ) { state -> dialog?.render(state) }
-                        withContext(Dispatchers.Main) {
-                            dialog?.render(result)
+                    if (!updateDownloadStarting) {
+                        updateDownloadStarting = true
+                        lifecycleScope.launch {
+                            try {
+                                updateDownloadJob?.cancelAndJoin()
+                                val cancelled = AtomicBoolean(false)
+                                updateDownloadCancelled = cancelled
+                                updateDownloadJob =
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val result =
+                                            manager.downloadUpdate(
+                                                info,
+                                                UpdateManager.targetFile(filesDir),
+                                                isCancelled = { cancelled.get() },
+                                            ) { state -> dialog?.render(state) }
+                                        withContext(Dispatchers.Main) {
+                                            dialog?.render(result)
+                                        }
+                                    }
+                            } finally {
+                                updateDownloadStarting = false
+                            }
                         }
                     }
                 },
@@ -6146,6 +6182,10 @@ class MainActivity : AppCompatActivity() {
                 },
                 onOpenUnknownSources = {
                     startActivity(unknownAppSourcesIntent(this))
+                },
+                onClosed = {
+                    updateDownloadCancelled?.set(true)
+                    updateDownloadJob?.cancel()
                 },
             )
         return requireNotNull(dialog)

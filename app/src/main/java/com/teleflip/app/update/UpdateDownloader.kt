@@ -38,6 +38,14 @@ sealed interface UpdateDownloadResult {
         val totalBytes: Long,
     ) : UpdateDownloadResult
 
+    /**
+     * The download was cancelled (Back / Cancel in the dialog) before
+     * it finished. The partial file is kept, exactly as on a failure,
+     * so the next attempt resumes it with Range instead of starting
+     * over — a cancelled download never deletes progress.
+     */
+    data object Cancelled : UpdateDownloadResult
+
     /** Plain-language reason, safe to show Joe. Never a stack trace. */
     data class Failed(
         val reason: String,
@@ -67,18 +75,26 @@ object UpdateDownloader {
      * and exists only so plain-JUnit tests can substitute a stub
      * connection — JVM-originated localhost TCP is intercepted in this
      * VM's sandbox, so tests cannot run against a live local server.
-     * Returns [UpdateDownloadResult.Failed] on any error; the partial
+     * `isCancelled` is checked before every socket read (and once
+     * before connecting): when it turns true mid-download the streams
+     * close cleanly, the partial file is kept for Range resume, and
+     * [UpdateDownloadResult.Cancelled] is returned. Returns
+     * [UpdateDownloadResult.Failed] on any error; the partial
      * file is kept for the next attempt.
      */
     fun download(
         apkUrl: String,
         targetFile: File,
         onProgress: (UpdateDownloadProgress) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
         urlValidator: (String) -> Boolean = UpdateCheck::isAllowedApkUrl,
         connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
     ): UpdateDownloadResult {
         if (!urlValidator(apkUrl)) {
             return UpdateDownloadResult.Failed("Update download URL is not a trusted host")
+        }
+        if (isCancelled()) {
+            return UpdateDownloadResult.Cancelled
         }
         val existingBytes = if (targetFile.exists()) targetFile.length() else 0L
         return try {
@@ -89,6 +105,7 @@ object UpdateDownloader {
                     targetFile,
                     existingBytes,
                     onProgress,
+                    isCancelled,
                     urlValidator,
                 )
             } finally {
@@ -124,12 +141,16 @@ object UpdateDownloader {
         targetFile: File,
         existingBytes: Long,
         onProgress: (UpdateDownloadProgress) -> Unit,
+        isCancelled: () -> Boolean,
         urlValidator: (String) -> Boolean,
     ): UpdateDownloadResult {
         if (!urlValidator(connection.url.toString())) {
             return UpdateDownloadResult.Failed(
                 "Update download redirected to an untrusted host",
             )
+        }
+        if (isCancelled()) {
+            return UpdateDownloadResult.Cancelled
         }
         return when (connection.responseCode) {
             // Server ignored Range (or there was no partial): start over.
@@ -140,6 +161,7 @@ object UpdateDownloader {
                     append = false,
                     startBytes = 0L,
                     onProgress,
+                    isCancelled,
                 )
             // Server honours Range: append to the partial file.
             HttpURLConnection.HTTP_PARTIAL ->
@@ -149,6 +171,7 @@ object UpdateDownloader {
                     append = true,
                     startBytes = existingBytes,
                     onProgress,
+                    isCancelled,
                 )
             // The partial file already covers the remote content; the
             // caller's SHA-256 gate decides whether it is the real APK.
@@ -167,6 +190,7 @@ object UpdateDownloader {
         append: Boolean,
         startBytes: Long,
         onProgress: (UpdateDownloadProgress) -> Unit,
+        isCancelled: () -> Boolean,
     ): UpdateDownloadResult {
         val remaining = connection.contentLengthLong // -1 = unknown
         val totalBytes =
@@ -180,7 +204,7 @@ object UpdateDownloader {
             try {
                 connection.inputStream.use { input ->
                     FileOutputStream(targetFile, append).use { output ->
-                        copyStream(input, output, startBytes, totalBytes, onProgress)
+                        copyStream(input, output, startBytes, totalBytes, onProgress, isCancelled)
                     }
                 }
             } catch (e: IOException) {
@@ -188,6 +212,12 @@ object UpdateDownloader {
                     "Update download failed: ${e.message ?: "network error"}",
                 )
             }
+        // A cancelled stream returns null instead of a byte count: the
+        // partial file stays, no terminal progress is emitted (the
+        // dialog is already gone), and the caller must not verify it.
+        if (downloaded == null) {
+            return UpdateDownloadResult.Cancelled
+        }
         // Always emit the terminal state so the UI lands on the final
         // byte count (100% when the total is known).
         onProgress(UpdateDownloadProgress(downloaded, totalBytes))
@@ -196,7 +226,10 @@ object UpdateDownloader {
 
     /**
      * Streams `input` into `output`, emitting throttled progress.
-     * Returns the total bytes in the file after this stream.
+     * Returns the total bytes in the file after this stream, or null
+     * when `isCancelled` turned true mid-stream: the streams are
+     * closed by the caller's `use` blocks and the partial file is
+     * left exactly where the last completed write ended.
      */
     private fun copyStream(
         input: InputStream,
@@ -204,13 +237,15 @@ object UpdateDownloader {
         startBytes: Long,
         totalBytes: Long,
         onProgress: (UpdateDownloadProgress) -> Unit,
-    ): Long {
+        isCancelled: () -> Boolean,
+    ): Long? {
         var downloaded = startBytes
         var lastEmitMs: Long? = null
         var lastPercent: Int? = null
         val buffer = ByteArray(BUFFER_SIZE)
-        var read = input.read(buffer)
-        while (read != -1) {
+        while (!isCancelled()) {
+            val read = input.read(buffer)
+            if (read == -1) break
             output.write(buffer, 0, read)
             downloaded += read
             val now = System.currentTimeMillis()
@@ -220,8 +255,8 @@ object UpdateDownloader {
                 lastEmitMs = now
                 lastPercent = percent
             }
-            read = input.read(buffer)
         }
+        if (isCancelled()) return null
         return downloaded
     }
 }
