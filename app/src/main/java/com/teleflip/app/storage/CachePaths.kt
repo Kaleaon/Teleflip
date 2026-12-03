@@ -49,7 +49,7 @@ internal fun migrateInternalCacheTo(
     return moved
 }
 
-private fun moveTree(
+internal fun moveTree(
     src: File,
     dest: File,
 ): Int {
@@ -67,7 +67,7 @@ private fun moveTree(
     return count
 }
 
-private fun moveFile(
+internal fun moveFile(
     src: File,
     dest: File,
 ): Boolean {

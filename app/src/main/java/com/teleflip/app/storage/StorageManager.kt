@@ -70,12 +70,16 @@ object StorageManager {
     @Volatile
     private var cacheMigrationDone = false
 
+    @Volatile
+    private var downloadMigrationDone = false
+
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
     @Synchronized
     fun invalidateCache() {
         sdCardCache = null
         cacheMigrationDone = false
+        downloadMigrationDone = false
     }
 
     fun formatStorageSize(bytes: Long): String {
@@ -281,7 +285,56 @@ object StorageManager {
         return getFilesDirectoryForType(context, getSelectedStorageType(context))
     }
 
+    /**
+     * Joe-reported 1.0.7 bug (j): downloads go to the phone's real
+     * public Downloads folder (or the SD card's public Download folder
+     * when SD storage is selected), so files survive the app being
+     * erased. Falls back to the old app-private folder when the public
+     * one cannot be created or written (no storage grant on Android
+     * 8.1 Go, card gone, scoped storage on newer Android) — downloads
+     * keep working, they just do not survive the app until then. The
+     * first call that lands on the public folder moves the legacy
+     * folder's contents over once per process, so what Joe already
+     * downloaded survives too.
+     */
     fun getDownloadDirectory(context: Context): File {
+        val legacy = legacyDownloadDirectory(context)
+        val resolved = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context), legacy)
+        if (resolved != legacy) {
+            migrateLegacyDownloadsOnce(legacy, resolved)
+        }
+        return resolved
+    }
+
+    /**
+     * The public download folder for the selected storage, or null
+     * when it cannot be resolved (no SD volume root, public Downloads
+     * unavailable). The caller falls back to the legacy folder.
+     */
+    private fun publicDownloadDirectory(context: Context): File? {
+        return try {
+            @Suppress("DEPRECATION")
+            val phonePublic =
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
+            val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+            val sdRoot =
+                if (useSdCard) {
+                    detectSdCardDirectory(context)?.let { DownloadDirectory.sdVolumeRootFrom(it) }
+                } else {
+                    null
+                }
+            DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * The pre-fix download folder: `TeleFlip_Downloads` under the
+     * app-private external files dir (internal storage or the SD card's
+     * app dir). Kept as the fallback and as the migration source.
+     */
+    private fun legacyDownloadDirectory(context: Context): File {
         val currentType = getSelectedStorageType(context)
         val baseDir =
             if (currentType == StorageLocationType.SD_CARD) {
@@ -289,11 +342,26 @@ object StorageManager {
             } else {
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
             }
-        val target = File(baseDir, "TeleFlip_Downloads")
+        val target = File(baseDir, DOWNLOAD_FOLDER_NAME)
         if (!target.exists()) {
             target.mkdirs()
         }
         return target
+    }
+
+    private fun migrateLegacyDownloadsOnce(
+        legacyDir: File,
+        targetDir: File,
+    ) {
+        if (downloadMigrationDone) return
+        synchronized(this) {
+            if (downloadMigrationDone) return
+            downloadMigrationDone = true
+            try {
+                DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
+            } catch (ignored: Throwable) {
+            }
+        }
     }
 
     fun getExportDirectory(

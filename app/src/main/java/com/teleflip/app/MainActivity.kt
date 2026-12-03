@@ -340,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_AUDIO_PERM = 1001
         private const val REQ_LOC_PERM = 1002
         private const val REQ_PHONE_PERM = 1003
+        private const val REQ_STORAGE_PERM = 1004
         private const val BYTES_PER_MB = 1024 * 1024L
         private const val MUTE_1_HOUR_SEC = 3600
         private const val MUTE_8_HOURS_SEC = 28800
@@ -4238,6 +4239,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
+     * the WRITE_EXTERNAL_STORAGE runtime grant on Android 8.1 Go (Joe's
+     * phone). Without it, downloads fall back to the app-private
+     * folder, so ask the moment Joe turns automatic saving on. On
+     * Android 10+ the File-based public path is scoped-storage blocked
+     * anyway, so there is nothing to ask for there.
+     */
+    private fun requestPublicDownloadsPermission() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE_PERM)
+    }
+
     private fun showStorageLocationDialog(onChanged: () -> Unit) {
         val storageOptions = com.teleflip.app.storage.StorageManager.getStorageOptions(this)
         val currentType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(this)
@@ -4256,7 +4271,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-        OptionsMenuDialog(this, "💾 Storage Location", menuOptions).show()
+        OptionsMenuDialog(this, "💾 Storage Location (Downloads + Media)", menuOptions).show()
     }
 
     private fun showAutoDownloadDialog(onChanged: () -> Unit) {
@@ -5145,7 +5160,7 @@ class MainActivity : AppCompatActivity() {
                     null,
                     null,
                 )
-                showToast("Saved note to Downloads/TeleFlip")
+                showToast("Saved note to TeleFlip_Downloads/${destFile.name}")
             } catch (e: Exception) {
                 Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
                 showToast("Failed to save note: ${e.message}", true)
@@ -6430,7 +6445,12 @@ class MainActivity : AppCompatActivity() {
             val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
             com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(this, newState)
             updateStorageLabels()
-            showToast(if (newState) "Automatic save to downloads enabled" else "Automatic save to downloads disabled")
+            if (newState) {
+                requestPublicDownloadsPermission()
+                showToast("Automatic save to downloads enabled")
+            } else {
+                showToast("Automatic save to downloads disabled")
+            }
         }
         btnClearCache?.setOnClickListener {
             telegramManager.clearMediaCache { _, freed ->
@@ -7860,6 +7880,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == REQ_LOC_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             activeChat?.let { sendLocationFlow(it) }
+        }
+        if (requestCode == REQ_STORAGE_PERM) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                showToast("Downloads will save to the public Downloads folder")
+            } else {
+                showToast("Storage permission denied — downloads stay in the app folder", isError = true)
+            }
         }
         if (requestCode == REQ_PHONE_PERM && grantResults.isNotEmpty()) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {

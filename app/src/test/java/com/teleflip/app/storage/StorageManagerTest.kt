@@ -1,9 +1,11 @@
 package com.teleflip.app.storage
 
 import android.content.Context
+import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -158,6 +160,24 @@ class StorageManagerTest {
         StorageManager.setKeepMediaDuration(context, KeepMediaDuration.DAYS_3)
         assertEquals(KeepMediaDuration.DAYS_3, StorageManager.getKeepMediaDuration(context))
         assertEquals(3, StorageManager.getKeepMediaDuration(context).days)
+    }
+
+    @Test
+    fun testDownloadDirectoryIsPublicDownloadsNotAppPrivate() {
+        // Joe-reported 1.0.7 bug (j): downloads must land in the phone's
+        // real public Downloads folder, not the app-private files dir
+        // (which dies with the app). With internal storage selected the
+        // folder is <public Downloads>/TeleFlip_Downloads — never the
+        // legacy <getExternalFilesDir>/Download/TeleFlip_Downloads.
+        StorageManager.setSelectedStorageType(context, StorageLocationType.INTERNAL)
+        val downloadDir = StorageManager.getDownloadDirectory(context)
+        assertEquals("TeleFlip_Downloads", downloadDir.name)
+        assertEquals("Download", downloadDir.parentFile?.name)
+        assertFalse(downloadDir.absolutePath.contains("Android/data"))
+        val legacyDir =
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, "TeleFlip_Downloads") }
+        assertNotNull(legacyDir)
+        assertNotEquals(legacyDir, downloadDir)
     }
 
     @Test

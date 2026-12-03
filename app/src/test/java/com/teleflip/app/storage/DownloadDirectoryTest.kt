@@ -1,0 +1,148 @@
+package com.teleflip.app.storage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class DownloadDirectoryTest {
+    @Test
+    fun sdVolumeRootFromAppPrivateSdDir() {
+        assertEquals(
+            File("/storage/ABCD-1234"),
+            DownloadDirectory.sdVolumeRootFrom(File("/storage/ABCD-1234/Android/data/com.teleflip.app/files")),
+        )
+        assertEquals(
+            File("/storage/emulated/0"),
+            DownloadDirectory.sdVolumeRootFrom(File("/storage/emulated/0/Android/data/com.teleflip.app/files")),
+        )
+        assertEquals(
+            File("/storage/ABCD-1234"),
+            DownloadDirectory.sdVolumeRootFrom(File("/storage/ABCD-1234/Android/data/com.teleflip.app/files/Download")),
+        )
+    }
+
+    @Test
+    fun sdVolumeRootFromNonAppPrivatePathIsNull() {
+        assertNull(DownloadDirectory.sdVolumeRootFrom(File("/storage/ABCD-1234")))
+        assertNull(DownloadDirectory.sdVolumeRootFrom(File("/storage/ABCD-1234/Download")))
+        assertNull(DownloadDirectory.sdVolumeRootFrom(File("/Android/data/com.teleflip.app/files")))
+    }
+
+    @Test
+    fun publicDownloadDirectoryPhoneUsesPublicDownloads() {
+        val phoneDownloads = File("/storage/emulated/0/Download")
+        assertEquals(
+            File("/storage/emulated/0/Download/TeleFlip_Downloads"),
+            DownloadDirectory.publicDownloadDirectory(false, phoneDownloads, File("/storage/ABCD-1234")),
+        )
+    }
+
+    @Test
+    fun publicDownloadDirectorySdUsesCardPublicDownload() {
+        assertEquals(
+            File("/storage/ABCD-1234/Download/TeleFlip_Downloads"),
+            DownloadDirectory.publicDownloadDirectory(true, File("/storage/emulated/0/Download"), File("/storage/ABCD-1234")),
+        )
+    }
+
+    @Test
+    fun publicDownloadDirectorySdWithoutRootIsNull() {
+        assertNull(
+            DownloadDirectory.publicDownloadDirectory(true, File("/storage/emulated/0/Download"), null),
+        )
+    }
+
+    @Test
+    fun resolveUsesPublicDirWhenWritable() {
+        val tmp = Files.createTempDirectory("dlpublic").toFile()
+        try {
+            val publicDir = File(tmp, "Download/TeleFlip_Downloads")
+            val legacyDir = File(tmp, "private/TeleFlip_Downloads")
+            assertEquals(publicDir, DownloadDirectory.resolveDownloadDirectory(publicDir, legacyDir))
+            assertTrue(publicDir.isDirectory)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resolveFallsBackWhenPublicDirIsBlocked() {
+        val tmp = Files.createTempDirectory("dlpublic").toFile()
+        try {
+            // A file sits where the public folder should be: mkdirs fails.
+            val blocker = File(tmp, "Download/TeleFlip_Downloads")
+            blocker.parentFile?.mkdirs()
+            blocker.writeText("not a directory")
+            val legacyDir = File(tmp, "private/TeleFlip_Downloads")
+            assertEquals(legacyDir, DownloadDirectory.resolveDownloadDirectory(blocker, legacyDir))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resolveFallsBackWhenPublicDirIsNull() {
+        val legacyDir = File("/tmp/does-not-matter/TeleFlip_Downloads")
+        assertEquals(legacyDir, DownloadDirectory.resolveDownloadDirectory(null, legacyDir))
+    }
+
+    @Test
+    fun migrateMovesLegacyContentsToPublicDir() {
+        val tmp = Files.createTempDirectory("dlpublic").toFile()
+        try {
+            val legacyDir = File(tmp, "private/TeleFlip_Downloads")
+            val photo = File(legacyDir, "photo.jpg")
+            photo.parentFile?.mkdirs()
+            photo.writeText("photo-bytes")
+            val sub = File(legacyDir, "voice")
+            sub.mkdirs()
+            File(sub, "note.ogg").writeText("voice-bytes")
+
+            val targetDir = File(tmp, "Download/TeleFlip_Downloads")
+            val moved = DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
+            assertEquals(2, moved)
+            assertEquals("photo-bytes", File(targetDir, "photo.jpg").readText())
+            assertEquals("voice-bytes", File(targetDir, "voice/note.ogg").readText())
+            assertFalse(photo.exists())
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migrateSkipsNamesAlreadyAtTarget() {
+        val tmp = Files.createTempDirectory("dlpublic").toFile()
+        try {
+            val legacyDir = File(tmp, "private/TeleFlip_Downloads")
+            legacyDir.mkdirs()
+            File(legacyDir, "kept.jpg").writeText("legacy-bytes")
+            val targetDir = File(tmp, "Download/TeleFlip_Downloads")
+            targetDir.mkdirs()
+            File(targetDir, "kept.jpg").writeText("target-bytes")
+
+            val moved = DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
+            assertEquals(0, moved)
+            assertEquals("target-bytes", File(targetDir, "kept.jpg").readText())
+            assertTrue(File(legacyDir, "kept.jpg").exists())
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migrateIsNoopWhenLegacyDirMissingOrSameAsTarget() {
+        val tmp = Files.createTempDirectory("dlpublic").toFile()
+        try {
+            assertEquals(0, DownloadDirectory.migrateLegacyDownloads(File(tmp, "missing"), File(tmp, "target")))
+            val same = File(tmp, "same")
+            same.mkdirs()
+            assertEquals(0, DownloadDirectory.migrateLegacyDownloads(same, same))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+}
