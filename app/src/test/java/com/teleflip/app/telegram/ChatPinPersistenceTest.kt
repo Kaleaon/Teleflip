@@ -1,0 +1,206 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+
+/**
+ * Pin persistence wiring (Joe-reported 1.0.7 bug, Dec 3 2026): pins must
+ * survive restarts and syncs. Drives the real [TelegramManager] with a
+ * mocked context: a stale chat snapshot must not unpin, a last-message
+ * update without a main position must not unpin, an
+ * `UpdateMessageIsPinned` must reach the chat model's pinned-message
+ * list, and the pinned seed must merge. The pure rules themselves are
+ * covered by [ChatPinStateTest]. Run via recompile-tests.sh +
+ * run-one-suite.sh (joint app+test compile; needs Mockito + the
+ * mockable android jar).
+ */
+class ChatPinPersistenceTest {
+    private lateinit var mockContext: Context
+    private lateinit var mockPrefs: SharedPreferences
+    private lateinit var mockEditor: SharedPreferences.Editor
+
+    @Before
+    fun setUp() {
+        mockContext = mock(Context::class.java)
+        mockPrefs = mock(SharedPreferences::class.java)
+        mockEditor = mock(SharedPreferences.Editor::class.java)
+
+        `when`(mockContext.getSharedPreferences(anyString(), anyInt())).thenReturn(mockPrefs)
+        `when`(mockPrefs.edit()).thenReturn(mockEditor)
+        `when`(mockEditor.putInt(anyString(), anyInt())).thenReturn(mockEditor)
+        `when`(mockEditor.putString(anyString(), anyString())).thenReturn(mockEditor)
+        `when`(mockEditor.putLong(anyString(), anyLong())).thenReturn(mockEditor)
+    }
+
+    private fun manager() = TelegramManager(mockContext)
+
+    private fun mainPosition(
+        isPinned: Boolean,
+        order: Long,
+    ) = TdApi.ChatPosition().apply {
+        list = TdApi.ChatListMain()
+        this.order = order
+        this.isPinned = isPinned
+    }
+
+    private fun chatSnapshot(
+        chatId: Long,
+        isPinned: Boolean,
+        order: Long,
+    ) = TdApi.Chat().apply {
+        id = chatId
+        type = TdApi.ChatTypeBasicGroup()
+        title = "Group $chatId"
+        positions = arrayOf(mainPosition(isPinned, order))
+    }
+
+    // --- Manager wiring ---
+
+    @Test
+    fun staleChatSnapshotDoesNotUnpin() {
+        val manager = manager()
+        val chat = ChatModel(101L, "Group", "Hi", "10:00", 0, ChatType.GROUP, "G", isPinned = true, order = 7L)
+        manager.setChatsForTesting(listOf(chat))
+
+        // A GetChat response sent before the pin toggle, arriving after
+        // the UpdateChatPosition that confirmed it.
+        manager.onResult(chatSnapshot(101L, isPinned = false, order = 5L))
+        Thread.sleep(500)
+
+        val updated = manager.chats.value.first { it.id == 101L }
+        assertTrue(updated.isPinned)
+        assertEquals(7L, updated.order)
+    }
+
+    @Test
+    fun newChatSnapshotInitializesPinAndOrder() {
+        val manager = manager()
+
+        manager.onResult(chatSnapshot(102L, isPinned = true, order = 9L))
+        Thread.sleep(500)
+
+        val created = manager.chats.value.first { it.id == 102L }
+        assertTrue(created.isPinned)
+        assertEquals(9L, created.order)
+    }
+
+    @Test
+    fun lastMessageUpdateWithoutMainPositionKeepsPinAndOrder() {
+        val manager = manager()
+        val chat = ChatModel(103L, "Group", "Hi", "10:00", 0, ChatType.GROUP, "G", isPinned = true, order = 7L)
+        manager.setChatsForTesting(listOf(chat))
+
+        // Positions carry only the archive entry: no main position.
+        val update =
+            TdApi.UpdateChatLastMessage().apply {
+                chatId = 103L
+                lastMessage = null
+                positions =
+                    arrayOf(
+                        TdApi.ChatPosition().apply {
+                            list = TdApi.ChatListArchive()
+                            order = 1L
+                            isPinned = false
+                        },
+                    )
+            }
+        manager.onResult(update)
+
+        val updated = manager.chats.value.first { it.id == 103L }
+        assertTrue(updated.isPinned)
+        assertEquals(7L, updated.order)
+    }
+
+    @Test
+    fun messagePinnedUpdateReachesChatModel() {
+        val manager = manager()
+        val chatId = 100L
+        val chat = ChatModel(chatId, "Dev Group", "Welcome", "10:00", 0, ChatType.GROUP, "DG")
+        val msg = MessageModel(801L, chatId, "User1", "First Pin", "10:01", false, MessageStatus.READ)
+        manager.setChatsForTesting(listOf(chat))
+        manager.setMessagesForTesting(mapOf(chatId to listOf(msg)))
+
+        val update =
+            TdApi.UpdateMessageIsPinned().apply {
+                this.chatId = chatId
+                messageId = 801L
+                isPinned = true
+            }
+        manager.onResult(update)
+
+        val updatedChat = manager.chats.value.first { it.id == chatId }
+        assertEquals(listOf(801L), updatedChat.getEffectivePinnedMessageIds())
+        val updatedMsg = manager.messages.value[chatId]?.first { it.id == 801L }
+        assertTrue(updatedMsg?.isPinned == true)
+    }
+
+    @Test
+    fun messageUnpinnedUpdateRemovesFromChatModel() {
+        val manager = manager()
+        val chatId = 200L
+        val chat =
+            ChatModel(chatId, "Team", "Msg", "10:00", 0, ChatType.GROUP, "TM", pinnedMessageIds = listOf(901L, 902L))
+        val msg1 = MessageModel(901L, chatId, "Alice", "One", "10:01", false, MessageStatus.READ, isPinned = true)
+        val msg2 = MessageModel(902L, chatId, "Bob", "Two", "10:02", false, MessageStatus.READ, isPinned = true)
+        manager.setChatsForTesting(listOf(chat))
+        manager.setMessagesForTesting(mapOf(chatId to listOf(msg1, msg2)))
+
+        val update =
+            TdApi.UpdateMessageIsPinned().apply {
+                this.chatId = chatId
+                messageId = 901L
+                isPinned = false
+            }
+        manager.onResult(update)
+
+        val updatedChat = manager.chats.value.first { it.id == chatId }
+        assertEquals(listOf(902L), updatedChat.getEffectivePinnedMessageIds())
+        val unpinnedMsg = manager.messages.value[chatId]?.first { it.id == 901L }
+        assertFalse(unpinnedMsg?.isPinned == true)
+        val keptMsg = manager.messages.value[chatId]?.first { it.id == 902L }
+        assertTrue(keptMsg?.isPinned == true)
+    }
+
+    @Test
+    fun pinnedSeedMergesIntoChatModel() {
+        val manager = manager()
+        val chatId = 300L
+        val chat =
+            ChatModel(chatId, "Team", "Msg", "10:00", 0, ChatType.GROUP, "TM", pinnedMessageIds = listOf(801L))
+        manager.setChatsForTesting(listOf(chat))
+
+        manager.applyPinnedMessageSeed(chatId, listOf(802L, 803L))
+
+        val updated = manager.chats.value.first { it.id == chatId }
+        assertEquals(listOf(801L, 802L, 803L), updated.getEffectivePinnedMessageIds())
+        assertEquals(803L, updated.pinnedMessageId)
+    }
+
+    @Test
+    fun pinnedSeedOnUnknownChatIsNoop() {
+        val manager = manager()
+        manager.applyPinnedMessageSeed(999L, listOf(801L))
+        assertTrue(manager.chats.value.isEmpty())
+    }
+
+    @Test
+    fun loadMessagesWithoutClientDoesNotCrash() {
+        val manager = manager()
+        manager.loadMessages(100L)
+    }
+}

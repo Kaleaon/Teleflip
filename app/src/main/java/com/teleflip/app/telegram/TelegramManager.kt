@@ -1366,6 +1366,11 @@ class TelegramManager(
                 updateLocalPinnedState(chatId, messageId, newPinned)
             } else if (result is TdApi.Error) {
                 reportOperationError(result.message)
+                // The server refused the pin change: roll the optimistic
+                // local state back, so the UI never shows a pin the
+                // server does not have (same rule toggleChatPin
+                // already applies to chat pins).
+                updateLocalPinnedState(chatId, messageId, currentPinned)
             }
             if (onResult != null) {
                 try {
@@ -3137,12 +3142,66 @@ class TelegramManager(
         }
     }
 
+    /** Chats whose pinned-message seed was already requested this session (once per open). */
+    private val pinnedSeedRequested = mutableSetOf<Long>()
+
     fun loadMessages(
         chatId: Long,
         fromMessageId: Long = 0,
         limit: Int = 30,
     ) {
+        if (fromMessageId == 0L) requestPinnedMessageSeed(chatId)
         tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, limit, false), this)
+    }
+
+    /**
+     * Seed the chat's pinned-message ids from the server (pinned
+     * filter), once per chat per session, so the pinned banner survives
+     * restarts even when the pinned message is older than the loaded
+     * history page. `TdApi.Chat` carries no pinned-message field, so
+     * without this the ids live only in memory and are empty after
+     * every restart. No-op when TDLib is not up (the seed retries on
+     * the next open); a failed search leaves the model alone.
+     */
+    private fun requestPinnedMessageSeed(chatId: Long) {
+        val client = tdClient ?: return
+        val firstTime = synchronized(pinnedSeedRequested) { pinnedSeedRequested.add(chatId) }
+        if (!firstTime) return
+        val req =
+            TdApi.SearchChatMessages().apply {
+                this.chatId = chatId
+                this.query = ""
+                this.fromMessageId = 0L
+                this.offset = 0
+                this.limit = 100
+                this.filter = TdApi.SearchMessagesFilterPinned()
+            }
+        client.send(req) { obj ->
+            if (obj is TdApi.FoundChatMessages) {
+                applyPinnedMessageSeed(chatId, obj.messages.map { it.id })
+            }
+        }
+    }
+
+    /** Merge a pinned-message seed (server truth) into the chat model. */
+    @androidx.annotation.VisibleForTesting
+    internal fun applyPinnedMessageSeed(
+        chatId: Long,
+        seedIds: List<Long>,
+    ) {
+        val existing = synchronized(chatMap) { chatMap[chatId] } ?: _chats.value.find { it.id == chatId } ?: return
+        val merged = mergePinnedSeed(existing.getEffectivePinnedMessageIds(), seedIds)
+        if (merged == existing.getEffectivePinnedMessageIds()) return
+        synchronized(chatMap) {
+            val current = chatMap[chatId] ?: return
+            val fresh = mergePinnedSeed(current.getEffectivePinnedMessageIds(), seedIds)
+            chatMap[chatId] =
+                current.copy(
+                    pinnedMessageIds = fresh,
+                    pinnedMessageId = fresh.lastOrNull() ?: 0L,
+                )
+        }
+        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     suspend fun getChatHistoryBatch(
@@ -5390,6 +5449,29 @@ class TelegramManager(
                             }
                     )
                 }
+                // Mirror into the chat model's pinned-message ids (the
+                // list the pinned banner reads), so a pin/unpin from
+                // another device or a server sync reaches the banner
+                // too — the row flag alone never got there.
+                var pinnedIdsChanged = false
+                synchronized(chatMap) {
+                    val existing = chatMap[update.chatId]
+                    if (existing != null) {
+                        val currentIds = existing.getEffectivePinnedMessageIds()
+                        val newIds = applyMessagePin(currentIds, update.messageId, update.isPinned)
+                        if (newIds != currentIds) {
+                            chatMap[update.chatId] =
+                                existing.copy(
+                                    pinnedMessageIds = newIds,
+                                    pinnedMessageId = newIds.lastOrNull() ?: 0L,
+                                )
+                            pinnedIdsChanged = true
+                        }
+                    }
+                }
+                if (pinnedIdsChanged) {
+                    _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                }
             }
             TdApi.UpdateDeleteMessages.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateDeleteMessages
@@ -5760,7 +5842,11 @@ class TelegramManager(
 
         val existingModel = chatMap[chat.id]
         val mainPosition = chat.positions?.let { mainListPosition(it) }
-        val isPinnedChat = mainPosition?.isPinned ?: existingModel?.isPinned ?: false
+        // Snapshots can be stale: a GetChat response sent before a pin
+        // toggle can arrive after the UpdateChatPosition that confirmed
+        // it. A live model therefore keeps its pin/order; the snapshot
+        // only initializes a chat with no live model yet. See ChatPinState.
+        val isPinnedChat = resolveSnapshotPinned(existingModel?.isPinned, mainPosition?.isPinned)
         chat.notificationSettings?.let {
             chatNotificationSettingsCache[chat.id] = it
         }
@@ -5796,7 +5882,7 @@ class TelegramManager(
                 draftText = draftStr,
                 pinnedMessageId = existingModel?.pinnedMessageId ?: existingPinnedIds.lastOrNull() ?: 0L,
                 pinnedMessageIds = existingPinnedIds,
-                order = mainPosition?.order ?: existingModel?.order ?: 0L,
+                order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
@@ -5848,8 +5934,12 @@ class TelegramManager(
                         time = timeStr,
                         lastMessageDate = msg?.date?.toLong() ?: old.lastMessageDate,
                         lastMessageId = msg?.id ?: old.lastMessageId,
-                        order = if (positions != null) mainPosition?.order ?: 0L else old.order,
-                        isPinned = if (positions != null) mainPosition?.isPinned ?: false else old.isPinned,
+                        // A main position carried by the update is fresh
+                        // (update stream order); when the update carries
+                        // none, keep the live values instead of
+                        // defaulting to unpinned / order 0. See ChatPinState.
+                        order = resolveLastMessageOrder(old.order, mainPosition?.order),
+                        isPinned = resolveLastMessagePinned(old.isPinned, mainPosition?.isPinned),
                     )
                 val sortedList = sortChatList(chatMap.values.toList())
                 chatMap.clear()
