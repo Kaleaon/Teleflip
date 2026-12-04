@@ -1,7 +1,9 @@
 package com.teleflip.app.report
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import com.teleflip.app.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -20,6 +22,13 @@ import java.util.concurrent.Executors
 object AdbReporter {
     const val TAG = "TELEFLIP_REPORT"
     private var logFile: File? = null
+
+    /**
+     * Structured-report queue, next to the log file (same dir).
+     * Null until [setLogFile] runs — a crash/error before [init] is
+     * logged only, never queued.
+     */
+    private var reportQueue: ReportQueue? = null
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
     private val logQueue = ConcurrentLinkedQueue<String>()
@@ -66,6 +75,9 @@ object AdbReporter {
         synchronized(fileLock) {
             closeWriterQuietly()
             logFile = file
+            // The structured-report queue lives next to the log file,
+            // so a queued report and its log tail share one dir.
+            reportQueue = file.parentFile?.let { ReportQueue(it) }
             trimLogFileIfNeeded()
         }
     }
@@ -160,6 +172,7 @@ object AdbReporter {
         throwable: Throwable? = null,
     ) {
         writeLog("ERROR", component, message, throwable = throwable, bannerChar = '=', syncFlush = true)
+        enqueueReport(ReportKind.ERROR, component, message, throwable)
     }
 
     @JvmStatic
@@ -184,9 +197,55 @@ object AdbReporter {
         throwable: Throwable,
     ) {
         writeLog("FATAL CRASH", contextInfo, throwable.message ?: "null", throwable = throwable, bannerChar = '!', syncFlush = true)
+        enqueueReport(ReportKind.CRASH, contextInfo, throwable.message ?: "null", throwable)
+    }
+
+    /**
+     * Appends a structured [BugReport] for a crash or error to the
+     * on-device queue (item 6), with the recent log tail attached.
+     * Synchronous on purpose: on the crash path the process dies
+     * right after this returns, so a background write would be lost.
+     * Never throws — a queue failure must never become a second
+     * crash; the log file already holds the same report line.
+     */
+    private fun enqueueReport(
+        kind: ReportKind,
+        component: String,
+        message: String,
+        throwable: Throwable?,
+    ) {
+        try {
+            val queue = reportQueue ?: return
+            val stackTrace = throwable?.let { getStackTraceString(it) }
+            val logTail =
+                try {
+                    getRecentLogs(REPORT_LOG_TAIL_LINES)
+                        .filter { it != "No errors recorded." }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            val report =
+                BugReport.create(
+                    kind = kind,
+                    component = component,
+                    message = message,
+                    stackTrace = stackTrace,
+                    logTail = logTail,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    appVersionCode = BuildConfig.VERSION_CODE,
+                    deviceModel = Build.MODEL ?: "unknown",
+                    deviceApi = Build.VERSION.SDK_INT,
+                )
+            queue.enqueue(report)
+        } catch (_: Exception) {
+            Log.e(TAG, "Failed to enqueue bug report")
+        }
     }
 
     private const val BLOCK_SIZE = 4096
+
+    /** Log lines attached to a queued report (same as the default tail). */
+    private const val REPORT_LOG_TAIL_LINES = 30
 
     @JvmStatic
     @JvmOverloads
@@ -284,6 +343,7 @@ object AdbReporter {
             logQueue.clear()
             while (signalChannel.tryReceive().isSuccess) { }
             logFile = null
+            reportQueue = null
         }
     }
 

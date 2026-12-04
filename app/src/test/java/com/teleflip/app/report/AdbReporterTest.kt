@@ -87,6 +87,74 @@ class AdbReporterTest {
     }
 
     @Test
+    fun testReportErrorEnqueuesBugReport() {
+        AdbReporter.reportError("ErrorComponent", "Error for queue", throwable = null)
+
+        val queued = ReportQueue(tempFolder.root).pending()
+        assertEquals(1, queued.size)
+        val report = queued[0]
+        assertEquals(ReportKind.ERROR, report.kind)
+        assertEquals("ErrorComponent", report.component)
+        assertEquals("Error for queue", report.message)
+        assertTrue(report.appVersion.isNotEmpty())
+        assertTrue(report.appVersionCode > 0)
+        assertTrue(report.deviceModel.isNotEmpty())
+        assertTrue(report.logTail.any { it.contains("[ERROR] [ErrorComponent] Error for queue") })
+    }
+
+    @Test
+    fun testReportCrashEnqueuesBugReportWithStackTrace() {
+        val crashException = IllegalStateException("Crash for queue")
+        AdbReporter.reportCrash("MainThread", crashException)
+
+        val queued = ReportQueue(tempFolder.root).pending()
+        assertEquals(1, queued.size)
+        val report = queued[0]
+        assertEquals(ReportKind.CRASH, report.kind)
+        assertEquals("MainThread", report.component)
+        assertEquals("Crash for queue", report.message)
+        assertTrue(report.stackTrace?.contains("IllegalStateException") == true)
+    }
+
+    @Test
+    fun testReportInfoDoesNotEnqueue() {
+        AdbReporter.reportInfo("InfoComponent", "Just info")
+        AdbReporter.flush()
+
+        assertTrue(ReportQueue(tempFolder.root).pending().isEmpty())
+    }
+
+    @Test
+    fun testEnqueuedReportCarriesLogTail() {
+        AdbReporter.reportInfo("TailComponent", "Before the error")
+        AdbReporter.reportError("ErrorComponent", "Error with tail", throwable = null)
+
+        val queued = ReportQueue(tempFolder.root).pending()
+        assertEquals(1, queued.size)
+        val tail = queued[0].logTail
+        assertTrue(tail.any { it.contains("[INFO] [TailComponent] Before the error") })
+        assertTrue(tail.any { it.contains("[ERROR] [ErrorComponent] Error with tail") })
+    }
+
+    @Test
+    fun testEnqueuedReportRedactsPhoneNumber() {
+        AdbReporter.reportError("ErrorComponent", "Login failed for +15551234567", throwable = null)
+
+        val queued = ReportQueue(tempFolder.root).pending()
+        assertEquals(1, queued.size)
+        assertEquals("Login failed for +***", queued[0].message)
+        assertTrue(queued[0].logTail.none { it.contains("+15551234567") })
+    }
+
+    @Test
+    fun testReportErrorWithoutQueueDoesNotThrow() {
+        AdbReporter.resetForTest()
+        AdbReporter.reportError("ErrorComponent", "No queue configured", throwable = null)
+
+        assertTrue(!File(tempFolder.root, ReportQueue.QUEUE_FILE_NAME).exists())
+    }
+
+    @Test
     fun testGetRecentLogsLimitAndMissingFile() {
         for (i in 1..10) {
             AdbReporter.reportInfo("Component$i", "Message $i")
