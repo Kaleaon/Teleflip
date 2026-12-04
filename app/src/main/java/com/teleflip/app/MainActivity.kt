@@ -88,6 +88,9 @@ import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
+import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.report.BugReportEmail
+import com.teleflip.app.report.BugReportMailer
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
@@ -640,6 +643,12 @@ class MainActivity : AppCompatActivity() {
     // shows once per launch, never on every return to the chat list.
     private var pendingUpdatePromptShown = false
 
+    // Bug-report re-offer (queue item 6): the queued-reports offer
+    // shows once per launch, the first time Ready lands on the chat
+    // list — never nagged twice in a session, never over the lock
+    // screen (same placement as the update prompt above).
+    private var queuedReportsOfferShown = false
+
     // Self-update download (1.0.7 bug (c)): one download at a time on
     // the one update file. `updateDownloadJob` is the in-flight
     // download, `updateDownloadCancelled` its per-attempt flag (a fresh
@@ -693,7 +702,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        com.teleflip.app.report.AdbReporter.init(this)
+        AdbReporter.init(this)
 
         val phonePerms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -1005,6 +1014,7 @@ class MainActivity : AppCompatActivity() {
                                 showChatListScreen()
                             }
                             maybeShowPendingUpdatePrompt()
+                            maybeOfferQueuedReports()
                         }
                         maybeOpenPendingShare()
                     }
@@ -6646,6 +6656,69 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Re-offers queued bug reports once per launch (queue item 6;
+     * Joe's Dec 4 order — reports go out by auto-filled email).
+     * Nothing when the queue is empty. "Send" opens the mail
+     * composer for the oldest report; "Later" leaves everything
+     * queued and the next launch offers again. Keypad-only: the
+     * standard AlertDialog buttons, D-pad + soft-key reachable.
+     */
+    private fun maybeOfferQueuedReports() {
+        if (queuedReportsOfferShown) return
+        queuedReportsOfferShown = true
+        val count = AdbReporter.pendingReportCount()
+        if (count <= 0) return
+        val dialog = AlertDialog.Builder(this)
+        dialog.setTitle("Bug reports")
+        dialog.setMessage(
+            "$count bug report${if (count == 1) "" else "s"} queued. Send the oldest by email?",
+        )
+        dialog.setPositiveButton("Send") { _, _ -> sendOldestQueuedReport() }
+        dialog.setNegativeButton("Later", null)
+        dialog.show()
+    }
+
+    /**
+     * Sends the oldest queued bug report by opening the phone's mail
+     * composer with To / Subject / Body auto-filled (BugReportEmail
+     * + BugReportMailer). The report stays queued until Joe confirms
+     * the mail was sent — the composer gives no result back, so the
+     * confirm dialog is the shell's confirmation (bug-report-email
+     * README pattern). No mail app on the phone is a plain-language
+     * message, not a crash, and the report stays queued. Backing out
+     * of the confirm with RSK/Back keeps the report queued, same as
+     * "Not yet" — nothing is dropped unless he taps "Yes, sent".
+     */
+    private fun sendOldestQueuedReport(onDone: (() -> Unit)? = null) {
+        val report = AdbReporter.oldestPendingReport()
+        if (report == null) {
+            showToast("No bug reports queued.")
+            onDone?.invoke()
+            return
+        }
+        val uri = BugReportEmail.mailtoUri(report)
+        if (!BugReportMailer.openComposer(this, uri)) {
+            val dialog = AlertDialog.Builder(this)
+            dialog.setTitle("Bug reports")
+            dialog.setMessage("No email app found on this phone — the report stays queued.")
+            dialog.setPositiveButton("OK", null)
+            dialog.show()
+            onDone?.invoke()
+            return
+        }
+        val confirm = AlertDialog.Builder(this)
+        confirm.setTitle("Bug reports")
+        confirm.setMessage("Did the email send?")
+        confirm.setPositiveButton("Yes, sent") { _, _ ->
+            AdbReporter.dropReport(report.id)
+            showToast("Bug report sent — thanks.")
+            onDone?.invoke()
+        }
+        confirm.setNegativeButton("Not yet") { _, _ -> onDone?.invoke() }
+        confirm.show()
+    }
+
+    /**
      * Manual "Check for Updates" from Settings: runs the live check
      * on a background thread and renders the result — the prompt when
      * an update exists, "You're up to date" when there is none, the
@@ -6705,6 +6778,7 @@ class MainActivity : AppCompatActivity() {
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
         val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
+        val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
         val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
@@ -6845,6 +6919,28 @@ class MainActivity : AppCompatActivity() {
         // the installed version so Joe can see what he is running.
         btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
         btnCheckUpdates?.setOnClickListener { runManualUpdateCheck() }
+
+        // Bug reports (queue item 6): manual send from Settings — the
+        // same oldest-first mail-composer flow as the launch offer.
+        // The label carries the queued count so Joe can see what is
+        // waiting without opening anything.
+        fun updateBugReportsLabel() {
+            val count = AdbReporter.pendingReportCount()
+            btnSendBugReports?.text =
+                if (count > 0) {
+                    "📧 Send Bug Reports ($count queued)"
+                } else {
+                    "📧 Send Bug Reports"
+                }
+        }
+        updateBugReportsLabel()
+        btnSendBugReports?.setOnClickListener {
+            if (AdbReporter.pendingReportCount() <= 0) {
+                showToast("No bug reports queued.")
+            } else {
+                sendOldestQueuedReport { updateBugReportsLabel() }
+            }
+        }
 
         fun updateBgPushLabel(enabled: Boolean) {
             btnBgPush?.text =

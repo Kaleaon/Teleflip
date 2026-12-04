@@ -242,6 +242,46 @@ object AdbReporter {
         }
     }
 
+    /**
+     * Number of structured bug reports currently queued (item 6) —
+     * the launch re-offer and the Settings entry read this. Never
+     * throws: a queue failure reads as empty, never as a crash.
+     */
+    @JvmStatic
+    fun pendingReportCount(): Int =
+        try {
+            reportQueue?.pending()?.size ?: 0
+        } catch (_: Exception) {
+            0
+        }
+
+    /**
+     * The oldest queued bug report, or null when the queue is empty
+     * — the send step always works oldest-first. Never throws.
+     */
+    @JvmStatic
+    fun oldestPendingReport(): BugReport? =
+        try {
+            reportQueue?.pending()?.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+
+    /**
+     * Drops the queued report with [id] — the send step's
+     * confirmation, called only once the shell confirms the mail was
+     * sent (or the endpoint answered 200). Returns false only on an
+     * I/O error; a missing queue or an unknown id still returns
+     * true. Never throws.
+     */
+    @JvmStatic
+    fun dropReport(id: String): Boolean =
+        try {
+            reportQueue?.remove(setOf(id)) ?: true
+        } catch (_: Exception) {
+            false
+        }
+
     private const val BLOCK_SIZE = 4096
 
     /** Log lines attached to a queued report (same as the default tail). */

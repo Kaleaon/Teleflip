@@ -17,10 +17,12 @@ import java.io.File
  * a phone number, or a login code. Reports queue on-device only —
  * there is no network transport and nothing is ever sent
  * automatically (the planned Vercel ingest endpoint was removed
- * entirely by Joe's order, Dec 4, 2026). The only way out is the
- * user's mail composer: [pendingMailtoUris] builds a `mailto:`
+ * entirely by Joe's order, Dec 4, 2026). The fallback way out is
+ * the user's mail composer: [pendingMailtoUris] builds a `mailto:`
  * URI per queued report ([BugReportEmail]) and [remove] drops the
- * ids once the mail was sent. [pending] lists what is queued. The
+ * ids once the mail was sent; the hands-off endpoint in
+ * ~/workspace/bug-report-endpoint/ is the primary once its public
+ * leg deploys (Joe, Dec 4, 2026). [pending] lists what is queued. The
  * queue is capped at [MAX_REPORTS]
  * reports and [MAX_QUEUE_BYTES] bytes; the oldest reports are
  * dropped first, so a crash loop can never fill the phone.

@@ -11,9 +11,13 @@ import java.util.TimeZone
  * bug reporting; Joe's order Dec 4, 2026 — "gonna use your email
  * to collect all bug reports, have it auto filled").
  *
- * There is no network send and no embedded mail credential: the app
- * opens the phone's mail composer with To / Subject / Body
- * auto-filled and Joe taps Send. [bodyFor] is the full body for
+ * This is the FALLBACK transport: the hands-off endpoint
+ * (~/workspace/bug-report-endpoint/) is the primary once its public
+ * leg deploys (Joe, Dec 4, 2026 — email is not hands-off enough);
+ * the composer stays for when the endpoint is unreachable or the
+ * phone has no route to it. There is no network send and no
+ * embedded mail credential: the app opens the phone's mail composer
+ * with To / Subject / Body auto-filled and Joe taps Send. [bodyFor] is the full body for
  * the native composer (`ACTION_SEND` `EXTRA_TEXT`, with the report
  * JSON attached); [mailtoUri] is the fallback for handlers that
  * only take a `mailto:` link, and carries the summary only because

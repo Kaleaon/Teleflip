@@ -381,4 +381,57 @@ class AdbReporterTest {
         val recentWithout = AdbReporter.getRecentLogs(2)
         assertEquals(listOf("Beta", "Gamma"), recentWithout)
     }
+
+    // Mail-composer send step (queue item 6): the launch re-offer
+    // and the Settings entry read the count, send oldest-first, and
+    // drop only the report the shell confirms was sent.
+    @Test
+    fun testPendingReportCountTracksEnqueuedReports() {
+        assertEquals(0, AdbReporter.pendingReportCount())
+
+        AdbReporter.reportError("FirstComponent", "First error", throwable = null)
+        assertEquals(1, AdbReporter.pendingReportCount())
+
+        AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+        assertEquals(2, AdbReporter.pendingReportCount())
+
+        AdbReporter.reportInfo("InfoComponent", "Just info")
+        assertEquals(2, AdbReporter.pendingReportCount())
+    }
+
+    @Test
+    fun testOldestPendingReportReturnsFirstEnqueued() {
+        AdbReporter.reportError("FirstComponent", "First error", throwable = null)
+        AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+
+        val oldest = AdbReporter.oldestPendingReport()
+        assertTrue(oldest != null)
+        assertEquals("FirstComponent", oldest?.component)
+        assertEquals("First error", oldest?.message)
+    }
+
+    @Test
+    fun testDropReportRemovesOnlyThatReport() {
+        AdbReporter.reportError("FirstComponent", "First error", throwable = null)
+        AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+        val firstId = AdbReporter.oldestPendingReport()?.id
+        assertTrue(firstId != null)
+
+        assertTrue(AdbReporter.dropReport("no-such-id"))
+        assertEquals(2, AdbReporter.pendingReportCount())
+
+        assertTrue(AdbReporter.dropReport(firstId!!))
+        assertEquals(1, AdbReporter.pendingReportCount())
+        assertEquals("SecondComponent", AdbReporter.oldestPendingReport()?.component)
+    }
+
+    @Test
+    fun testPendingAccessorsWithoutQueueDoNotThrow() {
+        AdbReporter.resetForTest()
+
+        assertEquals(0, AdbReporter.pendingReportCount())
+        assertEquals(null, AdbReporter.oldestPendingReport())
+        assertTrue(AdbReporter.dropReport("any-id"))
+        assertTrue(!File(tempFolder.root, ReportQueue.QUEUE_FILE_NAME).exists())
+    }
 }
