@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card"
+    android:background="?attr/tfSurface"
     android:padding="8dp">
 
     <!-- Picker Title / Category counter -->
@@ -13,7 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="GIFs &amp; Stickers (1/4)"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="14sp"
         android:textStyle="bold"
         android:gravity="center"
@@ -25,7 +25,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Saved GIFs"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:gravity="center"
         android:paddingBottom="4dp" />
@@ -33,7 +33,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider"
+        android:background="?attr/tfSoftkeyDivider"
         android:layout_marginBottom="4dp" />
 
     <!-- Grid Container with Empty View -->
@@ -57,7 +57,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:text="No items in this pack"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
             android:visibility="gone" />
     </FrameLayout>
