@@ -22,6 +22,7 @@ class OptionsMenuDialog(
     private val title: String,
     private val options: List<MenuOption>,
     initialPage: Int = 0,
+    private val onCancel: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     internal var currentPage: Int = initialPage.coerceIn(0, ((options.size - 1).coerceAtLeast(0) / 9))
         private set
@@ -69,7 +70,10 @@ class OptionsMenuDialog(
                     }
                 }
             },
-            onRight = { dismiss() },
+            onRight = {
+                onCancel?.invoke()
+                dismiss()
+            },
         )
         // Focus the first option
         rv?.post {
@@ -78,6 +82,7 @@ class OptionsMenuDialog(
     }
 
     override fun onBackPressed() {
+        onCancel?.invoke()
         dismiss()
     }
 

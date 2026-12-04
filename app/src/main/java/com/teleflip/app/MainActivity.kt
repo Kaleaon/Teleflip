@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.OpenableColumns
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.text.InputType
@@ -21,6 +22,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
+import android.webkit.MimeTypeMap
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -311,32 +313,243 @@ class MainActivity : AppCompatActivity() {
         showSharePicker(pending)
     }
 
-    // G3 seam: shows the parsed share, not yet sent. G4 replaces this
-    // with the real chat picker (spec §2d) + send wiring (§2e) — until
-    // then the share is shown with words on screen, never silently
-    // dropped.
+    // Share-menu entry (1.1.0 scope, bug (g), spec §2d/§2e): the real
+    // chat picker + send wiring. File shares are copied into the cache
+    // BEFORE the picker shows, so the temp grant can expire while Joe
+    // chooses a chat and the send still works. RSK / Back deletes the
+    // copies (onCancel hook); a sent album's copies are deleted once
+    // its send completes. Single sends are fire-and-forget like the
+    // photo attach flow, so their copies stay in the cache dir the
+    // same way attached photos do today.
     private fun showSharePicker(parsed: ShareIntentParser.ParsedShare) {
-        val preview =
-            when (parsed) {
-                is ShareIntentParser.ParsedShare.TextShare ->
-                    parsed.text.substringBefore("\n")
-                is ShareIntentParser.ParsedShare.SingleFileShare ->
-                    "${parsed.kind} file"
-                is ShareIntentParser.ParsedShare.MultiFileShare ->
-                    "${parsed.uris.size} files"
-                is ShareIntentParser.ParsedShare.NothingToShare -> parsed.reason
+        when (parsed) {
+            is ShareIntentParser.ParsedShare.TextShare -> {
+                val firstLine = parsed.text.substringBefore("\n").trim()
+                openShareChatPicker(parsed, emptyList(), firstLine.take(60))
+                if (parsed.wasTrimmed) {
+                    window?.decorView?.announceForAccessibility(getString(R.string.share_text_trimmed))
+                }
             }
-        val trimmedNote =
-            if (parsed is ShareIntentParser.ParsedShare.TextShare && parsed.wasTrimmed) {
-                "\n\nShared text was longer than one message — the first part will be sent."
-            } else {
-                ""
+            is ShareIntentParser.ParsedShare.SingleFileShare -> {
+                copyShareFiles(listOf(parsed.uri to parsed.mimeType)) { files ->
+                    if (files == null) {
+                        showToast(getString(R.string.share_cannot_read_file), true)
+                        return@copyShareFiles
+                    }
+                    val file = files.single()
+                    val preview =
+                        "${shareFileLabel(parsed.uri, parsed.kind)} · ${ChatCacheSizeOptions.formatBytes(file.length())}"
+                    openShareChatPicker(parsed, files, preview)
+                }
             }
-        val dialog = AlertDialog.Builder(this)
-        dialog.setTitle("Send to…")
-        dialog.setMessage("$preview$trimmedNote\n\nThe chat picker arrives with the next update — nothing was sent yet.")
-        dialog.setPositiveButton("OK", null)
-        dialog.show()
+            is ShareIntentParser.ParsedShare.MultiFileShare -> {
+                copyShareFiles(parsed.uris.map { it to parsed.mimeType }) { files ->
+                    if (files == null) {
+                        showToast(getString(R.string.share_cannot_read_file), true)
+                        return@copyShareFiles
+                    }
+                    val totalBytes = files.sumOf { it.length() }
+                    val countLabel = if (parsed.kind == ShareIntentParser.ShareFileKind.Image) "photos" else "files"
+                    val preview =
+                        "${files.size} $countLabel · ${ChatCacheSizeOptions.formatBytes(totalBytes)}"
+                    openShareChatPicker(parsed, files, preview)
+                }
+            }
+            is ShareIntentParser.ParsedShare.NothingToShare -> {
+                val dialog = AlertDialog.Builder(this)
+                dialog.setTitle("Share")
+                dialog.setMessage(parsed.reason)
+                dialog.setPositiveButton("OK", null)
+                dialog.show()
+            }
+        }
+    }
+
+    // Copies shared content URIs into the cache dir (spec §2c), one
+    // temp file per URI — createTempFile names are unique, so two
+    // shares in the same millisecond cannot collide (spec §6.5).
+    // Calls [onCopied] with the files, or null when a copy failed
+    // (any partial copies are already deleted in that case).
+    private fun copyShareFiles(
+        uriAndMimeTypes: List<Pair<String, String>>,
+        onCopied: (List<File>?) -> Unit,
+    ) {
+        lifecycleScope.launch {
+            val files = mutableListOf<File>()
+            try {
+                withContext(Dispatchers.IO) {
+                    uriAndMimeTypes.forEach { (uriString, mimeType) ->
+                        val uri = Uri.parse(uriString)
+                        val ext =
+                            MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
+                        val file =
+                            File.createTempFile(
+                                "share_",
+                                ".$ext",
+                                StorageManager.getCacheDirectory(this@MainActivity),
+                            )
+                        files.add(file)
+                        val stream = contentResolver.openInputStream(uri) ?: error("Cannot read shared file")
+                        stream.use { source ->
+                            file.outputStream().use { target ->
+                                source.copyTo(target)
+                            }
+                        }
+                        require(file.length() > 0) { "Shared file is empty" }
+                    }
+                }
+                onCopied(files)
+            } catch (error: Exception) {
+                files.forEach { it.delete() }
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                Log.e("TeleFlip", "Failed to copy shared file: ${error.message}", error)
+                onCopied(null)
+            }
+        }
+    }
+
+    // Display name for a shared file's preview line (spec §2d): the
+    // sender's name when the provider gives one, otherwise the kind
+    // ("Image", "Video", …).
+    private fun shareFileLabel(
+        uriString: String,
+        kind: ShareIntentParser.ShareFileKind,
+    ): String {
+        try {
+            val cursor =
+                contentResolver.query(
+                    Uri.parse(uriString),
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )
+            cursor?.use {
+                if (it.moveToFirst()) {
+                    val name = it.getString(0)
+                    if (!name.isNullOrBlank()) return name
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to the kind label below.
+        }
+        return when (kind) {
+            ShareIntentParser.ShareFileKind.Image -> "Image"
+            ShareIntentParser.ShareFileKind.Video -> "Video"
+            ShareIntentParser.ShareFileKind.Audio -> "Audio"
+            ShareIntentParser.ShareFileKind.Document -> "File"
+        }
+    }
+
+    // Shows the factored chat picker for a share (spec §2d). The
+    // preview line rides in the title — the picker has no header row —
+    // and the open is announced. Cancelling deletes the cache copies;
+    // choosing a chat sends (§2e).
+    private fun openShareChatPicker(
+        parsed: ShareIntentParser.ParsedShare,
+        files: List<File>,
+        preview: String,
+    ) {
+        val chats = telegramManager.chats.value
+        if (chats.isEmpty()) {
+            files.forEach { it.delete() }
+            showToast(getString(R.string.share_no_chats), true)
+            return
+        }
+        showChatPickerDialog(
+            title = "${getString(R.string.share_picker_title)}\n$preview",
+            chats = chats,
+            onChatChosen = { chat -> sendSharedContent(parsed, files, chat) },
+            onCancel = { files.forEach { it.delete() } },
+        )
+        window?.decorView?.announceForAccessibility(getString(R.string.share_choose_chat))
+    }
+
+    // Chat picker factored out of showForwardDialog (spec §2d): the
+    // forward dialog calls it unchanged, the share flow calls it with
+    // its own title and send action. D-pad moves, Center chooses,
+    // RSK / Back cancels ([onCancel], when given).
+    private fun showChatPickerDialog(
+        title: String,
+        chats: List<ChatModel>,
+        onChatChosen: (ChatModel) -> Unit,
+        onCancel: (() -> Unit)? = null,
+        rowLabel: (ChatModel) -> String = { chat -> "${chat.title} (${chat.chatType})" },
+    ) {
+        val options =
+            chats.take(20).mapIndexed { idx, chat ->
+                MenuOption(idx + 1, rowLabel(chat)) {
+                    onChatChosen(chat)
+                }
+            }
+        OptionsMenuDialog(this, title, options, onCancel = onCancel).show()
+    }
+
+    // Send wiring (spec §2e): reuses the existing send paths, no new
+    // TDLib calls. Text → sendMessage; single image → photo send,
+    // anything else → document send; multiple images → album (caption
+    // on the first item, a lone image goes as a photo); multiple
+    // videos → one document send per file, caption on the first.
+    // After the send is dispatched the chat opens so Joe sees the
+    // message land.
+    private fun sendSharedContent(
+        parsed: ShareIntentParser.ParsedShare,
+        files: List<File>,
+        targetChat: ChatModel,
+    ) {
+        when (parsed) {
+            is ShareIntentParser.ParsedShare.TextShare -> {
+                telegramManager.sendMessage(targetChat.id, parsed.text)
+                shareSendSucceeded(targetChat)
+            }
+            is ShareIntentParser.ParsedShare.SingleFileShare -> {
+                val path = files.singleOrNull()?.absolutePath ?: return
+                when (parsed.kind) {
+                    ShareIntentParser.ShareFileKind.Image ->
+                        telegramManager.sendPhoto(targetChat.id, path, parsed.caption)
+                    else ->
+                        telegramManager.sendDocument(targetChat.id, path, parsed.caption)
+                }
+                shareSendSucceeded(targetChat)
+            }
+            is ShareIntentParser.ParsedShare.MultiFileShare -> {
+                val paths = files.map { it.absolutePath }
+                when (parsed.kind) {
+                    ShareIntentParser.ShareFileKind.Image -> {
+                        if (paths.size == 1) {
+                            telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption)
+                            shareSendSucceeded(targetChat)
+                        } else {
+                            telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
+                                if (result.isFailure) files.forEach { it.delete() }
+                                runOnUiThread {
+                                    if (isDestroyed || isFinishing) return@runOnUiThread
+                                    if (result.isSuccess) {
+                                        shareSendSucceeded(targetChat)
+                                    } else {
+                                        showToast(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        paths.forEachIndexed { index, path ->
+                            telegramManager.sendDocument(targetChat.id, path, if (index == 0) parsed.caption else "")
+                        }
+                        shareSendSucceeded(targetChat)
+                    }
+                }
+            }
+            is ShareIntentParser.ParsedShare.NothingToShare -> {
+                // Nothing to send — the picker never opens for this.
+            }
+        }
+    }
+
+    private fun shareSendSucceeded(targetChat: ChatModel) {
+        showToast(getString(R.string.share_sent_to, targetChat.title))
+        openConversation(targetChat)
     }
 
     private var pendingTargetMessageId: Long? = null
@@ -5152,15 +5365,12 @@ class MainActivity : AppCompatActivity() {
             showToast("No other chats available to forward to")
             return
         }
-
-        val options =
-            targetChats.take(20).mapIndexed { idx, chat ->
-                MenuOption(idx + 1, "↪ ${chat.title} (${chat.chatType})") {
-                    showForwardCustomizationDialog(msg, chat)
-                }
-            }
-
-        OptionsMenuDialog(this, "Forward Message To...", options).show()
+        showChatPickerDialog(
+            title = "Forward Message To...",
+            chats = targetChats,
+            onChatChosen = { chat -> showForwardCustomizationDialog(msg, chat) },
+            rowLabel = { chat -> "↪ ${chat.title} (${chat.chatType})" },
+        )
     }
 
     private fun showForwardCustomizationDialog(

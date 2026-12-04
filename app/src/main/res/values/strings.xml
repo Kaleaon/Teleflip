@@ -93,4 +93,11 @@
     <string name="mcp_summarize_too_long">Message too long to summarise</string>
     <string name="mcp_summary_title">Summary</string>
     <string name="update_title">Update</string>
+    <string name="share_picker_title">Share to…</string>
+    <string name="share_sign_in_first">Sign in to TeleFlip first — your shared item will be sent after login.</string>
+    <string name="share_cannot_read_file">Cannot read shared file</string>
+    <string name="share_text_trimmed">Shared text was longer than one message — sent the first part.</string>
+    <string name="share_sent_to">Sent to %1$s</string>
+    <string name="share_no_chats">No chats to share to</string>
+    <string name="share_choose_chat">Choose a chat to send to</string>
 </resources>
