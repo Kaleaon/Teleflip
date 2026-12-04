@@ -32,7 +32,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:textSize="11sp"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:maxLines="1"
         android:ellipsize="end"
         android:gravity="center"
