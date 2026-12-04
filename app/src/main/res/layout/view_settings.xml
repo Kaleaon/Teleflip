@@ -232,6 +232,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- Keypad Reference (standards gap A11Y-02) -->
+        <Button
+            android:id="@+id/btn_keypad"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="⌨️ Keypad Reference"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Auto-Download Media Setting -->
         <Button
             android:id="@+id/btn_auto_download"

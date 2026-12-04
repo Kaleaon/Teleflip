@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface"
+    android:padding="12dp">
+
+    <com.teleflip.app.ui.SectionHeaderView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Keypad Reference"
+        android:textColor="?attr/tfFocusGold"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:paddingBottom="6dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Every key, on every screen — D-pad + soft-keys, no touch."
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="11sp"
+        android:paddingBottom="6dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider"
+        android:layout_marginBottom="6dp" />
+
+    <ScrollView
+        android:id="@+id/scroll_keypad_ref"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:focusable="true"
+        android:focusableInTouchMode="true">
+
+        <TextView
+            android:id="@+id/tv_keypad_ref"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Loading keypad reference..."
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
+            android:padding="4dp" />
+
+    </ScrollView>
+
+    <Button
+        android:id="@+id/btn_close_keypad"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:text="Close (or Press Back)"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_button_selector"
+        android:focusable="true"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

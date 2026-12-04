@@ -107,6 +107,7 @@ import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.GifStickerPickerDialog
+import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.McpImageDescriptionDialog
 import com.teleflip.app.ui.McpSettingsDialog
@@ -6697,6 +6698,7 @@ class MainActivity : AppCompatActivity() {
         val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
+        val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
         val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
@@ -6812,6 +6814,11 @@ class MainActivity : AppCompatActivity() {
             intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
             recreate()
         }
+
+        // Keypad reference (standards gap A11Y-02): the README keypad
+        // map, reachable from the phone — read-only dialog, D-pad
+        // scrolls the text, RSK/Back closes.
+        btnKeypad?.setOnClickListener { KeypadReferenceDialog(this).show() }
 
         btnAutoDownload?.setOnClickListener { showAutoDownloadDialog { updateStorageLabels() } }
         btnKeepMedia?.setOnClickListener { showKeepMediaDialog { updateStorageLabels() } }
