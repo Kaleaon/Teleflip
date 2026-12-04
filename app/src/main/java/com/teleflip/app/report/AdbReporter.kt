@@ -282,6 +282,40 @@ object AdbReporter {
             false
         }
 
+    /**
+     * Queued reports, oldest first — the re-offer at launch and the
+     * mail-composer send step read through here. Empty before [init].
+     * Never throws.
+     */
+    @JvmStatic
+    fun pendingReports(): List<BugReport> =
+        try {
+            reportQueue?.pending() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+    /**
+     * Drops the reports whose ids are in [ids] — the ones Joe confirmed
+     * were sent. True when there was no queue to drop from. Never throws.
+     */
+    @JvmStatic
+    fun removeReports(ids: Set<String>): Boolean =
+        try {
+            reportQueue?.remove(ids) ?: true
+        } catch (_: Exception) {
+            false
+        }
+
+    /** Drops every queued report. Never throws. */
+    @JvmStatic
+    fun clearQueuedReports(): Boolean =
+        try {
+            reportQueue?.clear() ?: true
+        } catch (_: Exception) {
+            false
+        }
+
     private const val BLOCK_SIZE = 4096
 
     /** Log lines attached to a queued report (same as the default tail). */

@@ -382,6 +382,38 @@ class AdbReporterTest {
         assertEquals(listOf("Beta", "Gamma"), recentWithout)
     }
 
+    @Test
+    fun testPendingReportsListsEnqueued() {
+        AdbReporter.reportError("ErrorComponent", "Queued one", throwable = null)
+
+        val pending = AdbReporter.pendingReports()
+        assertEquals(1, pending.size)
+        assertEquals("Queued one", pending[0].message)
+    }
+
+    @Test
+    fun testRemoveReportsDropsOnlyNamedId() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.reportError("C2", "Second", throwable = null)
+
+        val pending = AdbReporter.pendingReports()
+        assertEquals(2, pending.size)
+        assertTrue(AdbReporter.removeReports(setOf(pending[0].id)))
+
+        val kept = AdbReporter.pendingReports()
+        assertEquals(1, kept.size)
+        assertEquals("Second", kept[0].message)
+    }
+
+    @Test
+    fun testClearQueuedReportsEmptiesQueue() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        assertEquals(1, AdbReporter.pendingReports().size)
+
+        assertTrue(AdbReporter.clearQueuedReports())
+        assertTrue(AdbReporter.pendingReports().isEmpty())
+    }
+
     // Mail-composer send step (queue item 6): the launch re-offer
     // and the Settings entry read the count, send oldest-first, and
     // drop only the report the shell confirms was sent.

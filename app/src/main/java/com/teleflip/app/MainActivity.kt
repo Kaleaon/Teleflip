@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -89,8 +90,8 @@ import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
-import com.teleflip.app.report.BugReportEmail
-import com.teleflip.app.report.BugReportMailer
+import com.teleflip.app.report.ReportMailOffer
+import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
@@ -6656,23 +6657,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Shared prefs holding the last bug-report offer time
+     * ([ReportMailOffer.PREF_LAST_OFFERED_MS]) — the app's shared
+     * `teleflip_prefs` file, same as TelegramManager's.
+     */
+    private fun reportMailPrefs(): SharedPreferences = getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+
+    /**
      * Re-offers queued bug reports once per launch (queue item 6;
      * Joe's Dec 4 order — reports go out by auto-filled email).
-     * Nothing when the queue is empty. "Send" opens the mail
-     * composer for the oldest report; "Later" leaves everything
-     * queued and the next launch offers again. Keypad-only: the
-     * standard AlertDialog buttons, D-pad + soft-key reachable.
+     * Nothing when the queue is empty, nothing inside the 24-hour
+     * re-offer cooldown after a "Later" ([ReportMailOffer]), and
+     * nothing when no mail app is installed ([ReportMailSender]).
+     * "Send" opens the mail composer for the oldest report; "Later"
+     * leaves everything queued and the cooldown holds the next
+     * offer for a day. Keypad-only: the standard AlertDialog
+     * buttons, D-pad + soft-key reachable.
      */
     private fun maybeOfferQueuedReports() {
         if (queuedReportsOfferShown) return
         queuedReportsOfferShown = true
-        val count = AdbReporter.pendingReportCount()
-        if (count <= 0) return
+        val pending = AdbReporter.pendingReports()
+        val prefs = reportMailPrefs()
+        val lastOffered = prefs.getLong(ReportMailOffer.PREF_LAST_OFFERED_MS, 0L)
+        val now = System.currentTimeMillis()
+        if (!ReportMailOffer.shouldOffer(pending.size, lastOffered, now)) return
+        if (!ReportMailSender.hasMailApp(this)) return
+        prefs.edit().putLong(ReportMailOffer.PREF_LAST_OFFERED_MS, now).apply()
         val dialog = AlertDialog.Builder(this)
         dialog.setTitle("Bug reports")
-        dialog.setMessage(
-            "$count bug report${if (count == 1) "" else "s"} queued. Send the oldest by email?",
-        )
+        dialog.setMessage(ReportMailOffer.offerText(pending))
         dialog.setPositiveButton("Send") { _, _ -> sendOldestQueuedReport() }
         dialog.setNegativeButton("Later", null)
         dialog.show()
@@ -6680,14 +6694,14 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Sends the oldest queued bug report by opening the phone's mail
-     * composer with To / Subject / Body auto-filled (BugReportEmail
-     * + BugReportMailer). The report stays queued until Joe confirms
-     * the mail was sent — the composer gives no result back, so the
-     * confirm dialog is the shell's confirmation (bug-report-email
-     * README pattern). No mail app on the phone is a plain-language
-     * message, not a crash, and the report stays queued. Backing out
-     * of the confirm with RSK/Back keeps the report queued, same as
-     * "Not yet" — nothing is dropped unless he taps "Yes, sent".
+     * composer with To / Subject / Body auto-filled (full body via
+     * [ReportMailSender], `mailto:` fallback). The report stays queued
+     * until Joe confirms the mail was sent — the composer gives no
+     * result back, so the confirm dialog is the shell's confirmation
+     * (bug-report-email README pattern). No mail app on the phone is a
+     * plain-language message, not a crash, and the report stays queued.
+     * Backing out of the confirm with RSK/Back keeps the report queued,
+     * same as "Not yet" — nothing is dropped unless he taps "Yes, sent".
      */
     private fun sendOldestQueuedReport(onDone: (() -> Unit)? = null) {
         val report = AdbReporter.oldestPendingReport()
@@ -6696,8 +6710,7 @@ class MainActivity : AppCompatActivity() {
             onDone?.invoke()
             return
         }
-        val uri = BugReportEmail.mailtoUri(report)
-        if (!BugReportMailer.openComposer(this, uri)) {
+        if (!ReportMailSender.sendReport(this, report)) {
             val dialog = AlertDialog.Builder(this)
             dialog.setTitle("Bug reports")
             dialog.setMessage("No email app found on this phone — the report stays queued.")
