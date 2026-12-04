@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_dark"
+    android:background="?attr/tfBackground"
     android:fillViewport="true">
 
     <LinearLayout
@@ -37,7 +37,7 @@
                     android:layout_width="80dp"
                     android:layout_height="80dp"
                     android:gravity="center"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="26sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
@@ -54,7 +54,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Contact Name"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:maxLines="2"
@@ -66,7 +66,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text=" ★"
-                    android:textColor="@color/tg_blue"
+                    android:textColor="?attr/tfAccent"
                     android:textSize="16sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -76,7 +76,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="online"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="13sp"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
@@ -99,7 +99,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Phone Number"
-                android:textColor="@color/tg_blue"
+                android:textColor="?attr/tfAccent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -108,7 +108,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+1 234 567 890"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
@@ -130,7 +130,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Username"
-                android:textColor="@color/tg_blue"
+                android:textColor="?attr/tfAccent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -139,7 +139,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@username"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
@@ -162,7 +162,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Bio / Description"
-                android:textColor="@color/tg_blue"
+                android:textColor="?attr/tfAccent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -171,7 +171,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="No bio provided."
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
@@ -181,7 +181,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Actions"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/tfTextSecondary"
             android:textSize="11sp"
             android:textStyle="bold"
             android:layout_marginBottom="6dp" />
@@ -191,7 +191,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="📞 Call via Telegram"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -205,7 +205,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="📱 Call Cellular Phone"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -219,7 +219,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="🔒 Start Encrypted Secret Chat"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -233,7 +233,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="⏱️ Self-Destruct Timer: Off"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -247,7 +247,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="👥 Group Members &amp; Admins"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -262,7 +262,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="🧵 Forum Topics / Threads"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -277,7 +277,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="💬 Open Conversation"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -291,7 +291,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="🔔 Notifications: Sound"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -305,7 +305,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="🚫 Block User"
-            android:textColor="@color/text_error"
+            android:textColor="?attr/tfTextError"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -320,7 +320,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="🔍 Search Messages"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
@@ -334,7 +334,7 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:text="📥 Export Chat History"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
