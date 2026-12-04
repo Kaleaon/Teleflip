@@ -6,7 +6,6 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import java.security.MessageDigest
 
 object PasscodeManager {
     private const val PREFS_NAME = "teleflip_prefs"
@@ -49,7 +48,7 @@ object PasscodeManager {
         context: Context,
         pin: String,
     ) {
-        val hash = hashPin(pin)
+        val hash = PasscodeHash.hash(pin)
         val prefs = getPrefs(context)
         prefs.edit()
             .putBoolean(PREF_PASSCODE_ENABLED, true)
@@ -75,7 +74,17 @@ object PasscodeManager {
     ): Boolean {
         val prefs = getPrefs(context)
         val savedHash = prefs.getString(PREF_PASSCODE_HASH, null) ?: return false
-        return hashPin(pin) == savedHash
+        // SEC-06 migration: a correct PIN against a legacy unsalted hash
+        // upgrades the stored hash to the salted PBKDF2 format in place.
+        // A migration failure must not break the unlock: the PIN was verified.
+        PasscodeHash.upgradeIfLegacy(pin, savedHash)?.let { upgraded ->
+            try {
+                prefs.edit().putString(PREF_PASSCODE_HASH, upgraded).apply()
+            } catch (_: Exception) {
+            }
+            return true
+        }
+        return PasscodeHash.verify(pin, savedHash)
     }
 
     fun unlock(
@@ -191,11 +200,5 @@ object PasscodeManager {
             isUnlockedSession = false
         }
         lastBackgroundTimestamp = 0L
-    }
-
-    private fun hashPin(pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hashBytes = digest.digest(pin.toByteArray(Charsets.UTF_8))
-        return hashBytes.joinToString("") { "%02x".format(it) }
     }
 }
