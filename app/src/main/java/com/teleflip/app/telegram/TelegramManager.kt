@@ -5602,6 +5602,18 @@ class TelegramManager(
                 val updatePosition = obj as TdApi.UpdateChatPosition
                 updateChatPosition(updatePosition.chatId, updatePosition.position)
             }
+            TdApi.UpdateChatPhoto.CONSTRUCTOR -> {
+                val updatePhoto = obj as TdApi.UpdateChatPhoto
+                // A photo change carries no new file data — re-fetch
+                // the chat so addOrUpdateChat re-resolves photo.small,
+                // requests the download, and updates the model. The
+                // TdApi.Chat case below routes the GetChat response
+                // back here. Without this, a changed profile photo
+                // was silently dropped and the stale avatar survived
+                // until the next full chat-list reload (Joe-reported
+                // pic bug, Dec 4 2026).
+                tdClient?.send(TdApi.GetChat(updatePhoto.chatId), this)
+            }
             TdApi.UpdateChatDraftMessage.CONSTRUCTOR -> {
                 val updateDraft = obj as TdApi.UpdateChatDraftMessage
                 val draftText = (updateDraft.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
