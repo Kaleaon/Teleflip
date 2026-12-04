@@ -1,0 +1,123 @@
+package com.teleflip.app.report
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class ReportQueueTest {
+    private fun newQueue(): Pair<ReportQueue, File> {
+        val dir = Files.createTempDirectory("report-queue-test").toFile()
+        return ReportQueue(dir) to dir
+    }
+
+    private fun sample(id: String): BugReport =
+        BugReport(
+            id = id,
+            epochMs = 1764834000000L,
+            kind = ReportKind.CRASH,
+            component = "ChatList",
+            message = "boom",
+            stackTrace = "java.lang.RuntimeException: boom",
+            logTail = listOf("[2026-12-04 05:10:00.000] [ERROR] [Chat] boom"),
+            appVersion = "1.1.0",
+            appVersionCode = 11,
+            deviceModel = "SC3218",
+            deviceApi = 26,
+        )
+
+    @Test
+    fun testEmptyQueuePendingIsEmpty() {
+        val (queue, _) = newQueue()
+        assertTrue(queue.pending().isEmpty())
+    }
+
+    @Test
+    fun testEnqueueThenPendingRoundTrip() {
+        val (queue, _) = newQueue()
+        assertTrue(queue.enqueue(sample("r1")))
+        assertTrue(queue.enqueue(sample("r2")))
+        val pending = queue.pending()
+        assertEquals(listOf("r1", "r2"), pending.map { it.id })
+        assertEquals(ReportKind.CRASH, pending[0].kind)
+    }
+
+    @Test
+    fun testEnqueueRedactsSecrets() {
+        val (queue, _) = newQueue()
+        val leaky =
+            sample("r1").copy(
+                message = "login failed api_hash=abcdef0123456789 phone +15551234567",
+                stackTrace = "at Login.submit(password=hunter2)",
+            )
+        assertTrue(queue.enqueue(leaky))
+        val pending = queue.pending()
+        assertEquals(1, pending.size)
+        assertTrue(!pending[0].message.contains("abcdef0123456789"))
+        assertTrue(!pending[0].message.contains("+15551234567"))
+        assertTrue(pending[0].message.contains("api_hash=***"))
+        assertTrue(!pending[0].stackTrace!!.contains("hunter2"))
+        assertTrue(pending[0].stackTrace!!.contains("password=***"))
+    }
+
+    @Test
+    fun testRemoveDropsOnlyNamedIds() {
+        val (queue, _) = newQueue()
+        queue.enqueue(sample("r1"))
+        queue.enqueue(sample("r2"))
+        queue.enqueue(sample("r3"))
+        assertTrue(queue.remove(setOf("r1", "r3")))
+        assertEquals(listOf("r2"), queue.pending().map { it.id })
+    }
+
+    @Test
+    fun testRemoveKeepsCorruptLines() {
+        val (queue, dir) = newQueue()
+        queue.enqueue(sample("r1"))
+        File(dir, ReportQueue.QUEUE_FILE_NAME).appendText("this is not json\n", Charsets.UTF_8)
+        assertTrue(queue.remove(setOf("r1")))
+        assertTrue(queue.pending().isEmpty())
+        // The corrupt line survives the remove; the file is not empty.
+        assertTrue(File(dir, ReportQueue.QUEUE_FILE_NAME).readText(Charsets.UTF_8).contains("not json"))
+    }
+
+    @Test
+    fun testClearEmptiesQueue() {
+        val (queue, _) = newQueue()
+        queue.enqueue(sample("r1"))
+        assertTrue(queue.clear())
+        assertTrue(queue.pending().isEmpty())
+        assertTrue(queue.clear())
+    }
+
+    @Test
+    fun testPendingSkipsCorruptLines() {
+        val (queue, dir) = newQueue()
+        queue.enqueue(sample("r1"))
+        File(dir, ReportQueue.QUEUE_FILE_NAME).appendText("garbage\n{\"schema\":99}\n", Charsets.UTF_8)
+        queue.enqueue(sample("r2"))
+        assertEquals(listOf("r1", "r2"), queue.pending().map { it.id })
+    }
+
+    @Test
+    fun testCountCapDropsOldestFirst() {
+        val (queue, _) = newQueue()
+        for (i in 1..ReportQueue.MAX_REPORTS + 5) {
+            assertTrue(queue.enqueue(sample("r$i")))
+        }
+        val pending = queue.pending()
+        assertEquals(ReportQueue.MAX_REPORTS, pending.size)
+        assertEquals("r6", pending.first().id)
+        assertEquals("r${ReportQueue.MAX_REPORTS + 5}", pending.last().id)
+    }
+
+    @Test
+    fun testEnqueueToUnwritableDirReturnsFalse() {
+        val file = Files.createTempFile("not-a-dir", ".tmp").toFile()
+        val queue = ReportQueue(file)
+        assertFalse(queue.enqueue(sample("r1")))
+        assertTrue(queue.pending().isEmpty())
+    }
+}

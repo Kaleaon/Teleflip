@@ -44,8 +44,16 @@ class PasscodeHashTest {
         assertFalse(PasscodeHash.verify("1234", "pbkdf2-sha256\$100000\$!!!not-base64!!!\$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
         assertFalse(PasscodeHash.verify("1234", "pbkdf2-sha256\$100000\$\$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
         assertFalse(PasscodeHash.verify("1234", "pbkdf2-sha256\$100000\$AAAAAAAAAAAAAAAAAAAAAA\$"))
-        // Tampered hash part must not verify.
-        val tampered = valid.dropLast(1) + if (valid.last() == 'A') 'B' else 'A'
+        // Tampered hash part must not verify. The tamper flips the
+        // FIRST base64 char of the hash: the stored hash has no
+        // padding (withoutPadding encoder), so its LAST char carries
+        // 2 padding bits and flipping it is a no-op when the final
+        // bits are zero (~1/16 of hashes) — the same flake class
+        // fixed in CredentialEnvelopeTest.
+        val parts = valid.split("$")
+        val hashPart = parts[3]
+        val flippedFirst = (if (hashPart[0] == 'A') 'B' else 'A') + hashPart.substring(1)
+        val tampered = parts[0] + "$" + parts[1] + "$" + parts[2] + "$" + flippedFirst
         assertFalse(PasscodeHash.verify("1234", tampered))
     }
 
