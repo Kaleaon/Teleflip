@@ -90,6 +90,7 @@ data class CachedChat(
     val lastMessageDate: Long,
     val lastMessageId: Long,
     val isMarkedUnread: Boolean,
+    val avatarPath: String? = null,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -111,6 +112,7 @@ data class CachedChat(
             lastMessageDate = lastMessageDate,
             lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread,
+            avatarPath = avatarPath,
         )
 
     companion object {
@@ -134,14 +136,20 @@ data class CachedChat(
                 lastMessageDate = model.lastMessageDate,
                 lastMessageId = model.lastMessageId,
                 isMarkedUnread = model.isMarkedUnread,
+                avatarPath = model.avatarPath,
             )
     }
 }
 
 /**
  * Snapshot of one message — the fields a conversation renders.
- * `mediaFilePath` is dropped (absolute paths do not survive) and
- * `formatting` is rebuilt live; everything else round-trips.
+ * `mediaFilePath` round-trips so a picture downloaded in an earlier
+ * session still shows after a restart instead of re-downloading:
+ * TDLib's files dir is stable across restarts, and every place that
+ * consumes the path re-validates it through
+ * FallbackMediaResolver (a moved or deleted file degrades to the
+ * old re-download behaviour). `formatting` is rebuilt live;
+ * everything else round-trips.
  */
 data class CachedMessage(
     val id: Long,
@@ -182,6 +190,7 @@ data class CachedMessage(
     val mediaMimeType: String,
     val stickerFormat: String,
     val hasBotButtons: Boolean,
+    val mediaFilePath: String? = null,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -223,6 +232,7 @@ data class CachedMessage(
             mediaMimeType = mediaMimeType,
             stickerFormat = stickerFormat,
             hasBotButtons = hasBotButtons,
+            mediaFilePath = mediaFilePath,
         )
 
     companion object {
@@ -266,6 +276,7 @@ data class CachedMessage(
                 mediaMimeType = model.mediaMimeType,
                 stickerFormat = model.stickerFormat,
                 hasBotButtons = model.hasBotButtons,
+                mediaFilePath = model.mediaFilePath,
             )
     }
 }
@@ -649,6 +660,7 @@ object ChatCacheCodec {
         w.longField("lastMessageDate", chat.lastMessageDate)
         w.longField("lastMessageId", chat.lastMessageId)
         w.booleanField("isMarkedUnread", chat.isMarkedUnread)
+        w.stringField("avatarPath", chat.avatarPath ?: "")
         return w.build()
     }
 
@@ -679,6 +691,7 @@ object ChatCacheCodec {
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L),
             lastMessageId = fieldLong(fields, "lastMessageId", 0L),
             isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
+            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
         )
     }
 
@@ -722,6 +735,7 @@ object ChatCacheCodec {
         w.stringField("mediaMimeType", message.mediaMimeType)
         w.stringField("stickerFormat", message.stickerFormat)
         w.booleanField("hasBotButtons", message.hasBotButtons)
+        w.stringField("mediaFilePath", message.mediaFilePath ?: "")
         return w.build()
     }
 
@@ -778,6 +792,7 @@ object ChatCacheCodec {
             mediaMimeType = fieldString(fields, "mediaMimeType", ""),
             stickerFormat = fieldString(fields, "stickerFormat", ""),
             hasBotButtons = fieldBoolean(fields, "hasBotButtons", false),
+            mediaFilePath = fieldString(fields, "mediaFilePath", "").ifBlank { null },
         )
     }
 }

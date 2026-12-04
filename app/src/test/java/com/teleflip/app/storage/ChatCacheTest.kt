@@ -51,6 +51,7 @@ class ChatCacheTest {
             lastMessageDate = 1_700_000_000L,
             lastMessageId = 99L,
             isMarkedUnread = true,
+            avatarPath = "/tmp/avatar-1.jpg",
         )
 
     private fun sampleMessage(
@@ -96,6 +97,7 @@ class ChatCacheTest {
             mediaMimeType = "image/jpeg",
             stickerFormat = "webp",
             hasBotButtons = true,
+            mediaFilePath = "/tmp/photo-10.jpg",
         )
 
     @Test
@@ -188,6 +190,7 @@ class ChatCacheTest {
                 lastMessageDate = 100L,
                 lastMessageId = 8L,
                 isMarkedUnread = true,
+                avatarPath = "/tmp/avatar-1.jpg",
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -201,12 +204,25 @@ class ChatCacheTest {
                 status = MessageStatus.SENT,
                 mediaType = MediaType.VOICE,
                 mediaCaption = "",
-                mediaFilePath = "/tmp/should-not-survive.ogg",
+                mediaFilePath = "/tmp/should-now-survive.ogg",
                 mediaFileId = 12,
                 durationSeconds = 30,
             )
         val restored = CachedMessage.fromModel(message).toModel()
-        assertEquals(message.copy(mediaFilePath = null), restored)
+        assertEquals(message, restored)
+    }
+
+    @Test
+    fun decodeWithoutPicturePathsDefaultsToNull() {
+        // Cache lines written before the picture paths were persisted
+        // (1.1.0 and earlier) decode with null paths, not "".
+        val chat = ChatCacheCodec.decodeChat("{\"id\": 5, \"chatType\": \"DIRECT\"}")
+        assertNull(chat?.avatarPath)
+        val message =
+            ChatCacheCodec.decodeMessage(
+                "{\"id\": 6, \"chatId\": 5, \"status\": \"SENT\", \"mediaType\": \"PHOTO\"}",
+            )
+        assertNull(message?.mediaFilePath)
     }
 
     @Test
