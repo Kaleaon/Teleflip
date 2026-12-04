@@ -6178,7 +6178,15 @@ class MainActivity : AppCompatActivity() {
                     tvStatus.text = "Contacting Telegram servers..."
                     tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
                     progressLogin?.visibility = View.VISIBLE
-                    com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting credentials/code: $text")
+                    val authStateName =
+                        when (telegramManager.authState.value) {
+                            is AuthState.WaitPhoneNumber -> "phone"
+                            is AuthState.WaitCode -> "code"
+                            is AuthState.WaitPassword -> "password"
+                            is AuthState.WaitPasswordRecoveryCode -> "recovery-code"
+                            else -> "other"
+                        }
+                    com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting credentials/code for $authStateName")
                     when (telegramManager.authState.value) {
                         is AuthState.WaitPhoneNumber -> telegramManager.sendPhoneNumber(text)
                         is AuthState.WaitCode -> telegramManager.checkCode(text)

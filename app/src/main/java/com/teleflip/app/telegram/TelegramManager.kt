@@ -1007,7 +1007,7 @@ class TelegramManager(
         startAuthTimeoutSafeguard()
         val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phone, true) ?: phone
         val normalized = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
-        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number: $normalized")
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number ending in ${normalized.takeLast(2)}")
         val settings =
             TdApi.PhoneNumberAuthenticationSettings().apply {
                 allowFlashCall = false
