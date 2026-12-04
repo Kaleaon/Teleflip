@@ -123,7 +123,7 @@
 
         <receiver
             android:name=".report.AdbReportReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.teleflip.app.REPORT_STATUS" />
                 <action android:name="com.teleflip.app.DUMP_LOGS" />
