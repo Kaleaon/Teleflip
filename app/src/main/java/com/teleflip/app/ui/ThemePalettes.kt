@@ -279,6 +279,23 @@ object ThemePalettes {
     fun labelFor(id: String): String = byId(id).displayName
 
     /**
+     * The Android style name that paints a stored id, e.g.
+     * "Theme.TeleFlip.Light". Pure (no R reference) so the layout
+     * test can pin every palette to a style that themes.xml
+     * actually defines; ThemeApplier resolves the same mapping to
+     * R.style constants at runtime.
+     */
+    fun styleNameFor(id: String): String =
+        when (byId(id).id) {
+            TELEFLIP_LIGHT.id -> "Theme.TeleFlip.Light"
+            LCARS_TNG.id -> "Theme.TeleFlip.LcarsTng"
+            LCARS_BLUE.id -> "Theme.TeleFlip.LcarsBlue"
+            METRO_ZUNE.id -> "Theme.TeleFlip.MetroZune"
+            METRO_MAGENTA.id -> "Theme.TeleFlip.MetroMagenta"
+            else -> "Theme.TeleFlip.Dark"
+        }
+
+    /**
      * The next palette in picker order, wrapping from the last back
      * to the first — what the Settings cycle button steps through.
      * An unknown stored id resolves to the default first, so it

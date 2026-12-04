@@ -1,0 +1,180 @@
+package com.teleflip.app.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Theme picker wiring (1.1.0 scope, Joe-reported 1.0.7 bug (f),
+ * Dec 3 2026): the Settings cycle button must be keypad-operable
+ * (D-pad + soft-key only — a focusable Button with the item
+ * selector, like the other Settings controls), every palette must
+ * resolve to a style that themes.xml actually defines, every
+ * theme style must assign every tf* attribute, and both activities
+ * must apply the stored theme before super.onCreate(). Plain
+ * JUnit — no Robolectric — so it runs in the off-Gradle pure suite.
+ */
+class ThemeSettingsLayoutTest {
+    private val androidNs = "http://schemas.android.com/apk/res/android"
+
+    /** Resolve a repo-relative file from the usual runner directories. */
+    private fun repoFile(relative: String): File {
+        // Candidates, in order: run from the teleflip-webview-mcp
+        // root, from worktree/teleflip, from app/src/main's parent.
+        val tried =
+            listOf(
+                File("worktree/teleflip/$relative"),
+                File("app/${relative.substringAfter("app/")}"),
+                File(relative),
+                File("src/main/${relative.substringAfter("src/main/")}"),
+            )
+        for (file in tried) {
+            if (file.exists()) return file
+        }
+        throw AssertionError(
+            "Could not find $relative (tried ${tried.joinToString { it.path }}; run the pure suite from the teleflip-webview-mcp root)",
+        )
+    }
+
+    private fun parseXml(file: File): org.w3c.dom.Document =
+        DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+
+    private fun findNodeById(
+        node: org.w3c.dom.Node,
+        targetId: String,
+    ): org.w3c.dom.Node? {
+        var result: org.w3c.dom.Node? = null
+        if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) {
+            val element = node as org.w3c.dom.Element
+            val idAttr = element.getAttributeNS(androidNs, "id")
+            if (idAttr == targetId || idAttr == targetId.replace("@+id/", "@id/")) {
+                result = element
+            }
+        }
+        if (result == null) {
+            val children = node.childNodes
+            for (i in 0 until children.length) {
+                val found = findNodeById(children.item(i), targetId)
+                if (found != null) {
+                    result = found
+                    break
+                }
+            }
+        }
+        return result
+    }
+
+    private fun styleNamesInThemesXml(): Set<String> {
+        val file = repoFile("app/src/main/res/values/themes.xml")
+        val doc = parseXml(file)
+        val styles = doc.getElementsByTagName("style")
+        return (0 until styles.length).map { styles.item(it).attributes.getNamedItem("name").nodeValue }.toSet()
+    }
+
+    @Test
+    fun themeButtonIsKeypadOperable() {
+        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val doc = parseXml(file)
+        val node = findNodeById(doc, "@+id/btn_theme")
+        assertNotNull("btn_theme should exist in view_settings.xml", node)
+        assertEquals("btn_theme must be a Button", "Button", node?.nodeName)
+        assertEquals(
+            "btn_theme must be focusable for D-pad navigation",
+            "true",
+            node?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue,
+        )
+        assertEquals(
+            "btn_theme must use the item selector like the other Settings controls",
+            "@drawable/bg_item_selector",
+            node?.attributes?.getNamedItemNS(androidNs, "background")?.nodeValue,
+        )
+        assertEquals(
+            "btn_theme text must follow the theme attribute",
+            "?attr/tfTextPrimary",
+            node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
+        assertTrue("btn_theme label must name the theme (\"🎨 Theme: …\")", text.startsWith("🎨 Theme: "))
+    }
+
+    @Test
+    fun everyPaletteResolvesToADefinedStyle() {
+        val styles = styleNamesInThemesXml()
+        val expected =
+            mapOf(
+                "teleflip-dark" to "Theme.TeleFlip.Dark",
+                "teleflip-light" to "Theme.TeleFlip.Light",
+                "lcars-tng" to "Theme.TeleFlip.LcarsTng",
+                "lcars-blue" to "Theme.TeleFlip.LcarsBlue",
+                "metro-zune" to "Theme.TeleFlip.MetroZune",
+                "metro-magenta" to "Theme.TeleFlip.MetroMagenta",
+            )
+        for (palette in ThemePalettes.ALL) {
+            assertEquals(
+                "styleNameFor(${palette.id})",
+                expected[palette.id],
+                ThemePalettes.styleNameFor(palette.id),
+            )
+            assertTrue(
+                "themes.xml must define ${ThemePalettes.styleNameFor(palette.id)} for ${palette.id}",
+                styles.contains(ThemePalettes.styleNameFor(palette.id)),
+            )
+        }
+        assertEquals("Theme.TeleFlip.Dark", ThemePalettes.styleNameFor("no-such-theme"))
+        assertEquals("Theme.TeleFlip.Dark", ThemePalettes.styleNameFor(""))
+    }
+
+    @Test
+    fun everyThemeStyleAssignsEveryThemeAttribute() {
+        val attrsFile = repoFile("app/src/main/res/values/attrs.xml")
+        val attrsDoc = parseXml(attrsFile)
+        val attrNodes = attrsDoc.getElementsByTagName("attr")
+        val tfAttrs =
+            (0 until attrNodes.length)
+                .map { attrNodes.item(it).attributes.getNamedItem("name").nodeValue }
+                .filter { it.startsWith("tf") }
+        assertTrue("attrs.xml should declare tf* attributes", tfAttrs.isNotEmpty())
+
+        val themesFile = repoFile("app/src/main/res/values/themes.xml")
+        val themesDoc = parseXml(themesFile)
+        val styles = themesDoc.getElementsByTagName("style")
+        for (i in 0 until styles.length) {
+            val style = styles.item(i)
+            val name = style.attributes.getNamedItem("name").nodeValue
+            if (name == "Theme.TeleFlip") continue
+            val assigned =
+                (0 until style.childNodes.length)
+                    .mapNotNull { style.childNodes.item(it) }
+                    .filter { it.nodeName == "item" }
+                    .map { it.attributes.getNamedItem("name").nodeValue }
+                    .toSet()
+            for (attr in tfAttrs) {
+                assertTrue("Style $name must assign $attr", assigned.contains(attr))
+            }
+        }
+    }
+
+    @Test
+    fun activitiesApplyStoredThemeBeforeSuperOnCreate() {
+        for (relative in listOf(
+            "app/src/main/java/com/teleflip/app/MainActivity.kt",
+            "app/src/main/java/com/teleflip/app/browser/BrowserActivity.kt",
+        )) {
+            val source = repoFile(relative).readText()
+            val onCreateAt = source.indexOf("override fun onCreate")
+            assertTrue("$relative must define onCreate", onCreateAt >= 0)
+            val body = source.substring(onCreateAt)
+            val applyAt = body.indexOf("ThemeApplier.applyTheme(this)")
+            val superAt = body.indexOf("super.onCreate(savedInstanceState)")
+            assertTrue("$relative must call ThemeApplier.applyTheme", applyAt >= 0)
+            assertTrue("$relative must call super.onCreate", superAt >= 0)
+            assertTrue(
+                "$relative must apply the theme BEFORE super.onCreate()",
+                applyAt < superAt,
+            )
+        }
+    }
+}

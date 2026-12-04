@@ -122,6 +122,8 @@ import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
+import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.ui.ThemePalettes
 import com.teleflip.app.ui.UpdateDialog
 import com.teleflip.app.ui.loadCircularAvatarOrFallback
 import com.teleflip.app.update.PackageManagerSignerChecker
@@ -349,6 +351,13 @@ class MainActivity : AppCompatActivity() {
         private const val PASSCODE_PIN_LENGTH = 4
         private const val PINNED_MESSAGE_LOAD_TIMEOUT_MS = 5000L
 
+        /**
+         * Intent extra the theme cycle button sets before recreate():
+         * onCreate re-opens Settings after the restart so Joe stays
+         * where he was instead of dropping to the chat list.
+         */
+        internal const val EXTRA_REOPEN_SETTINGS: String = "com.teleflip.app.extra.REOPEN_SETTINGS"
+
         internal fun cleanAndFormatPhoneNumber(raw: String?): String? {
             if (raw.isNullOrBlank()) return null
             val clean = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(raw, true)
@@ -358,6 +367,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Stored theme BEFORE super.onCreate(), or the window keeps
+        // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
+        ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -447,6 +459,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val hadPendingChatTarget = pendingTargetChatId != 0L
         if (PasscodeManager.isLocked(this)) {
             showPasscodeUnlockScreen()
         } else if (pendingTargetChatId != 0L) {
@@ -464,6 +477,19 @@ class MainActivity : AppCompatActivity() {
                         avatarLetters = "TG",
                     )
             openConversation(targetChat)
+        }
+
+        // Theme change (1.1.0 scope, bug (f)): recreate() drops the
+        // activity back to its default screen, so re-open Settings
+        // when the cycle button asked for it — unless a notification
+        // deep-link target was pending, which wins and opens its chat.
+        // When locked, showSettingsScreen() defers via
+        // pendingNavigationAction and Settings returns after unlock.
+        if (intent?.getBooleanExtra(EXTRA_REOPEN_SETTINGS, false) == true) {
+            intent.removeExtra(EXTRA_REOPEN_SETTINGS)
+            if (!hadPendingChatTarget) {
+                showSettingsScreen()
+            }
         }
     }
 
@@ -6339,6 +6365,7 @@ class MainActivity : AppCompatActivity() {
         val btnProxySettings = view.findViewById<Button>(R.id.btn_proxy_settings)
         val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
+        val btnTheme = view.findViewById<Button>(R.id.btn_theme)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
         val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
@@ -6438,6 +6465,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnStorageLocation?.setOnClickListener { showStorageLocationDialog { updateStorageLabels() } }
+
+        // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
+        // cycle button like the other Settings controls — D-pad +
+        // soft-key only, no radio list. Stores the next palette and
+        // recreates so setTheme() picks it up; onCreate re-opens
+        // Settings (EXTRA_REOPEN_SETTINGS) so Joe stays put.
+        fun updateThemeLabel() {
+            btnTheme?.text = "🎨 Theme: ${ThemePalettes.labelFor(ThemeApplier.currentPaletteId(this))}"
+        }
+        updateThemeLabel()
+        btnTheme?.setOnClickListener {
+            val next = ThemePalettes.next(ThemeApplier.currentPaletteId(this))
+            ThemeApplier.storePalette(this, next.id)
+            intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
+            recreate()
+        }
+
         btnAutoDownload?.setOnClickListener { showAutoDownloadDialog { updateStorageLabels() } }
         btnKeepMedia?.setOnClickListener { showKeepMediaDialog { updateStorageLabels() } }
         btnChatCacheSize?.setOnClickListener { showChatCacheSizeDialog { updateStorageLabels() } }

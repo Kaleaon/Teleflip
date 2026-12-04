@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.storage.BrowserStorage
+import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -53,6 +54,9 @@ class BrowserActivity : AppCompatActivity() {
     private var currentTitle = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Stored theme BEFORE super.onCreate(), or the window keeps
+        // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
+        ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         if (!isWebViewAvailable()) {
             StatusMessageDispatcher.showStatus(

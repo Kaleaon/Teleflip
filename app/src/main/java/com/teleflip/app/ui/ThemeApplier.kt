@@ -1,0 +1,62 @@
+package com.teleflip.app.ui
+
+import android.app.Activity
+import android.content.Context
+import com.teleflip.app.R
+
+/*
+ * Runtime theme application for the 1.1.0 theme picker (Joe-reported
+ * 1.0.7 bug (f), Dec 3 2026). The picker stores one palette id in
+ * "teleflip_prefs" under ThemePalettes.PREF_KEY; every activity calls
+ * applyTheme() BEFORE super.onCreate() so the window is inflated
+ * with the stored theme instead of the manifest default. Changing
+ * the choice stores the next palette and recreates the activity —
+ * MainActivity re-opens Settings after the recreate so Joe stays
+ * where he was. An unknown stored id falls back to TeleFlip Dark
+ * (ThemePalettes.byId), so a stale preference can never break the UI.
+ */
+object ThemeApplier {
+    /** The SharedPreferences file the general settings live in. */
+    const val PREFS_NAME: String = "teleflip_prefs"
+
+    /**
+     * The style resource for a stored palette id. Mirrors
+     * ThemePalettes.styleNameFor — the names there are pinned by
+     * the pure layout test, the R.style constants here by the
+     * full-app compile + aapt2.
+     */
+    fun styleResFor(paletteId: String): Int =
+        when (ThemePalettes.byId(paletteId).id) {
+            ThemePalettes.TELEFLIP_LIGHT.id -> R.style.Theme_TeleFlip_Light
+            ThemePalettes.LCARS_TNG.id -> R.style.Theme_TeleFlip_LcarsTng
+            ThemePalettes.LCARS_BLUE.id -> R.style.Theme_TeleFlip_LcarsBlue
+            ThemePalettes.METRO_ZUNE.id -> R.style.Theme_TeleFlip_MetroZune
+            ThemePalettes.METRO_MAGENTA.id -> R.style.Theme_TeleFlip_MetroMagenta
+            else -> R.style.Theme_TeleFlip_Dark
+        }
+
+    /** The stored palette id, defaulting to TeleFlip Dark. */
+    fun currentPaletteId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(ThemePalettes.PREF_KEY, ThemePalettes.DEFAULT.id)
+            ?: ThemePalettes.DEFAULT.id
+    }
+
+    /** Persist a palette choice (the picker only stores known ids). */
+    fun storePalette(context: Context, paletteId: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(ThemePalettes.PREF_KEY, ThemePalettes.byId(paletteId).id)
+            .apply()
+    }
+
+    /**
+     * Apply the stored theme to an activity. MUST be called before
+     * super.onCreate() — afterwards the window keeps the manifest
+     * theme. Reads prefs through the application context so the
+     * read is safe before the activity is attached.
+     */
+    fun applyTheme(activity: Activity) {
+        activity.setTheme(styleResFor(currentPaletteId(activity.applicationContext)))
+    }
+}
