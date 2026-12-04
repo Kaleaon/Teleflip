@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity() {
                             shareSendSucceeded(targetChat)
                         } else {
                             telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
-                                if (result.isFailure) files.forEach { it.delete() }
+                                files.forEach { it.delete() }
                                 runOnUiThread {
                                     if (isDestroyed || isFinishing) return@runOnUiThread
                                     if (result.isSuccess) {
