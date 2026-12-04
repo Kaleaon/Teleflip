@@ -15,13 +15,13 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.storage.BrowserStorage
-import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.StatusMessageDispatcher
 import com.teleflip.app.ui.SymbolsDialog
+import com.teleflip.app.ui.ThemeApplier
 
 /**
  * Keypad-driven in-app browser (Phase 1 skeleton).
