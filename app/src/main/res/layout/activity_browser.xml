@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark">
+    android:background="?attr/tfBackground">
 
     <!-- Page title -->
     <TextView
@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/browser_title_default"
-        android:textColor="@color/softkey_text"
+        android:textColor="?attr/tfSoftkeyText"
         android:textSize="16sp"
         android:textStyle="bold"
         android:maxLines="1"
@@ -28,7 +28,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text=""
-        android:textColor="@color/softkey_center"
+        android:textColor="?attr/tfSoftkeyCenter"
         android:textSize="13sp"
         android:maxLines="1"
         android:paddingStart="8dp"
@@ -58,7 +58,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider" />
+        android:background="?attr/tfSoftkeyDivider" />
 
     <!-- Permanent Softkey Action Bar -->
     <include layout="@layout/layout_softkeys" />

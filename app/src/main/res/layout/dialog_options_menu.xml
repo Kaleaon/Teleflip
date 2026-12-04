@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card"
+    android:background="?attr/tfSurface"
     android:padding="12dp">
 
     <com.teleflip.app.ui.SectionHeaderView
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Options Menu"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="15sp"
         android:textStyle="bold"
         android:maxLines="4"
@@ -21,7 +21,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider"
+        android:background="?attr/tfSoftkeyDivider"
         android:layout_marginBottom="8dp" />
 
     <androidx.recyclerview.widget.RecyclerView
@@ -29,7 +29,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
-    <TextView android:id="@+id/tv_menu_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" android:textSize="12sp" android:layout_marginBottom="8dp" />
+    <TextView android:id="@+id/tv_menu_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="?attr/tfTextSecondary" android:textSize="12sp" android:layout_marginBottom="8dp" />
 
     <include layout="@layout/layout_softkeys" />
 
