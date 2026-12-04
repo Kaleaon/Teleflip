@@ -1,3 +1,5 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
 import java.io.File

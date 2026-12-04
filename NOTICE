@@ -1,0 +1,67 @@
+TeleFlip - third-party notices
+==============================
+
+TeleFlip itself is free software licensed under the GNU General Public
+License v3.0 or later; see LICENSE in the repository root.
+
+This file lists the third-party components TeleFlip ships or builds
+against, with their licenses and sources. License texts live upstream;
+the one notice reproduced in-tree is NTgCalls (see below). Versions
+are the ones pinned in app/build.gradle at the time this file was
+written (December 2026).
+
+Runtime dependencies
+--------------------
+- TDLib, via io.github.tdlib-android:core / :ktx 0.1.1
+  License: Boost Software License 1.0
+  Source: https://github.com/tdlib/td
+- NTgCalls 3.0.5 (io.github.pytgcalls:ntgcalls)
+  License: GNU Lesser General Public License v3.0
+  Source: https://github.com/pytgcalls/ntgcalls/tree/v3.0.5
+  Full notice: app/src/main/assets/third_party/ntgcalls/NOTICE.txt
+- Coil 2.6.0 (io.coil-kt:coil, coil-gif, coil-video)
+  License: Apache License 2.0
+  Source: https://github.com/coil-kt/coil
+- Lottie 6.4.1 (com.airbnb.android:lottie)
+  License: Apache License 2.0
+  Source: https://github.com/airbnb/lottie-android
+- ZXing core 3.5.3 (com.google.zxing:core)
+  License: Apache License 2.0
+  Source: https://github.com/zxing/zxing
+- kotlinx-coroutines-android 1.7.3 (org.jetbrains.kotlinx)
+  License: Apache License 2.0
+  Source: https://github.com/Kotlin/kotlinx.coroutines
+- AndroidX (core-ktx 1.12.0, appcompat 1.6.1, biometric 1.1.0,
+  material 1.11.0, recyclerview 1.3.2, constraintlayout 2.1.4,
+  lifecycle-viewmodel-ktx / lifecycle-runtime-ktx 2.7.0,
+  work-runtime-ktx 2.9.0)
+  License: Apache License 2.0
+  Source: https://developer.android.com/jetpack/androidx
+
+Vendored source
+---------------
+- org.telegram.messenger and org.telegram.PhoneFormat
+  (ApplicationLoader, BuildVars, FileLog, CallingCodeInfo,
+  PhoneFormat, PhoneRule, RuleSet under
+  app/src/main/java/org/telegram/)
+  License: GNU General Public License v2.0 or later, from the
+  official Telegram for Android client.
+  Source: https://github.com/DrKLO/Telegram
+
+Test-only dependencies (not shipped in the APK)
+-----------------------------------------------
+- JUnit 4.13.2 (junit:junit)
+  License: Eclipse Public License 1.0
+  Source: https://github.com/junit-team/junit4
+- Mockito 5.11.0 (org.mockito:mockito-core)
+  License: MIT License
+  Source: https://github.com/mockito/mockito
+- Robolectric 4.11.1 (org.robolectric:robolectric)
+  License: MIT License
+  Source: https://github.com/robolectric/robolectric
+- kotlinx-coroutines-test 1.7.3 (org.jetbrains.kotlinx)
+  License: Apache License 2.0
+- AndroidX Test (androidx.test:core 1.5.0, androidx.test.ext:junit 1.1.5)
+  License: Apache License 2.0
+- work-testing 2.9.0 (androidx.work:work-testing)
+  License: Apache License 2.0
