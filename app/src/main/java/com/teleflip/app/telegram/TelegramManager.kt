@@ -40,6 +40,7 @@ import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.DatabaseKeyStore
 import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
@@ -781,22 +782,26 @@ class TelegramManager(
         }
     }
 
-    // Telegram API credentials
+    // Telegram API credentials (SEC-04): stored encrypted under a
+    // Keystore-held wrapping key via CredentialStore; a plaintext
+    // value from an older install is migrated on first read. A null
+    // read (unset, or Keystore key lost) falls back to the compiled-in
+    // BuildVars values, exactly as the old plaintext read did.
     var apiId: Int
         get() {
-            val v = prefs.getInt("api_id", 0)
-            if (v != 0 && v != 21724 && v != 4) return v
+            val v = CredentialStore.getApiId(context)
+            if (v != null && v != 0 && v != 21724 && v != 4) return v
             return org.telegram.messenger.BuildVars.APP_ID
         }
-        set(value) = prefs.edit().putInt("api_id", value).apply()
+        set(value) = CredentialStore.setApiId(context, value)
 
     var apiHash: String
         get() {
-            val h = prefs.getString("api_hash", null)
+            val h = CredentialStore.getApiHash(context)
             if (!h.isNullOrBlank() && h != "3e0cb5da6ec029b3a0b168a6b23d57f7" && h != "014b35b6184100b085b0d0572f9b5103") return h
             return org.telegram.messenger.BuildVars.APP_HASH
         }
-        set(value) = prefs.edit().putString("api_hash", value).apply()
+        set(value) = CredentialStore.setApiHash(context, value)
 
     var keypadTimeoutMs: Long
         get() {

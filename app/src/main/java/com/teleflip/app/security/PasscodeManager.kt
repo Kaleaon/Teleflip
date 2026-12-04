@@ -10,7 +10,6 @@ import androidx.fragment.app.FragmentActivity
 object PasscodeManager {
     private const val PREFS_NAME = "teleflip_prefs"
     private const val PREF_PASSCODE_ENABLED = "pref_passcode_enabled"
-    private const val PREF_PASSCODE_HASH = "pref_passcode_hash"
     private const val PREF_AUTO_LOCK_TIMEOUT = "pref_passcode_timeout_sec"
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -25,7 +24,10 @@ object PasscodeManager {
 
     fun isEnabled(context: Context): Boolean {
         val prefs = getPrefs(context)
-        return prefs.getBoolean(PREF_PASSCODE_ENABLED, false) && prefs.getString(PREF_PASSCODE_HASH, null) != null
+        // SEC-04: the hash lives encrypted in CredentialStore; a null
+        // read means unset (or Keystore key lost — the lock reads as
+        // disabled and the user re-sets the PIN).
+        return prefs.getBoolean(PREF_PASSCODE_ENABLED, false) && CredentialStore.getPasscodeHash(context) != null
     }
 
     fun isLocked(context: Context): Boolean {
@@ -50,9 +52,12 @@ object PasscodeManager {
     ) {
         val hash = PasscodeHash.hash(pin)
         val prefs = getPrefs(context)
-        prefs.edit()
+        // SEC-04: the hash is stored encrypted; only the enabled flag
+        // stays in plain prefs.
+        CredentialStore.setPasscodeHash(context, hash)
+        prefs
+            .edit()
             .putBoolean(PREF_PASSCODE_ENABLED, true)
-            .putString(PREF_PASSCODE_HASH, hash)
             .apply()
         isUnlockedSession = true
         lastBackgroundTimestamp = 0L
@@ -60,9 +65,10 @@ object PasscodeManager {
 
     fun disablePasscode(context: Context) {
         val prefs = getPrefs(context)
-        prefs.edit()
+        CredentialStore.clearPasscodeHash(context)
+        prefs
+            .edit()
             .putBoolean(PREF_PASSCODE_ENABLED, false)
-            .remove(PREF_PASSCODE_HASH)
             .apply()
         isUnlockedSession = true
         lastBackgroundTimestamp = 0L
@@ -72,14 +78,13 @@ object PasscodeManager {
         context: Context,
         pin: String,
     ): Boolean {
-        val prefs = getPrefs(context)
-        val savedHash = prefs.getString(PREF_PASSCODE_HASH, null) ?: return false
+        val savedHash = CredentialStore.getPasscodeHash(context) ?: return false
         // SEC-06 migration: a correct PIN against a legacy unsalted hash
         // upgrades the stored hash to the salted PBKDF2 format in place.
         // A migration failure must not break the unlock: the PIN was verified.
         PasscodeHash.upgradeIfLegacy(pin, savedHash)?.let { upgraded ->
             try {
-                prefs.edit().putString(PREF_PASSCODE_HASH, upgraded).apply()
+                CredentialStore.setPasscodeHash(context, upgraded)
             } catch (_: Exception) {
             }
             return true
