@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card"
+    android:background="?attr/tfSurface"
     android:padding="12dp">
 
     <com.teleflip.app.ui.SectionHeaderView
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="➕ New Chat, Secret Chat, Group, or Channel"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="15sp"
         android:textStyle="bold"
         android:paddingBottom="6dp" />
@@ -19,7 +19,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider"
+        android:background="?attr/tfSoftkeyDivider"
         android:layout_marginBottom="8dp" />
 
     <com.teleflip.app.ui.LabeledInputView
@@ -37,7 +37,7 @@
         android:layout_width="match_parent"
         android:layout_height="38dp"
         android:text="1. 💬 Open / Start Chat (@user or +phone)"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:textStyle="bold"
         android:background="@drawable/bg_button_selector"
@@ -50,7 +50,7 @@
         android:layout_width="match_parent"
         android:layout_height="38dp"
         android:text="2. ⭐ Saved Messages (Cloud Storage)"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
@@ -62,7 +62,7 @@
         android:layout_width="match_parent"
         android:layout_height="38dp"
         android:text="3. 👥 Create New Group"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
@@ -74,7 +74,7 @@
         android:layout_width="match_parent"
         android:layout_height="38dp"
         android:text="4. 📢 Create New Channel"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
@@ -86,7 +86,7 @@
         android:layout_width="match_parent"
         android:layout_height="38dp"
         android:text="5. 🔒 Start Secret Chat (E2E Encrypted)"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
@@ -98,7 +98,7 @@
         android:layout_width="match_parent"
         android:layout_height="36dp"
         android:text="Cancel (Back)"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/tfTextSecondary"
         android:textSize="12sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"

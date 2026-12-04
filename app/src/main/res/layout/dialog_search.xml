@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark">
+    android:background="?attr/tfBackground">
 
     <!-- Header Bar -->
     <LinearLayout
@@ -11,7 +11,7 @@
         android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="@color/bg_dark_card"
+        android:background="?attr/tfSurface"
         android:paddingStart="12dp"
         android:paddingEnd="12dp">
 
@@ -21,7 +21,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="🔍 Search"
-            android:textColor="@color/tg_blue"
+            android:textColor="?attr/tfAccent"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:padding="8dp"
-        android:background="@color/bg_dark_card"
+        android:background="?attr/tfSurface"
         app:inputLabel="Search Keyword:"
         app:inputHint="Type keyword..."
         app:inputSingleLine="true" />
@@ -49,7 +49,7 @@
         android:paddingBottom="6dp"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:background="@color/bg_dark">
+        android:background="?attr/tfBackground">
 
         <TextView
             android:id="@+id/tab_search_chats"
@@ -58,7 +58,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:text="Chats"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
@@ -74,7 +74,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:text="Contacts"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
@@ -90,7 +90,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:text="Messages"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
@@ -103,7 +103,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider" />
+        android:background="?attr/tfSoftkeyDivider" />
 
     <!-- Search Results Container -->
     <FrameLayout
@@ -133,7 +133,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Type a keyword to search"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
