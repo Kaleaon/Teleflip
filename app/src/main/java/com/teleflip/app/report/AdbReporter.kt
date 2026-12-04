@@ -108,7 +108,11 @@ object AdbReporter {
         bannerChar: Char? = null,
         syncFlush: Boolean = false,
     ) {
-        val logLine = formatLogLine(level, component, message)
+        // Item 6: every queued line and stack trace is redacted first —
+        // a report must never carry a credential, a session key, or a
+        // phone number, whatever the caller passed (ReportRedactor).
+        val safeMessage = ReportRedactor.redact(message)
+        val logLine = formatLogLine(level, component, safeMessage)
 
         if (bannerChar != null) {
             val banner = bannerChar.toString().repeat(50)
@@ -363,6 +367,9 @@ object AdbReporter {
             } catch (_: Throwable) {
                 null
             }
-        return if (!str.isNullOrEmpty()) str else throwable.stackTraceToString()
+        val trace = if (!str.isNullOrEmpty()) str else throwable.stackTraceToString()
+        // Stack traces can carry values (e.g. a failing call's
+        // arguments): redact them like every other queued line.
+        return ReportRedactor.redact(trace)
     }
 }
