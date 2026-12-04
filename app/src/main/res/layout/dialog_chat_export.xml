@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card">
+    android:background="?attr/tfSurface">
 
     <ScrollView
         android:layout_width="match_parent"
@@ -21,7 +21,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="💾 Download Chat History"
-                android:textColor="@color/focus_highlight_gold"
+                android:textColor="?attr/tfFocusGold"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:paddingBottom="4dp" />
@@ -31,21 +31,21 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Chat Title"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:paddingBottom="6dp" />
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="@color/softkey_divider"
+                android:background="?attr/tfSoftkeyDivider"
                 android:layout_marginBottom="8dp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Select media to include:"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="4dp" />
@@ -57,7 +57,7 @@
                 android:text="[1] ☑ Text Messages"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -71,7 +71,7 @@
                 android:text="[2] ☑ Photos &amp; Images"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -85,7 +85,7 @@
                 android:text="[3] ☑ GIFs &amp; Animations"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -99,7 +99,7 @@
                 android:text="[4] ☑ Videos"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -113,7 +113,7 @@
                 android:text="[5] ☑ Voice Notes &amp; Audio"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -127,7 +127,7 @@
                 android:text="[6] ☑ Documents &amp; Files"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -138,7 +138,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Destination Storage:"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="4dp" />
@@ -150,7 +150,7 @@
                 android:text="[7] 💾 SD Card"
                 android:gravity="left|center_vertical"
                 android:paddingLeft="8dp"
-                android:textColor="@color/focus_highlight_gold"
+                android:textColor="?attr/tfFocusGold"
                 android:textSize="12sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -168,7 +168,7 @@
                     android:layout_height="40dp"
                     android:layout_weight="1"
                     android:text="📥 Download"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
                     android:textStyle="bold"
                     android:background="@drawable/bg_button_selector"
@@ -182,7 +182,7 @@
                     android:layout_height="40dp"
                     android:layout_weight="1"
                     android:text="Cancel"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
                     android:background="@drawable/bg_button_selector"
                     android:focusable="true"
