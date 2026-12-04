@@ -4,14 +4,14 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="16dp"
-    android:background="@color/bg_dark_card">
+    android:background="?attr/tfSurface">
 
     <TextView
         android:id="@+id/tv_progress_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="📥 Downloading Chat History"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="15sp"
         android:textStyle="bold"
         android:paddingBottom="6dp" />
@@ -21,7 +21,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Connecting to cloud..."
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:paddingBottom="10dp" />
 
@@ -39,7 +39,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="0 messages processed"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/tfTextSecondary"
         android:textSize="11sp"
         android:paddingBottom="14dp" />
 
@@ -48,7 +48,7 @@
         android:layout_width="match_parent"
         android:layout_height="40dp"
         android:text="Cancel"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_button_selector" />
 </LinearLayout>

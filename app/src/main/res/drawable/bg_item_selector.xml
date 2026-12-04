@@ -2,21 +2,21 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_dark_card_focused" />
-            <stroke android:width="3dp" android:color="@color/focus_highlight" />
+            <solid android:color="?attr/tfSurfaceFocused" />
+            <stroke android:width="3dp" android:color="?attr/tfFocus" />
             <corners android:radius="8dp" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_dark_card_focused" />
-            <stroke android:width="3dp" android:color="@color/focus_highlight" />
+            <solid android:color="?attr/tfSurfaceFocused" />
+            <stroke android:width="3dp" android:color="?attr/tfFocus" />
             <corners android:radius="8dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg_dark_card" />
+            <solid android:color="?attr/tfSurface" />
             <corners android:radius="8dp" />
         </shape>
     </item>
