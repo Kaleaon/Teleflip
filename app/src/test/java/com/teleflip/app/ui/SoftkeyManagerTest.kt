@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.view.KeyEvent
 import android.widget.TextView
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -106,37 +105,5 @@ class SoftkeyManagerTest {
 
         assertTrue(handled)
         assertTrue(centerClicked)
-    }
-
-    @Test
-    fun testCenterLongClickInvokesCallback() {
-        val captor = ArgumentCaptor.forClass(android.view.View.OnLongClickListener::class.java)
-        verify(tvCenter).setOnLongClickListener(captor.capture())
-        val listener = captor.value
-
-        var longClicked = false
-        softkeyManager.update(
-            center = "Send",
-            onCenterLongClick = { longClicked = true },
-        )
-
-        val consumed = listener.onLongClick(tvCenter)
-        assertTrue(consumed)
-        assertTrue(longClicked)
-    }
-
-    @Test
-    fun testCenterLongClickWithoutCallbackReturnsFalse() {
-        val captor = ArgumentCaptor.forClass(android.view.View.OnLongClickListener::class.java)
-        verify(tvCenter).setOnLongClickListener(captor.capture())
-        val listener = captor.value
-
-        softkeyManager.update(
-            center = "Send",
-            onCenterLongClick = null,
-        )
-
-        val consumed = listener.onLongClick(tvCenter)
-        assertFalse(consumed)
     }
 }

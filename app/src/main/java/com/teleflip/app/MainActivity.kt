@@ -2352,10 +2352,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSend.setOnClickListener { doSend() }
-        btnSend.setOnLongClickListener {
-            showSendOptionsMenu(chat)
-            true
-        }
 
         etComposeInput?.addTextChangedListener(
             object : android.text.TextWatcher {
@@ -2400,7 +2396,6 @@ class MainActivity : AppCompatActivity() {
                     right = "Back",
                     onLeft = { showAttachMenu(chat) },
                     onCenter = { doSend() },
-                    onCenterLongClick = { showSendOptionsMenu(chat) },
                     onRight = { showChatListScreen() },
                 )
             } else if (!hasFocus) {
@@ -2421,7 +2416,6 @@ class MainActivity : AppCompatActivity() {
                     etComposeInput?.requestFocus()
                 }
             },
-            onCenterLongClick = { showSendOptionsMenu(chat) },
             onRight = { showChatListScreen() },
         )
 
@@ -3523,7 +3517,6 @@ class MainActivity : AppCompatActivity() {
             right = "Back",
             onLeft = { showAttachMenu(chat) },
             onCenter = { dispatchOutboundMessageWithOptions(chat) },
-            onCenterLongClick = { showSendOptionsMenu(chat) },
             onRight = { showChatListScreen() },
         )
         etComposeInput?.requestFocus()
