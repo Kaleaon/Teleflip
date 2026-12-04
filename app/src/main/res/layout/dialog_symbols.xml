@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card"
+    android:background="?attr/tfSurface"
     android:padding="12dp">
 
     <TextView
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Page 1/4 (1-9)"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="14sp"
         android:textStyle="bold"
         android:paddingBottom="8dp" />
@@ -19,7 +19,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider"
+        android:background="?attr/tfSoftkeyDivider"
         android:layout_marginBottom="8dp" />
 
     <androidx.recyclerview.widget.RecyclerView
@@ -31,7 +31,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider"
+        android:background="?attr/tfSoftkeyDivider"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp" />
 
