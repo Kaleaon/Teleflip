@@ -243,6 +243,23 @@ class AdbReporterTest {
     }
 
     @Test
+    fun testSetLogFileTrimsOversizedLogToCap() {
+        val oversized = tempFolder.newFile("oversized_teleflip_reports.log")
+        oversized.bufferedWriter().use { writer ->
+            for (i in 1..5000) {
+                writer.write("[2026-12-04 03:30:00.000] [INFO] [TrimTest] Historical line number $i\n")
+            }
+        }
+        assertTrue("Oversized log file should exceed the cap", oversized.length() > LogFileCap.MAX_LOG_FILE_BYTES)
+        AdbReporter.setLogFile(oversized)
+
+        assertTrue("Trimmed log file must fit the cap", oversized.length() <= LogFileCap.MAX_LOG_FILE_BYTES)
+        val lines = oversized.readLines().filter { it.isNotBlank() }
+        assertTrue("Trimmed log must keep the newest lines", lines.last().contains("Historical line number 5000"))
+        assertTrue("Trimmed log must start at a line boundary", lines.first().startsWith("[2026-12-04"))
+    }
+
+    @Test
     fun testLinesExceedingBlockBoundarySize() {
         val largeLineFile = tempFolder.newFile("large_lines.log")
         val longString1 = "A".repeat(10000)

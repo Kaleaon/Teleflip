@@ -66,6 +66,25 @@ object AdbReporter {
         synchronized(fileLock) {
             closeWriterQuietly()
             logFile = file
+            trimLogFileIfNeeded()
+        }
+    }
+
+    /**
+     * Trims the report log back to [LogFileCap.MAX_LOG_FILE_BYTES]
+     * when it grew past the cap (SEC-08). Runs with the writer closed
+     * and under [fileLock], so no write can race the rewrite; the
+     * next write reopens the writer in append mode.
+     */
+    private fun trimLogFileIfNeeded() {
+        val file = logFile ?: return
+        try {
+            if (!file.exists() || !LogFileCap.needsTrim(file.length())) {
+                return
+            }
+            file.writeBytes(LogFileCap.trimTail(file.readBytes()))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to trim report log file: ${e.message}")
         }
     }
 
