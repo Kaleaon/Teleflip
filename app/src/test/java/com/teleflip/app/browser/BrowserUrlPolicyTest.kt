@@ -1,0 +1,57 @@
+package com.teleflip.app.browser
+
+import com.teleflip.app.browser.BrowserUrlPolicy.UrlAction
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BrowserUrlPolicyTest {
+    @Test
+    fun testHttpAndHttpsLoadInWebView() {
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("http://example.com"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://example.com/path?q=1"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("HTTPS://EXAMPLE.COM"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://t.me/linkpoint_releases"))
+    }
+
+    @Test
+    fun testAboutBlankLoadsInWebView() {
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("about:blank"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("ABOUT:BLANK"))
+    }
+
+    @Test
+    fun testPhoneMailAndTelegramSchemesOpenExternally() {
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tel:+13095551234"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("TEL:+13095551234"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("mailto:joe@example.com"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("sms:+13095551234"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("smsto:+13095551234"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://resolve?domain=linkpoint_releases"))
+    }
+
+    @Test
+    fun testDangerousSchemesAreBlocked() {
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("file:///sdcard/secret.txt"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("intent://scan/#Intent;scheme=zxing;end"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("javascript:alert(1)"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("data:text/html,<h1>hi</h1>"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("ftp://example.com/file"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("market://details?id=com.example"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("about:config"))
+    }
+
+    @Test
+    fun testEmptyAndSchemelessUrlsAreBlocked() {
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor(""))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("   "))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("example.com"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("t.me/linkpoint_releases"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor(":foo"))
+    }
+
+    @Test
+    fun testLeadingAndTrailingSpacesAreTrimmed() {
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("  https://example.com  "))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("  tel:+13095551234  "))
+    }
+}

@@ -1,5 +1,8 @@
 package com.teleflip.app.browser
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -163,8 +166,29 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    view.loadUrl(request.url.toString())
-                    return true
+                    // WEB-02: never feed an arbitrary scheme to the
+                    // WebView — only http/https load in-page; tel:/
+                    // mailto:/sms:/tg: go to the OS; the rest is
+                    // blocked with the chat router's message.
+                    val url = request.url.toString()
+                    return when (BrowserUrlPolicy.actionFor(url)) {
+                        BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
+                            view.loadUrl(url)
+                            true
+                        }
+                        BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {
+                            openExternally(url)
+                            true
+                        }
+                        BrowserUrlPolicy.UrlAction.BLOCK -> {
+                            StatusMessageDispatcher.showStatus(
+                                this@BrowserActivity,
+                                "Unsupported link type",
+                                isError = true,
+                            )
+                            true
+                        }
+                    }
                 }
 
                 override fun onPageFinished(
@@ -226,6 +250,20 @@ class BrowserActivity : AppCompatActivity() {
         readerMode = false
         currentTitle = ""
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
+    }
+
+    /**
+     * Hands a tel:/mailto:/sms:/tg: link to the OS (WEB-02). Never throws:
+     * no app for the scheme is a plain-language status message, not a crash.
+     */
+    private fun openExternally(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            StatusMessageDispatcher.showStatus(this, "No app can open this link", isError = true)
+        } catch (_: Exception) {
+            StatusMessageDispatcher.showStatus(this, "No app can open this link", isError = true)
+        }
     }
 
     /**
