@@ -86,6 +86,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
@@ -660,6 +661,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_LOC_PERM = 1002
         private const val REQ_PHONE_PERM = 1003
         private const val REQ_STORAGE_PERM = 1004
+        private const val REQ_NOTIFICATION_PERM = 1005
         private const val BYTES_PER_MB = 1024 * 1024L
         private const val MUTE_1_HOUR_SEC = 3600
         private const val MUTE_8_HOURS_SEC = 28800
@@ -704,6 +706,16 @@ class MainActivity : AppCompatActivity() {
         }
         if (phonePerms.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, phonePerms.toTypedArray(), REQ_PHONE_PERM)
+        }
+        // MAN-01: POST_NOTIFICATIONS is a runtime permission from API 33;
+        // without asking, message alerts stay silently off on newer phones.
+        // Below API 33 it is auto-granted, so the gate skips the request.
+        if (NotificationPermission.shouldRequest(
+                Build.VERSION.SDK_INT,
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+            )
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION_PERM)
         }
 
         mainContainer = findViewById(R.id.main_container)
@@ -8256,6 +8268,11 @@ class MainActivity : AppCompatActivity() {
                 showToast("Downloads will save to the public Downloads folder")
             } else {
                 showToast("Storage permission denied — downloads stay in the app folder", isError = true)
+            }
+        }
+        if (requestCode == REQ_NOTIFICATION_PERM) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                showToast("Notifications are off — allow them in Settings to get message alerts", isError = true)
             }
         }
         if (requestCode == REQ_PHONE_PERM && grantResults.isNotEmpty()) {
