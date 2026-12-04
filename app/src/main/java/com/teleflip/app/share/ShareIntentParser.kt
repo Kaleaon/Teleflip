@@ -63,7 +63,7 @@ object ShareIntentParser {
         val subject: String? = null,
         val streamUri: String? = null,
         val streamUris: List<String>? = null,
-        val streamMimeTypes: List<String>? = null,
+        val streamMimeTypes: List<String?>? = null,
     )
 
     fun isShareAction(action: String?): Boolean = action == ACTION_SEND || action == ACTION_SEND_MULTIPLE

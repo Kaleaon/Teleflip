@@ -86,6 +86,7 @@ import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
@@ -216,6 +217,12 @@ class MainActivity : AppCompatActivity() {
     internal var pendingTargetChatId: Long = 0L
     internal var pendingProxyItem: ProxyItem? = null
 
+    // Share-menu entry (1.1.0 scope, bug (g)): a share held while the
+    // user is not signed in, opened once Ready fires. In-memory only —
+    // if the process dies before login the share is lost and the user
+    // simply shares again (spec §2b).
+    private var pendingShare: ShareIntentParser.ParsedShare? = null
+
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
         val proxyItem = telegramManager.parseProxyUri(data) ?: return
@@ -233,6 +240,103 @@ class MainActivity : AppCompatActivity() {
                 },
             ).show()
         }
+    }
+
+    // Share-menu entry (1.1.0 scope, bug (g), spec §2b). Called from
+    // onCreate (cold start via the share sheet) and onNewIntent (app
+    // already running — singleTask delivers the new intent there).
+    // Shares and deep links never overlap; the handlers stay separate
+    // so a share can never be mistaken for a proxy link.
+    @Suppress("DEPRECATION")
+    private fun handleShareIntent(intent: Intent?) {
+        if (!ShareIntentParser.isShareAction(intent?.action)) return
+        intent ?: return
+        val streamUris =
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        val parsed =
+            ShareIntentParser.parse(
+                ShareIntentParser.ShareIntentInput(
+                    action = intent.action,
+                    type = intent.type,
+                    text = intent.getStringExtra(Intent.EXTRA_TEXT),
+                    subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
+                    streamUri =
+                        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.toString(),
+                    streamUris = streamUris?.map { it.toString() },
+                    streamMimeTypes = streamUris?.map { contentResolver.getType(it) },
+                ),
+            )
+        when (parsed) {
+            is ShareIntentParser.ParsedShare.NothingToShare -> {
+                val dialog = AlertDialog.Builder(this)
+                dialog.setTitle("Share")
+                dialog.setMessage(parsed.reason)
+                dialog.setPositiveButton("OK", null)
+                dialog.show()
+            }
+            else -> {
+                pendingShare = parsed
+                when {
+                    PasscodeManager.isLocked(this) -> {
+                        // Held in pendingShare; attemptPasscodeUnlock
+                        // re-issues it once the user is in. No dialog
+                        // over the lock screen.
+                    }
+                    telegramManager.authState.value is AuthState.Ready -> {
+                        maybeOpenPendingShare()
+                    }
+                    else -> {
+                        val dialog = AlertDialog.Builder(this)
+                        dialog.setTitle("Share")
+                        dialog.setMessage(
+                            "Sign in to TeleFlip first — your shared item will be sent after login.",
+                        )
+                        dialog.setPositiveButton("OK", null)
+                        dialog.show()
+                    }
+                }
+            }
+        }
+    }
+
+    // Opens a held share once the user is signed in and past the
+    // lock screen. Called from handleShareIntent (already Ready),
+    // the Ready observer (share arrived before login), and the
+    // passcode-unlock path (share arrived while locked).
+    private fun maybeOpenPendingShare() {
+        val pending = pendingShare ?: return
+        if (PasscodeManager.isLocked(this)) return
+        if (telegramManager.authState.value !is AuthState.Ready) return
+        pendingShare = null
+        showSharePicker(pending)
+    }
+
+    // G3 seam: shows the parsed share, not yet sent. G4 replaces this
+    // with the real chat picker (spec §2d) + send wiring (§2e) — until
+    // then the share is shown with words on screen, never silently
+    // dropped.
+    private fun showSharePicker(parsed: ShareIntentParser.ParsedShare) {
+        val preview =
+            when (parsed) {
+                is ShareIntentParser.ParsedShare.TextShare ->
+                    parsed.text.substringBefore("\n")
+                is ShareIntentParser.ParsedShare.SingleFileShare ->
+                    "${parsed.kind} file"
+                is ShareIntentParser.ParsedShare.MultiFileShare ->
+                    "${parsed.uris.size} files"
+                is ShareIntentParser.ParsedShare.NothingToShare -> parsed.reason
+            }
+        val trimmedNote =
+            if (parsed is ShareIntentParser.ParsedShare.TextShare && parsed.wasTrimmed) {
+                "\n\nShared text was longer than one message — the first part will be sent."
+            } else {
+                ""
+            }
+        val dialog = AlertDialog.Builder(this)
+        dialog.setTitle("Send to…")
+        dialog.setMessage("$preview$trimmedNote\n\nThe chat picker arrives with the next update — nothing was sent yet.")
+        dialog.setPositiveButton("OK", null)
+        dialog.show()
     }
 
     private var pendingTargetMessageId: Long? = null
@@ -450,6 +554,7 @@ class MainActivity : AppCompatActivity() {
         telegramManager.start()
 
         handleDeepLinkIntent(intent)
+        handleShareIntent(intent)
 
         pendingTargetChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
 
@@ -497,6 +602,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLinkIntent(intent)
+        handleShareIntent(intent)
         intent?.data?.let { uri ->
             if (uri.scheme == "tg" || uri.host == "t.me" || uri.host == "telegram.me") {
                 telegramManager.handleDeepLinkProxy(uri)
@@ -674,6 +780,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             maybeShowPendingUpdatePrompt()
                         }
+                        maybeOpenPendingShare()
                     }
                 }
             }
@@ -4462,6 +4569,7 @@ class MainActivity : AppCompatActivity() {
                     },
                 ).show()
             }
+            maybeOpenPendingShare()
             if (pendingTargetChatId != 0L) {
                 val targetId = pendingTargetChatId
                 pendingTargetChatId = 0L
