@@ -40,6 +40,7 @@ import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.security.DatabaseKeyStore
 import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheLimits
@@ -5802,6 +5803,11 @@ class TelegramManager(
                 if (!targetDbDir.exists() && legacyDbDir.exists() && legacyDbDir.isDirectory) {
                     legacyDbDir.renameTo(targetDbDir)
                 }
+                // SEC-03: encrypt the TDLib database. Fresh installs get a
+                // Keystore-wrapped random key; existing unencrypted databases
+                // keep running unencrypted (TDLib cannot re-key in place)
+                // and are flagged for a later re-encrypt action.
+                val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir)
                 if (!targetDbDir.exists()) {
                     targetDbDir.mkdirs()
                 }
@@ -5810,6 +5816,7 @@ class TelegramManager(
                 val params =
                     TdApi.SetTdlibParameters().apply {
                         databaseDirectory = dbDir
+                        databaseEncryptionKey = encryptionKey
                         filesDirectory = filesDir
                         useFileDatabase = true
                         useMessageDatabase = true
