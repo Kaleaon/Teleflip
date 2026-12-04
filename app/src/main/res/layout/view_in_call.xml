@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark"
+    android:background="?attr/tfBackground"
     android:padding="8dp">
 
     <ScrollView
@@ -39,7 +39,7 @@
                     android:layout_width="96dp"
                     android:layout_height="96dp"
                     android:gravity="center"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="32sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
@@ -51,7 +51,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Contact Name"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:maxLines="1"
@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Calling..."
-                android:textColor="@color/text_accent"
+                android:textColor="?attr/tfTextAccent"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:gravity="center"
@@ -83,7 +83,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="🎤 Mic: On"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/tfTextSecondary"
                     android:textSize="13sp"
                     android:layout_marginEnd="16dp" />
 
@@ -92,7 +92,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="🔈 Earpiece"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/tfTextSecondary"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -102,7 +102,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="🔒 End-to-End Encrypted Telegram Call"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:layout_marginTop="0dp"
                 android:layout_marginBottom="8dp" />
@@ -123,7 +123,7 @@
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:text="📞 Accept Call"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="14sp"
             android:textStyle="bold"
             android:background="@drawable/bg_button_selector"
@@ -148,7 +148,7 @@
                 android:layout_height="40dp"
                 android:layout_weight="1"
                 android:text="Mute Mic"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -165,7 +165,7 @@
                 android:layout_height="40dp"
                 android:layout_weight="1"
                 android:text="Speaker"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
@@ -182,7 +182,7 @@
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:text="❌ End Call"
-            android:textColor="@color/text_error"
+            android:textColor="?attr/tfTextError"
             android:textSize="14sp"
             android:textStyle="bold"
             android:background="@drawable/bg_button_selector"
