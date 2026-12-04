@@ -114,6 +114,19 @@ class ReportQueueTest {
     }
 
     @Test
+    fun testPendingMailtoUris() {
+        val (queue, _) = newQueue()
+        assertTrue(queue.pendingMailtoUris().isEmpty())
+        queue.enqueue(sample("r1"))
+        queue.enqueue(sample("r2").copy(component = "Login"))
+        val uris = queue.pendingMailtoUris()
+        assertEquals(2, uris.size)
+        assertTrue(uris[0].startsWith("mailto:tinker-ai@muse.ai?subject="))
+        assertTrue(uris[1].startsWith("mailto:tinker-ai@muse.ai?subject="))
+        assertTrue(uris[0] != uris[1])
+    }
+
+    @Test
     fun testEnqueueToUnwritableDirReturnsFalse() {
         val file = Files.createTempFile("not-a-dir", ".tmp").toFile()
         val queue = ReportQueue(file)

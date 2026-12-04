@@ -15,10 +15,12 @@ import java.io.File
  * [enqueue] redacts every text field through [ReportRedactor]
  * first, so nothing queued can carry a credential, a session key,
  * a phone number, or a login code. Reports queue on-device only —
- * there is no network transport and nothing ever leaves the phone
- * (the planned Vercel ingest endpoint was removed entirely by Joe's
- * order, Dec 4, 2026). [pending] lists what is queued; [remove]
- * drops reports by id when they have been handled locally. The
+ * there is no network transport and nothing is ever sent
+ * automatically (the planned Vercel ingest endpoint was removed
+ * entirely by Joe's order, Dec 4, 2026). The only way out is the
+ * user's mail composer: [pendingMailtoUris] builds a `mailto:`
+ * URI per queued report ([BugReportEmail]) and [remove] drops the
+ * ids once the mail was sent. [pending] lists what is queued. The
  * queue is capped at [MAX_REPORTS]
  * reports and [MAX_QUEUE_BYTES] bytes; the oldest reports are
  * dropped first, so a crash loop can never fill the phone.
@@ -76,6 +78,18 @@ class ReportQueue(
             emptyList()
         }
     }
+
+    /**
+     * `mailto:` URIs for every queued report, oldest first — the
+     * send step ([BugReportEmail.mailtoUri]). The caller opens each
+     * URI in the mail composer and drops the sent ids with [remove].
+     */
+    fun pendingMailtoUris(): List<String> =
+        try {
+            pending().map { BugReportEmail.mailtoUri(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
 
     /**
      * Drops the reports whose ids are in [ids] — the ones handled

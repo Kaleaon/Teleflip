@@ -19,7 +19,9 @@ import java.util.UUID
  * `bug_reports_queue.jsonl` file. Reports stay on-device only —
  * no network transport sends them anywhere (the planned Vercel
  * ingest endpoint was removed entirely by Joe's order, Dec 4,
- * 2026). Hand-rolled JSON on
+ * 2026); the only way out is the user's mail composer via
+ * [BugReportEmail], which auto-fills To / Subject / Body from a
+ * queued report. Hand-rolled JSON on
  * purpose: `org.json` lives in `android.jar`, whose methods throw in
  * plain-JUnit tests (same reason as `McpJsonRpc`).
  */
