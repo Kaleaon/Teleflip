@@ -16,8 +16,10 @@ import java.util.UUID
  *
  * Serialized as one JSON object per line ([BugReportJson]) so the
  * on-device queue ([ReportQueue]) is a plain append-only
- * `bug_reports_queue.jsonl` file, and so the same JSON is what the
- * ingest endpoint receives at flush time. Hand-rolled JSON on
+ * `bug_reports_queue.jsonl` file. Reports stay on-device only —
+ * no network transport sends them anywhere (the planned Vercel
+ * ingest endpoint was removed entirely by Joe's order, Dec 4,
+ * 2026). Hand-rolled JSON on
  * purpose: `org.json` lives in `android.jar`, whose methods throw in
  * plain-JUnit tests (same reason as `McpJsonRpc`).
  */

@@ -4,8 +4,10 @@ package com.teleflip.app.report
  * Size bound for teleflip_reports.log (standards gap SEC-08).
  *
  * The report log is the on-device queue for automatic bug reporting
- * (queue item 6): crash and error lines land here until the ingest
- * endpoint is live. Without a cap the file grows forever on a
+ * (queue item 6): crash and error lines land here and stay
+ * on-device — there is no network transport for them (the planned
+ * Vercel ingest endpoint was removed entirely by Joe's order,
+ * Dec 4, 2026). Without a cap the file grows forever on a
  * storage-tight Go phone, so [AdbReporter] trims it back to
  * [MAX_LOG_FILE_BYTES] every time the log file is (re)attached —
  * which happens once per app start.

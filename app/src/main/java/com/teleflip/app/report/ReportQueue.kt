@@ -14,10 +14,12 @@ import java.io.File
  *
  * [enqueue] redacts every text field through [ReportRedactor]
  * first, so nothing queued can carry a credential, a session key,
- * a phone number, or a login code. Reports stay queued until the
- * ingest endpoint is live; [pending] hands them to the flush step,
- * which calls [remove] with the ids that got a 2xx — failures stay
- * queued for the next flush. The queue is capped at [MAX_REPORTS]
+ * a phone number, or a login code. Reports queue on-device only —
+ * there is no network transport and nothing ever leaves the phone
+ * (the planned Vercel ingest endpoint was removed entirely by Joe's
+ * order, Dec 4, 2026). [pending] lists what is queued; [remove]
+ * drops reports by id when they have been handled locally. The
+ * queue is capped at [MAX_REPORTS]
  * reports and [MAX_QUEUE_BYTES] bytes; the oldest reports are
  * dropped first, so a crash loop can never fill the phone.
  *
@@ -76,9 +78,9 @@ class ReportQueue(
     }
 
     /**
-     * Drops the reports whose ids are in [ids] — the ones the flush
-     * step delivered. Lines that fail to decode are kept: they are
-     * corrupt, not delivered, and the caps trim them eventually.
+     * Drops the reports whose ids are in [ids] — the ones handled
+     * locally. Lines that fail to decode are kept: they are
+     * corrupt, not handled, and the caps trim them eventually.
      */
     fun remove(ids: Set<String>): Boolean {
         return try {
