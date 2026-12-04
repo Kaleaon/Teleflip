@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@color/bg_dark_card">
+    android:background="?attr/tfSurface">
 
     <ScrollView
         android:layout_width="match_parent"
@@ -21,7 +21,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/mcp_summary_title"
-                android:textColor="@color/focus_highlight_gold"
+                android:textColor="?attr/tfFocusGold"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:paddingBottom="6dp" />
@@ -29,7 +29,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="@color/softkey_divider"
+                android:background="?attr/tfSoftkeyDivider"
                 android:layout_marginBottom="8dp" />
 
             <TextView
@@ -37,7 +37,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="15sp"
                 android:accessibilityLiveRegion="polite" />
 
@@ -48,7 +48,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider" />
+        android:background="?attr/tfSoftkeyDivider" />
 
     <include layout="@layout/layout_softkeys" />
 
