@@ -18,7 +18,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="1"
-        android:textColor="@color/focus_highlight_gold"
+        android:textColor="?attr/tfFocusGold"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="visible" />
@@ -44,7 +44,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:text="TG"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="15sp"
             android:textStyle="bold"
             android:background="@drawable/bg_tab_indicator" />
@@ -76,7 +76,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Telegram"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/tfTextPrimary"
                     android:textSize="15sp"
                     android:textStyle="bold"
                     android:maxLines="1"
@@ -118,7 +118,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="12:34"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="11sp"
                 android:layout_marginStart="6dp" />
 
@@ -138,7 +138,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Latest message text..."
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="13sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
@@ -148,7 +148,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="3"
-                android:textColor="@color/badge_unread_text"
+                android:textColor="?attr/tfBadgeText"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_badge"

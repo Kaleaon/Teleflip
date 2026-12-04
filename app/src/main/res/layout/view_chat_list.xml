@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark">
+    android:background="?attr/tfBackground">
 
     <!-- Top App Bar -->
     <LinearLayout
@@ -11,7 +11,7 @@
         android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="@color/bg_dark_card"
+        android:background="?attr/tfSurface"
         android:paddingStart="12dp"
         android:paddingEnd="12dp">
 
@@ -21,7 +21,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="TeleFlip"
-            android:textColor="@color/tg_blue"
+            android:textColor="?attr/tfAccent"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -31,7 +31,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Online"
-            android:textColor="@color/online_indicator"
+            android:textColor="?attr/tfOnline"
             android:textSize="12sp"
             android:textStyle="bold"
             android:accessibilityLiveRegion="polite"
@@ -67,7 +67,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="All"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:paddingStart="12dp"
@@ -89,7 +89,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="Direct"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -110,7 +110,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="Groups"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -131,7 +131,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="Channels"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -152,7 +152,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="Bots"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -173,7 +173,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="📁 Folders"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -194,7 +194,7 @@
                 android:minWidth="48dp"
                 android:gravity="center"
                 android:text="📦 Archive"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -238,7 +238,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="No chats found"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -247,7 +247,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Press [Options] to start a new chat"
-                android:textColor="@color/text_hint"
+                android:textColor="?attr/tfTextHint"
                 android:textSize="13sp"
                 android:layout_marginTop="6dp" />
 

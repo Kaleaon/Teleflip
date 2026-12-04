@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Sender Name"
-            android:textColor="@color/focus_highlight"
+            android:textColor="?attr/tfFocus"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone"
@@ -39,7 +39,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="↪ Forwarded message"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/tfTextSecondary"
             android:textSize="11sp"
             android:textStyle="italic"
             android:visibility="gone"
@@ -51,7 +51,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="↩ Reply preview"
-            android:textColor="@color/focus_highlight_gold"
+            android:textColor="?attr/tfFocusGold"
             android:textSize="11sp"
             android:maxLines="2"
             android:ellipsize="end"
@@ -71,7 +71,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="📷 [Photo]"
-            android:textColor="@color/focus_highlight_gold"
+            android:textColor="?attr/tfFocusGold"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone"
@@ -107,7 +107,7 @@
                 android:paddingTop="3dp"
                 android:paddingBottom="3dp"
                 android:text="⭐ 5 Stars"
-                android:textColor="@color/focus_highlight_gold"
+                android:textColor="?attr/tfFocusGold"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -139,7 +139,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="0 of 0 · 0%"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -149,7 +149,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Message content goes here..."
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="14sp" />
 
         <!-- Transcribe Button for Voice Messages -->
@@ -158,7 +158,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="🔤 Transcribe"
-            android:textColor="@color/focus_highlight"
+            android:textColor="?attr/tfFocus"
             android:textSize="12sp"
             android:textStyle="bold"
             android:background="@drawable/bg_tab_indicator"
@@ -177,7 +177,7 @@
             android:id="@+id/tv_transcript"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:textStyle="italic"
             android:visibility="gone"
@@ -190,7 +190,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="👍 ❤️"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/tfTextPrimary"
             android:textSize="12sp"
             android:background="@drawable/bg_tab_indicator"
             android:paddingStart="6dp"
@@ -216,7 +216,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="14:20"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/tfTextSecondary"
                 android:textSize="10sp" />
 
             <TextView
@@ -224,7 +224,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text=" ✓✓"
-                android:textColor="@color/focus_highlight"
+                android:textColor="?attr/tfFocus"
                 android:textSize="11sp"
                 android:visibility="visible" />
 

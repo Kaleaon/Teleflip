@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg_dark">
+    android:background="?attr/tfBackground">
 
     <!-- Main Dynamic Screen Content -->
     <FrameLayout
@@ -19,7 +19,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/softkey_divider" />
+        android:background="?attr/tfSoftkeyDivider" />
 
     <!-- Permanent Softkey Action Bar -->
     <include layout="@layout/layout_softkeys" />
