@@ -3,70 +3,51 @@
 package com.teleflip.app.report
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 
 /**
- * Stub-based tests for [ReportMailSender]: the `android.*` classes
- * come from minimal throwaway stubs (same pattern as the
- * AdbReporterTest standalone run), so the sender's intent building,
- * mail-app resolution, fallback, and flag handling are exercised
- * without a device or Gradle.
+ * Robolectric tests for [ReportMailSender]. The sender reads real
+ * [Intent] state (action / type / extras / flags / data), so it runs
+ * under Robolectric shadows: the mockable android.jar returns defaults
+ * for every Intent accessor, and hand fakes subclassing [Context] or
+ * [PackageManager] cannot compile against it (104 + 95 abstract
+ * members). Mail-app resolution is staged through
+ * [org.robolectric.shadows.ShadowPackageManager.addResolveInfoForIntent];
+ * started intents are read back through
+ * [org.robolectric.shadows.ShadowContextWrapper.getNextStartedActivity].
  */
+@RunWith(RobolectricTestRunner::class)
 class ReportMailSenderTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private class FakePackageManager(
-        private val resolveSend: Boolean = true,
-        private val resolveSendto: Boolean = true,
-    ) : PackageManager() {
-        override fun resolveActivity(
-            intent: Intent,
-            flags: Int,
-        ): ResolveInfo? =
-            when (intent.getAction()) {
-                Intent.ACTION_SEND -> if (resolveSend) ResolveInfo() else null
-                Intent.ACTION_SENDTO -> if (resolveSendto) ResolveInfo() else null
-                else -> null
-            }
-    }
+    private lateinit var context: Context
 
-    private open class FakeContext(
-        private val pm: PackageManager,
-        var throwOnStart: Boolean = false,
-    ) : Context() {
-        var started: Intent? = null
-
-        override fun getPackageManager(): PackageManager = pm
-
-        override fun startActivity(intent: Intent) {
-            if (throwOnStart) throw RuntimeException("no activity to handle intent")
-            started = intent
-        }
-    }
-
-    private class FakeActivity(
-        pm: PackageManager,
-    ) : Activity() {
-        private val fakePm: PackageManager = pm
-        var started: Intent? = null
-
-        override fun getPackageManager(): PackageManager = fakePm
-
-        override fun startActivity(intent: Intent) {
-            started = intent
-        }
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
     }
 
     private fun report(
@@ -94,25 +75,54 @@ class ReportMailSenderTest {
         return queue
     }
 
+    /**
+     * The exact ACTION_SEND intent [ReportMailSender.sendReport]
+     * builds for [report], so the staged resolve entry matches it by
+     * action + type (extras are not part of intent equality).
+     */
+    private fun sendIntent(): Intent =
+        Intent(Intent.ACTION_SEND).apply {
+            setType("message/rfc822")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(BugReportEmail.RECIPIENT))
+            putExtra(Intent.EXTRA_SUBJECT, BugReportEmail.subjectFor(report()))
+            putExtra(Intent.EXTRA_TEXT, BugReportEmail.bodyFor(report()))
+        }
+
+    /** The exact ACTION_SENDTO fallback intent the sender builds. */
+    private fun mailtoIntent(): Intent = Intent(Intent.ACTION_SENDTO, Uri.parse(BugReportEmail.mailtoUri(report())))
+
+    /** The mailto probe [ReportMailSender.hasMailApp] resolves. */
+    private fun probeIntent(): Intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BugReportEmail.RECIPIENT}"))
+
+    /** Stage mail-app resolution for the given intents on this app's PM. */
+    private fun resolve(vararg intents: Intent) {
+        val pm = shadowOf(context.packageManager)
+        intents.forEach { pm.addResolveInfoForIntent(it, ResolveInfo()) }
+    }
+
+    private fun startedIntent(): Intent? {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        return shadowOf(app).nextStartedActivity
+    }
+
     @Test
     fun testHasMailAppTrueWhenSendtoResolves() {
-        val context = FakeContext(FakePackageManager(resolveSend = false, resolveSendto = true))
+        resolve(probeIntent())
         assertTrue(ReportMailSender.hasMailApp(context))
     }
 
     @Test
     fun testHasMailAppFalseWhenNothingResolves() {
-        val context = FakeContext(FakePackageManager(resolveSend = false, resolveSendto = false))
         assertFalse(ReportMailSender.hasMailApp(context))
     }
 
     @Test
     fun testSendReportOpensMailComposerWithFullBody() {
-        val context = FakeContext(FakePackageManager())
+        resolve(sendIntent())
         assertTrue(ReportMailSender.sendReport(context, report()))
-        val started = context.started
-        assertEquals(Intent.ACTION_SEND, started?.getAction())
-        assertEquals("message/rfc822", started?.getType())
+        val started = startedIntent()
+        assertEquals(Intent.ACTION_SEND, started?.action)
+        assertEquals("message/rfc822", started?.type)
         assertEquals(arrayOf("tinker-ai@muse.ai").toList(), started?.getStringArrayExtra(Intent.EXTRA_EMAIL)?.toList())
         val subject = started?.getStringExtra(Intent.EXTRA_SUBJECT)
         assertTrue(subject?.startsWith("[Bug Report] TeleFlip 1.1.1 Android ERROR: MainActivity") == true)
@@ -121,53 +131,56 @@ class ReportMailSenderTest {
 
     @Test
     fun testSendReportFromNonActivityAddsNewTaskFlag() {
-        val context = FakeContext(FakePackageManager())
+        resolve(sendIntent())
         assertTrue(ReportMailSender.sendReport(context, report()))
-        val flags = context.started?.getFlags() ?: 0
+        val flags = startedIntent()?.flags ?: 0
         assertTrue(flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 
     @Test
     fun testSendReportFromActivityAddsNoNewTaskFlag() {
-        val context = FakeActivity(FakePackageManager())
-        assertTrue(ReportMailSender.sendReport(context, report()))
-        val flags = context.started?.getFlags() ?: 0
+        resolve(sendIntent())
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        assertTrue(ReportMailSender.sendReport(activity, report()))
+        val started = shadowOf(activity).nextStartedActivity
+        val flags = started?.flags ?: 0
         assertTrue(flags and Intent.FLAG_ACTIVITY_NEW_TASK == 0)
     }
 
     @Test
     fun testSendReportFallsBackToMailto() {
-        val context = FakeContext(FakePackageManager(resolveSend = false, resolveSendto = true))
+        resolve(mailtoIntent())
         assertTrue(ReportMailSender.sendReport(context, report()))
-        val started = context.started
-        assertEquals(Intent.ACTION_SENDTO, started?.getAction())
-        assertTrue(started?.getData()?.toString()?.startsWith("mailto:tinker-ai@muse.ai?subject=") == true)
+        val started = startedIntent()
+        assertEquals(Intent.ACTION_SENDTO, started?.action)
+        assertTrue(started?.data?.toString()?.startsWith("mailto:tinker-ai@muse.ai?subject=") == true)
     }
 
     @Test
     fun testSendReportNoMailAppReturnsFalse() {
-        val context = FakeContext(FakePackageManager(resolveSend = false, resolveSendto = false))
         assertFalse(ReportMailSender.sendReport(context, report()))
-        assertNull(context.started)
+        assertNull(startedIntent())
     }
 
     @Test
     fun testSendReportStartThrowsReturnsFalse() {
-        val context = FakeContext(FakePackageManager(), throwOnStart = true)
-        assertFalse(ReportMailSender.sendReport(context, report()))
+        resolve(sendIntent())
+        val throwing = mock(Context::class.java)
+        `when`(throwing.packageManager).thenReturn(context.packageManager)
+        doAnswer { throw RuntimeException("no activity to handle intent") }.`when`(throwing).startActivity(any(Intent::class.java))
+        assertFalse(ReportMailSender.sendReport(throwing, report()))
     }
 
     @Test
     fun testSendOldestPendingEmptyQueueReturnsNull() {
-        val context = FakeContext(FakePackageManager())
         val queue = ReportQueue(tempFolder.newFolder("empty-${System.nanoTime()}"))
         assertNull(ReportMailSender.sendOldestPending(context, queue))
-        assertNull(context.started)
+        assertNull(startedIntent())
     }
 
     @Test
     fun testSendOldestPendingSendsOldestAndKeepsQueue() {
-        val context = FakeContext(FakePackageManager())
+        resolve(sendIntent())
         val queue = queueWith(report(id = "old"), report(id = "new", component = "Other"))
         val sent = ReportMailSender.sendOldestPending(context, queue)
         assertEquals("old", sent?.id)
@@ -178,7 +191,6 @@ class ReportMailSenderTest {
 
     @Test
     fun testSendOldestPendingNoMailAppReturnsNull() {
-        val context = FakeContext(FakePackageManager(resolveSend = false, resolveSendto = false))
         val queue = queueWith(report(id = "old"))
         assertNull(ReportMailSender.sendOldestPending(context, queue))
         assertEquals(1, queue.pending().size)
