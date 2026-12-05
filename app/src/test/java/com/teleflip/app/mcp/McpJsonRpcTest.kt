@@ -18,7 +18,7 @@ class McpJsonRpcTest {
 
     @Test
     fun testBuildInitializedNotificationHasNoId() {
-        val json = McpJsonRpc.buildInitializedNotification()
+        val json = McpJsonRpc.INITIALIZED_NOTIFICATION
         assertTrue(json.contains("\"method\":\"notifications/initialized\""))
         assertFalse(json.contains("\"id\""))
     }

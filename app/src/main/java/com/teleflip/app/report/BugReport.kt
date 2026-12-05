@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.report
 
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -222,7 +223,7 @@ object BugReportJson {
                 '' -> out.append("\\f")
                 else -> {
                     if (ch.code < 0x20) {
-                        out.append(String.format("\\u%04x", ch.code))
+                        out.append(String.format(Locale.US, "\\u%04x", ch.code))
                     } else {
                         out.append(ch)
                     }

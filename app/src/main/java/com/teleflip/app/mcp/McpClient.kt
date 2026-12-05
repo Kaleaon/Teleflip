@@ -286,7 +286,7 @@ class McpClient(
             ?.value
             ?.let { headers[SESSION_HEADER] = it }
         try {
-            transport.post(endpoint, headers, McpJsonRpc.buildInitializedNotification())
+            transport.post(endpoint, headers, McpJsonRpc.INITIALIZED_NOTIFICATION)
         } catch (ignored: IOException) {
             // A server that 400s a notification must not fail the transcription.
         }

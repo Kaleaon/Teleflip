@@ -96,7 +96,7 @@ object McpJsonRpc {
             """{"protocolVersion":"$PROTOCOL_VERSION","capabilities":{},""" +
             """"clientInfo":{"name":"$CLIENT_NAME","version":"$CLIENT_VERSION"}}}"""
 
-    fun buildInitializedNotification(): String = """{"jsonrpc":"2.0","method":"notifications/initialized"}"""
+    const val INITIALIZED_NOTIFICATION = """{"jsonrpc":"2.0","method":"notifications/initialized"}"""
 
     fun buildToolsCall(
         id: Int,
