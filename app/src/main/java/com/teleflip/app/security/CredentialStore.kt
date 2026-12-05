@@ -41,8 +41,6 @@ import javax.crypto.SecretKey
  * plaintext value: a failed encryption removes the blob first.
  */
 object CredentialStore {
-    private const val PREFS_NAME = "teleflip_prefs"
-
     /** Plaintext keys, kept for migration reads only. */
     private const val PLAIN_API_ID = "api_id"
     private const val PLAIN_API_HASH = "api_hash"
@@ -53,16 +51,10 @@ object CredentialStore {
     private const val ENC_API_HASH = "pref_cred_api_hash_enc_v1"
     private const val ENC_PASSCODE_HASH = "pref_cred_passcode_hash_enc_v1"
 
-    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-    private const val KEY_ALIAS = "teleflip_credentials_wrapping_key"
-    private const val TAG = "CredentialStore"
-
-    private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
     /** The stored Telegram API id, or null when unset or unrecoverable. */
     fun getApiId(context: Context): Int? {
         val value =
-            getStringCredential(context, ENC_API_ID, PLAIN_API_ID) { prefs ->
+            CredentialStorage.getStringCredential(context, ENC_API_ID, PLAIN_API_ID) { prefs ->
                 if (prefs.contains(PLAIN_API_ID)) {
                     try {
                         prefs.getInt(PLAIN_API_ID, 0).toString()
@@ -81,12 +73,12 @@ object CredentialStore {
         context: Context,
         value: Int,
     ) {
-        setIntCredential(context, ENC_API_ID, PLAIN_API_ID, value)
+        CredentialStorage.setIntCredential(context, ENC_API_ID, PLAIN_API_ID, value)
     }
 
     /** The stored Telegram API hash, or null when unset or unrecoverable. */
     fun getApiHash(context: Context): String? =
-        getStringCredential(context, ENC_API_HASH, PLAIN_API_HASH) { prefs ->
+        CredentialStorage.getStringCredential(context, ENC_API_HASH, PLAIN_API_HASH) { prefs ->
             prefs.getString(PLAIN_API_HASH, null)
         }
 
@@ -95,12 +87,12 @@ object CredentialStore {
         context: Context,
         value: String,
     ) {
-        setStringCredential(context, ENC_API_HASH, PLAIN_API_HASH, value)
+        CredentialStorage.setStringCredential(context, ENC_API_HASH, PLAIN_API_HASH, value)
     }
 
     /** The stored (salted, SEC-06) passcode hash, or null when unset or unrecoverable. */
     fun getPasscodeHash(context: Context): String? =
-        getStringCredential(context, ENC_PASSCODE_HASH, PLAIN_PASSCODE_HASH) { prefs ->
+        CredentialStorage.getStringCredential(context, ENC_PASSCODE_HASH, PLAIN_PASSCODE_HASH) { prefs ->
             prefs.getString(PLAIN_PASSCODE_HASH, null)
         }
 
@@ -109,144 +101,161 @@ object CredentialStore {
         context: Context,
         value: String,
     ) {
-        setStringCredential(context, ENC_PASSCODE_HASH, PLAIN_PASSCODE_HASH, value)
+        CredentialStorage.setStringCredential(context, ENC_PASSCODE_HASH, PLAIN_PASSCODE_HASH, value)
     }
 
     /** Remove the passcode hash from both the encrypted and plaintext stores. */
     fun clearPasscodeHash(context: Context) {
-        getPrefs(context)
+        val prefs = CredentialStorage.getPrefs(context)
+        prefs
             .edit()
             .remove(ENC_PASSCODE_HASH)
             .remove(PLAIN_PASSCODE_HASH)
             .apply()
     }
 
-    private fun getStringCredential(
-        context: Context,
-        encryptedKey: String,
-        plaintextKey: String,
-        readPlaintext: (SharedPreferences) -> String?,
-    ): String? {
-        val prefs = getPrefs(context)
-        val wrappingKey = getOrCreateWrappingKey()
-        val storedBlob = prefs.getString(encryptedKey, null)
-        val decrypted =
-            if (storedBlob != null && wrappingKey != null) {
-                CredentialEnvelope.unwrap(storedBlob, wrappingKey)?.let { CredentialEnvelope.decode(it) }
-            } else {
-                null
+    /**
+     * Generic Keystore-backed string/int credential storage: prefs
+     * access, the wrapping-key lifecycle, and the encrypted-blob
+     * round-trip. Split out of [CredentialStore] so the public object
+     * holds only the per-credential accessors.
+     */
+    private object CredentialStorage {
+        private const val PREFS_NAME = "teleflip_prefs"
+
+        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val KEY_ALIAS = "teleflip_credentials_wrapping_key"
+        private const val TAG = "CredentialStore"
+
+        fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        fun getStringCredential(
+            context: Context,
+            encryptedKey: String,
+            plaintextKey: String,
+            readPlaintext: (SharedPreferences) -> String?,
+        ): String? {
+            val prefs = getPrefs(context)
+            val wrappingKey = getOrCreateWrappingKey()
+            val storedBlob = prefs.getString(encryptedKey, null)
+            val decrypted =
+                if (storedBlob != null && wrappingKey != null) {
+                    CredentialEnvelope.unwrap(storedBlob, wrappingKey)?.let { CredentialEnvelope.decode(it) }
+                } else {
+                    null
+                }
+            val plaintext =
+                try {
+                    readPlaintext(prefs)
+                } catch (_: Exception) {
+                    null
+                }
+            return when (
+                val resolution =
+                    CredentialEnvelope.resolve(decrypted, storedBlob != null, plaintext, wrappingKey != null)
+            ) {
+                is CredentialEnvelope.Resolution.UseEncrypted -> resolution.value
+                is CredentialEnvelope.Resolution.MigratePlaintext -> {
+                    if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, resolution.value, wrappingKey)) {
+                        prefs.edit().remove(plaintextKey).apply()
+                    } else {
+                        Log.w(TAG, "Could not persist encrypted credential; plaintext kept for retry")
+                    }
+                    resolution.value
+                }
+                is CredentialEnvelope.Resolution.UsePlaintext -> resolution.value
+                CredentialEnvelope.Resolution.KeyLost -> {
+                    Log.w(TAG, "Stored credential blob ($encryptedKey) is unrecoverable; treating credential as unset")
+                    AdbReporter.reportWarning(TAG, "Stored credential ($encryptedKey) unrecoverable; treated as unset")
+                    null
+                }
+                CredentialEnvelope.Resolution.Absent -> null
             }
-        val plaintext =
-            try {
-                readPlaintext(prefs)
+        }
+
+        fun setStringCredential(
+            context: Context,
+            encryptedKey: String,
+            plaintextKey: String,
+            value: String,
+        ) {
+            val prefs = getPrefs(context)
+            val wrappingKey = getOrCreateWrappingKey()
+            if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, value, wrappingKey)) {
+                prefs.edit().remove(plaintextKey).apply()
+            } else {
+                // Keystore unavailable: keep the value in plaintext rather
+                // than losing it, and drop any stale blob so the plaintext
+                // is the single source of truth for the next read.
+                Log.w(TAG, "Could not encrypt credential; storing plaintext for this write")
+                prefs
+                    .edit()
+                    .remove(encryptedKey)
+                    .putString(plaintextKey, value)
+                    .apply()
+            }
+        }
+
+        fun setIntCredential(
+            context: Context,
+            encryptedKey: String,
+            plaintextKey: String,
+            value: Int,
+        ) {
+            val prefs = getPrefs(context)
+            val wrappingKey = getOrCreateWrappingKey()
+            if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, value.toString(), wrappingKey)) {
+                prefs.edit().remove(plaintextKey).apply()
+            } else {
+                Log.w(TAG, "Could not encrypt credential; storing plaintext for this write")
+                prefs
+                    .edit()
+                    .remove(encryptedKey)
+                    .putInt(plaintextKey, value)
+                    .apply()
+            }
+        }
+
+        /**
+         * Wrap [value] and persist the blob, then verify the persisted blob
+         * decrypts back to [value]. False when wrapping or the round-trip
+         * check fails — the caller must not delete the plaintext then.
+         */
+        private fun storeEncrypted(
+            prefs: SharedPreferences,
+            encryptedKey: String,
+            value: String,
+            wrappingKey: SecretKey,
+        ): Boolean {
+            val blob = CredentialEnvelope.wrap(CredentialEnvelope.encode(value), wrappingKey) ?: return false
+            return try {
+                prefs.edit().putString(encryptedKey, blob).apply()
+                val check = prefs.getString(encryptedKey, null)
+                CredentialEnvelope.unwrap(check, wrappingKey)?.let { CredentialEnvelope.decode(it) } == value
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun getOrCreateWrappingKey(): SecretKey? {
+            return try {
+                val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
+                keyStore.load(null)
+                (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+                val spec =
+                    KeyGenParameterSpec
+                        .Builder(
+                            KEY_ALIAS,
+                            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .build()
+                generator.init(spec)
+                generator.generateKey()
             } catch (_: Exception) {
                 null
             }
-        return when (
-            val resolution =
-                CredentialEnvelope.resolve(decrypted, storedBlob != null, plaintext, wrappingKey != null)
-        ) {
-            is CredentialEnvelope.Resolution.UseEncrypted -> resolution.value
-            is CredentialEnvelope.Resolution.MigratePlaintext -> {
-                if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, resolution.value, wrappingKey)) {
-                    prefs.edit().remove(plaintextKey).apply()
-                } else {
-                    Log.w(TAG, "Could not persist encrypted credential; plaintext kept for retry")
-                }
-                resolution.value
-            }
-            is CredentialEnvelope.Resolution.UsePlaintext -> resolution.value
-            CredentialEnvelope.Resolution.KeyLost -> {
-                Log.w(TAG, "Stored credential blob ($encryptedKey) is unrecoverable; treating credential as unset")
-                AdbReporter.reportWarning(TAG, "Stored credential ($encryptedKey) unrecoverable; treated as unset")
-                null
-            }
-            CredentialEnvelope.Resolution.Absent -> null
-        }
-    }
-
-    private fun setStringCredential(
-        context: Context,
-        encryptedKey: String,
-        plaintextKey: String,
-        value: String,
-    ) {
-        val prefs = getPrefs(context)
-        val wrappingKey = getOrCreateWrappingKey()
-        if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, value, wrappingKey)) {
-            prefs.edit().remove(plaintextKey).apply()
-        } else {
-            // Keystore unavailable: keep the value in plaintext rather
-            // than losing it, and drop any stale blob so the plaintext
-            // is the single source of truth for the next read.
-            Log.w(TAG, "Could not encrypt credential; storing plaintext for this write")
-            prefs
-                .edit()
-                .remove(encryptedKey)
-                .putString(plaintextKey, value)
-                .apply()
-        }
-    }
-
-    private fun setIntCredential(
-        context: Context,
-        encryptedKey: String,
-        plaintextKey: String,
-        value: Int,
-    ) {
-        val prefs = getPrefs(context)
-        val wrappingKey = getOrCreateWrappingKey()
-        if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, value.toString(), wrappingKey)) {
-            prefs.edit().remove(plaintextKey).apply()
-        } else {
-            Log.w(TAG, "Could not encrypt credential; storing plaintext for this write")
-            prefs
-                .edit()
-                .remove(encryptedKey)
-                .putInt(plaintextKey, value)
-                .apply()
-        }
-    }
-
-    /**
-     * Wrap [value] and persist the blob, then verify the persisted blob
-     * decrypts back to [value]. False when wrapping or the round-trip
-     * check fails — the caller must not delete the plaintext then.
-     */
-    private fun storeEncrypted(
-        prefs: SharedPreferences,
-        encryptedKey: String,
-        value: String,
-        wrappingKey: SecretKey,
-    ): Boolean {
-        val blob = CredentialEnvelope.wrap(CredentialEnvelope.encode(value), wrappingKey) ?: return false
-        return try {
-            prefs.edit().putString(encryptedKey, blob).apply()
-            val check = prefs.getString(encryptedKey, null)
-            CredentialEnvelope.unwrap(check, wrappingKey)?.let { CredentialEnvelope.decode(it) } == value
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun getOrCreateWrappingKey(): SecretKey? {
-        return try {
-            val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
-            keyStore.load(null)
-            (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-            val spec =
-                KeyGenParameterSpec
-                    .Builder(
-                        KEY_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                    ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build()
-            generator.init(spec)
-            generator.generateKey()
-        } catch (_: Exception) {
-            null
         }
     }
 }
