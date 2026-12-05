@@ -45,7 +45,10 @@ object ThemeApplier {
     }
 
     /** Persist a palette choice (the picker only stores known ids). */
-    fun storePalette(context: Context, paletteId: String) {
+    fun storePalette(
+        context: Context,
+        paletteId: String,
+    ) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(ThemePalettes.PREF_KEY, ThemePalettes.byId(paletteId).id)

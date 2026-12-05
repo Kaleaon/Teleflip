@@ -149,9 +149,7 @@ object UpdateDownloader {
      * [UpdateDownloadResult.Failed] on any error; the partial file
      * is kept for the next attempt.
      */
-    fun download(
-        request: DownloadRequest,
-    ): UpdateDownloadResult {
+    fun download(request: DownloadRequest): UpdateDownloadResult {
         val expected = request.expected
         if (!request.urlValidator(request.url)) {
             return UpdateDownloadResult.Failed("${request.label} URL is not a trusted host")

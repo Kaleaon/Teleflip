@@ -82,8 +82,8 @@ object ReportMailSender {
     private fun launch(
         context: Context,
         intent: Intent,
-    ): Boolean =
-        try {
+    ): Boolean {
+        return try {
             if (context.getPackageManager().resolveActivity(intent, 0) == null) {
                 return false
             }
@@ -95,4 +95,5 @@ object ReportMailSender {
         } catch (_: Exception) {
             false
         }
+    }
 }

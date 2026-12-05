@@ -12,8 +12,10 @@ import java.util.Locale
 data class DownloadProgress(
     val fileId: Int,
     val downloadedBytes: Long,
-    val totalBytes: Long, // 0 = unknown
-    val isActive: Boolean, // false only for the terminal removal emission
+    // 0 = unknown
+    val totalBytes: Long,
+    // false only for the terminal removal emission
+    val isActive: Boolean,
 )
 
 object DownloadProgressFormatter {
