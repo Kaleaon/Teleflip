@@ -23,7 +23,7 @@ allprojects {
     }
 
     detekt {
-        buildUponDefaultConfig = true
+        buildUponDefaultConfig = false
         allRules = false
         ignoreFailures = false
         baseline = file("${rootDir}/config/detekt/baseline.xml")
