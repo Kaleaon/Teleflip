@@ -77,6 +77,12 @@ class AccessibilityActionManagerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // Adapters inflate item layouts (e.g. view_active_call_overlay)
+        // against the context theme; the raw application context resolves
+        // to Theme.DeviceDefault under Robolectric, which defines none of
+        // the ?attr/tf* attrs. Inflate under the app theme, as the other
+        // layout tests in this tree do.
+        context.setTheme(R.style.Theme_TeleFlip)
         AccessibilityActionManager.resetProviders()
     }
 

@@ -1,12 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base Application Theme for Flip Phones -->
+    <!-- The tf* attrs live here with the TeleFlip Dark values (the
+         default palette, ThemePalettes.DEFAULT): 40 layouts reference
+         ?attr/tf*, and the base theme is the manifest/application
+         theme — the theme tests inflate under and the theme any view
+         sees before ThemeApplier applies the stored palette. A base
+         theme that left them undefined crashed inflation with
+         "Failed to resolve attribute" (FlipPhoneCallTest,
+         MainActivityIntentTest, AccessibilityActionManagerTest).
+         Palette themes override the same items, so on-device
+         behaviour is unchanged: activities still apply the stored
+         palette before inflating. -->
     <style name="Theme.TeleFlip" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/bg_dark</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:colorAccent">@color/tg_blue</item>
         <item name="android:defaultFocusHighlightEnabled">true</item>
+        <item name="tfBackground">#12161D</item>
+        <item name="tfSurface">#1C222D</item>
+        <item name="tfSurfaceFocused">#5B78A5</item>
+        <item name="tfFocus">#00D2FF</item>
+        <item name="tfFocusGold">#FFC837</item>
+        <item name="tfAccent">#1A6C99</item>
+        <item name="tfAccentDark">#061A28</item>
+        <item name="tfBubbleOut">#1E3A5F</item>
+        <item name="tfBubbleIn">#242D3D</item>
+        <item name="tfTextPrimary">#F5F7FA</item>
+        <item name="tfTextSecondary">#98A8BA</item>
+        <item name="tfTextHint">#8A9BAE</item>
+        <item name="tfTextAccent">#00D2FF</item>
+        <item name="tfTextError">#FF5252</item>
+        <item name="tfSoftkeyBg">#0D1117</item>
+        <item name="tfSoftkeyText">#FFFFFF</item>
+        <item name="tfSoftkeyCenter">#FFC837</item>
+        <item name="tfSoftkeyDivider">#263040</item>
+        <item name="tfBadge">#24A1DE</item>
+        <item name="tfBadgeText">#0D1117</item>
+        <item name="tfOnline">#4CAF50</item>
+        <item name="tfOffline">#8B95A1</item>
     </style>
 
     <!-- TeleFlip Dark — values verbatim from ThemePalettes.kt (teleflip-dark); the default theme is Theme.TeleFlip itself. -->
