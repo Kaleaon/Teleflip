@@ -62,6 +62,10 @@ naming:
     active: true
   FunctionNaming:
     active: true
+    # Underscore test names are idiomatic Kotlin test style
+    # (testX_condition_result); @Test functions are exempt from
+    # the camelCase pattern. Main-source naming is still enforced.
+    ignoreAnnotated: ['Test']
   PackageNaming:
     active: true
   VariableNaming:
