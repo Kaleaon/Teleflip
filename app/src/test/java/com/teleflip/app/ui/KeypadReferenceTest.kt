@@ -143,9 +143,10 @@ class KeypadReferenceTest {
     fun noEmptyActions() {
         for (section in KeypadReference.SECTIONS) {
             for (row in section.rows) {
+                val action = row.action
                 assertTrue(
                     "Action for ${row.key} in ${section.context} must not be blank",
-                    row.action == null || row.action.isNotBlank(),
+                    action == null || action.isNotBlank(),
                 )
             }
         }
@@ -161,14 +162,15 @@ class KeypadReferenceTest {
                 text.contains(section.context.uppercase()),
             )
             for (row in section.rows) {
-                if (row.action == null) continue
+                val action = row.action
+                if (action == null) continue
                 assertTrue(
                     "Rendered text must carry ${row.key} in ${section.context}",
                     text.contains(row.key),
                 )
                 assertTrue(
                     "Rendered text must carry the action for ${row.key} in ${section.context}",
-                    text.contains(row.action),
+                    text.contains(action),
                 )
             }
         }
@@ -185,7 +187,8 @@ class KeypadReferenceTest {
                 val cells = table[normalizeCell(row.key)]
                 assertNotNull("README table must list key ${row.key}", cells)
                 val expected = cells!![sectionIndex]
-                if (row.action == null) {
+                val action = row.action
+                if (action == null) {
                     assertEquals(
                         "README cell for ${row.key} in ${section.context} must be the empty marker",
                         "—",
@@ -194,7 +197,7 @@ class KeypadReferenceTest {
                 } else {
                     assertEquals(
                         "Action for ${row.key} in ${section.context} must match the README table",
-                        normalizeCell(row.action),
+                        normalizeCell(action),
                         expected,
                     )
                 }
