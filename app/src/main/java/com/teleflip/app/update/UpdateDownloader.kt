@@ -86,6 +86,52 @@ sealed interface UpdateDownloadResult {
     ) : UpdateDownloadResult
 }
 
+/**
+ * Everything one download needs, carried as a single value so the
+ * download pipeline ([UpdateDownloader.download] and its private
+ * stages) stays under detekt's parameter limit. The defaults are
+ * the updater's values: a caller that passes only `url` and
+ * `targetFile` gets exactly the self-update behaviour, and the
+ * browser overrides only `urlValidator`, `userAgent` and `label`.
+ *
+ * `urlValidator` defaults to the spec §2 trust rule (HTTPS on
+ * github.com / release-assets.githubusercontent.com /
+ * objects.githubusercontent.com) and is re-checked on the final
+ * URL after redirects, so a redirect can never smuggle in another
+ * host. `connectionFactory` defaults to `URL.openConnection`
+ * and exists only so plain-JUnit tests can substitute a stub
+ * connection — JVM-originated localhost TCP is intercepted in this
+ * VM's sandbox, so tests cannot run against a live local server.
+ * `isCancelled` is checked before every socket read (and once
+ * before connecting): when it turns true mid-download the streams
+ * close cleanly, the partial file is kept for Range resume, and
+ * [UpdateDownloadResult.Cancelled] is returned.
+ *
+ * `expected` is the update.json entry being downloaded. When it
+ * is given, a partial file resumes only when its identity sidecar
+ * matches this exact update (same URL, checksum and size); any
+ * other partial is discarded and the download starts from zero.
+ * A stream that ends short of the advertised length — or of
+ * `expected.sizeBytes` when stated — returns
+ * [UpdateDownloadResult.Incomplete] with the partial kept, never
+ * a success the caller's SHA-256 gate would then delete.
+ * Callers without an `expected` entry (browser downloads) own the
+ * resume decision themselves — see
+ * [com.teleflip.app.browser.BrowserDownload] — and the downloader
+ * resumes whatever partial sits at the target path.
+ */
+data class DownloadRequest(
+    val url: String,
+    val targetFile: File,
+    val onProgress: (UpdateDownloadProgress) -> Unit = {},
+    val isCancelled: () -> Boolean = { false },
+    val urlValidator: (String) -> Boolean = UpdateCheck::isAllowedApkUrl,
+    val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    val expected: UpdateInfo? = null,
+    val userAgent: String = "TeleFlip self-update",
+    val label: String = "Update download",
+)
+
 /** Downloads an update APK over plain HTTPS, resuming partial files. */
 object UpdateDownloader {
     /** Connect timeout for the update download (spec §2). */
@@ -98,82 +144,44 @@ object UpdateDownloader {
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
 
     /**
-     * Downloads `apkUrl` into `targetFile`, resuming a partial file when
-     * the server honours Range.
-     *
-     * `urlValidator` defaults to the spec §2 trust rule (HTTPS on
-     * github.com / release-assets.githubusercontent.com /
-     * objects.githubusercontent.com) and is re-checked on the final
-     * URL after redirects, so a redirect can never smuggle in another
-     * host. `connectionFactory` defaults to `URL.openConnection`
-     * and exists only so plain-JUnit tests can substitute a stub
-     * connection — JVM-originated localhost TCP is intercepted in this
-     * VM's sandbox, so tests cannot run against a live local server.
-     * `isCancelled` is checked before every socket read (and once
-     * before connecting): when it turns true mid-download the streams
-     * close cleanly, the partial file is kept for Range resume, and
-     * [UpdateDownloadResult.Cancelled] is returned.
-     *
-     * `expected` is the update.json entry being downloaded. When it
-     * is given, a partial file resumes only when its identity sidecar
-     * matches this exact update (same URL, checksum and size); any
-     * other partial is discarded and the download starts from zero.
-     * A stream that ends short of the advertised length — or of
-     * `expected.sizeBytes` when stated — returns
-     * [UpdateDownloadResult.Incomplete] with the partial kept, never
-     * a success the caller's SHA-256 gate would then delete.
-     * Callers without an `expected` entry (browser downloads) own the
-     * resume decision themselves — see
-     * [com.teleflip.app.browser.BrowserDownload] — and the downloader
-     * resumes whatever partial sits at the target path.
-     * Returns [UpdateDownloadResult.Failed] on any error; the partial
-     * file is kept for the next attempt.
+     * Downloads [request.url] into [request.targetFile], resuming a
+     * partial file when the server honours Range. Returns
+     * [UpdateDownloadResult.Failed] on any error; the partial file
+     * is kept for the next attempt.
      */
     fun download(
-        apkUrl: String,
-        targetFile: File,
-        onProgress: (UpdateDownloadProgress) -> Unit = {},
-        isCancelled: () -> Boolean = { false },
-        urlValidator: (String) -> Boolean = UpdateCheck::isAllowedApkUrl,
-        connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
-        expected: UpdateInfo? = null,
-        userAgent: String = "TeleFlip self-update",
-        label: String = "Update download",
+        request: DownloadRequest,
     ): UpdateDownloadResult {
-        if (!urlValidator(apkUrl)) {
-            return UpdateDownloadResult.Failed("$label URL is not a trusted host")
+        val expected = request.expected
+        if (!request.urlValidator(request.url)) {
+            return UpdateDownloadResult.Failed("${request.label} URL is not a trusted host")
         }
-        if (isCancelled()) {
+        if (request.isCancelled()) {
             return UpdateDownloadResult.Cancelled
         }
-        var existingBytes = if (targetFile.exists()) targetFile.length() else 0L
+        var existingBytes = if (request.targetFile.exists()) request.targetFile.length() else 0L
         if (expected != null) {
-            if (existingBytes > 0 && !canResume(targetFile, expected, existingBytes)) {
-                targetFile.delete()
-                identityFileFor(targetFile).delete()
+            if (existingBytes > 0 && !canResume(request.targetFile, expected, existingBytes)) {
+                request.targetFile.delete()
+                identityFileFor(request.targetFile).delete()
                 existingBytes = 0L
             }
-            writeIdentity(targetFile, expected)
+            writeIdentity(request.targetFile, expected)
         }
         return try {
-            val connection = openConnection(apkUrl, existingBytes, connectionFactory, userAgent)
+            val connection = openConnection(request.url, existingBytes, request.connectionFactory, request.userAgent)
             try {
                 downloadFromConnection(
                     connection,
-                    targetFile,
+                    request,
                     existingBytes,
-                    onProgress,
-                    isCancelled,
-                    urlValidator,
-                    expected,
-                    label,
                 )
             } finally {
                 connection.disconnect()
             }
         } catch (e: IOException) {
             UpdateDownloadResult.Failed(
-                "$label failed: ${e.message ?: "network error"}",
+                "${request.label} failed: ${e.message ?: "network error"}",
             )
         }
     }
@@ -250,20 +258,16 @@ object UpdateDownloader {
 
     private fun downloadFromConnection(
         connection: HttpURLConnection,
-        targetFile: File,
+        request: DownloadRequest,
         existingBytes: Long,
-        onProgress: (UpdateDownloadProgress) -> Unit,
-        isCancelled: () -> Boolean,
-        urlValidator: (String) -> Boolean,
-        expected: UpdateInfo?,
-        label: String,
     ): UpdateDownloadResult {
-        if (!urlValidator(connection.url.toString())) {
+        val expected = request.expected
+        if (!request.urlValidator(connection.url.toString())) {
             return UpdateDownloadResult.Failed(
-                "$label redirected to an untrusted host",
+                "${request.label} redirected to an untrusted host",
             )
         }
-        if (isCancelled()) {
+        if (request.isCancelled()) {
             return UpdateDownloadResult.Cancelled
         }
         return when (connection.responseCode) {
@@ -271,25 +275,17 @@ object UpdateDownloader {
             HttpURLConnection.HTTP_OK ->
                 streamBody(
                     connection,
-                    targetFile,
+                    request,
                     append = false,
                     startBytes = 0L,
-                    onProgress,
-                    isCancelled,
-                    expected,
-                    label,
                 )
             // Server honours Range: append to the partial file.
             HttpURLConnection.HTTP_PARTIAL ->
                 streamBody(
                     connection,
-                    targetFile,
+                    request,
                     append = true,
                     startBytes = existingBytes,
-                    onProgress,
-                    isCancelled,
-                    expected,
-                    label,
                 )
             // The partial file already covers the remote content; the
             // caller's SHA-256 gate decides whether it is the real
@@ -298,26 +294,22 @@ object UpdateDownloader {
             // it and the download is incomplete, not complete.
             HTTP_RANGE_NOT_SATISFIABLE ->
                 if (expected?.sizeBytes != null && existingBytes != expected.sizeBytes) {
-                    UpdateDownloadResult.Incomplete("$label stopped short of the full file")
+                    UpdateDownloadResult.Incomplete("${request.label} stopped short of the full file")
                 } else {
                     UpdateDownloadResult.Success(existingBytes, existingBytes)
                 }
             else ->
                 UpdateDownloadResult.Failed(
-                    "$label failed: server returned HTTP ${connection.responseCode}",
+                    "${request.label} failed: server returned HTTP ${connection.responseCode}",
                 )
         }
     }
 
     private fun streamBody(
         connection: HttpURLConnection,
-        targetFile: File,
+        request: DownloadRequest,
         append: Boolean,
         startBytes: Long,
-        onProgress: (UpdateDownloadProgress) -> Unit,
-        isCancelled: () -> Boolean,
-        expected: UpdateInfo?,
-        label: String,
     ): UpdateDownloadResult {
         val remaining = connection.contentLengthLong // -1 = unknown
         val totalBytes =
@@ -326,17 +318,17 @@ object UpdateDownloader {
                 append -> startBytes + remaining
                 else -> remaining
             }
-        targetFile.parentFile?.mkdirs()
+        request.targetFile.parentFile?.mkdirs()
         val downloaded =
             try {
                 connection.inputStream.use { input ->
-                    FileOutputStream(targetFile, append).use { output ->
-                        copyStream(input, output, startBytes, totalBytes, onProgress, isCancelled)
+                    FileOutputStream(request.targetFile, append).use { output ->
+                        copyStream(input, output, startBytes, totalBytes, request.onProgress, request.isCancelled)
                     }
                 }
             } catch (e: IOException) {
                 return UpdateDownloadResult.Failed(
-                    "$label failed: ${e.message ?: "network error"}",
+                    "${request.label} failed: ${e.message ?: "network error"}",
                 )
             }
         // A cancelled stream returns null instead of a byte count: the
@@ -348,12 +340,12 @@ object UpdateDownloader {
         // A stream that ended early is incomplete, never a success:
         // a short file would fail the SHA-256 gate and be deleted,
         // destroying the partial the next attempt could have resumed.
-        if (isShortDownload(downloaded, totalBytes, expected)) {
-            return UpdateDownloadResult.Incomplete("$label stopped short of the full file")
+        if (isShortDownload(downloaded, totalBytes, request.expected)) {
+            return UpdateDownloadResult.Incomplete("${request.label} stopped short of the full file")
         }
         // Always emit the terminal state so the UI lands on the final
         // byte count (100% when the total is known).
-        onProgress(UpdateDownloadProgress(downloaded, totalBytes))
+        request.onProgress(UpdateDownloadProgress(downloaded, totalBytes))
         return UpdateDownloadResult.Success(downloaded, totalBytes)
     }
 

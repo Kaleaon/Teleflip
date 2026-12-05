@@ -122,11 +122,13 @@ class UpdateDownloaderTest {
         val target = File(tempDir, "file.bin")
         val result =
             UpdateDownloader.download(
-                apkUrl = "$BASE_URL/file.bin",
-                targetFile = target,
-                urlValidator = { url -> url.startsWith("$BASE_URL/") },
-                connectionFactory = { throw IOException("boom") },
-                label = "Download",
+                DownloadRequest(
+                    url = "$BASE_URL/file.bin",
+                    targetFile = target,
+                    urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                    connectionFactory = { throw IOException("boom") },
+                    label = "Download",
+                ),
             )
         val failed = result as UpdateDownloadResult.Failed
         assertTrue(failed.reason.startsWith("Download failed:"))
@@ -160,11 +162,13 @@ class UpdateDownloaderTest {
             )
         val result =
             UpdateDownloader.download(
-                apkUrl = "$BASE_URL/file.bin",
-                targetFile = target,
-                urlValidator = { url -> url.startsWith("$BASE_URL/") },
-                connectionFactory = { fake },
-                userAgent = "TeleFlip browser",
+                DownloadRequest(
+                    url = "$BASE_URL/file.bin",
+                    targetFile = target,
+                    urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                    connectionFactory = { fake },
+                    userAgent = "TeleFlip browser",
+                ),
             )
         assertTrue(result is UpdateDownloadResult.Success)
         assertEquals("TeleFlip browser", fake.getRequestProperty("User-Agent"))
@@ -176,13 +180,15 @@ class UpdateDownloaderTest {
         val factoryCalls = AtomicInteger(0)
         val result =
             UpdateDownloader.download(
-                apkUrl = "$BASE_URL/apk",
-                targetFile = target,
-                onProgress = {},
-                connectionFactory = {
-                    factoryCalls.incrementAndGet()
-                    FakeHttpURLConnection(it, 200, 0L, ByteArray(0))
-                },
+                DownloadRequest(
+                    url = "$BASE_URL/apk",
+                    targetFile = target,
+                    onProgress = {},
+                    connectionFactory = {
+                        factoryCalls.incrementAndGet()
+                        FakeHttpURLConnection(it, 200, 0L, ByteArray(0))
+                    },
+                ),
             )
         val failed = result as UpdateDownloadResult.Failed
         assertTrue(failed.reason.contains("trusted host"))
@@ -278,10 +284,12 @@ class UpdateDownloaderTest {
             )
         val result =
             UpdateDownloader.download(
-                apkUrl = "https://github.com/Kaleaon/Teleflip/releases/download/v1.0.8/TeleFlip-1.0.8.apk",
-                targetFile = target,
-                onProgress = {},
-                connectionFactory = { fake },
+                DownloadRequest(
+                    url = "https://github.com/Kaleaon/Teleflip/releases/download/v1.0.8/TeleFlip-1.0.8.apk",
+                    targetFile = target,
+                    onProgress = {},
+                    connectionFactory = { fake },
+                ),
             )
         val success = result as UpdateDownloadResult.Success
         assertEquals(FILE_SIZE.toLong(), success.bytesDownloaded)
@@ -424,14 +432,16 @@ class UpdateDownloaderTest {
         val target = File(tempDir, "update.apk")
         val result =
             UpdateDownloader.download(
-                apkUrl = "$BASE_URL/apk",
-                targetFile = target,
-                onProgress = {},
-                isCancelled = { true },
-                urlValidator = { url -> url.startsWith("$BASE_URL/") },
-                connectionFactory = {
-                    FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
-                },
+                DownloadRequest(
+                    url = "$BASE_URL/apk",
+                    targetFile = target,
+                    onProgress = {},
+                    isCancelled = { true },
+                    urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                    connectionFactory = {
+                        FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
+                    },
+                ),
             )
         assertTrue(result is UpdateDownloadResult.Cancelled)
         assertTrue(!target.exists())
@@ -447,17 +457,19 @@ class UpdateDownloaderTest {
         val progress = mutableListOf<UpdateDownloadProgress>()
         val result =
             UpdateDownloader.download(
-                apkUrl = "$BASE_URL/apk",
-                targetFile = target,
-                onProgress = {
-                    progress.add(it)
-                    cancel.set(true)
-                },
-                isCancelled = { cancel.get() },
-                urlValidator = { url -> url.startsWith("$BASE_URL/") },
-                connectionFactory = {
-                    FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
-                },
+                DownloadRequest(
+                    url = "$BASE_URL/apk",
+                    targetFile = target,
+                    onProgress = {
+                        progress.add(it)
+                        cancel.set(true)
+                    },
+                    isCancelled = { cancel.get() },
+                    urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                    connectionFactory = {
+                        FakeHttpURLConnection(it, 200, FILE_SIZE.toLong(), content)
+                    },
+                ),
             )
         assertTrue(result is UpdateDownloadResult.Cancelled)
         assertTrue(target.exists())
@@ -491,12 +503,14 @@ class UpdateDownloaderTest {
                 body = content,
             )
         return UpdateDownloader.download(
-            apkUrl = "$BASE_URL/apk",
-            targetFile = target,
-            onProgress = { progress.add(it) },
-            urlValidator = { url -> url.startsWith("$BASE_URL/") },
-            connectionFactory = { fake },
-            expected = expected,
+            DownloadRequest(
+                url = "$BASE_URL/apk",
+                targetFile = target,
+                onProgress = { progress.add(it) },
+                urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                connectionFactory = { fake },
+                expected = expected,
+            ),
         )
     }
 

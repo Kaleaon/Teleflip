@@ -142,11 +142,13 @@ class UpdateManager(
     ) -> UpdateDownloadResult =
         { info, file, onProgress, isCancelled ->
             UpdateDownloader.download(
-                info.apkUrl,
-                file,
-                onProgress,
-                isCancelled = isCancelled,
-                expected = info,
+                DownloadRequest(
+                    url = info.apkUrl,
+                    targetFile = file,
+                    onProgress = onProgress,
+                    isCancelled = isCancelled,
+                    expected = info,
+                ),
             )
         },
     private val shaVerifier: (File, String) -> Boolean = UpdateVerifier::verifySha256,

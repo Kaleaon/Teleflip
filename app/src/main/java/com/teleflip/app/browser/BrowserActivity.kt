@@ -32,6 +32,7 @@ import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.StatusMessageDispatcher
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.update.DownloadRequest
 import com.teleflip.app.update.UpdateDownloadResult
 import com.teleflip.app.update.UpdateDownloader
 
@@ -457,25 +458,27 @@ class BrowserActivity : AppCompatActivity() {
             Thread {
                 val result =
                     UpdateDownloader.download(
-                        url,
-                        target,
-                        onProgress = { progress ->
-                            runOnUiThread {
-                                if (!isDestroyed && !isFinishing) {
-                                    val label =
-                                        DownloadProgressFormatter.formatDownloadLabel(
-                                            progress.downloadedBytes,
-                                            progress.totalBytes,
-                                        )
-                                    tvProgress.text =
-                                        getString(R.string.browser_download_progress, target.name, label)
+                        DownloadRequest(
+                            url = url,
+                            targetFile = target,
+                            onProgress = { progress ->
+                                runOnUiThread {
+                                    if (!isDestroyed && !isFinishing) {
+                                        val label =
+                                            DownloadProgressFormatter.formatDownloadLabel(
+                                                progress.downloadedBytes,
+                                                progress.totalBytes,
+                                            )
+                                        tvProgress.text =
+                                            getString(R.string.browser_download_progress, target.name, label)
+                                    }
                                 }
-                            }
-                        },
-                        isCancelled = { downloadCancelled },
-                        urlValidator = { BrowserDownload.isDownloadable(it) },
-                        userAgent = userAgent.ifBlank { "TeleFlip" },
-                        label = "Download",
+                            },
+                            isCancelled = { downloadCancelled },
+                            urlValidator = { BrowserDownload.isDownloadable(it) },
+                            userAgent = userAgent.ifBlank { "TeleFlip" },
+                            label = "Download",
+                        ),
                     )
                 runOnUiThread {
                     downloadingFileName = null
