@@ -790,7 +790,7 @@ class TelegramManager(
     var apiId: Int
         get() {
             val v = CredentialStore.getApiId(context)
-            if (v != null && v != 0 && v != 21724 && v != 4) return v
+            if (v != null && v !in setOf(0, 21724, 4)) return v
             return org.telegram.messenger.BuildVars.APP_ID
         }
         set(value) = CredentialStore.setApiId(context, value)

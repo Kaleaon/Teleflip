@@ -45,7 +45,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.teleflip.app.BuildConfig
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.DeepLinkDestination
 import com.teleflip.app.browser.DeepLinkRouter
@@ -8421,16 +8420,15 @@ class MainActivity : AppCompatActivity() {
                 showToast("Storage permission denied — downloads stay in the app folder", isError = true)
             }
         }
-        if (requestCode == REQ_NOTIFICATION_PERM) {
-            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-                showToast("Notifications are off — allow them in Settings to get message alerts", isError = true)
-            }
+        if (requestCode == REQ_NOTIFICATION_PERM && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            showToast("Notifications are off — allow them in Settings to get message alerts", isError = true)
         }
         if (requestCode == REQ_PHONE_PERM && grantResults.isNotEmpty()) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                if (telegramManager.authState.value is AuthState.Ready && telegramManager.syncContactsEnabled) {
-                    telegramManager.syncContacts()
-                }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
+                telegramManager.authState.value is AuthState.Ready &&
+                telegramManager.syncContactsEnabled
+            ) {
+                telegramManager.syncContacts()
             }
             if (currentScreen == Screen.LOGIN) {
                 showLoginScreen(telegramManager.authState.value)

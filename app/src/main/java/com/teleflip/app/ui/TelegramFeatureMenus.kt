@@ -126,7 +126,9 @@ class TelegramFeatureMenus(
         if (uri.scheme == "tg" && uri.host == "resolve") {
             val domain = uri.getQueryParameter("domain")
             if (!domain.isNullOrBlank()) {
-                manager.resolveAndCreateChat("@$domain") { chat, error -> if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true) }
+                manager.resolveAndCreateChat("@$domain") { chat, error ->
+                    if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true)
+                }
                 return
             }
         }

@@ -85,7 +85,7 @@ object PasscodeManager {
         PasscodeHash.upgradeIfLegacy(pin, savedHash)?.let { upgraded ->
             try {
                 CredentialStore.setPasscodeHash(context, upgraded)
-            } catch (_: Exception) {
+            } catch (ignoredMigrationFailure: Exception) {
             }
             return true
         }
