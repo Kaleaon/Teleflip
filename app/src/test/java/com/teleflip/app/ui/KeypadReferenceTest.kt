@@ -24,11 +24,14 @@ class KeypadReferenceTest {
     /** Resolve a repo-relative file from the usual runner directories. */
     private fun repoFile(relative: String): File {
         // Candidates, in order: run from the repo root (targeted run),
+        // run from the Gradle module dir (CI: unit tests run with the
+        // working directory set to app/, so the repo root is one up),
         // run from the teleflip-webview-mcp root (pure suite), then the
         // shared worktree fallback.
         val tried =
             listOf(
                 File(relative),
+                File("../$relative"),
                 File("scratch/chatphoto/teleflip/$relative"),
                 File("worktree/teleflip/$relative"),
             )
