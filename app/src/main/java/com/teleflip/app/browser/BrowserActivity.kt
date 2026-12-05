@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.storage.BrowserStorage
+import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -71,6 +72,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         setContentView(R.layout.activity_browser)
+        EdgeToEdge.apply(this)
 
         tvTitle = findViewById(R.id.tv_browser_title)
         tvProgress = findViewById(R.id.tv_browser_progress)

@@ -112,6 +112,7 @@ import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.ChatReadGate
+import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
@@ -748,6 +749,7 @@ class MainActivity : AppCompatActivity() {
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        EdgeToEdge.apply(this)
 
         AdbReporter.init(this)
 
