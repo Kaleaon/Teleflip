@@ -96,15 +96,17 @@ class BugReportTest {
     fun testCreateAssignsIdAndTime() {
         val report =
             BugReport.create(
-                kind = ReportKind.ERROR,
-                component = "Update",
-                message = "check failed",
-                stackTrace = null,
-                logTail = emptyList(),
-                appVersion = "1.1.0",
-                appVersionCode = 11,
-                deviceModel = "SC3218",
-                deviceApi = 26,
+                BugReportDetails(
+                    kind = ReportKind.ERROR,
+                    component = "Update",
+                    message = "check failed",
+                    stackTrace = null,
+                    logTail = emptyList(),
+                    appVersion = "1.1.0",
+                    appVersionCode = 11,
+                    deviceModel = "SC3218",
+                    deviceApi = 26,
+                ),
             )
         assertTrue(report.id.isNotEmpty())
         assertTrue(report.epochMs > 0)

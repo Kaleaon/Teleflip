@@ -32,6 +32,24 @@ enum class ReportKind {
     ERROR,
 }
 
+/**
+ * The fields [BugReport.create] needs, grouped so the factory stays
+ * under the LongParameterList threshold (detekt T3 #12). A data
+ * class, so its own 9-field constructor is not flagged either
+ * (detekt ignores data-class constructors here).
+ */
+data class BugReportDetails(
+    val kind: ReportKind,
+    val component: String,
+    val message: String,
+    val stackTrace: String?,
+    val logTail: List<String>,
+    val appVersion: String,
+    val appVersionCode: Int,
+    val deviceModel: String,
+    val deviceApi: Int,
+)
+
 data class BugReport(
     val id: String,
     val epochMs: Long,
@@ -54,29 +72,19 @@ data class BugReport(
          * Prefer the primary constructor in tests so ids and times
          * are deterministic.
          */
-        fun create(
-            kind: ReportKind,
-            component: String,
-            message: String,
-            stackTrace: String?,
-            logTail: List<String>,
-            appVersion: String,
-            appVersionCode: Int,
-            deviceModel: String,
-            deviceApi: Int,
-        ): BugReport =
+        fun create(details: BugReportDetails): BugReport =
             BugReport(
                 id = UUID.randomUUID().toString(),
                 epochMs = System.currentTimeMillis(),
-                kind = kind,
-                component = component,
-                message = message,
-                stackTrace = stackTrace,
-                logTail = logTail,
-                appVersion = appVersion,
-                appVersionCode = appVersionCode,
-                deviceModel = deviceModel,
-                deviceApi = deviceApi,
+                kind = details.kind,
+                component = details.component,
+                message = details.message,
+                stackTrace = details.stackTrace,
+                logTail = details.logTail,
+                appVersion = details.appVersion,
+                appVersionCode = details.appVersionCode,
+                deviceModel = details.deviceModel,
+                deviceApi = details.deviceApi,
             )
     }
 }

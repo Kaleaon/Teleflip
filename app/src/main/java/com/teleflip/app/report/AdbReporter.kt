@@ -226,15 +226,17 @@ object AdbReporter {
                 }
             val report =
                 BugReport.create(
-                    kind = kind,
-                    component = component,
-                    message = message,
-                    stackTrace = stackTrace,
-                    logTail = logTail,
-                    appVersion = BuildConfig.VERSION_NAME,
-                    appVersionCode = BuildConfig.VERSION_CODE,
-                    deviceModel = Build.MODEL ?: "unknown",
-                    deviceApi = Build.VERSION.SDK_INT,
+                    BugReportDetails(
+                        kind = kind,
+                        component = component,
+                        message = message,
+                        stackTrace = stackTrace,
+                        logTail = logTail,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        appVersionCode = BuildConfig.VERSION_CODE,
+                        deviceModel = Build.MODEL ?: "unknown",
+                        deviceApi = Build.VERSION.SDK_INT,
+                    ),
                 )
             queue.enqueue(report)
         } catch (_: Exception) {
