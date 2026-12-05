@@ -45,6 +45,15 @@
     <string name="browser_download_cancelling">Cancelling download…</string>
     <string name="browser_download_cancelled">Download cancelled — tap the link again to resume</string>
     <string name="browser_download_incomplete">Download stopped short — tap the link again to resume</string>
+    <string name="browser_error_load_title">Page didn\'t load</string>
+    <string name="browser_error_load_detail">The page didn\'t load — check the address and try again.</string>
+    <string name="browser_error_host_detail">That address couldn\'t be found — check the spelling and try again.</string>
+    <string name="browser_error_connection_detail">Couldn\'t reach the site — check your connection and try again.</string>
+    <string name="browser_error_http_title">Page unavailable</string>
+    <string name="browser_error_http_detail">The site answered with an error (code %1$d).</string>
+    <string name="browser_error_ssl_title">Connection not secure</string>
+    <string name="browser_error_ssl_detail">This site\'s security certificate couldn\'t be verified, so TeleFlip didn\'t load the page.</string>
+    <string name="browser_error_retry_hint">Press Center to try again.</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

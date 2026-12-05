@@ -3,12 +3,16 @@ package com.teleflip.app.browser
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -67,6 +71,13 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Name of the file currently downloading, or null when idle. */
     private var downloadingFileName: String? = null
+
+    /**
+     * Address whose load failed and is showing the error page, or
+     * null on a live page. Center retries this address; a fresh
+     * load clears it.
+     */
+    private var errorUrl: String? = null
 
     /** Set by Back (or destroy) to stop the download thread; the partial is kept for resume. */
     @Volatile
@@ -212,10 +223,58 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
 
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError,
+                ) {
+                    // WEB-01: only the main frame gets the error page —
+                    // a failed image or script must never blank the page.
+                    if (!request.isForMainFrame) return
+                    showErrorPage(
+                        request.url.toString(),
+                        getString(R.string.browser_error_load_title),
+                        errorDetailFor(error.errorCode),
+                    )
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: WebResourceResponse,
+                ) {
+                    if (!request.isForMainFrame) return
+                    showErrorPage(
+                        request.url.toString(),
+                        getString(R.string.browser_error_http_title),
+                        getString(R.string.browser_error_http_detail, errorResponse.statusCode),
+                    )
+                }
+
+                override fun onReceivedSslError(
+                    view: WebView,
+                    handler: SslErrorHandler,
+                    error: SslError,
+                ) {
+                    // Never proceed past a certificate failure: cancel
+                    // the load and say so in plain language instead.
+                    handler.cancel()
+                    showErrorPage(
+                        error.url,
+                        getString(R.string.browser_error_ssl_title),
+                        getString(R.string.browser_error_ssl_detail),
+                    )
+                }
+
                 override fun onPageFinished(
                     view: WebView,
                     url: String,
                 ) {
+                    // The error page finishes loading under the failed
+                    // URL too: it has no links to index and a failed
+                    // load is not history.
+                    if (url == errorUrl) return
+                    errorUrl = null
                     BrowserFocusIndexer.install(view)
                     BrowserFocusIndexer.collect(view) { count ->
                         controller.onPageLoaded(count)
@@ -273,7 +332,44 @@ class BrowserActivity : AppCompatActivity() {
     private fun loadPage(url: String) {
         readerMode = false
         currentTitle = ""
+        errorUrl = null
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
+    }
+
+    /**
+     * Replaces the failed load with the keypad-friendly error page
+     * (WEB-01) and arms the Retry softkey: Center reloads the
+     * address that failed, Back leaves for the previous page, and
+     * the failed load is never written to history.
+     */
+    private fun showErrorPage(
+        url: String,
+        title: String,
+        detail: String,
+    ) {
+        errorUrl = url
+        tvTitle.text = title
+        val html = BrowserErrorPage.htmlFor(url, title, detail, getString(R.string.browser_error_retry_hint))
+        webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
+        updateSoftkeys()
+    }
+
+    /**
+     * Plain-language detail for a load failure (WEB-01): the
+     * WebView's error codes are net::ERR_* jargon, so the page
+     * names the likeliest cause instead — an unfindable address, a
+     * dead connection, or a generic failure.
+     */
+    private fun errorDetailFor(errorCode: Int): String =
+        when (errorCode) {
+            WebViewClient.ERROR_HOST_LOOKUP -> getString(R.string.browser_error_host_detail)
+            WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_IO -> getString(R.string.browser_error_connection_detail)
+            else -> getString(R.string.browser_error_load_detail)
+        }
+
+    /** Center softkey on the error page: reload the failed address. */
+    private fun retryErrorPage() {
+        errorUrl?.let { loadPage(it) }
     }
 
     /**
@@ -605,6 +701,16 @@ class BrowserActivity : AppCompatActivity() {
                     onRight = { handleBack() },
                 )
             }
+            errorUrl != null -> {
+                softkeyManager.update(
+                    left = "Menu",
+                    center = "Retry",
+                    right = "Back",
+                    onLeft = { showBrowserMenu() },
+                    onCenter = { retryErrorPage() },
+                    onRight = { handleBack() },
+                )
+            }
             controller.mode == BrowserMode.LINK_JUMP -> {
                 softkeyManager.update(
                     left = "Menu",
@@ -642,7 +748,10 @@ class BrowserActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "↻ Reload") {
-                webView.reload()
+                // On the error page Reload retries the failed
+                // address — reloading the error HTML would just
+                // show the same page again.
+                if (errorUrl != null) retryErrorPage() else webView.reload()
             },
         )
         options.add(
