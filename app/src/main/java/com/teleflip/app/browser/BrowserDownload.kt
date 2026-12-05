@@ -32,9 +32,6 @@ import java.net.URLDecoder
  * Pure JVM: no `android.*` imports, so it runs in plain JUnit.
  */
 object BrowserDownload {
-    /** Sidecar suffix recording which download a partial file belongs to. */
-    const val IDENTITY_SUFFIX = ".download"
-
     /** Longest filename handed to the filesystem (extension preserved). */
     const val MAX_FILENAME_LENGTH = 100
 
@@ -78,38 +75,16 @@ object BrowserDownload {
         var attempt = 0
         while (true) {
             if (!candidate.exists()) {
-                writeIdentity(candidate, url, contentLength)
+                DownloadIdentity.writeIdentity(candidate, url, contentLength)
                 return candidate
             }
-            val identity = readIdentity(candidate)
+            val identity = DownloadIdentity.readIdentity(candidate)
             if (identity != null && identity.first == url && identity.second == contentLength) {
                 return candidate
             }
             attempt++
             candidate = File(directory, numberedName(filename, attempt))
         }
-    }
-
-    /** The sidecar that records which download a file belongs to. */
-    fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, targetFile.name + IDENTITY_SUFFIX)
-
-    /**
-     * The (URL, advertised size) a file's sidecar records, or null
-     * when there is no sidecar or it is unreadable. Size -1 means the
-     * server never stated a length.
-     */
-    fun readIdentity(targetFile: File): Pair<String, Long>? {
-        val identity = identityFileFor(targetFile)
-        if (!identity.exists()) return null
-        val lines =
-            try {
-                identity.readLines()
-            } catch (_: IOException) {
-                return null
-            }
-        if (lines.size < 2) return null
-        val size = lines[1].toLongOrNull() ?: return null
-        return lines[0] to size
     }
 
     /** MIME type to file extension, for [mimeExtension]. */
@@ -140,20 +115,6 @@ object BrowserDownload {
                 ?.substringBefore(';')
                 ?.trim() ?: return ""
         return mimeExtensions[normalized] ?: ""
-    }
-
-    private fun writeIdentity(
-        targetFile: File,
-        url: String,
-        contentLength: Long,
-    ) {
-        try {
-            targetFile.parentFile?.mkdirs()
-            identityFileFor(targetFile).writeText("$url\n$contentLength")
-        } catch (_: IOException) {
-            // Best-effort: without the sidecar the download still
-            // runs, it just cannot resume on the next tap.
-        }
     }
 
     private fun filenameFromContentDisposition(header: String): String? {
@@ -228,6 +189,54 @@ object BrowserDownload {
             "${filename.substring(0, dot)} ($attempt)${filename.substring(dot)}"
         } else {
             "$filename ($attempt)"
+        }
+    }
+}
+
+/**
+ * The download-identity sidecar (`<name>.download`, two lines — URL
+ * and advertised size) that records which download a partial file
+ * belongs to. Split out of [BrowserDownload] so that object stays
+ * under the detekt TooManyFunctions threshold; the resume rule lives
+ * in [BrowserDownload.resolveTarget].
+ */
+internal object DownloadIdentity {
+    /** Sidecar suffix recording which download a partial file belongs to. */
+    const val IDENTITY_SUFFIX = ".download"
+
+    /** The sidecar that records which download a file belongs to. */
+    fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, targetFile.name + IDENTITY_SUFFIX)
+
+    /**
+     * The (URL, advertised size) a file's sidecar records, or null
+     * when there is no sidecar or it is unreadable. Size -1 means the
+     * server never stated a length.
+     */
+    fun readIdentity(targetFile: File): Pair<String, Long>? {
+        val identity = identityFileFor(targetFile)
+        if (!identity.exists()) return null
+        val lines =
+            try {
+                identity.readLines()
+            } catch (_: IOException) {
+                return null
+            }
+        if (lines.size < 2) return null
+        val size = lines[1].toLongOrNull() ?: return null
+        return lines[0] to size
+    }
+
+    fun writeIdentity(
+        targetFile: File,
+        url: String,
+        contentLength: Long,
+    ) {
+        try {
+            targetFile.parentFile?.mkdirs()
+            identityFileFor(targetFile).writeText("$url\n$contentLength")
+        } catch (_: IOException) {
+            // Best-effort: without the sidecar the download still
+            // runs, it just cannot resume on the next tap.
         }
     }
 }

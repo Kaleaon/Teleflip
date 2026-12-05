@@ -146,7 +146,7 @@ class BrowserDownloadTest {
         assertEquals(File(tempDir, "report.pdf"), target)
         assertEquals(
             "https://example.com/report.pdf" to 1024L,
-            BrowserDownload.readIdentity(target),
+            DownloadIdentity.readIdentity(target),
         )
     }
 
@@ -170,7 +170,7 @@ class BrowserDownloadTest {
         assertEquals(File(tempDir, "report (1).pdf"), second)
         assertEquals(
             "https://b.example/report.pdf" to 1024L,
-            BrowserDownload.readIdentity(second),
+            DownloadIdentity.readIdentity(second),
         )
     }
 
@@ -206,7 +206,7 @@ class BrowserDownloadTest {
     fun testReadIdentityNullWithoutSidecar() {
         val target = File(tempDir, "report.pdf")
         target.writeBytes(ByteArray(10))
-        assertNull(BrowserDownload.readIdentity(target))
+        assertNull(DownloadIdentity.readIdentity(target))
     }
 
     @Test
