@@ -110,9 +110,7 @@ class UpdateManagerTest {
             UpdateDownloadResult.Success(APK_BYTES.size.toLong(), APK_BYTES.size.toLong())
         }
 
-    private fun fakeDownloaderFailed(
-        reason: String,
-    ): (
+    private fun fakeDownloaderFailed(reason: String): (
         UpdateInfo,
         File,
         (UpdateDownloadProgress) -> Unit,

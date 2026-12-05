@@ -41,8 +41,7 @@ class ThemeSettingsLayoutTest {
         )
     }
 
-    private fun parseXml(file: File): org.w3c.dom.Document =
-        DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+    private fun parseXml(file: File): org.w3c.dom.Document = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
 
     private fun findNodeById(
         node: org.w3c.dom.Node,
