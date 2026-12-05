@@ -105,16 +105,11 @@ class TelegramFeatureMenus(
                 return
             }
             if (path.size >= 2 && (path.last().toLongOrNull() != null)) {
-                api.linkedMessage(normalizedUrl) {
-                    display(it) { info ->
-                        val message = info.message
-                        if (message == null) notify("The linked message is unavailable", true) else api.chat(info.chatId) { display(it) { chat -> openMessage(manager.featureChat(chat), message.id) } }
-                    }
-                }
+                openLinkedMessage(normalizedUrl)
                 return
             }
             if (path.size == 1 && path[0].matches(Regex("[A-Za-z0-9_]+"))) {
-                manager.resolveAndCreateChat("@${path[0]}") { chat, error -> if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true) }
+                openTelegramChat(path[0])
                 return
             }
         }
@@ -126,9 +121,7 @@ class TelegramFeatureMenus(
         if (uri.scheme == "tg" && uri.host == "resolve") {
             val domain = uri.getQueryParameter("domain")
             if (!domain.isNullOrBlank()) {
-                manager.resolveAndCreateChat("@$domain") { chat, error ->
-                    if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true)
-                }
+                openTelegramChat(domain)
                 return
             }
         }
@@ -136,6 +129,23 @@ class TelegramFeatureMenus(
         // above recognised: hand to the system (Telegram resolves
         // tg:// intents) — today's fall-through.
         openExternally(normalizedUrl)
+    }
+
+    /** A t.me/<chat>/<message-id> link: open that message in its chat. */
+    private fun openLinkedMessage(url: String) {
+        api.linkedMessage(url) {
+            display(it) { info ->
+                val message = info.message
+                if (message == null) notify("The linked message is unavailable", true) else api.chat(info.chatId) { display(it) { chat -> openMessage(manager.featureChat(chat), message.id) } }
+            }
+        }
+    }
+
+    /** A t.me/<username> or tg://resolve?domain= link: open that chat. */
+    private fun openTelegramChat(domain: String) {
+        manager.resolveAndCreateChat("@$domain") { chat, error ->
+            if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true)
+        }
     }
 
     fun scheduled(chat: ChatModel) {

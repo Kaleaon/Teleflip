@@ -117,27 +117,22 @@ object BugReportJson {
     fun decode(line: String): BugReport? {
         return try {
             val parsed = JsonReader(line).readObject() ?: return null
-            val schema = parsed["schema"] as? Long ?: return null
+            val schema = requiredLong(parsed, "schema")
             if (schema != BugReport.SCHEMA_VERSION.toLong()) return null
-            val id = parsed["id"] as? String ?: return null
-            val epochMs = parsed["epochMs"] as? Long ?: return null
-            val kindName = parsed["kind"] as? String ?: return null
-            val kind =
-                try {
-                    ReportKind.valueOf(kindName)
-                } catch (_: IllegalArgumentException) {
-                    return null
-                }
-            val component = parsed["component"] as? String ?: return null
-            val message = parsed["message"] as? String ?: return null
+            val id = requiredString(parsed, "id")
+            val epochMs = requiredLong(parsed, "epochMs")
+            val kindName = requiredString(parsed, "kind")
+            val kind = parseKind(kindName) ?: return null
+            val component = requiredString(parsed, "component")
+            val message = requiredString(parsed, "message")
             val stackTrace = parsed["stackTrace"] as? String
 
             @Suppress("UNCHECKED_CAST")
             val logTail = parsed["logTail"] as? List<String> ?: return null
-            val appVersion = parsed["appVersion"] as? String ?: return null
-            val appVersionCode = parsed["appVersionCode"] as? Long ?: return null
-            val deviceModel = parsed["deviceModel"] as? String ?: return null
-            val deviceApi = parsed["deviceApi"] as? Long ?: return null
+            val appVersion = requiredString(parsed, "appVersion")
+            val appVersionCode = requiredLong(parsed, "appVersionCode")
+            val deviceModel = requiredString(parsed, "deviceModel")
+            val deviceApi = requiredLong(parsed, "deviceApi")
             BugReport(
                 id = id,
                 epochMs = epochMs,
@@ -155,6 +150,33 @@ object BugReportJson {
             null
         }
     }
+
+    /**
+     * A required string field. Throws when it is absent or the wrong
+     * type; [decode]'s outer catch turns that into a null report,
+     * exactly as the old `?: return null` guards did.
+     */
+    private fun requiredString(
+        fields: Map<String, Any?>,
+        key: String,
+    ): String = requireNotNull(fields[key] as? String) { "missing field: $key" }
+
+    /**
+     * A required long field. Throws when it is absent or the wrong
+     * type; see [requiredString].
+     */
+    private fun requiredLong(
+        fields: Map<String, Any?>,
+        key: String,
+    ): Long = requireNotNull(fields[key] as? Long) { "missing field: $key" }
+
+    /** A [ReportKind] by name, or null when the name is unknown. */
+    private fun parseKind(name: String): ReportKind? =
+        try {
+            ReportKind.valueOf(name)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
 
     /** Appends a raw (already JSON-valid, e.g. numeric) field. */
     private fun fieldRaw(
@@ -264,30 +286,40 @@ object BugReportJson {
                 when (ch) {
                     '"' -> return out.toString()
                     '\\' -> {
-                        if (pos >= text.length) return null
-                        when (val esc = text[pos++]) {
-                            '"' -> out.append('"')
-                            '\\' -> out.append('\\')
-                            '/' -> out.append('/')
-                            'b' -> out.append('\b')
-                            'f' -> out.append('')
-                            'n' -> out.append('\n')
-                            'r' -> out.append('\r')
-                            't' -> out.append('\t')
-                            'u' -> {
-                                if (pos + 4 > text.length) return null
-                                val hex = text.substring(pos, pos + 4)
-                                val code = hex.toIntOrNull(16) ?: return null
-                                out.append(code.toChar())
-                                pos += 4
-                            }
-                            else -> return null
-                        }
+                        val escaped = readEscape() ?: return null
+                        out.append(escaped)
                     }
                     else -> out.append(ch)
                 }
             }
             return null
+        }
+
+        /**
+         * The character a `\` escape stands for, or null on a bad
+         * escape. Consumes the escape letter (and the four hex
+         * digits for `\uXXXX`).
+         */
+        private fun readEscape(): Char? {
+            if (pos >= text.length) return null
+            return when (val esc = text[pos++]) {
+                '"' -> '"'
+                '\\' -> '\\'
+                '/' -> '/'
+                'b' -> '\b'
+                'f' -> ''
+                'n' -> '\n'
+                'r' -> '\r'
+                't' -> '\t'
+                'u' -> {
+                    if (pos + 4 > text.length) return null
+                    val hex = text.substring(pos, pos + 4)
+                    val code = hex.toIntOrNull(16) ?: return null
+                    pos += 4
+                    code.toChar()
+                }
+                else -> null
+            }
         }
 
         private fun readLong(): Long? {

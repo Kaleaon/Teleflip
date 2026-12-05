@@ -565,38 +565,55 @@ class MainActivity : AppCompatActivity() {
                 shareSendSucceeded(targetChat)
             }
             is ShareIntentParser.ParsedShare.MultiFileShare -> {
-                val paths = files.map { it.absolutePath }
                 when (parsed.kind) {
-                    ShareIntentParser.ShareFileKind.Image -> {
-                        if (paths.size == 1) {
-                            telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption)
-                            shareSendSucceeded(targetChat)
-                        } else {
-                            telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
-                                files.forEach { it.delete() }
-                                runOnUiThread {
-                                    if (isDestroyed || isFinishing) return@runOnUiThread
-                                    if (result.isSuccess) {
-                                        shareSendSucceeded(targetChat)
-                                    } else {
-                                        showToast(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    else -> {
-                        paths.forEachIndexed { index, path ->
-                            telegramManager.sendDocument(targetChat.id, path, if (index == 0) parsed.caption else "")
-                        }
-                        shareSendSucceeded(targetChat)
-                    }
+                    ShareIntentParser.ShareFileKind.Image -> sendSharedImages(parsed, files, targetChat)
+                    else -> sendSharedDocuments(parsed, files, targetChat)
                 }
             }
             is ShareIntentParser.ParsedShare.NothingToShare -> {
                 // Nothing to send — the picker never opens for this.
             }
         }
+    }
+
+    // Multiple images: album (caption on the first item, a lone
+    // image goes as a photo).
+    private fun sendSharedImages(
+        parsed: ShareIntentParser.ParsedShare.MultiFileShare,
+        files: List<File>,
+        targetChat: ChatModel,
+    ) {
+        val paths = files.map { it.absolutePath }
+        if (paths.size == 1) {
+            telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption)
+            shareSendSucceeded(targetChat)
+        } else {
+            telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
+                files.forEach { it.delete() }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    if (result.isSuccess) {
+                        shareSendSucceeded(targetChat)
+                    } else {
+                        showToast(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+                    }
+                }
+            }
+        }
+    }
+
+    // Multiple videos / other files: one document send per file,
+    // caption on the first.
+    private fun sendSharedDocuments(
+        parsed: ShareIntentParser.ParsedShare.MultiFileShare,
+        files: List<File>,
+        targetChat: ChatModel,
+    ) {
+        val paths = files.map { it.absolutePath }
+        paths.forEachIndexed { index, path ->
+            telegramManager.sendDocument(targetChat.id, path, if (index == 0) parsed.caption else "")
+        }
+        shareSendSucceeded(targetChat)
     }
 
     private fun shareSendSucceeded(targetChat: ChatModel) {

@@ -112,6 +112,25 @@ object BrowserDownload {
         return lines[0] to size
     }
 
+    /** MIME type to file extension, for [mimeExtension]. */
+    private val mimeExtensions =
+        mapOf(
+            "application/pdf" to "pdf",
+            "image/jpeg" to "jpg",
+            "image/png" to "png",
+            "image/gif" to "gif",
+            "image/webp" to "webp",
+            "audio/mpeg" to "mp3",
+            "audio/ogg" to "ogg",
+            "video/mp4" to "mp4",
+            "video/webm" to "webm",
+            "application/zip" to "zip",
+            "application/vnd.android.package-archive" to "apk",
+            "text/plain" to "txt",
+            "text/html" to "html",
+            "application/json" to "json",
+        )
+
     /** The extension for a MIME type, or "" when it is not a known type. */
     fun mimeExtension(mimeType: String?): String {
         val normalized =
@@ -120,23 +139,7 @@ object BrowserDownload {
                 ?.lowercase()
                 ?.substringBefore(';')
                 ?.trim() ?: return ""
-        return when (normalized) {
-            "application/pdf" -> "pdf"
-            "image/jpeg" -> "jpg"
-            "image/png" -> "png"
-            "image/gif" -> "gif"
-            "image/webp" -> "webp"
-            "audio/mpeg" -> "mp3"
-            "audio/ogg" -> "ogg"
-            "video/mp4" -> "mp4"
-            "video/webm" -> "webm"
-            "application/zip" -> "zip"
-            "application/vnd.android.package-archive" -> "apk"
-            "text/plain" -> "txt"
-            "text/html" -> "html"
-            "application/json" -> "json"
-            else -> ""
-        }
+        return mimeExtensions[normalized] ?: ""
     }
 
     private fun writeIdentity(
