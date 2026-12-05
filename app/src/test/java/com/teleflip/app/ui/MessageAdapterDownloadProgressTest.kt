@@ -42,6 +42,9 @@ class MessageAdapterDownloadProgressTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // The message layout resolves ?attr/tf* colors, which only exist under
+        // Theme.TeleFlip; the raw application context resolves DeviceDefault.
+        context.setTheme(R.style.Theme_TeleFlip)
         adapter = MessageAdapter()
         adapter.submitList(listOf(photoMsg))
     }
