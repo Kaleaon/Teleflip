@@ -48,7 +48,7 @@ class CredentialEnvelopeTest {
         // of 3, so the last base64 char is fully significant (with a
         // 6-char value the last char would be padding bits only and a
         // flip there would decode to the same bytes).
-        val stored = CredentialEnvelope.wrap(CredentialEnvelope.encode("api-hash-value-0123456789abcdef"), wrappingKey)!!
+        val stored = CredentialEnvelope.wrap(CredentialEnvelope.encode("api-hash-value-0123456789abcdefg"), wrappingKey)!!
         val tampered = tamperLastChar(stored, 2)
         assertNull(CredentialEnvelope.unwrap(tampered, wrappingKey))
     }
