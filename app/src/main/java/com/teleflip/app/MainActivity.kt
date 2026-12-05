@@ -1922,6 +1922,33 @@ class MainActivity : AppCompatActivity() {
         val focusedChat = getFocusedOrTopChat()
         val options = mutableListOf<MenuOption>()
 
+        addGeneralChatListOptions(options)
+        if (focusedChat != null) {
+            addFocusedChatOptions(options, focusedChat)
+        }
+
+        options.add(MenuOption(options.size + 1, "Open Telegram link / Join chat") { featureMenus.invite() })
+        if (focusedChat != null) options.add(MenuOption(options.size + 1, if (focusedChat.isMarkedUnread) "Clear unread mark" else "Mark as unread") { featureMenus.unread(focusedChat) })
+        options.add(
+            MenuOption(options.size + 1, "🔄 Refresh Chats") {
+                telegramManager.loadChats()
+                showToast("Refreshing chats...")
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🩺 Diagnostics & Error Log") {
+                com.teleflip.app.ui.DiagnosticsDialog(this).show()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🚪 Log Out") {
+                telegramManager.logOut()
+            },
+        )
+        OptionsMenuDialog(this, "Chat Options", options).show()
+    }
+
+    private fun addGeneralChatListOptions(options: MutableList<MenuOption>) {
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 showSettingsScreen()
@@ -1959,69 +1986,52 @@ class MainActivity : AppCompatActivity() {
                 showContactsMenu()
             },
         )
+    }
 
-        if (focusedChat != null) {
-            val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
+    private fun addFocusedChatOptions(
+        options: MutableList<MenuOption>,
+        focusedChat: ChatModel,
+    ) {
+        val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
+        options.add(
+            MenuOption(options.size + 1, pinLabel) {
+                telegramManager.toggleChatPin(focusedChat.id, focusedChat.isPinned) { isNowPinned ->
+                    showToast(if (isNowPinned) "Pinned ${focusedChat.title}" else "Unpinned ${focusedChat.title}")
+                }
+            },
+        )
+        val muteLabel = if (focusedChat.isMuted) "🔔 Unmute ${focusedChat.title}" else "🔇 Mute Notifications..."
+        options.add(
+            MenuOption(options.size + 1, muteLabel) {
+                showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
+            },
+        )
+        val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
+        options.add(
+            MenuOption(options.size + 1, archiveLabel) {
+                telegramManager.toggleChatArchived(focusedChat.id, focusedChat.isArchived) { isNowArchived ->
+                    showToast(if (isNowArchived) "Archived ${focusedChat.title}" else "Unarchived ${focusedChat.title}")
+                }
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
+                showAssignChatFolderMenu(focusedChat)
+            },
+        )
+        if (focusedChat.unreadCount > 0) {
             options.add(
-                MenuOption(options.size + 1, pinLabel) {
-                    telegramManager.toggleChatPin(focusedChat.id, focusedChat.isPinned) { isNowPinned ->
-                        showToast(if (isNowPinned) "Pinned ${focusedChat.title}" else "Unpinned ${focusedChat.title}")
-                    }
-                },
-            )
-            val muteLabel = if (focusedChat.isMuted) "🔔 Unmute ${focusedChat.title}" else "🔇 Mute Notifications..."
-            options.add(
-                MenuOption(options.size + 1, muteLabel) {
-                    showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
-                },
-            )
-            val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
-            options.add(
-                MenuOption(options.size + 1, archiveLabel) {
-                    telegramManager.toggleChatArchived(focusedChat.id, focusedChat.isArchived) { isNowArchived ->
-                        showToast(if (isNowArchived) "Archived ${focusedChat.title}" else "Unarchived ${focusedChat.title}")
-                    }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
-                    showAssignChatFolderMenu(focusedChat)
-                },
-            )
-            if (focusedChat.unreadCount > 0) {
-                options.add(
-                    MenuOption(options.size + 1, "✓✓ Mark ${focusedChat.title} Read") {
-                        telegramManager.markChatAsRead(focusedChat.id)
-                        showToast("Marked ${focusedChat.title} as read")
-                    },
-                )
-            }
-            options.add(
-                MenuOption(options.size + 1, "📥 Export Chat History") {
-                    showChatExportFormatDialog(focusedChat.id, focusedChat.title)
+                MenuOption(options.size + 1, "✓✓ Mark ${focusedChat.title} Read") {
+                    telegramManager.markChatAsRead(focusedChat.id)
+                    showToast("Marked ${focusedChat.title} as read")
                 },
             )
         }
-
-        options.add(MenuOption(options.size + 1, "Open Telegram link / Join chat") { featureMenus.invite() })
-        if (focusedChat != null) options.add(MenuOption(options.size + 1, if (focusedChat.isMarkedUnread) "Clear unread mark" else "Mark as unread") { featureMenus.unread(focusedChat) })
         options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Chats") {
-                telegramManager.loadChats()
-                showToast("Refreshing chats...")
+            MenuOption(options.size + 1, "📥 Export Chat History") {
+                showChatExportFormatDialog(focusedChat.id, focusedChat.title)
             },
         )
-        options.add(
-            MenuOption(options.size + 1, "🩺 Diagnostics & Error Log") {
-                com.teleflip.app.ui.DiagnosticsDialog(this).show()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🚪 Log Out") {
-                telegramManager.logOut()
-            },
-        )
-        OptionsMenuDialog(this, "Chat Options", options).show()
     }
 
     private fun showChatExportFormatDialog(
