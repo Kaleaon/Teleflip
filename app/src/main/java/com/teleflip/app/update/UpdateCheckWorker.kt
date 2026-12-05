@@ -33,6 +33,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.teleflip.app.BuildConfig
+import com.teleflip.app.report.AdbReporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -88,6 +89,15 @@ class UpdateCheckWorker(
          * launch: an existing schedule is kept, never duplicated.
          * The check waits for connectivity (a flip phone is often
          * offline) and never runs while the radio is down.
+         *
+         * If WorkManager is not initialized (Robolectric never runs
+         * the androidx.startup WorkManagerInitializer, so
+         * getInstance() throws while a test harness boots the real
+         * Application), the check is left unscheduled for this
+         * launch and the failure is logged — app boot must not die
+         * over a background check. On a real device the initializer
+         * always runs before Application.onCreate, so this path
+         * never fires there.
          */
         fun enqueueDaily(context: Context) {
             val request =
@@ -98,11 +108,18 @@ class UpdateCheckWorker(
                             .setRequiredNetworkType(NetworkType.CONNECTED)
                             .build(),
                     ).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
+            try {
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    UNIQUE_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request,
+                )
+            } catch (e: IllegalStateException) {
+                AdbReporter.reportWarning(
+                    TAG,
+                    "WorkManager not initialized; daily update check not scheduled: ${e.message}",
+                )
+            }
         }
     }
 }
