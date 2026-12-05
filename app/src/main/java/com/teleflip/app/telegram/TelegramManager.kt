@@ -2934,6 +2934,11 @@ class TelegramManager(
         scope.launch {
             try {
                 val isPhone = trimmed.startsWith("+") || trimmed.all { it.isDigit() || it == ' ' || it == '-' }
+                // A timed-out SearchPublicChat sets this: withTimeoutOrNull
+                // returns null only on timeout (sendQuery throws on a
+                // TDLib error), so the failure message below can tell a
+                // slow connection apart from "not found".
+                var resolveTimedOut = false
                 val chatObj: TdApi.Chat? =
                     if (isPhone) {
                         val contact =
@@ -2954,9 +2959,24 @@ class TelegramManager(
                             null
                         }
                     } else {
-                        withTimeoutOrNull(5000L) {
-                            sendQuery(TdApi.SearchPublicChat(cleanUsername))
-                        } as? TdApi.Chat
+                        // t.me deep links (Joe, Dec 2): one 5 s attempt
+                        // failed silently on slow connections, so the
+                        // link looked dead. Two 10 s attempts before
+                        // giving up.
+                        var found: TdApi.Chat? = null
+                        repeat(2) {
+                            if (found != null) return@repeat
+                            val attempt =
+                                withTimeoutOrNull(10000L) {
+                                    sendQuery(TdApi.SearchPublicChat(cleanUsername))
+                                }
+                            if (attempt == null) {
+                                resolveTimedOut = true
+                            } else {
+                                found = attempt as? TdApi.Chat
+                            }
+                        }
+                        found
                     }
 
                 if (chatObj != null) {
@@ -2970,7 +2990,15 @@ class TelegramManager(
                     withContext(Dispatchers.Main) { onResult(createdModel, null) }
                 } else {
                     withContext(Dispatchers.Main) {
-                        onResult(matchedExisting, if (matchedExisting == null) "User or chat not found: $trimmed" else null)
+                        val error =
+                            if (matchedExisting != null) {
+                                null
+                            } else if (resolveTimedOut) {
+                                "Could not reach Telegram to open $trimmed — check your connection and try again"
+                            } else {
+                                "User or chat not found: $trimmed"
+                            }
+                        onResult(matchedExisting, error)
                     }
                 }
             } catch (e: Exception) {

@@ -118,8 +118,21 @@ class TelegramFeatureMenus(
                 return
             }
         }
-        // tg:// links, and t.me paths no branch above recognised: hand to the
-        // system (Telegram resolves tg:// intents) — today's fall-through.
+        // tg://resolve?domain= links: the form Telegram itself uses
+        // for "open this channel/user". The t.me host block above does
+        // not match them (host is "resolve"), so handle them here
+        // instead of falling through to the system, which has no
+        // Telegram to hand them to on Joe's phone.
+        if (uri.scheme == "tg" && uri.host == "resolve") {
+            val domain = uri.getQueryParameter("domain")
+            if (!domain.isNullOrBlank()) {
+                manager.resolveAndCreateChat("@$domain") { chat, error -> if (chat != null) openChat(chat) else notify(error ?: "Could not open Telegram chat", true) }
+                return
+            }
+        }
+        // tg:// links other than resolve, and t.me paths no branch
+        // above recognised: hand to the system (Telegram resolves
+        // tg:// intents) — today's fall-through.
         openExternally(normalizedUrl)
     }
 
@@ -230,6 +243,15 @@ class TelegramFeatureMenus(
                 )
             }
         }
+    }
+
+    /**
+     * Entry for MainActivity deep links: a t.me / tg://resolve URI the
+     * system delivered via ACTION_VIEW. Same pipeline as a tapped
+     * message link (LinkRouter -> openTelegramInternal).
+     */
+    fun openTelegramLink(url: String) {
+        browse(url)
     }
 
     fun invite() {
@@ -371,6 +393,16 @@ class TelegramFeatureMenus(
 
     fun links(message: MessageModel) {
         val urls = MessageLinks.extract(message)
+        if (urls.size == 1) {
+            // One link in the message: open it straight from the
+            // message-options entry instead of a one-row submenu
+            // (Joe-reported t.me bug, Dec 2 — two menus + a confirm
+            // stood between the tap and the channel). The confirm
+            // stays: one keypress, and it guards against opening a
+            // link by accident.
+            confirm("Open link?", urls[0]) { browse(urls[0]) }
+            return
+        }
         menu("Message links", urls.mapIndexed { i, url -> MenuOption(i + 1, url) { confirm("Open link?", url) { browse(url) } } })
     }
 

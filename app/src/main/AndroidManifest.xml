@@ -76,6 +76,25 @@
                 <data android:host="telegram.me" android:pathPrefix="/proxy" />
                 <data android:host="telegram.me" android:pathPrefix="/socks" />
             </intent-filter>
+            <!-- t.me deep links (Joe-reported bug, Dec 2 2026: "Flip cant
+                 open that link"): channel/user links must resolve to
+                 TeleFlip instead of falling to the system browser, which
+                 has no Telegram to hand them to. No path restriction —
+                 any t.me / telegram.me path opens in-app via
+                 MainActivity.handleTelegramDeepLink. Kept separate from
+                 the proxy filter above, which still matches /proxy and
+                 /socks only. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="t.me" />
+                <data android:host="telegram.me" />
+                <data android:host="www.t.me" />
+                <data android:host="www.telegram.me" />
+            </intent-filter>
             <!-- 1.1.0 share-menu (1.0.7 bug (g)): TeleFlip appears in the
                  Android share menu. SEND text/image/video/audio/application,
                  SEND_MULTIPLE image/video only in v1. No new permission:

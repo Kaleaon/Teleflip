@@ -47,6 +47,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.BuildConfig
 import com.teleflip.app.browser.BrowserActivity
+import com.teleflip.app.browser.DeepLinkDestination
+import com.teleflip.app.browser.DeepLinkRouter
 import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
@@ -231,6 +233,11 @@ class MainActivity : AppCompatActivity() {
     // simply shares again (spec §2b).
     private var pendingShare: ShareIntentParser.ParsedShare? = null
 
+    // t.me deep link (Joe-reported bug, Dec 2): a channel/user link
+    // held while locked or signed out, opened once the user is in —
+    // same pattern as pendingProxyItem / pendingShare.
+    internal var pendingTelegramLink: String? = null
+
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
         val proxyItem = telegramManager.parseProxyUri(data) ?: return
@@ -248,6 +255,45 @@ class MainActivity : AppCompatActivity() {
                 },
             ).show()
         }
+    }
+
+    // t.me deep links (Joe-reported bug, Dec 2 2026: "Flip cant open
+    // that link"): a channel/user link arriving via ACTION_VIEW used to
+    // be sent to handleDeepLinkProxy, which errored "Invalid proxy
+    // link: missing server" and never opened the chat. Route by kind
+    // now — proxy links keep the proxy path, Telegram links open
+    // in-app, anything else is left alone. Called from onCreate and
+    // onNewIntent, next to handleDeepLinkIntent / handleShareIntent.
+    private fun handleTelegramDeepLink(uri: Uri) {
+        when (DeepLinkRouter.classify(uri.toString())) {
+            DeepLinkDestination.Proxy -> telegramManager.handleDeepLinkProxy(uri)
+            DeepLinkDestination.TelegramInternal -> {
+                if (PasscodeManager.isLocked(this)) {
+                    pendingTelegramLink = uri.toString()
+                } else if (telegramManager.authState.value !is AuthState.Ready) {
+                    pendingTelegramLink = uri.toString()
+                    val dialog = AlertDialog.Builder(this)
+                    dialog.setTitle("Telegram link")
+                    dialog.setMessage("Sign in to TeleFlip first — the link will open after login.")
+                    dialog.setPositiveButton("OK", null)
+                    dialog.show()
+                } else {
+                    featureMenus.openTelegramLink(uri.toString())
+                }
+            }
+            DeepLinkDestination.Other -> Unit
+        }
+    }
+
+    // Opens a held Telegram deep link once the user is signed in and
+    // past the lock screen. Called from the Ready observer and the
+    // passcode-unlock path, next to maybeOpenPendingShare().
+    private fun maybeOpenPendingTelegramLink() {
+        val pending = pendingTelegramLink ?: return
+        if (PasscodeManager.isLocked(this)) return
+        if (telegramManager.authState.value !is AuthState.Ready) return
+        pendingTelegramLink = null
+        featureMenus.openTelegramLink(pending)
     }
 
     // Share-menu entry (1.1.0 scope, bug (g), spec §2b). Called from
@@ -794,11 +840,7 @@ class MainActivity : AppCompatActivity() {
 
         pendingTargetChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
 
-        intent?.data?.let { uri ->
-            if (uri.scheme == "tg" || uri.host == "t.me" || uri.host == "telegram.me") {
-                telegramManager.handleDeepLinkProxy(uri)
-            }
-        }
+        intent?.data?.let { uri -> handleTelegramDeepLink(uri) }
 
         val hadPendingChatTarget = pendingTargetChatId != 0L
         if (PasscodeManager.isLocked(this)) {
@@ -839,11 +881,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         handleDeepLinkIntent(intent)
         handleShareIntent(intent)
-        intent?.data?.let { uri ->
-            if (uri.scheme == "tg" || uri.host == "t.me" || uri.host == "telegram.me") {
-                telegramManager.handleDeepLinkProxy(uri)
-            }
-        }
+        intent?.data?.let { uri -> handleTelegramDeepLink(uri) }
         val targetOpenChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
         if (targetOpenChatId != 0L) {
             pendingTargetChatId = targetOpenChatId
@@ -1018,6 +1056,7 @@ class MainActivity : AppCompatActivity() {
                             maybeOfferQueuedReports()
                         }
                         maybeOpenPendingShare()
+                        maybeOpenPendingTelegramLink()
                     }
                 }
             }
@@ -4800,6 +4839,7 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
             maybeOpenPendingShare()
+            maybeOpenPendingTelegramLink()
             if (pendingTargetChatId != 0L) {
                 val targetId = pendingTargetChatId
                 pendingTargetChatId = 0L
