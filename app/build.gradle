@@ -99,9 +99,9 @@ dependencies {
     implementation 'io.github.tdlib-android:ktx:0.1.3'
 
     // Coil image loading library
-    implementation 'io.coil-kt:coil:2.6.0'
-    implementation 'io.coil-kt:coil-gif:2.6.0'
-    implementation 'io.coil-kt:coil-video:2.6.0'
+    implementation 'io.coil-kt:coil:2.7.0'
+    implementation 'io.coil-kt:coil-gif:2.7.0'
+    implementation 'io.coil-kt:coil-video:2.7.0'
     implementation 'com.airbnb.android:lottie:6.4.1'
 
     // ZXing QR code generation library
