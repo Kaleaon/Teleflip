@@ -1,0 +1,230 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.browser
+
+import java.io.File
+import java.io.IOException
+import java.net.URLDecoder
+
+/**
+ * Browser download decisions (standards gap WEB-01): the in-app
+ * WebView had no download handling at all — tapping a file link did
+ * nothing, and a half-fetched file on Joe's connection could never
+ * resume.
+ *
+ * This file is the pure half: it derives a safe filename from the
+ * download's Content-Disposition / URL / MIME type, and picks the
+ * target file in the download folder. The byte-moving reuses
+ * [com.teleflip.app.update.UpdateDownloader], which already speaks
+ * HTTP Range resume with progress and Back-cancel — the browser
+ * passes it a browser URL validator and the label "Download" so its
+ * plain-language reasons read right for a file that is not an update.
+ *
+ * Resume rule: a target file is resumed only when its sidecar
+ * (`<name>.download`, two lines — URL and advertised size) names
+ * this exact download. A same-named file from another URL, or one
+ * whose sidecar is missing, is never resumed into — the download
+ * takes `<name> (1).ext` instead, so a resumed file can never be a
+ * hybrid of two different files. A re-tap of the same link after a
+ * finished download hits the matching sidecar and the downloader's
+ * 416 path, and reports the file as already downloaded.
+ *
+ * Pure JVM: no `android.*` imports, so it runs in plain JUnit.
+ */
+object BrowserDownload {
+    /** Sidecar suffix recording which download a partial file belongs to. */
+    const val IDENTITY_SUFFIX = ".download"
+
+    /** Longest filename handed to the filesystem (extension preserved). */
+    const val MAX_FILENAME_LENGTH = 100
+
+    /** A URL may be downloaded when the allow-list loads it in-page. */
+    fun isDownloadable(url: String): Boolean = BrowserUrlPolicy.actionFor(url) == BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW
+
+    /**
+     * The filename for a download: the Content-Disposition filename
+     * when the server offers one, else the URL's last path segment,
+     * else `download` with the MIME type's extension. Illegal
+     * characters are replaced and the name is capped, so a hostile
+     * header can never smuggle a path or an over-long name through.
+     */
+    fun filenameFor(
+        url: String,
+        contentDisposition: String?,
+        mimeType: String?,
+    ): String {
+        val raw =
+            contentDisposition?.let { filenameFromContentDisposition(it) }
+                ?: filenameFromUrl(url)
+                ?: "download"
+        val sanitized = sanitizeFilename(raw).ifBlank { "download" }
+        return ensureExtension(sanitized, mimeType)
+    }
+
+    /**
+     * The file this download writes to: `filename` in `directory`
+     * when it is free, the same file when its sidecar names this
+     * exact download (resume), or the first free `<name> (n).ext`
+     * when the name is taken by another download. The chosen target's
+     * sidecar is written, so a later tap can resume it.
+     */
+    fun resolveTarget(
+        directory: File,
+        filename: String,
+        url: String,
+        contentLength: Long,
+    ): File {
+        var candidate = File(directory, filename)
+        var attempt = 0
+        while (true) {
+            if (!candidate.exists()) {
+                writeIdentity(candidate, url, contentLength)
+                return candidate
+            }
+            val identity = readIdentity(candidate)
+            if (identity != null && identity.first == url && identity.second == contentLength) {
+                return candidate
+            }
+            attempt++
+            candidate = File(directory, numberedName(filename, attempt))
+        }
+    }
+
+    /** The sidecar that records which download a file belongs to. */
+    fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, targetFile.name + IDENTITY_SUFFIX)
+
+    /**
+     * The (URL, advertised size) a file's sidecar records, or null
+     * when there is no sidecar or it is unreadable. Size -1 means the
+     * server never stated a length.
+     */
+    fun readIdentity(targetFile: File): Pair<String, Long>? {
+        val identity = identityFileFor(targetFile)
+        if (!identity.exists()) return null
+        val lines =
+            try {
+                identity.readLines()
+            } catch (_: IOException) {
+                return null
+            }
+        if (lines.size < 2) return null
+        val size = lines[1].toLongOrNull() ?: return null
+        return lines[0] to size
+    }
+
+    /** The extension for a MIME type, or "" when it is not a known type. */
+    fun mimeExtension(mimeType: String?): String {
+        val normalized =
+            mimeType
+                ?.trim()
+                ?.lowercase()
+                ?.substringBefore(';')
+                ?.trim() ?: return ""
+        return when (normalized) {
+            "application/pdf" -> "pdf"
+            "image/jpeg" -> "jpg"
+            "image/png" -> "png"
+            "image/gif" -> "gif"
+            "image/webp" -> "webp"
+            "audio/mpeg" -> "mp3"
+            "audio/ogg" -> "ogg"
+            "video/mp4" -> "mp4"
+            "video/webm" -> "webm"
+            "application/zip" -> "zip"
+            "application/vnd.android.package-archive" -> "apk"
+            "text/plain" -> "txt"
+            "text/html" -> "html"
+            "application/json" -> "json"
+            else -> ""
+        }
+    }
+
+    private fun writeIdentity(
+        targetFile: File,
+        url: String,
+        contentLength: Long,
+    ) {
+        try {
+            targetFile.parentFile?.mkdirs()
+            identityFileFor(targetFile).writeText("$url\n$contentLength")
+        } catch (_: IOException) {
+            // Best-effort: without the sidecar the download still
+            // runs, it just cannot resume on the next tap.
+        }
+    }
+
+    private fun filenameFromContentDisposition(header: String): String? {
+        // RFC 5987 first: filename*=UTF-8''%encoded — the encoded
+        // part follows the second single quote.
+        val extended =
+            Regex("filename\\*\\s*=\\s*([^;]+)")
+                .find(header)
+                ?.groupValues
+                ?.get(1)
+                ?.trim()
+        if (extended != null) {
+            val encoded = extended.substringAfter("''", missingDelimiterValue = extended)
+            return decodeQuietly(encoded)?.takeIf { it.isNotBlank() }
+        }
+        val quoted = Regex("filename\\s*=\\s*\"([^\"]*)\"").find(header)?.groupValues?.get(1)
+        if (quoted != null) return quoted.takeIf { it.isNotBlank() }
+        val bare = Regex("filename\\s*=\\s*([^;\\s]+)").find(header)?.groupValues?.get(1)
+        return bare?.takeIf { it.isNotBlank() }
+    }
+
+    private fun filenameFromUrl(url: String): String? {
+        val withoutQuery = url.substringBefore('?').substringBefore('#')
+        val segment = withoutQuery.substringAfterLast('/').trim()
+        if (segment.isBlank()) return null
+        return decodeQuietly(segment)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun decodeQuietly(value: String): String? =
+        try {
+            URLDecoder.decode(value, "UTF-8")
+        } catch (_: IllegalArgumentException) {
+            value
+        }
+
+    private fun sanitizeFilename(raw: String): String {
+        val cleaned =
+            raw
+                .map { ch ->
+                    if (ch in "/\\:*?\"<>|" || ch.code < 0x20) '_' else ch
+                }.joinToString("")
+                .trim()
+                .trim('.')
+        if (cleaned.length <= MAX_FILENAME_LENGTH) return cleaned
+        val dot = cleaned.lastIndexOf('.')
+        if (dot <= 0 || cleaned.length - dot > 10) return cleaned.take(MAX_FILENAME_LENGTH)
+        val stem = cleaned.take(MAX_FILENAME_LENGTH - (cleaned.length - dot))
+        return stem + cleaned.substring(dot)
+    }
+
+    private fun ensureExtension(
+        base: String,
+        mimeType: String?,
+    ): String {
+        val dot = base.lastIndexOf('.')
+        val hasExtension =
+            dot > 0 &&
+                dot < base.length - 1 &&
+                base.length - dot - 1 <= 6 &&
+                base.substring(dot + 1).all { it.isLetterOrDigit() }
+        if (hasExtension) return base
+        val extension = mimeExtension(mimeType)
+        return if (extension.isEmpty()) base else "$base.$extension"
+    }
+
+    private fun numberedName(
+        filename: String,
+        attempt: Int,
+    ): String {
+        val dot = filename.lastIndexOf('.')
+        return if (dot > 0) {
+            "${filename.substring(0, dot)} ($attempt)${filename.substring(dot)}"
+        } else {
+            "$filename ($attempt)"
+        }
+    }
+}

@@ -18,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.storage.BrowserStorage
+import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
@@ -26,6 +28,8 @@ import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.StatusMessageDispatcher
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.update.UpdateDownloadResult
+import com.teleflip.app.update.UpdateDownloader
 
 /**
  * Keypad-driven in-app browser (Phase 1 skeleton).
@@ -42,7 +46,11 @@ import com.teleflip.app.ui.ThemeApplier
  * Phase 1 loads a hardcoded test page (or the URL in [EXTRA_URL]); Phase 2a
  * wires chat-message links in through that extra. Phase 2b adds bookmarks
  * and history (see [com.teleflip.app.storage.BrowserStorage]) from the LSK
- * menu. There are still no downloads yet.
+ * menu. Downloads (WEB-01) run through the WebView's DownloadListener:
+ * a keypad confirm, then the resumable downloader into the public
+ * Downloads folder (or the SD card's, per the storage switch), with
+ * progress in the title bar and Back to cancel — a cancelled or
+ * interrupted download resumes from its partial file on the next tap.
  */
 class BrowserActivity : AppCompatActivity() {
     private lateinit var webViewContainer: FrameLayout
@@ -56,6 +64,14 @@ class BrowserActivity : AppCompatActivity() {
     private val controller = DpadWebViewController()
     private var readerMode = false
     private var currentTitle = ""
+
+    /** Name of the file currently downloading, or null when idle. */
+    private var downloadingFileName: String? = null
+
+    /** Set by Back (or destroy) to stop the download thread; the partial is kept for resume. */
+    @Volatile
+    private var downloadCancelled = false
+    private var downloadThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Stored theme BEFORE super.onCreate(), or the window keeps
@@ -111,6 +127,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // Stop the download thread promptly; the partial file is kept,
+        // so the next tap of the same link resumes it.
+        downloadCancelled = true
         if (::webView.isInitialized) {
             webViewContainer.removeView(webView)
             webView.destroy()
@@ -224,6 +243,9 @@ class BrowserActivity : AppCompatActivity() {
                     BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, currentTitle)
                 }
             }
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
+            onBrowserDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength)
+        }
     }
 
     private fun setupAddressBar() {
@@ -266,6 +288,126 @@ class BrowserActivity : AppCompatActivity() {
         } catch (_: Exception) {
             StatusMessageDispatcher.showStatus(this, "No app can open this link", isError = true)
         }
+    }
+
+    /**
+     * A file link was tapped (WEB-01). Non-downloadable URLs are
+     * refused, and a second download while one is running is refused
+     * too — one download at a time keeps the progress bar and the
+     * Back-to-cancel rule unambiguous on a keypad. Otherwise Joe
+     * confirms the filename (with its size when the server states
+     * one) before anything is fetched.
+     */
+    private fun onBrowserDownloadStart(
+        url: String,
+        userAgent: String,
+        contentDisposition: String?,
+        mimeType: String?,
+        contentLength: Long,
+    ) {
+        if (!BrowserDownload.isDownloadable(url)) {
+            StatusMessageDispatcher.showStatus(
+                this,
+                "Unsupported link type",
+                isError = true,
+            )
+            return
+        }
+        if (downloadingFileName != null) {
+            StatusMessageDispatcher.showStatus(
+                this,
+                getString(R.string.browser_download_busy),
+                isError = true,
+            )
+            return
+        }
+        val filename = BrowserDownload.filenameFor(url, contentDisposition, mimeType)
+        val sizeLabel =
+            if (contentLength > 0) " (${StorageManager.formatStorageSize(contentLength)})" else ""
+        val options =
+            listOf(
+                MenuOption(1, getString(R.string.browser_download)) {
+                    startBrowserDownload(url, userAgent, filename, contentLength)
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            getString(R.string.browser_download_confirm, filename + sizeLabel),
+            options,
+        ).show()
+    }
+
+    /**
+     * Runs the download off the UI thread (Joe-reported 1.0.7 bug
+     * (c) froze the app on a main-thread download — never again):
+     * the resumable downloader streams with Range resume into the
+     * public Downloads folder (or the SD card's, per the storage
+     * switch), progress lands in the title bar, and Back cancels
+     * via [downloadCancelled]. The partial file is kept on cancel,
+     * failure and short streams alike, so the next tap resumes it.
+     */
+    private fun startBrowserDownload(
+        url: String,
+        userAgent: String,
+        filename: String,
+        contentLength: Long,
+    ) {
+        val directory = StorageManager.getDownloadDirectory(this)
+        val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
+        downloadingFileName = target.name
+        downloadCancelled = false
+        downloadThread =
+            Thread {
+                val result =
+                    UpdateDownloader.download(
+                        url,
+                        target,
+                        onProgress = { progress ->
+                            runOnUiThread {
+                                if (!isDestroyed && !isFinishing) {
+                                    val label =
+                                        DownloadProgressFormatter.formatDownloadLabel(
+                                            progress.downloadedBytes,
+                                            progress.totalBytes,
+                                        )
+                                    tvProgress.text =
+                                        getString(R.string.browser_download_progress, target.name, label)
+                                }
+                            }
+                        },
+                        isCancelled = { downloadCancelled },
+                        urlValidator = { BrowserDownload.isDownloadable(it) },
+                        userAgent = userAgent.ifBlank { "TeleFlip" },
+                        label = "Download",
+                    )
+                runOnUiThread {
+                    downloadingFileName = null
+                    downloadThread = null
+                    tvProgress.text = ""
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    when (result) {
+                        is UpdateDownloadResult.Success ->
+                            StatusMessageDispatcher.showStatus(
+                                this,
+                                getString(R.string.browser_download_done, target.name),
+                            )
+                        UpdateDownloadResult.Cancelled ->
+                            StatusMessageDispatcher.showStatus(
+                                this,
+                                getString(R.string.browser_download_cancelled),
+                            )
+                        is UpdateDownloadResult.Incomplete ->
+                            StatusMessageDispatcher.showStatus(
+                                this,
+                                getString(R.string.browser_download_incomplete),
+                                isError = true,
+                            )
+                        is UpdateDownloadResult.Failed ->
+                            StatusMessageDispatcher.showStatus(this, result.reason, isError = true)
+                    }
+                }
+            }.also { it.start() }
     }
 
     /**
@@ -435,6 +577,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun handleBack() {
         when {
+            // A download is running: first Back cancels it (the
+            // partial is kept, so the next tap resumes); a second
+            // Back while the cancel is winding down leaves the page
+            // as usual — the thread drops its UI update on destroy.
+            downloadingFileName != null && !downloadCancelled -> {
+                downloadCancelled = true
+                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelling))
+            }
             ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
             ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
             else -> finish()

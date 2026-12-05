@@ -37,6 +37,14 @@
     <string name="browser_history_cleared">History cleared</string>
     <string name="browser_remove_bookmark_title">Remove a bookmark</string>
     <string name="browser_clear_history_confirm">Clear history?</string>
+    <string name="browser_download">Download</string>
+    <string name="browser_download_confirm">Download %1$s?</string>
+    <string name="browser_download_busy">A download is already running</string>
+    <string name="browser_download_progress">Downloading %1$s — %2$s</string>
+    <string name="browser_download_done">Downloaded %1$s</string>
+    <string name="browser_download_cancelling">Cancelling download…</string>
+    <string name="browser_download_cancelled">Download cancelled — tap the link again to resume</string>
+    <string name="browser_download_incomplete">Download stopped short — tap the link again to resume</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

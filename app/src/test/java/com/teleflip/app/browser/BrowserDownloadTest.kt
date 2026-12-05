@@ -1,0 +1,231 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.browser
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * Plain-JUnit tests for [BrowserDownload] (standards gap WEB-01):
+ * filename derivation, target selection with resume identity, and the
+ * download allow-list. No network is used: the downloader itself is
+ * covered by UpdateDownloaderTest against stub connections.
+ */
+class BrowserDownloadTest {
+    private lateinit var tempDir: File
+
+    @Before
+    fun setUp() {
+        tempDir = Files.createTempDirectory("browser-download-test").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun testContentDispositionFilenameWinsOverUrl() {
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/download?id=7",
+                "attachment; filename=\"report.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testContentDispositionBareFilename() {
+        assertEquals(
+            "notes.txt",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=notes.txt",
+                "text/plain",
+            ),
+        )
+    }
+
+    @Test
+    fun testContentDispositionRfc5987Decoded() {
+        assertEquals(
+            "réport.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''r%C3%A9port.pdf",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testUrlSegmentUsedWhenNoHeader() {
+        assertEquals(
+            "photo.jpg",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/photo.jpg?token=abc#frag",
+                null,
+                "image/jpeg",
+            ),
+        )
+    }
+
+    @Test
+    fun testUrlSegmentPercentDecoded() {
+        assertEquals(
+            "my file.zip",
+            BrowserDownload.filenameFor(
+                "https://example.com/my%20file.zip",
+                null,
+                "application/zip",
+            ),
+        )
+    }
+
+    @Test
+    fun testBareNameGainsMimeExtension() {
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com/", null, "application/pdf"),
+        )
+        assertEquals(
+            "download",
+            BrowserDownload.filenameFor("https://example.com/", null, "application/octet-stream"),
+        )
+    }
+
+    @Test
+    fun testExistingExtensionIsKept() {
+        assertEquals(
+            "song.mp3",
+            BrowserDownload.filenameFor("https://example.com/song.mp3", null, "audio/ogg"),
+        )
+    }
+
+    @Test
+    fun testPathTraversalSanitized() {
+        assertEquals(
+            "_secret.txt",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"../secret.txt\"",
+                "text/plain",
+            ),
+        )
+        assertEquals(
+            "a_b_c_d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a/b\\c:d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testLongNameCappedWithExtensionPreserved() {
+        val longName = "a".repeat(150) + ".pdf"
+        val filename = BrowserDownload.filenameFor("https://example.com/$longName", null, "application/pdf")
+        assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, filename.length)
+        assertTrue(filename.endsWith(".pdf"))
+    }
+
+    @Test
+    fun testResolveTargetFreeNameWritesIdentity() {
+        val target =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        assertEquals(File(tempDir, "report.pdf"), target)
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            BrowserDownload.readIdentity(target),
+        )
+    }
+
+    @Test
+    fun testResolveTargetResumesMatchingPartial() {
+        val target =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        target.writeBytes(ByteArray(100))
+        val resumed =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        assertEquals(target, resumed)
+    }
+
+    @Test
+    fun testResolveTargetDedupsOnDifferentUrl() {
+        val first =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://a.example/report.pdf", 1024L)
+        first.writeBytes(ByteArray(10))
+        val second =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://b.example/report.pdf", 1024L)
+        assertEquals(File(tempDir, "report (1).pdf"), second)
+        assertEquals(
+            "https://b.example/report.pdf" to 1024L,
+            BrowserDownload.readIdentity(second),
+        )
+    }
+
+    @Test
+    fun testResolveTargetDedupsOnDifferentSize() {
+        BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        File(tempDir, "report.pdf").writeBytes(ByteArray(10))
+        val second =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 2048L)
+        assertEquals(File(tempDir, "report (1).pdf"), second)
+    }
+
+    @Test
+    fun testResolveTargetDedupsWithoutSidecar() {
+        File(tempDir, "report.pdf").writeBytes(ByteArray(10))
+        val target =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        assertEquals(File(tempDir, "report (1).pdf"), target)
+    }
+
+    @Test
+    fun testResolveTargetIncrementsPastTakenNames() {
+        BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://a.example/report.pdf", 1L)
+        File(tempDir, "report.pdf").writeBytes(ByteArray(1))
+        BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://b.example/report.pdf", 2L)
+        File(tempDir, "report (1).pdf").writeBytes(ByteArray(2))
+        val third =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://c.example/report.pdf", 3L)
+        assertEquals(File(tempDir, "report (2).pdf"), third)
+    }
+
+    @Test
+    fun testReadIdentityNullWithoutSidecar() {
+        val target = File(tempDir, "report.pdf")
+        target.writeBytes(ByteArray(10))
+        assertNull(BrowserDownload.readIdentity(target))
+    }
+
+    @Test
+    fun testIsDownloadableFollowsAllowList() {
+        assertTrue(BrowserDownload.isDownloadable("https://example.com/file.pdf"))
+        assertTrue(BrowserDownload.isDownloadable("http://example.com/file.pdf"))
+        assertFalse(BrowserDownload.isDownloadable("tel:+13095551234"))
+        assertFalse(BrowserDownload.isDownloadable("file:///sdcard/secret.txt"))
+        assertFalse(BrowserDownload.isDownloadable("javascript:alert(1)"))
+    }
+
+    @Test
+    fun testMimeExtensionKnownTypes() {
+        assertEquals("pdf", BrowserDownload.mimeExtension("application/pdf"))
+        assertEquals("jpg", BrowserDownload.mimeExtension("image/jpeg"))
+        assertEquals("mp3", BrowserDownload.mimeExtension("audio/mpeg"))
+        assertEquals("apk", BrowserDownload.mimeExtension("application/vnd.android.package-archive"))
+        assertEquals("", BrowserDownload.mimeExtension("application/octet-stream"))
+        assertEquals("", BrowserDownload.mimeExtension(null))
+        assertEquals("png", BrowserDownload.mimeExtension("image/png; charset=utf-8"))
+    }
+}

@@ -10,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -114,6 +115,59 @@ class UpdateDownloaderTest {
         val failed = result as UpdateDownloadResult.Failed
         assertTrue(failed.reason.contains("404"))
         assertTrue(!target.exists())
+    }
+
+    @Test
+    fun customLabelNamesTheFailure() {
+        val target = File(tempDir, "file.bin")
+        val result =
+            UpdateDownloader.download(
+                apkUrl = "$BASE_URL/file.bin",
+                targetFile = target,
+                urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                connectionFactory = { throw IOException("boom") },
+                label = "Download",
+            )
+        val failed = result as UpdateDownloadResult.Failed
+        assertTrue(failed.reason.startsWith("Download failed:"))
+        assertTrue(!target.exists())
+    }
+
+    @Test
+    fun defaultLabelKeepsUpdaterWording() {
+        val target = File(tempDir, "file.bin")
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/file.bin"),
+                code = HttpURLConnection.HTTP_NOT_FOUND,
+                length = -1L,
+                body = ByteArray(0),
+            )
+        val result = download(target, connection = fake)
+        val failed = result as UpdateDownloadResult.Failed
+        assertTrue(failed.reason.startsWith("Update download failed:"))
+    }
+
+    @Test
+    fun customUserAgentIsSent() {
+        val target = File(tempDir, "file.bin")
+        val fake =
+            FakeHttpURLConnection(
+                url = URL("$BASE_URL/file.bin"),
+                code = HttpURLConnection.HTTP_OK,
+                length = FILE_SIZE.toLong(),
+                body = content,
+            )
+        val result =
+            UpdateDownloader.download(
+                apkUrl = "$BASE_URL/file.bin",
+                targetFile = target,
+                urlValidator = { url -> url.startsWith("$BASE_URL/") },
+                connectionFactory = { fake },
+                userAgent = "TeleFlip browser",
+            )
+        assertTrue(result is UpdateDownloadResult.Success)
+        assertEquals("TeleFlip browser", fake.getRequestProperty("User-Agent"))
     }
 
     @Test
