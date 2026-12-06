@@ -9,14 +9,23 @@ import java.net.URL
  * Outcome of one [ReportHttpSender.send] attempt, mapped from the
  * endpoint's status handling (WIRING §0). The caller — the flush in
  * `AdbReporter`, step 2 — drops the report on [Sent] and
- * [DropTooLarge], and keeps it queued on [KeepQueued].
+ * [DropTooLarge], keeps it queued on [KeepQueued], and keeps it
+ * queued with a local log on [KeepQueuedRejected].
  */
 sealed interface SendResult {
     /** 2xx — stored (includes the duplicate-200: retries are idempotent by design). */
     data object Sent : SendResult
 
-    /** 401 / 422 / 5xx / network error — keep queued, retry on the next flush trigger. */
+    /** 401 / 5xx / network error — keep queued, retry on the next flush trigger. */
     data object KeepQueued : SendResult
+
+    /**
+     * 422 — the server says the report still contains a secret.
+     * Keep queued for a redactor-gap fix to resend later; the
+     * caller logs it locally. Never silently dropped: a 422 means
+     * the redactor has a hole.
+     */
+    data object KeepQueuedRejected : SendResult
 
     /** Still 413 after one truncated retry — drop it; the caller logs it locally. */
     data object DropTooLarge : SendResult
@@ -53,6 +62,9 @@ object ReportHttpSender {
     /** Read timeout for the report POST (the UpdateDownloader value). */
     const val READ_TIMEOUT_MS: Int = 15_000
 
+    /** No `HttpURLConnection` constant exists for 422. */
+    private const val HTTP_UNPROCESSABLE_ENTITY: Int = 422
+
     /** Detail cap on the single truncated retry after a 413. */
     internal const val TRUNCATED_DETAIL_MAX_CHARS: Int = 32_768
 
@@ -82,6 +94,7 @@ object ReportHttpSender {
                         HttpURLConnection.HTTP_ENTITY_TOO_LARGE -> SendResult.DropTooLarge
                         else -> SendResult.KeepQueued
                     }
+                HTTP_UNPROCESSABLE_ENTITY -> SendResult.KeepQueuedRejected
                 else -> SendResult.KeepQueued
             }
         } catch (_: Exception) {

@@ -466,4 +466,60 @@ class AdbReporterTest {
         assertTrue(AdbReporter.dropReport("any-id"))
         assertTrue(!File(tempFolder.root, ReportQueue.QUEUE_FILE_NAME).exists())
     }
+
+    // Auto-send flush (queue item 6, step 2): the synchronous core
+    // walks the real queue oldest-first through a fake sender; the
+    // public no-arg flush runs the same core on the worker thread.
+    @Test
+    fun testFlushQueuedReportsNowSendsOldestFirstAndDrops() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.reportError("C2", "Second", throwable = null)
+        val sent = mutableListOf<String>()
+        AdbReporter.flushQueuedReportsNow(
+            appKey = "test-key",
+            send = { report, _, _ ->
+                sent.add(report.component)
+                SendResult.Sent
+            },
+        )
+        assertEquals(listOf("C1", "C2"), sent)
+        assertTrue(AdbReporter.pendingReports().isEmpty())
+    }
+
+    @Test
+    fun testFlushQueuedReportsNowStopsAtFirstKept() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.reportError("C2", "Second", throwable = null)
+        var calls = 0
+        AdbReporter.flushQueuedReportsNow(
+            appKey = "test-key",
+            send = { _, _, _ ->
+                calls++
+                SendResult.KeepQueued
+            },
+        )
+        assertEquals(1, calls)
+        assertEquals(2, AdbReporter.pendingReportCount())
+    }
+
+    @Test
+    fun testFlushQueuedReportsNowBlankKeyKeepsQueue() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        // Default (real) sender: a blank key is the rollback valve —
+        // no connection is opened, the report stays queued.
+        AdbReporter.flushQueuedReportsNow(appKey = "")
+        assertEquals(1, AdbReporter.pendingReportCount())
+    }
+
+    @Test
+    fun testFlushQueuedReportsNowRejected422LogsLocallyAndKeeps() {
+        AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.flushQueuedReportsNow(
+            appKey = "test-key",
+            send = { _, _, _ -> SendResult.KeepQueuedRejected },
+        )
+        assertEquals(1, AdbReporter.pendingReportCount())
+        val logs = AdbReporter.getRecentLogs(10)
+        assertTrue(logs.any { it.contains("[INFO] [ReportFlush]") && it.contains("422") })
+    }
 }

@@ -318,6 +318,45 @@ object AdbReporter {
             false
         }
 
+    /**
+     * Flushes queued bug reports to the auto-send endpoint (§6) on
+     * the [workerExecutor] background thread — never on the UI
+     * thread, and never from the dying thread on the crash path
+     * (capture enqueues synchronously; the flush is a later
+     * trigger's job, step 3). A blank key or endpoint is a silent
+     * no-op (queue-only). Never throws.
+     */
+    @JvmStatic
+    fun flushQueuedReports() {
+        workerExecutor.execute { flushQueuedReportsNow() }
+    }
+
+    /**
+     * The synchronous flush core, run on [workerExecutor] by
+     * [flushQueuedReports]. The [send] seam and the [appKey] /
+     * [endpoint] defaults exist so tests can drive the real queue
+     * with a fake sender; production callers use the no-arg
+     * [flushQueuedReports]. Never throws.
+     */
+    internal fun flushQueuedReportsNow(
+        appKey: String = BuildConfig.BUG_REPORT_KEY,
+        endpoint: String = ReportHttpSender.DEFAULT_ENDPOINT,
+        send: (BugReport, String, String) -> SendResult = { report, key, ep -> ReportHttpSender.send(report, key, ep) },
+    ) {
+        try {
+            ReportFlusher.flush(
+                pending = { pendingReports() },
+                drop = { id -> dropReport(id) },
+                appKey = appKey,
+                endpoint = endpoint,
+                send = send,
+                log = { message -> reportInfo("ReportFlush", message) },
+            )
+        } catch (_: Exception) {
+            Log.e(TAG, "Failed to flush queued bug reports")
+        }
+    }
+
     private const val BLOCK_SIZE = 4096
 
     /** Log lines attached to a queued report (same as the default tail). */

@@ -131,9 +131,9 @@ class ReportHttpSenderTest {
     }
 
     @Test
-    fun testSend422KeepsQueuedWithoutRetry() {
+    fun testSend422KeepsQueuedRejectedWithoutRetry() {
         val factory = FakeFactory(listOf(HTTP_UNPROCESSABLE_ENTITY))
-        assertEquals(SendResult.KeepQueued, ReportHttpSender.send(report(), "key", connectionFactory = factory::create))
+        assertEquals(SendResult.KeepQueuedRejected, ReportHttpSender.send(report(), "key", connectionFactory = factory::create))
         assertEquals(1, factory.calls)
     }
 

@@ -9,3 +9,8 @@ sdk.dir=/path/to/android-sdk
 # If left blank, you can also configure credentials within the app's Settings screen.
 TELEGRAM_API_ID=0
 TELEGRAM_API_HASH=
+
+# Bug-report auto-send key (queue item 6, Joe's order Dec 6, 2026):
+# write-only ingest key for https://bug-report-endpoint.kalaeon.workers.dev/report.
+# Same key as the Actions secret BUG_REPORT_KEY; blank = reports stay queued on-device.
+BUG_REPORT_KEY=

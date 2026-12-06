@@ -17,6 +17,14 @@ if (rawApiHash.startsWith('"') && rawApiHash.endsWith('"') && rawApiHash.length(
     rawApiHash = rawApiHash.substring(1, rawApiHash.length() - 1)
 }
 
+// Bug-report auto-send key (queue item 6, Joe's order Dec 6, 2026):
+// write-only ingest key for https://bug-report-endpoint.kalaeon.workers.dev/report.
+// Blank = reports stay queued on-device (the rollback valve, WIRING §9).
+def rawBugReportKey = localProperties.getProperty('BUG_REPORT_KEY') ?: System.getenv('BUG_REPORT_KEY') ?: ""
+if (rawBugReportKey.startsWith('"') && rawBugReportKey.endsWith('"') && rawBugReportKey.length() >= 2) {
+    rawBugReportKey = rawBugReportKey.substring(1, rawBugReportKey.length() - 1)
+}
+
 android {
     namespace 'com.teleflip.app'
     compileSdk 36
@@ -30,6 +38,7 @@ android {
 
         buildConfigField "int", "APP_ID", "${rawApiId}"
         buildConfigField "String", "APP_HASH", "\"${rawApiHash}\""
+        buildConfigField "String", "BUG_REPORT_KEY", "\"${rawBugReportKey}\""
 
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a"
