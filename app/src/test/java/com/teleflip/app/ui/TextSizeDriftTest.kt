@@ -26,6 +26,17 @@ import javax.xml.parsers.DocumentBuilderFactory
  * the set is not asserted — it is not silently passing, it is
  * simply not yet fixed. Plain JUnit — no Robolectric — so it runs
  * in the off-Gradle pure suite.
+ *
+ * Step 5 (landed): all 42 layout files are covered — the 14 files
+ * added here hold no line below 13sp, and their only sub-14sp
+ * lines are the eight 13sp lines of the spec's out-of-scope set
+ * (browser progress, export status, translation source, the three
+ * search tabs, the symbol shortcut digit, the update detail).
+ * The 13sp lines stay per spec §1; a 13sp→14sp primary-text
+ * polish (including the search tab labels, which are tappable
+ * choices) is a later pass, not this gap. [allLayoutFilesAreCovered]
+ * pins the coverage itself, so a future layout file cannot slip
+ * in unasserted.
  */
 class TextSizeDriftTest {
     private val androidNs = "http://schemas.android.com/apk/res/android"
@@ -63,6 +74,27 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_passcode_lock.xml",
             "app/src/main/res/layout/view_profile.xml",
             "app/src/main/res/layout/view_settings.xml",
+            // Step 5 adds the last 14 files: activity_browser,
+            // activity_main (no textSize at all), dialog_export_progress,
+            // dialog_mcp_image_description, dialog_mcp_summary,
+            // dialog_mcp_translation, dialog_media_picker,
+            // dialog_option_item, dialog_search, dialog_symbol_item,
+            // dialog_symbols, dialog_update, item_sticker_grid,
+            // layout_softkeys. No line below 13sp in any of them.
+            "app/src/main/res/layout/activity_browser.xml",
+            "app/src/main/res/layout/activity_main.xml",
+            "app/src/main/res/layout/dialog_export_progress.xml",
+            "app/src/main/res/layout/dialog_mcp_image_description.xml",
+            "app/src/main/res/layout/dialog_mcp_summary.xml",
+            "app/src/main/res/layout/dialog_mcp_translation.xml",
+            "app/src/main/res/layout/dialog_media_picker.xml",
+            "app/src/main/res/layout/dialog_option_item.xml",
+            "app/src/main/res/layout/dialog_search.xml",
+            "app/src/main/res/layout/dialog_symbol_item.xml",
+            "app/src/main/res/layout/dialog_symbols.xml",
+            "app/src/main/res/layout/dialog_update.xml",
+            "app/src/main/res/layout/item_sticker_grid.xml",
+            "app/src/main/res/layout/layout_softkeys.xml",
         )
 
     /**
@@ -303,6 +335,29 @@ class TextSizeDriftTest {
                     size >= minimum,
                 )
             }
+        }
+    }
+
+    @Test
+    fun allLayoutFilesAreCovered() {
+        val layoutDir = repoFile("app/src/main/res/layout")
+        val onDisk =
+            layoutDir.listFiles { file -> file.name.endsWith(".xml") }
+                ?.map { "app/src/main/res/layout/${it.name}" }
+                ?.sorted()
+                ?: throw AssertionError("Could not list $layoutDir")
+        assertTrue("No layout files found in $layoutDir", onDisk.isNotEmpty())
+        for (relative in onDisk) {
+            assertTrue(
+                "$relative is not in coveredFiles — add it and fix its sub-14sp lines",
+                relative in coveredFiles,
+            )
+        }
+        for (relative in coveredFiles) {
+            assertTrue(
+                "$relative is in coveredFiles but no longer exists on disk",
+                repoFile(relative).exists(),
+            )
         }
     }
 }
