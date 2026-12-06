@@ -3,10 +3,12 @@
 package com.teleflip.app.telegram
 
 import org.drinkless.tdlib.TdApi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.time.LocalDateTime
@@ -61,55 +63,81 @@ class UserPresenceTest {
                 .epochSecond
         ).toInt()
 
-    private fun timeOf(millis: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+    private var savedLocale: Locale = Locale.getDefault()
+
+    @Before
+    fun pinLocale() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+    }
+
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(savedLocale)
+    }
+
+    private fun timeOf(
+        millis: Long,
+        is24Hour: Boolean,
+    ): String = formatTimeOfDay(millis, is24Hour)
 
     @Test
     fun onlineMapsToOnline() {
-        assertEquals("Online", userStatusText(TdApi.UserStatusOnline(0), nowMillis))
+        assertEquals("Online", userStatusText(TdApi.UserStatusOnline(0), nowMillis, true))
         assertTrue(isUserOnline(TdApi.UserStatusOnline(0)))
     }
 
     @Test
     fun offlineTodayShowsTodayAtTime() {
-        assertEquals("Last seen today at 09:00", userStatusText(TdApi.UserStatusOffline(today0900), nowMillis))
+        assertEquals("Last seen today at 09:00", userStatusText(TdApi.UserStatusOffline(today0900), nowMillis, true))
     }
 
     @Test
     fun offlineYesterdayShowsYesterdayAtTime() {
-        assertEquals("Last seen yesterday at 21:30", userStatusText(TdApi.UserStatusOffline(yesterday2130), nowMillis))
+        assertEquals("Last seen yesterday at 21:30", userStatusText(TdApi.UserStatusOffline(yesterday2130), nowMillis, true))
+    }
+
+    @Test
+    fun offlineTodayTwelveHourShowsAm() {
+        assertEquals("Last seen today at 9:00 AM", userStatusText(TdApi.UserStatusOffline(today0900), nowMillis, false))
+    }
+
+    @Test
+    fun offlineYesterdayTwelveHourShowsPm() {
+        assertEquals("Last seen yesterday at 9:30 PM", userStatusText(TdApi.UserStatusOffline(yesterday2130), nowMillis, false))
     }
 
     @Test
     fun offlineSameYearShowsMonthDayAtTime() {
         val day = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(lastWeek.toLong() * 1000L))
-        val expected = "Last seen $day at ${timeOf(lastWeek.toLong() * 1000L)}"
-        assertEquals(expected, userStatusText(TdApi.UserStatusOffline(lastWeek), nowMillis))
+        val expected = "Last seen $day at ${timeOf(lastWeek.toLong() * 1000L, true)}"
+        assertEquals(expected, userStatusText(TdApi.UserStatusOffline(lastWeek), nowMillis, true))
     }
 
     @Test
     fun offlineOtherYearShowsFullDate() {
         val day = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(lastYear.toLong() * 1000L))
-        val expected = "Last seen $day at ${timeOf(lastYear.toLong() * 1000L)}"
-        assertEquals(expected, userStatusText(TdApi.UserStatusOffline(lastYear), nowMillis))
+        val expected = "Last seen $day at ${timeOf(lastYear.toLong() * 1000L, true)}"
+        assertEquals(expected, userStatusText(TdApi.UserStatusOffline(lastYear), nowMillis, true))
     }
 
     @Test
     fun offlineWithNoTimestampIsJustOffline() {
-        assertEquals("Offline", userStatusText(TdApi.UserStatusOffline(0), nowMillis))
+        assertEquals("Offline", userStatusText(TdApi.UserStatusOffline(0), nowMillis, true))
         assertFalse(isUserOnline(TdApi.UserStatusOffline(today0900)))
         assertNull(lastSeenMillis(TdApi.UserStatusOnline(0)))
     }
 
     @Test
     fun coarseStatusesKeepTheirLabels() {
-        assertEquals("Last seen recently", userStatusText(TdApi.UserStatusRecently(false), nowMillis))
-        assertEquals("Last seen within a week", userStatusText(TdApi.UserStatusLastWeek(false), nowMillis))
-        assertEquals("Last seen within a month", userStatusText(TdApi.UserStatusLastMonth(false), nowMillis))
+        assertEquals("Last seen recently", userStatusText(TdApi.UserStatusRecently(false), nowMillis, true))
+        assertEquals("Last seen within a week", userStatusText(TdApi.UserStatusLastWeek(false), nowMillis, true))
+        assertEquals("Last seen within a month", userStatusText(TdApi.UserStatusLastMonth(false), nowMillis, true))
     }
 
     @Test
     fun nullStatusIsOffline() {
-        assertEquals("Offline", userStatusText(null, nowMillis))
+        assertEquals("Offline", userStatusText(null, nowMillis, true))
         assertFalse(isUserOnline(null))
         assertNull(lastSeenMillis(null))
     }
@@ -123,8 +151,8 @@ class UserPresenceTest {
     @Test
     fun formatLastSeenMillisMatchesSecondsForm() {
         assertEquals(
-            formatLastSeen(today0900, nowMillis),
-            formatLastSeenMillis(today0900.toLong() * 1000L, nowMillis),
+            formatLastSeen(today0900, nowMillis, true),
+            formatLastSeenMillis(today0900.toLong() * 1000L, nowMillis, true),
         )
     }
 }

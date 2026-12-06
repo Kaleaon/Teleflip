@@ -18,6 +18,7 @@ import android.provider.OpenableColumns
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.text.InputType
+import android.text.format.DateFormat
 import android.util.Log
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -2144,7 +2145,7 @@ class MainActivity : AppCompatActivity() {
     private fun conversationStatusText(chat: ChatModel): String {
         if (chat.chatType != ChatType.DIRECT) return ""
         val userId = telegramManager.getDirectChatUserId(chat.id) ?: return ""
-        return telegramManager.getUserStatus(userId)?.let { userStatusText(it) } ?: ""
+        return telegramManager.getUserStatus(userId)?.let { userStatusText(it, is24Hour = DateFormat.is24HourFormat(this)) } ?: ""
     }
 
     /**
@@ -2162,7 +2163,7 @@ class MainActivity : AppCompatActivity() {
                 telegramManager.userStatuses.collect { statuses ->
                     val status = statuses[userId] ?: return@collect
                     if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
-                        tvConvSubtitle?.text = userStatusText(status)
+                        tvConvSubtitle?.text = userStatusText(status, is24Hour = DateFormat.is24HourFormat(this@MainActivity))
                     }
                 }
             }
@@ -4464,7 +4465,7 @@ class MainActivity : AppCompatActivity() {
                 val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
                 val lastSeenSuffix =
                     if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis)}"
+                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(this))}"
                     } else {
                         ""
                     }

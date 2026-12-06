@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.teleflip.app.calls.AndroidCallAudioSession
@@ -73,8 +74,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -3054,7 +3053,7 @@ class TelegramManager(
                             id = chatObj.id,
                             title = chatObj.title.ifBlank { trimmed },
                             lastMessage = if (isChannel) "Channel created" else "Group created",
-                            time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()),
+                            time = formatTime(System.currentTimeMillis()),
                             unreadCount = 0,
                             chatType = if (isChannel) ChatType.CHANNEL else ChatType.GROUP,
                             avatarLetters = letters,
@@ -5007,7 +5006,7 @@ class TelegramManager(
                     if (userObj != null) {
                         username = userObj.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" } ?: ""
                         phone = userObj.phoneNumber ?: ""
-                        statusText = userStatusText(userObj.status)
+                        statusText = userStatusText(userObj.status, is24Hour = DateFormat.is24HourFormat(context))
                     }
                     bio = fullInfo?.bio?.text ?: ""
                 } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
@@ -7128,10 +7127,7 @@ class TelegramManager(
         }
     }
 
-    private fun formatTime(millis: Long): String {
-        val df = SimpleDateFormat("HH:mm", Locale.getDefault())
-        return df.format(Date(millis))
-    }
+    private fun formatTime(millis: Long): String = formatTimeOfDay(millis, DateFormat.is24HourFormat(context))
 
     var activeProxyId: Int = 0
 
