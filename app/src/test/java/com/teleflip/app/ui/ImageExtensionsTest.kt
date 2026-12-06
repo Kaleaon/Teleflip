@@ -141,6 +141,51 @@ class ImageExtensionsTest {
     }
 
     @Test
+    fun loadMediaFromFile_withValidPath_showsImage() {
+        imageView.loadMediaFromFile(sampleImagePath)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.VISIBLE, imageView.visibility)
+        assertNotNull(imageView.drawable)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun loadMediaFromFile_withCorruptedPath_keepsVisibleAndShowsPlaceholder() {
+        val corruptedFile = tempFolder.newFile("corrupted.png")
+        corruptedFile.writeText("Not an image content")
+        org.robolectric.shadows.ShadowBitmapFactory.provideWidthAndHeightHints(corruptedFile.absolutePath, -1, -1)
+
+        imageView.loadMediaFromFile(corruptedFile.absolutePath, textView)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.VISIBLE, imageView.visibility)
+        assertEquals(View.VISIBLE, textView.visibility)
+        assertEquals(MEDIA_LOAD_FAILED_TEXT, textView.text.toString())
+        assertEquals(MEDIA_LOAD_FAILED_TEXT, imageView.contentDescription.toString())
+    }
+
+    @Test
+    fun loadMediaFromFile_withCorruptedPathAndNoErrorView_keepsVisible() {
+        val corruptedFile = tempFolder.newFile("corrupted-no-label.png")
+        corruptedFile.writeText("invalid image bytes")
+
+        imageView.loadMediaFromFile(corruptedFile.absolutePath)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.VISIBLE, imageView.visibility)
+    }
+
+    @Test
+    fun loadMediaFromFile_withNullPath_hidesImageView() {
+        imageView.loadMediaFromFile(null)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.GONE, imageView.visibility)
+        org.junit.Assert.assertNull(imageView.drawable)
+    }
+
+    @Test
     fun calculateInSampleSize_withLargeImage_calculatesPowerOfTwo() {
         val options =
             android.graphics.BitmapFactory.Options().apply {

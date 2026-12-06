@@ -114,12 +114,27 @@ fun ImageView.loadCircularAvatarOrFallback(
 }
 
 /**
- * Extension function for [ImageView] to load photos, stickers, and animated GIFs safely.
+ * Placeholder shown in the chat row when a photo, sticker, or animated GIF
+ * file is on disk but Coil cannot decode it. The row's Center key opens the
+ * viewer, which re-issues the load from the same file — that is the retry.
  */
-fun ImageView.loadMediaFromFile(path: String?) {
+const val MEDIA_LOAD_FAILED_TEXT = "🖼 Picture — couldn't load · Center to retry"
+
+/**
+ * Extension function for [ImageView] to load photos, stickers, and animated GIFs safely.
+ *
+ * On a decode failure the view is never hidden: it stays visible and the
+ * failure is shown as text in [errorTextView] (when supplied) so the row
+ * explains itself instead of going blank. Pass the row's media label
+ * (MessageAdapter's tvMedia) as [errorTextView]; callers without a label
+ * (the sticker/GIF pickers) leave it null and keep the empty-slot behaviour.
+ */
+fun ImageView.loadMediaFromFile(
+    path: String?,
+    errorTextView: TextView? = null,
+) {
     if (path.isNullOrEmpty()) {
         dispose()
-        setImageDrawable(null)
         setImageDrawable(null)
         visibility = View.GONE
         return
@@ -135,13 +150,21 @@ fun ImageView.loadMediaFromFile(path: String?) {
                     visibility = View.VISIBLE
                 },
                 onError = { _, _ ->
-                    setImageDrawable(null)
-                    visibility = View.GONE
+                    showMediaLoadFailed(errorTextView)
                 },
             )
         }
     } catch (_: Throwable) {
-        setImageDrawable(null)
-        visibility = View.GONE
+        showMediaLoadFailed(errorTextView)
+    }
+}
+
+private fun ImageView.showMediaLoadFailed(errorTextView: TextView?) {
+    setImageDrawable(null)
+    visibility = View.VISIBLE
+    contentDescription = MEDIA_LOAD_FAILED_TEXT
+    errorTextView?.let {
+        it.text = MEDIA_LOAD_FAILED_TEXT
+        it.visibility = View.VISIBLE
     }
 }

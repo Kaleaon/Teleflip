@@ -568,7 +568,7 @@ class MessageAdapter(
 
                 if (!message.mediaFilePath.isNullOrEmpty()) {
                     val resolvedMedia = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, message.mediaFilePath)
-                    ivPhoto.loadMediaFromFile(resolvedMedia)
+                    ivPhoto.loadMediaFromFile(resolvedMedia, tvMedia)
                 } else if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
                     ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
                     ivPhoto.visibility = View.VISIBLE
