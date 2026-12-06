@@ -16,19 +16,21 @@ import javax.xml.parsers.DocumentBuilderFactory
  * The drift test pins what has been fixed so far: step 1 covers
  * the message + chat-list surfaces below, step 2 the media viewer
  * (its scroll-row buttons pinned at 14sp; the weighted control bar
- * is the recorded 13sp exception — see [primaryMinimums]).
- * Steps 3-4 extend [coveredFiles] with the dialog layouts as they
- * land; step 5 (close-out) covers every layout file. A file not
- * yet in the set is not asserted — it is not silently passing, it
- * is simply not yet fixed. Plain JUnit — no Robolectric — so it
- * runs in the off-Gradle pure suite.
+ * is the recorded 13sp exception — see [primaryMinimums]), step 3
+ * the dialogs batch 1 (notification settings, chat export,
+ * export progress, create poll).
+ * Step 4 extends [coveredFiles] with the remaining dialogs and
+ * surfaces as they land; step 5 (close-out) covers every layout
+ * file. A file not yet in the set is not asserted — it is not
+ * silently passing, it is simply not yet fixed. Plain JUnit — no
+ * Robolectric — so it runs in the off-Gradle pure suite.
  */
 class TextSizeDriftTest {
     private val androidNs = "http://schemas.android.com/apk/res/android"
     private val minMetadataSp = 12
     private val minPrimarySp = 14
 
-    /** Layouts whose sub-14sp lines steps 1-2 fixed (spec §2a, §2b). */
+    /** Layouts whose sub-14sp lines steps 1-3 fixed (spec §2a, §2b, §2c). */
     private val coveredFiles =
         listOf(
             "app/src/main/res/layout/view_message_item.xml",
@@ -37,6 +39,10 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_chat_conversation.xml",
             "app/src/main/res/layout/view_search_message_item.xml",
             "app/src/main/res/layout/dialog_media_viewer.xml",
+            "app/src/main/res/layout/dialog_chat_notification_settings.xml",
+            "app/src/main/res/layout/dialog_chat_export.xml",
+            "app/src/main/res/layout/dialog_chat_export_progress.xml",
+            "app/src/main/res/layout/dialog_create_poll.xml",
         )
 
     /**
@@ -53,6 +59,17 @@ class TextSizeDriftTest {
      * below-12sp test still covers them; the 13sp exception stands
      * until the bar gets a layout change (two rows of four) or the
      * handset check proves the density is mdpi after all.
+     *
+     * Step 3 pins the dialog option rows: the six mute presets plus
+     * the three custom-duration unit buttons plus the sound and
+     * ringtone toggles (notification settings); the seven export
+     * media/storage toggles (chat export); the six poll toggles and
+     * Cancel/Back buttons (create poll). Export progress has no
+     * 14sp pin — its only sub-14sp line is a 12sp status detail.
+     * No 13sp exception was needed in step 3: the mute/unit buttons
+     * sit three-to-a-row in ~84dp cells ("8 HOURS" needs ~63dp at
+     * 14sp, AppCompat all-caps) and every other pinned button is
+     * full-width, so 14sp fits without clipping.
      */
     private val primaryMinimums =
         mapOf(
@@ -68,6 +85,39 @@ class TextSizeDriftTest {
                     "@+id/btn_pan_right" to minPrimarySp,
                     "@+id/btn_reset" to minPrimarySp,
                     "@+id/btn_save" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_chat_notification_settings.xml" to
+                listOf(
+                    "@+id/btn_mute_preset_unmute" to minPrimarySp,
+                    "@+id/btn_mute_preset_1h" to minPrimarySp,
+                    "@+id/btn_mute_preset_8h" to minPrimarySp,
+                    "@+id/btn_mute_preset_2d" to minPrimarySp,
+                    "@+id/btn_mute_preset_forever" to minPrimarySp,
+                    "@+id/btn_mute_preset_custom" to minPrimarySp,
+                    "@+id/btn_unit_minutes" to minPrimarySp,
+                    "@+id/btn_unit_hours" to minPrimarySp,
+                    "@+id/btn_unit_days" to minPrimarySp,
+                    "@+id/btn_toggle_sound_mute" to minPrimarySp,
+                    "@+id/btn_select_ringtone" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_chat_export.xml" to
+                listOf(
+                    "@+id/btn_toggle_text" to minPrimarySp,
+                    "@+id/btn_toggle_photos" to minPrimarySp,
+                    "@+id/btn_toggle_gifs" to minPrimarySp,
+                    "@+id/btn_toggle_videos" to minPrimarySp,
+                    "@+id/btn_toggle_voice" to minPrimarySp,
+                    "@+id/btn_toggle_documents" to minPrimarySp,
+                    "@+id/btn_toggle_storage" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_create_poll.xml" to
+                listOf(
+                    "@+id/btn_poll_cancel" to minPrimarySp,
+                    "@+id/btn_poll_anonymous_toggle" to minPrimarySp,
+                    "@+id/btn_poll_mode_toggle" to minPrimarySp,
+                    "@+id/btn_poll_correct_choice" to minPrimarySp,
+                    "@+id/btn_poll_multiple_answers_toggle" to minPrimarySp,
+                    "@+id/btn_poll_back" to minPrimarySp,
                 ),
         )
 

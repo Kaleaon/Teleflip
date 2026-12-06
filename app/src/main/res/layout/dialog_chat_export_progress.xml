@@ -40,7 +40,7 @@
         android:layout_height="wrap_content"
         android:text="0 messages processed"
         android:textColor="?attr/tfTextSecondary"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:paddingBottom="14dp" />
 
     <Button
