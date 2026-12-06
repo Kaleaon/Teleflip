@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
 import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.browser.BrowserZoomHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,7 +20,12 @@ import org.json.JSONObject
  *
  * Pure list logic lives in [BrowserEntries]; this object is only the
  * prefs read/write + cache layer.
+ *
+ * Prefs facade: one accessor pair per stored key by design — the text
+ * zoom pair is the twelfth function, one over the detekt object
+ * threshold. Splitting the facade would scatter one prefs file.
  */
+@Suppress("TooManyFunctions")
 object BrowserStorage {
     const val MAX_BOOKMARKS = 30
     const val MAX_HISTORY = 50
@@ -50,6 +56,24 @@ object BrowserStorage {
         val list = readEntries(getPrefs(context), PREF_HISTORY)
         cachedHistory = list
         return list
+    }
+
+    /**
+     * Persisted browser text zoom (percent). Sanitized on read, so a
+     * stale or hand-edited value can never produce a weird zoom.
+     */
+    @Synchronized
+    fun getTextZoom(context: Context): Int {
+        val stored = getPrefs(context).getInt(PREF_TEXT_ZOOM, BrowserZoomHelper.DEFAULT_ZOOM)
+        return BrowserZoomHelper.sanitize(stored)
+    }
+
+    @Synchronized
+    fun setTextZoom(
+        context: Context,
+        zoom: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
     }
 
     @Synchronized
@@ -126,6 +150,7 @@ object BrowserStorage {
 private const val PREFS_NAME = "teleflip_browser_prefs"
 private const val PREF_BOOKMARKS = "pref_browser_bookmarks"
 private const val PREF_HISTORY = "pref_browser_history"
+private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

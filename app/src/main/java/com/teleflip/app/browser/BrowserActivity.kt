@@ -68,6 +68,7 @@ class BrowserActivity : AppCompatActivity() {
     private var inputEngine: KeypadInputEngine? = null
     private val controller = DpadWebViewController()
     private lateinit var linkStepper: BrowserLinkStepper
+    private lateinit var zoomController: BrowserZoomController
     private var readerMode = false
     private var currentTitle = ""
 
@@ -178,6 +179,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun setupWebView() {
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition)
+        zoomController = BrowserZoomController(webView, this, ::announce)
         webView.layoutParams =
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -192,6 +194,9 @@ class BrowserActivity : AppCompatActivity() {
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
         }
+        // Persisted text zoom (phase107 zoom keys): restored once per
+        // WebView; textZoom survives reloads and navigations.
+        zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
 
@@ -603,6 +608,8 @@ class BrowserActivity : AppCompatActivity() {
             return true
         }
         when (keyCode) {
+            KeyEvent.KEYCODE_1 -> zoomController.zoomOut()
+            KeyEvent.KEYCODE_3 -> zoomController.zoomIn()
             KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
             KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
         }
@@ -748,6 +755,7 @@ class BrowserActivity : AppCompatActivity() {
                 toggleLinkMode()
             },
         )
+        zoomController.addMenuEntries(options)
         options.add(
             MenuOption(options.size + 1, "✏️ Edit address") {
                 addressBar.text = webView.url ?: ""

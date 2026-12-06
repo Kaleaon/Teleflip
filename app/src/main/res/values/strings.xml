@@ -28,6 +28,7 @@
     <string name="browser_reader_on">Reader mode on</string>
     <string name="browser_reader_off">Reader mode off</string>
     <string name="browser_link_position">Link %1$d of %2$d</string>
+    <string name="browser_zoom_level">Zoom %1$d%%</string>
     <string name="browser_bookmark_added">Bookmark added</string>
     <string name="browser_bookmark_removed">Bookmark removed</string>
     <string name="browser_bookmarks_title">Bookmarks</string>
