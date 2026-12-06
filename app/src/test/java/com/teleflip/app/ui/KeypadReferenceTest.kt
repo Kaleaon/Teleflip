@@ -27,11 +27,16 @@ class KeypadReferenceTest {
         // run from the Gradle module dir (CI: unit tests run with the
         // working directory set to app/, so the repo root is one up),
         // run from the teleflip-webview-mcp root (pure suite), then the
-        // shared worktree fallback.
+        // shared worktree fallback. The robo4151 candidate sits ahead of
+        // chatphoto: the pure suite compiles this test from the robo4151
+        // tree (Dec 5 re-point), and resolving README/layouts from the
+        // stale chatphoto tree (e4fea12) let the Dec 5 zoom README edit
+        // pass locally while CI failed on 94670e1f.
         val tried =
             listOf(
                 File(relative),
                 File("../$relative"),
+                File("scratch/robo4151/$relative"),
                 File("scratch/chatphoto/teleflip/$relative"),
                 File("worktree/teleflip/$relative"),
             )

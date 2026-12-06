@@ -128,10 +128,11 @@ object KeypadReference {
                         Row("D-Pad Center (OK)", "Link-jump mode: open focused link. Address bar focused: Go"),
                         Row(
                             "Left Softkey (LSK)",
-                            "Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Edit address, Add/Remove bookmark, Bookmarks, History, Close)",
+                            "Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, " +
+                                "Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close)",
                         ),
                         Row("Right Softkey (RSK)", "Back (page history first, then close)"),
-                        Row("Keys 1 – 9", "Link-jump mode: jump to link 1–9. Scroll mode: 2 page up, 8 page down"),
+                        Row("Keys 1 – 9", "Link-jump mode: jump to link 1–9. Scroll mode: 1 zoom out, 3 zoom in, 2 page up, 8 page down"),
                         Row(
                             "Key *",
                             "Toggle link-jump mode (WebView focused only; in the address bar * is symbols, as everywhere)",
