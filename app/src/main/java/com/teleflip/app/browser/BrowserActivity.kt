@@ -67,6 +67,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private var inputEngine: KeypadInputEngine? = null
     private val controller = DpadWebViewController()
+    private lateinit var linkStepper: BrowserLinkStepper
     private var readerMode = false
     private var currentTitle = ""
 
@@ -176,6 +177,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun setupWebView() {
         webView = WebView(this)
+        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition)
         webView.layoutParams =
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -575,7 +577,7 @@ class BrowserActivity : AppCompatActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (linkJump) {
-                    stepLink(previous = true)
+                    linkStepper.stepSpatialLink(SpatialDirection.UP)
                 } else if (webView.scrollY <= 0) {
                     focusAddressBar()
                 } else {
@@ -583,13 +585,13 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (linkJump) stepLink(previous = false) else webView.scrollBy(0, pageStep())
+                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.DOWN) else webView.scrollBy(0, pageStep())
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (linkJump) stepLink(previous = true) else webView.scrollBy(-pageStep(), 0)
+                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.LEFT) else webView.scrollBy(-pageStep(), 0)
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (linkJump) stepLink(previous = false) else webView.scrollBy(pageStep(), 0)
+                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.RIGHT) else webView.scrollBy(pageStep(), 0)
             }
         }
         return true
@@ -597,7 +599,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun handleNumberKey(keyCode: Int): Boolean {
         if (controller.mode == BrowserMode.LINK_JUMP) {
-            jumpToLink(keyCode - KeyEvent.KEYCODE_1 + 1)
+            linkStepper.jumpToLink(keyCode - KeyEvent.KEYCODE_1 + 1)
             return true
         }
         when (keyCode) {
@@ -608,27 +610,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun pageStep(): Int = webView.height.coerceAtLeast(1)
-
-    private fun stepLink(previous: Boolean) {
-        val index = if (previous) controller.previousLink() else controller.nextLink()
-        if (index >= 0) {
-            BrowserFocusIndexer.highlight(webView, index)
-            announceLinkPosition(index)
-        }
-    }
-
-    private fun jumpToLink(number: Int) {
-        val index = controller.jumpToLink(number) ?: return
-        BrowserFocusIndexer.highlight(webView, index)
-        announceLinkPosition(index)
-    }
-
-    private fun clickCurrentLink() {
-        val index = controller.currentIndex
-        if (index >= 0) {
-            BrowserFocusIndexer.click(webView, index)
-        }
-    }
 
     private fun toggleLinkMode() {
         val before = controller.mode
@@ -720,7 +701,7 @@ class BrowserActivity : AppCompatActivity() {
                     center = "Open",
                     right = "Back",
                     onLeft = { showBrowserMenu() },
-                    onCenter = { clickCurrentLink() },
+                    onCenter = { linkStepper.clickCurrentLink() },
                     onRight = { handleBack() },
                 )
             }

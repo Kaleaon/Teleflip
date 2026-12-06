@@ -1,0 +1,62 @@
+package com.teleflip.app.browser
+
+import android.webkit.WebView
+
+/**
+ * D-pad link stepping for the in-app browser: DOM-order steps, spatial
+ * steps by rect geometry, number jumps, and opening the current link.
+ *
+ * Lives outside [BrowserActivity] so the Activity stays under detekt's
+ * LargeClass limit: the Activity owns the mode and the announcements,
+ * this class owns the stepping calls. [announcePosition] is the
+ * Activity's "Link N of M" announcement, passed in as a callback.
+ */
+class BrowserLinkStepper(
+    private val controller: DpadWebViewController,
+    private val webView: WebView,
+    private val announcePosition: (Int) -> Unit,
+) {
+    /** Steps to the next/previous link in DOM order (wraps around). */
+    fun stepLink(previous: Boolean) {
+        val index = if (previous) controller.previousLink() else controller.nextLink()
+        if (index >= 0) {
+            BrowserFocusIndexer.highlight(webView, index)
+            announcePosition(index)
+        }
+    }
+
+    /**
+     * Steps to the nearest link in [direction] by rect geometry, falling
+     * back to DOM-order stepping when the rects are unavailable or stale.
+     * Staying put (nothing in that direction) stays silent.
+     */
+    fun stepSpatialLink(direction: SpatialDirection) {
+        val before = controller.currentIndex
+        val stepBackwards = direction == SpatialDirection.UP || direction == SpatialDirection.LEFT
+        BrowserFocusIndexer.rects(webView) { rects ->
+            val index = controller.stepSpatial(rects, direction)
+            if (index < 0) {
+                stepLink(previous = stepBackwards)
+            } else if (index != before) {
+                BrowserFocusIndexer.highlight(webView, index)
+                announcePosition(index)
+            }
+            // else: nothing in that direction — stay put, stay silent.
+        }
+    }
+
+    /** Jumps to the nth visible link (1-based, matching the `1`–`9` key idiom). */
+    fun jumpToLink(number: Int) {
+        val index = controller.jumpToLink(number) ?: return
+        BrowserFocusIndexer.highlight(webView, index)
+        announcePosition(index)
+    }
+
+    /** Clicks the currently highlighted link, if there is one. */
+    fun clickCurrentLink() {
+        val index = controller.currentIndex
+        if (index >= 0) {
+            BrowserFocusIndexer.click(webView, index)
+        }
+    }
+}

@@ -2,6 +2,9 @@ package com.teleflip.app.browser
 
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONTokener
 
 /**
  * The injected JavaScript focus indexer and the Kotlin wrappers around it.
@@ -39,9 +42,16 @@ object BrowserFocusIndexer {
             el.scrollIntoView({ block: 'center' });
             return true;
           }
+          function rects() {
+            return JSON.stringify(items.map(function (el) {
+              var r = el.getBoundingClientRect();
+              return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)];
+            }));
+          }
           return {
             collect: collect,
             highlight: highlight,
+            rects: rects,
             count: function () { return items.length; },
             click: function (i) { var el = items[i]; if (el) { el.click(); return true; } return false; }
           };
@@ -93,6 +103,50 @@ object BrowserFocusIndexer {
         index: Int,
     ) {
         webView.evaluateJavascript("window.__teleflip.highlight($index)", null)
+    }
+
+    /**
+     * Fetches the viewport rects of the collected links, in `collect()` order.
+     * Delivers an empty list when the page has no indexer or the result
+     * cannot be parsed — the caller falls back to DOM-order stepping.
+     */
+    fun rects(
+        webView: WebView,
+        onRects: (List<LinkRect>) -> Unit,
+    ) {
+        webView.evaluateJavascript(
+            "window.__teleflip.rects()",
+            ValueCallback { result -> onRects(parseRects(result)) },
+        )
+    }
+
+    /**
+     * Parses the `evaluateJavascript` result of `rects()`: a JSON-quoted
+     * string holding an array of `[left, top, right, bottom]` quads.
+     * Any failure — null, blank, malformed, or a short quad — yields an
+     * empty list, never a throw out of the callback.
+     */
+    private fun parseRects(result: String?): List<LinkRect> {
+        if (result.isNullOrBlank()) return emptyList()
+        return try {
+            val json =
+                when (val value = JSONTokener(result).nextValue()) {
+                    is String -> value
+                    else -> result.trim()
+                }
+            val array = JSONArray(json)
+            val rects = mutableListOf<LinkRect>()
+            for (i in 0 until array.length()) {
+                val quad = array.optJSONArray(i) ?: return emptyList()
+                if (quad.length() != 4) return emptyList()
+                rects.add(
+                    LinkRect(quad.getInt(0), quad.getInt(1), quad.getInt(2), quad.getInt(3)),
+                )
+            }
+            rects
+        } catch (ignored: JSONException) {
+            emptyList()
+        }
     }
 
     /** Clicks link [index] (follows it, submits it, or focuses its input). */
