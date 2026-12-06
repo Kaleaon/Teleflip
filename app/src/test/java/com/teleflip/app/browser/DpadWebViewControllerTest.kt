@@ -82,4 +82,110 @@ class DpadWebViewControllerTest {
         assertEquals(BrowserMode.SCROLL, controller.mode)
         assertEquals(-1, controller.currentIndex)
     }
+
+    private fun gridRects(): List<LinkRect> {
+        // 3x3 grid, DOM order row-major, 10x10 links on a 20px pitch.
+        return listOf(
+            LinkRect(0, 0, 10, 10),
+            LinkRect(20, 0, 30, 10),
+            LinkRect(40, 0, 50, 10),
+            LinkRect(0, 20, 10, 30),
+            LinkRect(20, 20, 30, 30),
+            LinkRect(40, 20, 50, 30),
+            LinkRect(0, 40, 10, 50),
+            LinkRect(20, 40, 30, 50),
+            LinkRect(40, 40, 50, 50),
+        )
+    }
+
+    private fun centerController(): DpadWebViewController {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(9)
+        controller.jumpToLink(5)
+        return controller
+    }
+
+    @Test
+    fun testLinkRectCenters() {
+        val rect = LinkRect(0, 0, 10, 20)
+        assertEquals(5, rect.centerX)
+        assertEquals(10, rect.centerY)
+    }
+
+    @Test
+    fun testStepSpatialMovesToNearestLinkInEachDirection() {
+        assertEquals(1, centerController().stepSpatial(gridRects(), SpatialDirection.UP))
+        assertEquals(7, centerController().stepSpatial(gridRects(), SpatialDirection.DOWN))
+        assertEquals(3, centerController().stepSpatial(gridRects(), SpatialDirection.LEFT))
+        assertEquals(5, centerController().stepSpatial(gridRects(), SpatialDirection.RIGHT))
+    }
+
+    @Test
+    fun testStepSpatialUpdatesCurrentIndex() {
+        val controller = centerController()
+        assertEquals(1, controller.stepSpatial(gridRects(), SpatialDirection.UP))
+        assertEquals(1, controller.currentIndex)
+        assertEquals(4, controller.stepSpatial(gridRects(), SpatialDirection.DOWN))
+        assertEquals(4, controller.currentIndex)
+    }
+
+    @Test
+    fun testStepSpatialStaysPutAtEdges() {
+        val topLeft = DpadWebViewController()
+        topLeft.onPageLoaded(9)
+        topLeft.jumpToLink(1)
+        assertEquals(0, topLeft.stepSpatial(gridRects(), SpatialDirection.UP))
+        assertEquals(0, topLeft.stepSpatial(gridRects(), SpatialDirection.LEFT))
+        val bottomRight = DpadWebViewController()
+        bottomRight.onPageLoaded(9)
+        bottomRight.jumpToLink(9)
+        assertEquals(8, bottomRight.stepSpatial(gridRects(), SpatialDirection.DOWN))
+        assertEquals(8, bottomRight.stepSpatial(gridRects(), SpatialDirection.RIGHT))
+    }
+
+    @Test
+    fun testStepSpatialPrefersAlignedOverNear() {
+        // Aligned far above (score 40) beats near but far to the side (score 45).
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(3)
+        val rects =
+            listOf(
+                LinkRect(40, 40, 60, 60),
+                LinkRect(40, 0, 60, 20),
+                LinkRect(80, 35, 100, 55),
+            )
+        assertEquals(1, controller.stepSpatial(rects, SpatialDirection.UP))
+    }
+
+    @Test
+    fun testStepSpatialTieBreakGoesToLowerIndex() {
+        // Both candidates score 60; the lower DOM index wins.
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(3)
+        val rects =
+            listOf(
+                LinkRect(40, 40, 60, 60),
+                LinkRect(20, 0, 40, 20),
+                LinkRect(60, 0, 80, 20),
+            )
+        assertEquals(1, controller.stepSpatial(rects, SpatialDirection.UP))
+    }
+
+    @Test
+    fun testStepSpatialGuardsReturnMinusOne() {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(3)
+        assertEquals(-1, controller.stepSpatial(emptyList(), SpatialDirection.UP))
+        assertEquals(-1, controller.stepSpatial(gridRects(), SpatialDirection.UP))
+        assertEquals(0, controller.currentIndex)
+        val fresh = DpadWebViewController()
+        assertEquals(
+            -1,
+            fresh.stepSpatial(
+                listOf(LinkRect(0, 0, 10, 10), LinkRect(20, 0, 30, 10)),
+                SpatialDirection.DOWN,
+            ),
+        )
+        assertEquals(-1, fresh.currentIndex)
+    }
 }

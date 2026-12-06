@@ -1,5 +1,7 @@
 package com.teleflip.app.browser
 
+import kotlin.math.abs
+
 /** Navigation mode of the in-app browser. */
 enum class BrowserMode {
     /** D-pad scrolls the viewport; `2`/`8` page up/down. */
@@ -7,6 +9,21 @@ enum class BrowserMode {
 
     /** D-pad steps deterministically through the page's links. */
     LINK_JUMP,
+}
+
+/** Direction of a spatial link step in link-jump mode. */
+enum class SpatialDirection {
+    /** Towards the link above the current one. */
+    UP,
+
+    /** Towards the link below the current one. */
+    DOWN,
+
+    /** Towards the link to the left of the current one. */
+    LEFT,
+
+    /** Towards the link to the right of the current one. */
+    RIGHT,
 }
 
 /**
@@ -89,5 +106,63 @@ class DpadWebViewController {
         if (number < 1 || number > linkCount) return null
         currentIndex = number - 1
         return currentIndex
+    }
+
+    /**
+     * Steps to the nearest link in [direction], by rect geometry.
+     * Returns the new index, the current index when nothing lies in that
+     * direction, or -1 when the rects are unusable (empty, or stale —
+     * size != linkCount, or no current link). -1 is the caller's signal to
+     * fall back to DOM-order stepping; staying put is never an error.
+     */
+    fun stepSpatial(
+        rects: List<LinkRect>,
+        direction: SpatialDirection,
+    ): Int {
+        if (rects.size != linkCount) return -1
+        if (currentIndex !in rects.indices) return -1
+        val current = rects[currentIndex]
+        var bestIndex = -1
+        var bestScore = Int.MAX_VALUE
+        for (index in rects.indices) {
+            if (index == currentIndex) continue
+            val candidate = rects[index]
+            val deltaX = candidate.centerX - current.centerX
+            val deltaY = candidate.centerY - current.centerY
+            if (!isInDirection(deltaX, deltaY, direction)) continue
+            val score = spatialScore(deltaX, deltaY, direction)
+            if (score < bestScore) {
+                bestScore = score
+                bestIndex = index
+            }
+        }
+        if (bestIndex == -1) return currentIndex
+        currentIndex = bestIndex
+        return bestIndex
+    }
+
+    /** Whether a candidate at this centre offset lies in [direction]. */
+    private fun isInDirection(
+        deltaX: Int,
+        deltaY: Int,
+        direction: SpatialDirection,
+    ): Boolean =
+        when (direction) {
+            SpatialDirection.UP -> deltaY < 0
+            SpatialDirection.DOWN -> deltaY > 0
+            SpatialDirection.LEFT -> deltaX < 0
+            SpatialDirection.RIGHT -> deltaX > 0
+        }
+
+    /** Primary-axis centre distance plus perpendicular-axis centre distance. */
+    private fun spatialScore(
+        deltaX: Int,
+        deltaY: Int,
+        direction: SpatialDirection,
+    ): Int {
+        val vertical = direction == SpatialDirection.UP || direction == SpatialDirection.DOWN
+        val primary = if (vertical) abs(deltaY) else abs(deltaX)
+        val perpendicular = if (vertical) abs(deltaX) else abs(deltaY)
+        return primary + perpendicular
     }
 }
