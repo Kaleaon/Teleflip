@@ -1,0 +1,119 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.media
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ImageBrowserHelperTest {
+    private fun entry(
+        name: String,
+        dateAdded: Long,
+    ) = ImageBrowserHelper.ImageEntry(name, "/sdcard/$name", dateAdded, 1024)
+
+    @Test
+    fun testIsImageFileAcceptsKnownExtensions() {
+        assertTrue(ImageBrowserHelper.isImageFile("photo.jpg"))
+        assertTrue(ImageBrowserHelper.isImageFile("photo.jpeg"))
+        assertTrue(ImageBrowserHelper.isImageFile("photo.png"))
+        assertTrue(ImageBrowserHelper.isImageFile("anim.gif"))
+        assertTrue(ImageBrowserHelper.isImageFile("shot.webp"))
+        assertTrue(ImageBrowserHelper.isImageFile("scan.bmp"))
+    }
+
+    @Test
+    fun testIsImageFileIsCaseInsensitive() {
+        assertTrue(ImageBrowserHelper.isImageFile("PHOTO.JPG"))
+        assertTrue(ImageBrowserHelper.isImageFile("Anim.GIF"))
+    }
+
+    @Test
+    fun testIsImageFileRejectsNonImages() {
+        assertFalse(ImageBrowserHelper.isImageFile("clip.mp4"))
+        assertFalse(ImageBrowserHelper.isImageFile("note.txt"))
+        assertFalse(ImageBrowserHelper.isImageFile("photo"))
+        assertFalse(ImageBrowserHelper.isImageFile("archive.tar.gz"))
+    }
+
+    @Test
+    fun testSortImagesNewestFirst() {
+        val entries = listOf(entry("a.jpg", 3), entry("b.jpg", 1), entry("c.jpg", 2))
+        val sorted = ImageBrowserHelper.sortImages(entries, newestFirst = true)
+        assertEquals(listOf("a.jpg", "c.jpg", "b.jpg"), sorted.map { it.name })
+    }
+
+    @Test
+    fun testSortImagesOldestFirst() {
+        val entries = listOf(entry("a.jpg", 3), entry("b.jpg", 1), entry("c.jpg", 2))
+        val sorted = ImageBrowserHelper.sortImages(entries, newestFirst = false)
+        assertEquals(listOf("b.jpg", "c.jpg", "a.jpg"), sorted.map { it.name })
+    }
+
+    @Test
+    fun testSortImagesKeepsEqualDatesInOrder() {
+        val entries = listOf(entry("a.jpg", 5), entry("b.jpg", 5), entry("c.jpg", 5))
+        val sorted = ImageBrowserHelper.sortImages(entries, newestFirst = true)
+        assertEquals(listOf("a.jpg", "b.jpg", "c.jpg"), sorted.map { it.name })
+    }
+
+    @Test
+    fun testPageReturnsFirstPage() {
+        val entries = (1..5).map { entry("p$it.jpg", it.toLong()) }
+        val page = ImageBrowserHelper.page(entries, 0, 2)
+        assertEquals(listOf("p1.jpg", "p2.jpg"), page.map { it.name })
+    }
+
+    @Test
+    fun testPageReturnsShortLastPage() {
+        val entries = (1..5).map { entry("p$it.jpg", it.toLong()) }
+        val page = ImageBrowserHelper.page(entries, 4, 2)
+        assertEquals(listOf("p5.jpg"), page.map { it.name })
+    }
+
+    @Test
+    fun testPagePastTheEndIsEmpty() {
+        val entries = (1..3).map { entry("p$it.jpg", it.toLong()) }
+        assertTrue(ImageBrowserHelper.page(entries, 3, 2).isEmpty())
+        assertTrue(ImageBrowserHelper.page(entries, 9, 2).isEmpty())
+    }
+
+    @Test
+    fun testPageRejectsBadOffsetOrLimit() {
+        val entries = (1..3).map { entry("p$it.jpg", it.toLong()) }
+        assertTrue(ImageBrowserHelper.page(entries, -1, 2).isEmpty())
+        assertTrue(ImageBrowserHelper.page(entries, 0, 0).isEmpty())
+        assertTrue(ImageBrowserHelper.page(entries, 0, -2).isEmpty())
+    }
+
+    @Test
+    fun testPageSizeConstantIsFifty() {
+        assertEquals(50, ImageBrowserHelper.PAGE_SIZE)
+    }
+
+    @Test
+    fun testStepIndexMovesWithinTheList() {
+        assertEquals(1, ImageBrowserHelper.stepIndex(0, 5, 1))
+        assertEquals(3, ImageBrowserHelper.stepIndex(4, 5, -1))
+    }
+
+    @Test
+    fun testStepIndexStaysPutAtTheEnds() {
+        assertEquals(0, ImageBrowserHelper.stepIndex(0, 5, -1))
+        assertEquals(4, ImageBrowserHelper.stepIndex(4, 5, 1))
+    }
+
+    @Test
+    fun testStepIndexClampsStalePositions() {
+        assertEquals(4, ImageBrowserHelper.stepIndex(9, 5, 0))
+        assertEquals(0, ImageBrowserHelper.stepIndex(-1, 5, -1))
+        assertEquals(0, ImageBrowserHelper.stepIndex(-1, 5, 1))
+    }
+
+    @Test
+    fun testStepIndexEmptyListIsMinusOne() {
+        assertEquals(-1, ImageBrowserHelper.stepIndex(0, 0, 1))
+        assertEquals(-1, ImageBrowserHelper.stepIndex(0, -3, 1))
+    }
+}
