@@ -55,7 +55,7 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 | **D-Pad Center (OK)** | Open selected chat | Send / Open Media / Vote Poll | Zoom Photo / Play-Pause Video | Submit | Link-jump mode: open focused link. Address bar focused: Go | Open picture in viewer |
 | **Left Softkey (LSK)** | Chat Options (New, Pin, Folder, Archive) | Attach / Message Options | Cycle Zoom / Restart Video | Clear / Action | Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Light mode, Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close) | Menu (Source, Sort, Refresh) |
 | **Right Softkey (RSK)** | Exit app | Back to Chat List | Close Viewer | Back | Back (page history first, then close) | Back to Chat List |
-| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Quick menu / Reaction / Poll vote | `2` Zoom In, `8` Out, `5` Reset, `1` Save, `7`/`9` Prev/Next picture (from Pictures) | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `7` light mode, `2` page up, `8` page down | — |
+| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Quick menu / Reaction / Poll vote | `2` Zoom In, `8` Out, `5` Reset photo / Mute video, `1` Save, `7`/`9` Prev/Next picture (from Pictures) | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `7` light mode, `2` page up, `8` page down | — |
 | **Key \*** | — | — | — | Symbols & Emoji picker | Toggle link-jump mode (WebView focused only; in the address bar `*` is symbols, as everywhere) | — |
 | **Key #** | — | — | — | Toggle Case Mode (`Abc`/`abc`/`ABC`/`123`) | — | — |
 | **Call / Green Button** | — | Start Call / Voice Recording | — | — | — | — |

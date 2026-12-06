@@ -104,15 +104,28 @@ class MediaViewerDialog(
     internal var sdkVersion: Int = android.os.Build.VERSION_CODES.M
 
     /**
-     * Injectable audio seam (phase110 step 3, mirrors
-     * `VoicePlayer.audioManager`): tests set this to a mock;
-     * production reads the system service lazily. The viewer
-     * adjusts the music stream only — call audio (`CallTonePlayer`,
-     * `STREAM_VOICE_CALL`) is untouched.
+     * The viewer's audio surface — volume, focus, mute
+     * (phase110 steps 3–4). Lives in [VideoAudioController] so
+     * the dialog stays under the detekt `TooManyFunctions` edge;
+     * the loss callbacks below are the dialog's half of it.
      */
-    internal var audioManager: AudioManager? = null
-    private val activeAudioManager: AudioManager?
-        get() = audioManager ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+    internal val videoAudioController =
+        VideoAudioController(
+            context,
+            onTransientLoss = { if (isVideoPlaying) pauseVideoPlayback() },
+            onFullLoss = { stopVideoForFocusLoss() },
+            onAnnounce = { announce(it) },
+        )
+
+    /**
+     * The step-3 audio seam, forwarded to the controller so the
+     * existing tests keep setting `dialog.audioManager`.
+     */
+    internal var audioManager: AudioManager?
+        get() = videoAudioController.audioManager
+        set(value) {
+            videoAudioController.audioManager = value
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -317,6 +330,7 @@ class MediaViewerDialog(
         vvVideo?.setOnPreparedListener { mp ->
             mediaPlayer = mp
             mp.isLooping = isLoopingGif
+            videoAudioController.requestVideoAudioFocus()
             vvVideo?.start()
             isVideoPlaying = true
             applyPlaybackSpeed()
@@ -334,6 +348,7 @@ class MediaViewerDialog(
             updateProgressUI(currentMs = totalMs, totalMs = totalMs)
             if (!isLoopingGif) {
                 isVideoPlaying = false
+                videoAudioController.abandonVideoAudioFocus()
                 tvZoomBadge?.text = "Ended ■"
                 updateVideoControlsState()
                 val endedDesc = context.getString(R.string.cd_video_state_ended)
@@ -343,6 +358,7 @@ class MediaViewerDialog(
         }
         vvVideo?.setOnErrorListener { _, _, _ ->
             stopProgressTracking()
+            videoAudioController.abandonVideoAudioFocus()
             layoutProgress?.visibility = View.GONE
             isVideoPlaying = false
             updateSoftkeysForVideo()
@@ -504,14 +520,7 @@ class MediaViewerDialog(
     private fun toggleVideoPlayback() {
         val vv = vvVideo ?: return
         if (vv.isPlaying) {
-            vv.pause()
-            isVideoPlaying = false
-            stopProgressTracking()
-            updateProgressUI()
-            tvZoomBadge?.text = "Paused ⏸"
-            val pausedDesc = context.getString(R.string.cd_video_state_paused)
-            ViewCompat.setStateDescription(vv, pausedDesc)
-            updateSoftkeysForVideo()
+            pauseVideoPlayback()
         } else {
             vv.start()
             isVideoPlaying = true
@@ -523,6 +532,43 @@ class MediaViewerDialog(
             updateSoftkeysForVideo()
         }
         updateVideoControlsState()
+    }
+
+    /**
+     * The pause half of [toggleVideoPlayback], pulled out so the
+     * audio-focus listener can pause the same way (phase110 step
+     * 4): same badge, same softkeys, same progress stop.
+     */
+    private fun pauseVideoPlayback() {
+        val vv = vvVideo ?: return
+        vv.pause()
+        isVideoPlaying = false
+        stopProgressTracking()
+        updateProgressUI()
+        tvZoomBadge?.text = "Paused ⏸"
+        val pausedDesc = context.getString(R.string.cd_video_state_paused)
+        ViewCompat.setStateDescription(vv, pausedDesc)
+        updateSoftkeysForVideo()
+    }
+
+    /**
+     * Full focus loss (phase110 step 4): stop the video outright
+     * (another app now owns audio) and give the focus back. The
+     * badge stays "Paused ⏸" — Center re-opens the video, so
+     * from Joe's side it resumes like a pause.
+     */
+    private fun stopVideoForFocusLoss() {
+        try {
+            vvVideo?.stopPlayback()
+        } catch (_: Exception) {
+        }
+        stopProgressTracking()
+        isVideoPlaying = false
+        updateProgressUI()
+        tvZoomBadge?.text = "Paused ⏸"
+        updateVideoControlsState()
+        updateSoftkeysForVideo()
+        videoAudioController.abandonVideoAudioFocus()
     }
 
     private fun updateVideoControlsState() {
@@ -627,30 +673,13 @@ class MediaViewerDialog(
         updateProgressUI(currentMs = target, totalMs = duration)
     }
 
-    /**
-     * Raises (`delta` > 0) or lowers the `STREAM_MUSIC` volume one
-     * system step and announces the new level as a percent
-     * (phase110 step 3). System volume, not an app pref — it
-     * follows the phone everywhere else, and `FLAG_SHOW_UI` shows
-     * the volume panel Joe already knows. No-op without an
-     * `AudioManager` (a dialog shown before the service exists).
-     */
-    internal fun adjustVideoVolume(delta: Int) {
-        val am = activeAudioManager ?: return
-        val direction = if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val percent = if (max > 0) current * 100 / max else 0
-        announce("Volume $percent%")
-    }
-
     override fun onStop() {
         stopProgressTracking()
         try {
             vvVideo?.stopPlayback()
         } catch (_: Exception) {
         }
+        videoAudioController.abandonVideoAudioFocus()
         ivPhoto?.dispose()
         dialogJob.cancelChildren()
         super.onStop()
@@ -730,16 +759,20 @@ class MediaViewerDialog(
                     cyclePlaybackSpeed()
                     return true
                 }
+                keyCode == KeyEvent.KEYCODE_5 -> {
+                    videoAudioController.toggleVideoMute()
+                    return true
+                }
                 SoftkeyUtils.isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_0 -> {
                     restartVideo()
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                    adjustVideoVolume(1)
+                    videoAudioController.adjustVideoVolume(1)
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    adjustVideoVolume(-1)
+                    videoAudioController.adjustVideoVolume(-1)
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_4 -> {

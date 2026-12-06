@@ -90,7 +90,7 @@ object KeypadReference {
                         Row("D-Pad Center (OK)", "Zoom Photo / Play-Pause Video"),
                         Row("Left Softkey (LSK)", "Cycle Zoom / Restart Video"),
                         Row("Right Softkey (RSK)", "Close Viewer"),
-                        Row("Keys 1 – 9", "2 Zoom In, 8 Out, 5 Reset, 1 Save, 7/9 Prev/Next picture (from Pictures)"),
+                        Row("Keys 1 – 9", "2 Zoom In, 8 Out, 5 Reset photo / Mute video, 1 Save, 7/9 Prev/Next picture (from Pictures)"),
                         Row("Key *", null),
                         Row("Key #", null),
                         Row("Call / Green Button", null),
