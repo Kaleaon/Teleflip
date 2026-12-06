@@ -65,6 +65,8 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 
 ## 🛠️ Building & Verification
 
+Gradle is the CI route (`.github/workflows/ci.yml` runs `./gradlew ktlintCheck detekt lintDebug testDebugUnitTest assembleDebug`).
+
 ```bash
 # Run Detekt static code analysis
 ./gradlew detekt
@@ -78,6 +80,31 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 # Build debug APK
 ./gradlew assembleDebug
 ```
+
+### Off-Gradle local route (maintainer VM)
+
+Gradle does not run on the maintainer VM — the daemon never accepts connections there, so Gradle is dropped for local work. The local route runs the same checks with the SDK command-line tools directly:
+
+```bash
+# Ktlint 1.0.1 is the project gate (the 1.5.0 CLI flags pre-existing
+# lines the gate passes, so do not use it to judge a change)
+export JAVA_HOME=~/workspace/tools/jdk21/jdk-21.0.13.1+2
+java -jar ~/workspace/tools/ktlint/ktlint-1.0.1.jar app/src/main/java/...
+
+# Detekt 1.23.8, with the repo config and baseline (always pass the baseline)
+~/workspace/tools/detekt-cli/detekt-cli-1.23.8/bin/detekt-cli \
+  --config config/detekt/detekt.yml --baseline config/detekt/baseline.xml \
+  --input app/src/main/java/...
+
+# Pure-JUnit tests only (Robolectric suites run on CI, not locally)
+~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh
+
+# Full-app compile + APK: the manual SDK pipeline
+# (aapt2 → kotlinc → d8 → zipalign → apksigner) in
+# ~/workspace/teleflip-bridge-kit/manual-build/ (build.sh, package.sh)
+```
+
+The version lives in four places and must be bumped in all of them: `app/build.gradle`, the `aapt2` link flags and the `BuildConfig` heredoc in the manual pipeline's `build.sh`, and the `OUT` name in `package.sh` — then verify the packaged APK's badging (`aapt2 dump badging`) before calling a bump done.
 
 ---
 

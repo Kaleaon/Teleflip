@@ -6,14 +6,24 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
 
 1. **Kotlin Style & Formatting**:
    - Strictly follow standard Kotlin code conventions enforced by **Ktlint**.
-   - Run `./gradlew ktlintCheck` before submitting pull requests. You can run `./gradlew ktlintFormat` to automatically fix code formatting issues.
+   - Run `./gradlew ktlintCheck` before submitting pull requests. You can run `./gradlew ktlintFormat` to automatically fix code formatting issues. That is the CI route; on the maintainer VM Gradle does not run (the daemon never accepts connections), so the local equivalent is the ktlint 1.0.1 CLI — the project gate — with `JAVA_HOME` set to the JDK 21 in `~/workspace/tools/jdk21/`:
+     ```bash
+     export JAVA_HOME=~/workspace/tools/jdk21/jdk-21.0.13.1+2
+     java -jar ~/workspace/tools/ktlint/ktlint-1.0.1.jar app/src/main/java/...
+     ```
+     Do not judge a change with the 1.5.0 CLI: it flags pre-existing lines the 1.0.1 gate passes.
 
 2. **Static Code Analysis**:
    - Code complexity and quality thresholds are configured in central Detekt file `config/detekt/detekt.yml`.
-   - Run `./gradlew detekt` to perform static code analysis and inspect potential code smells. The generated HTML report is available at `app/build/reports/detekt/detekt.html`.
+   - Run `./gradlew detekt` to perform static code analysis and inspect potential code smells. The generated HTML report is available at `app/build/reports/detekt/detekt.html`. That is the CI route; the local equivalent is the detekt 1.23.8 CLI, always with the repo config and baseline:
+     ```bash
+     ~/workspace/tools/detekt-cli/detekt-cli-1.23.8/bin/detekt-cli \
+       --config config/detekt/detekt.yml --baseline config/detekt/baseline.xml \
+       --input app/src/main/java/...
+     ```
 
 3. **Pre-Commit Framework**:
-   - Commit guardrails are defined in `.pre-commit-config.yaml` to run Ktlint, Detekt, and Android Lint checks.
+   - Commit guardrails are defined in `.pre-commit-config.yaml` to run Ktlint, Detekt, and Android Lint checks. Those hooks run the Gradle checks and are the CI / dev-machine route — they do not run on the maintainer VM (see 4).
    - Install the Python `pre-commit` CLI:
      ```bash
      pip install pre-commit
@@ -31,3 +41,4 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ./gradlew test
      ./gradlew lintDebug
      ```
+   - Local route (maintainer VM, no Gradle): pure-JUnit tests only via `~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh` (Robolectric suites run on CI, not locally), and the full-app compile + APK via the manual SDK pipeline (`aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`) in `~/workspace/teleflip-bridge-kit/manual-build/` (`build.sh`, `package.sh`). The version lives in four places — `app/build.gradle`, the `aapt2` link flags and the `BuildConfig` heredoc in `build.sh`, and the `OUT` name in `package.sh` — bump all four and verify the packaged APK's badging (`aapt2 dump badging`).

@@ -1,3 +1,8 @@
+# CI / dev-machine route: these hooks run the Gradle checks.
+# They do NOT run on the maintainer VM — the Gradle daemon never accepts
+# connections there, so local verification uses the off-Gradle CLIs and
+# the manual SDK pipeline instead; see AGENTS.md sections 1, 2 and 4.
+# Keep the Gradle entries: CI runs them.
 repos:
   - repo: local
     hooks:
