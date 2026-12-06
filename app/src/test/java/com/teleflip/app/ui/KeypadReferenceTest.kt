@@ -90,7 +90,7 @@ class KeypadReferenceTest {
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
-    /** The README keypad table: key -> the five context cells, in table order. */
+    /** The README keypad table: key -> the six context cells, in table order. */
     private fun readmeTable(): Map<String, List<String>> {
         val lines = repoFile("README.md").readLines()
         val header = lines.firstOrNull { it.trimStart().startsWith("| Key |") }
@@ -102,8 +102,8 @@ class KeypadReferenceTest {
                 .dropLast(1)
                 .map { normalizeCell(it) }
         assertEquals(
-            "README keypad header must name the five contexts",
-            listOf("Key", "In Chat List", "In Conversation", "In Media Viewer", "In Text Field", "In Browser"),
+            "README keypad header must name the six contexts",
+            listOf("Key", "In Chat List", "In Conversation", "In Media Viewer", "In Text Field", "In Browser", "In Pictures"),
             headerCells,
         )
         val rows = LinkedHashMap<String, List<String>>()
@@ -115,7 +115,7 @@ class KeypadReferenceTest {
                     .drop(1)
                     .dropLast(1)
                     .map { normalizeCell(it) }
-            assertEquals("README keypad row must have 6 cells: $line", 6, cells.size)
+            assertEquals("README keypad row must have 7 cells: $line", 7, cells.size)
             rows[cells[0]] = cells.drop(1)
         }
         assertEquals("README keypad table must list ten keys", 10, rows.size)
@@ -123,7 +123,7 @@ class KeypadReferenceTest {
     }
 
     @Test
-    fun fiveContextsInReadmeOrder() {
+    fun sixContextsInReadmeOrder() {
         assertEquals(
             listOf(
                 "In Chat List",
@@ -131,6 +131,7 @@ class KeypadReferenceTest {
                 "In Media Viewer",
                 "In Text Field",
                 "In Browser",
+                "In Pictures",
             ),
             KeypadReference.SECTIONS.map { it.context },
         )

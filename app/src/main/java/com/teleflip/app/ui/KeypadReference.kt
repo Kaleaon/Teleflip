@@ -7,8 +7,8 @@ package com.teleflip.app.ui
  * the keypad map exists only as a table in README.md, and Joe has
  * no PC to look it up on — so the map must be reachable from the
  * phone. This file is the pure core: the map itself, transcribed
- * verbatim from the README table (5 contexts: chat list,
- * conversation, media viewer, text field, browser), plus the plain
+ * verbatim from the README table (6 contexts: chat list,
+ * conversation, media viewer, text field, browser, pictures), plus the plain
  * text rendering the Settings dialog shows. Nothing here touches
  * Android classes, so it stays plain-JUnit testable; the test pins
  * every row against the README table so the dialog can never drift
@@ -140,6 +140,22 @@ object KeypadReference {
                         Row("Key #", null),
                         Row("Call / Green Button", null),
                         Row("Back Button", "Back (page history first, then close)"),
+                    ),
+            ),
+            Section(
+                context = "In Pictures",
+                rows =
+                    listOf(
+                        Row("D-Pad Up / Down", "Move between pictures"),
+                        Row("D-Pad Left / Right", null),
+                        Row("D-Pad Center (OK)", "Open picture in viewer"),
+                        Row("Left Softkey (LSK)", "Menu (Source, Sort, Refresh)"),
+                        Row("Right Softkey (RSK)", "Back to Chat List"),
+                        Row("Keys 1 – 9", null),
+                        Row("Key *", null),
+                        Row("Key #", null),
+                        Row("Call / Green Button", null),
+                        Row("Back Button", "Back to Chat List"),
                     ),
             ),
         )

@@ -76,6 +76,7 @@ import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.summarizeMessageText
 import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
+import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ActiveCall
@@ -113,6 +114,7 @@ import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.GifStickerPickerDialog
+import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.McpImageDescriptionDialog
@@ -1957,6 +1959,11 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "🌐 Browser") {
                 openBrowser()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🖼 Pictures") {
+                showImageBrowser()
             },
         )
         options.add(
@@ -6623,6 +6630,37 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, BrowserActivity::class.java)
         if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
         startActivity(intent)
+    }
+
+    /**
+     * Image browser (phase108 spec §2a/§2b): the dialog lists SD-card
+     * pictures; opening one builds a synthetic [MessageModel] so the
+     * media viewer can show it — `.gif` maps to ANIMATION so it routes
+     * through the animated path, the rest are PHOTO. `mediaFileId = 0`
+     * is the guard: the viewer's `!= 0` checks never fire a download
+     * request for a gallery file, and Save copies the file to the
+     * phone's Pictures folder (step 4 adds `7`/`9` stepping through
+     * the browser's list).
+     */
+    private fun showImageBrowser() {
+        ImageBrowserDialog(
+            context = this,
+            onOpenImage = { entry ->
+                val message =
+                    MessageModel(
+                        id = -1L,
+                        chatId = 0L,
+                        senderName = "",
+                        text = entry.name,
+                        time = "",
+                        isOutbound = false,
+                        mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
+                        mediaFilePath = entry.path,
+                        mediaFileId = 0,
+                    )
+                openMediaViewer(message)
+            },
+        ).show()
     }
 
     private fun showMcpTestDialog() {

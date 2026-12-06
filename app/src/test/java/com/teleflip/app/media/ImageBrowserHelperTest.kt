@@ -2,16 +2,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.media
 
+import com.teleflip.app.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class ImageBrowserHelperTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private fun entry(
         name: String,
         dateAdded: Long,
     ) = ImageBrowserHelper.ImageEntry(name, "/sdcard/$name", dateAdded, 1024)
+
+    private fun writeFile(
+        dir: File,
+        name: String,
+    ): File {
+        val file = File(dir, name)
+        file.writeText("x")
+        return file
+    }
 
     @Test
     fun testIsImageFileAcceptsKnownExtensions() {
@@ -115,5 +131,72 @@ class ImageBrowserHelperTest {
     fun testStepIndexEmptyListIsMinusOne() {
         assertEquals(-1, ImageBrowserHelper.stepIndex(0, 0, 1))
         assertEquals(-1, ImageBrowserHelper.stepIndex(0, -3, 1))
+    }
+
+    @Test
+    fun testScanImageFilesFindsImagesRecursively() {
+        val root = tempFolder.newFolder("DCIM")
+        writeFile(root, "a.jpg")
+        val nested = File(root, "Camera").apply { mkdir() }
+        writeFile(nested, "b.png")
+        writeFile(root, "c.gif")
+        val found = ImageBrowserHelper.scanImageFiles(listOf(root))
+        assertEquals(listOf("a.jpg", "b.png", "c.gif"), found.map { it.name }.sorted())
+        assertTrue(found.all { it.path.startsWith(root.absolutePath) })
+        assertTrue(found.all { it.sizeBytes == 1L })
+    }
+
+    @Test
+    fun testScanImageFilesSkipsNonImagesHiddenDirsAndAndroidTree() {
+        val root = tempFolder.newFolder("sdcard")
+        writeFile(root, "photo.jpg")
+        writeFile(root, "clip.mp4")
+        writeFile(root, "note.txt")
+        val hidden = File(root, ".thumbs").apply { mkdir() }
+        writeFile(hidden, "hidden.jpg")
+        val android = File(root, "Android").apply { mkdir() }
+        writeFile(android, "cache.jpg")
+        val found = ImageBrowserHelper.scanImageFiles(listOf(root))
+        assertEquals(listOf("photo.jpg"), found.map { it.name })
+    }
+
+    @Test
+    fun testScanImageFilesDedupesOverlappingRoots() {
+        val root = tempFolder.newFolder("Download")
+        writeFile(root, "a.jpg")
+        val found = ImageBrowserHelper.scanImageFiles(listOf(root, root))
+        assertEquals(listOf("a.jpg"), found.map { it.name })
+    }
+
+    @Test
+    fun testScanImageFilesRespectsMaxEntries() {
+        val root = tempFolder.newFolder("Pictures")
+        for (i in 1..5) writeFile(root, "p$i.jpg")
+        val found = ImageBrowserHelper.scanImageFiles(listOf(root), maxEntries = 2)
+        assertEquals(2, found.size)
+    }
+
+    @Test
+    fun testScanImageFilesIgnoresMissingRoots() {
+        val missing = File(tempFolder.root, "no-such-dir")
+        assertTrue(ImageBrowserHelper.scanImageFiles(listOf(missing)).isEmpty())
+    }
+
+    @Test
+    fun testMediaTypeForFileGifIsAnimation() {
+        assertEquals(MediaType.ANIMATION, ImageBrowserHelper.mediaTypeForFile("anim.gif"))
+        assertEquals(MediaType.ANIMATION, ImageBrowserHelper.mediaTypeForFile("Anim.GIF"))
+    }
+
+    @Test
+    fun testMediaTypeForFilePhotoIsPhoto() {
+        assertEquals(MediaType.PHOTO, ImageBrowserHelper.mediaTypeForFile("photo.jpg"))
+        assertEquals(MediaType.PHOTO, ImageBrowserHelper.mediaTypeForFile("shot.png"))
+    }
+
+    @Test
+    fun testFormatMetaHasDateAndSize() {
+        val meta = ImageBrowserHelper.formatMeta(1765000000000L, 1536)
+        assertTrue("meta must read like '12 Nov · 1.5 KB': $meta", meta.matches(Regex("\\d{1,2} [A-Z][a-z]{2} · 1\\.5 KB")))
     }
 }

@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.media
 
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.telegram.DownloadProgressFormatter
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 /**
  * Pure-Kotlin helpers for the image browser (phase108).
  *
@@ -17,6 +24,12 @@ object ImageBrowserHelper {
 
     /** Rows per gallery page (spec §2a) — never render an unbounded list. */
     const val PAGE_SIZE = 50
+
+    /** Cap on files visited per scan — Go-class hardware never walks unbounded. */
+    const val MAX_SCAN_FILES = 2000
+
+    /** Cap on entries returned — the dialog pages at PAGE_SIZE anyway. */
+    const val MAX_ENTRIES = 500
 
     /**
      * One row of the gallery list. Pure data: the dialog fills it from
@@ -76,5 +89,74 @@ object ImageBrowserHelper {
     ): Int {
         if (count <= 0) return -1
         return (current + delta).coerceIn(0, count - 1)
+    }
+
+    /**
+     * Walks [roots] recursively and returns one [ImageEntry] per image
+     * file found (name, absolute path, last-modified, size), in walk
+     * order. Hidden directories and the `Android` app-data tree are
+     * skipped — they hold no pictures, only thumbnails and caches.
+     * Overlapping roots never duplicate an entry (deduped by absolute
+     * path), and the walk stops at [maxFiles] visited files or
+     * [maxEntries] entries, so a big card cannot stall the dialog on
+     * Go-class hardware. Directory listings are sorted by name so the
+     * result is deterministic.
+     */
+    fun scanImageFiles(
+        roots: List<File>,
+        maxFiles: Int = MAX_SCAN_FILES,
+        maxEntries: Int = MAX_ENTRIES,
+    ): List<ImageEntry> {
+        val state = ScanState(maxFiles, maxEntries)
+        for (root in roots) {
+            if (root.isDirectory) state.walk(root)
+            if (state.isFull) break
+        }
+        return state.entries
+    }
+
+    /** Mutable walk state for [scanImageFiles], kept out of the function so the detekt complexity stays low. */
+    private class ScanState(
+        private val maxFiles: Int,
+        private val maxEntries: Int,
+    ) {
+        val entries = mutableListOf<ImageEntry>()
+        private val seen = LinkedHashSet<String>()
+        private var visited = 0
+        val isFull: Boolean get() = visited >= maxFiles || entries.size >= maxEntries
+
+        fun walk(dir: File) {
+            if (isFull) return
+            val children = dir.listFiles()?.sortedBy { it.name } ?: return
+            for (child in children) {
+                if (isFull) return
+                visited++
+                if (child.isDirectory) {
+                    if (shouldDescend(child)) walk(child)
+                } else if (child.isFile && ImageBrowserHelper.isImageFile(child.name)) {
+                    addIfNew(child)
+                }
+            }
+        }
+
+        private fun addIfNew(file: File) {
+            if (seen.add(file.absolutePath)) {
+                entries += ImageEntry(file.name, file.absolutePath, file.lastModified(), file.length())
+            }
+        }
+
+        private fun shouldDescend(dir: File): Boolean = !dir.name.startsWith(".") && dir.name != "Android"
+    }
+
+    /** Viewer media type for a gallery file: `.gif` animates, the rest are photos (spec §2b). */
+    fun mediaTypeForFile(fileName: String): MediaType = if (fileName.substringAfterLast('.', "").lowercase() == "gif") MediaType.ANIMATION else MediaType.PHOTO
+
+    /** Row meta line: "12 Nov · 1.2 MB" (spec §2a). */
+    fun formatMeta(
+        dateAddedMillis: Long,
+        sizeBytes: Long,
+    ): String {
+        val date = SimpleDateFormat("d MMM", Locale.US).format(Date(dateAddedMillis))
+        return "$date · ${DownloadProgressFormatter.formatBytes(sizeBytes)}"
     }
 }
