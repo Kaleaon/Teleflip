@@ -5006,7 +5006,7 @@ class TelegramManager(
                     if (userObj != null) {
                         username = userObj.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" } ?: ""
                         phone = userObj.phoneNumber ?: ""
-                        statusText = userStatusText(userObj.status, is24Hour = DateFormat.is24HourFormat(context))
+                        statusText = userStatusText(userObj.status, is24Hour = is24HourClock())
                     }
                     bio = fullInfo?.bio?.text ?: ""
                 } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
@@ -7127,7 +7127,15 @@ class TelegramManager(
         }
     }
 
-    private fun formatTime(millis: Long): String = formatTimeOfDay(millis, DateFormat.is24HourFormat(context))
+    /**
+     * Phone clock-format flag (phase109), read defensively: a context whose
+     * resources are unavailable (mock contexts in unit tests) makes
+     * [DateFormat.is24HourFormat] throw, so fall back to 24-hour — the
+     * pre-phase109 rendering — instead of crashing the caller.
+     */
+    private fun is24HourClock(): Boolean = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
+
+    private fun formatTime(millis: Long): String = formatTimeOfDay(millis, is24HourClock())
 
     var activeProxyId: Int = 0
 
