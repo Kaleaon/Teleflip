@@ -69,6 +69,7 @@ class BrowserActivity : AppCompatActivity() {
     private val controller = DpadWebViewController()
     private lateinit var linkStepper: BrowserLinkStepper
     private lateinit var zoomController: BrowserZoomController
+    private lateinit var lightModeController: BrowserLightModeController
     private var readerMode = false
     private var currentTitle = ""
 
@@ -180,6 +181,11 @@ class BrowserActivity : AppCompatActivity() {
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition)
         zoomController = BrowserZoomController(webView, this, ::announce)
+        lightModeController =
+            BrowserLightModeController(webView, this, ::announce) {
+                readerMode = false
+                controller.forceScrollMode()
+            }
         webView.layoutParams =
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -188,7 +194,6 @@ class BrowserActivity : AppCompatActivity() {
         webViewContainer.addView(webView)
 
         webView.settings.apply {
-            javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
             allowFileAccessFromFileURLs = false
@@ -610,6 +615,7 @@ class BrowserActivity : AppCompatActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_1 -> zoomController.zoomOut()
             KeyEvent.KEYCODE_3 -> zoomController.zoomIn()
+            KeyEvent.KEYCODE_7 -> lightModeController.toggle()
             KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
             KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
         }
@@ -619,6 +625,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun pageStep(): Int = webView.height.coerceAtLeast(1)
 
     private fun toggleLinkMode() {
+        if (!lightModeController.linkModeAllowed(controller.mode)) return
         val before = controller.mode
         val after = controller.toggleMode()
         if (before == BrowserMode.SCROLL && after == BrowserMode.SCROLL) {
@@ -637,6 +644,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun toggleReaderMode() {
+        if (!lightModeController.readerModeAllowed(readerMode)) return
         if (readerMode) {
             readerMode = false
             webView.reload()
@@ -755,6 +763,7 @@ class BrowserActivity : AppCompatActivity() {
                 toggleLinkMode()
             },
         )
+        lightModeController.addMenuEntry(options)
         zoomController.addMenuEntries(options)
         options.add(
             MenuOption(options.size + 1, "✏️ Edit address") {

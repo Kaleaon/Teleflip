@@ -26,6 +26,21 @@ class BrowserStorageTest {
     }
 
     @Test
+    fun testJavaScriptEnabledDefaultsTrue() {
+        assertTrue(BrowserStorage.isJavaScriptEnabled(context))
+    }
+
+    @Test
+    fun testJavaScriptEnabledRoundTrip() {
+        BrowserStorage.setJavaScriptEnabled(context, false)
+        BrowserStorage.clearCache()
+        assertFalse(BrowserStorage.isJavaScriptEnabled(context))
+        BrowserStorage.setJavaScriptEnabled(context, true)
+        BrowserStorage.clearCache()
+        assertTrue(BrowserStorage.isJavaScriptEnabled(context))
+    }
+
+    @Test
     fun testBookmarkRoundTrip() {
         BrowserStorage.addBookmark(context, BrowserEntry("example.com", "Example"))
         assertEquals(

@@ -21,9 +21,10 @@ import org.json.JSONObject
  * Pure list logic lives in [BrowserEntries]; this object is only the
  * prefs read/write + cache layer.
  *
- * Prefs facade: one accessor pair per stored key by design — the text
- * zoom pair is the twelfth function, one over the detekt object
- * threshold. Splitting the facade would scatter one prefs file.
+ * Prefs facade: one accessor pair per stored key by design — the
+ * text zoom and JavaScript pairs are the thirteenth and fourteenth
+ * functions, over the detekt object threshold. Splitting the facade
+ * would scatter one prefs file.
  */
 @Suppress("TooManyFunctions")
 object BrowserStorage {
@@ -74,6 +75,21 @@ object BrowserStorage {
         zoom: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
+    }
+
+    /**
+     * Persisted JavaScript setting (phase107 JS-off light mode).
+     * Default on — current behavior preserved until Joe toggles it.
+     */
+    @Synchronized
+    fun isJavaScriptEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_JAVASCRIPT_ENABLED, true)
+
+    @Synchronized
+    fun setJavaScriptEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_JAVASCRIPT_ENABLED, enabled).apply()
     }
 
     @Synchronized
@@ -151,6 +167,7 @@ private const val PREFS_NAME = "teleflip_browser_prefs"
 private const val PREF_BOOKMARKS = "pref_browser_bookmarks"
 private const val PREF_HISTORY = "pref_browser_history"
 private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
+private const val PREF_JAVASCRIPT_ENABLED = "pref_browser_javascript_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
