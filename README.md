@@ -67,6 +67,8 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 
 Gradle is the CI route (`.github/workflows/ci.yml` runs `./gradlew ktlintCheck detekt lintDebug testDebugUnitTest assembleDebug`).
 
+Release builds minify with R8 (`minifyEnabled true` in `app/build.gradle`, keep-rules in `app/proguard-rules.pro` — the same file the local pipeline uses); the R8 mapping file is archived next to each staged APK.
+
 ```bash
 # Run Detekt static code analysis
 ./gradlew detekt
@@ -100,8 +102,11 @@ java -jar ~/workspace/tools/ktlint/ktlint-1.0.1.jar app/src/main/java/...
 ~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh
 
 # Full-app compile + APK: the manual SDK pipeline
-# (aapt2 → kotlinc → d8 → zipalign → apksigner) in
-# ~/workspace/teleflip-bridge-kit/manual-build/ (build.sh, package.sh)
+# (aapt2 → kotlinc → R8 → zipalign → apksigner) in
+# ~/workspace/teleflip-bridge-kit/manual-build/ (build.sh, package.sh).
+# package.sh runs R8 (build-tools 35.0.0, R8 8.6.2-dev) with the same
+# app/proguard-rules.pro the Gradle release build uses; the mapping file
+# is archived next to the APK, and R8=0 falls back to plain d8.
 ```
 
 The version lives in four places and must be bumped in all of them: `app/build.gradle`, the `aapt2` link flags and the `BuildConfig` heredoc in the manual pipeline's `build.sh`, and the `OUT` name in `package.sh` — then verify the packaged APK's badging (`aapt2 dump badging`) before calling a bump done.
