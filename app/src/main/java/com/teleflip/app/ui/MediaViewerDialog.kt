@@ -41,6 +41,19 @@ class MediaViewerDialog(
     private val playlist: List<MessageModel> = emptyList(),
     playlistPosition: Int = 0,
 ) : BaseDialog(context) {
+    companion object {
+        /**
+         * Resume positions (phase110 step 5) live in the app's
+         * `teleflip_prefs` file, one key per video fileId — the
+         * same file the rest of the app already uses.
+         */
+        private const val PREFS_NAME = "teleflip_prefs"
+        private const val RESUME_KEY_PREFIX = "video_resume_"
+
+        /** A position is only worth resuming past this far in. */
+        private const val RESUME_MIN_MS = 5000
+    }
+
     private val dialogJob = SupervisorJob()
     private val dialogScope = CoroutineScope(Dispatchers.Main + dialogJob)
 
@@ -102,6 +115,12 @@ class MediaViewerDialog(
 
     internal var mediaPlayer: android.media.MediaPlayer? = null
     internal var sdkVersion: Int = android.os.Build.VERSION_CODES.M
+
+    /**
+     * `teleflip_prefs`, for the video resume position (phase110
+     * step 5). Only the resume helpers below touch it.
+     */
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /**
      * The viewer's audio surface — volume, focus, mute
@@ -333,6 +352,7 @@ class MediaViewerDialog(
             videoAudioController.requestVideoAudioFocus()
             vvVideo?.start()
             isVideoPlaying = true
+            restoreVideoResumePosition()
             applyPlaybackSpeed()
             updateSpeedBadge()
             updateProgressUI()
@@ -549,6 +569,7 @@ class MediaViewerDialog(
         val pausedDesc = context.getString(R.string.cd_video_state_paused)
         ViewCompat.setStateDescription(vv, pausedDesc)
         updateSoftkeysForVideo()
+        saveVideoResumePosition()
     }
 
     /**
@@ -621,7 +642,64 @@ class MediaViewerDialog(
         }
     }
 
+    /**
+     * The resumable window (phase110 step 5): a position is only
+     * worth resuming when it is more than 5 s in and more than 5 s
+     * from the end. A zero/unknown duration can never satisfy the
+     * second half, so nothing saves until the video is prepared.
+     */
+    internal fun isResumablePosition(
+        positionMs: Int,
+        durationMs: Int,
+    ): Boolean {
+        return positionMs > RESUME_MIN_MS && durationMs > 0 && positionMs < durationMs - RESUME_MIN_MS
+    }
+
+    /**
+     * Saves the current position for this video (phase110 step 5),
+     * called on pause and on dismiss. Gallery entries have no
+     * fileId (`0`) and never save; a position outside the
+     * resumable window is not saved either.
+     */
+    internal fun saveVideoResumePosition() {
+        val fileId = message.mediaFileId
+        if (fileId == 0) return
+        val vv = vvVideo ?: return
+        val position = vv.currentPosition
+        if (!isResumablePosition(position, vv.duration)) return
+        prefs.edit().putInt(RESUME_KEY_PREFIX + fileId, position).apply()
+    }
+
+    /**
+     * Re-seeks to the saved position when a video reopens
+     * (phase110 step 5) and says where it resumed from. No saved
+     * position — or a gallery entry — plays from zero, as before.
+     * The announce drops the leading zero so it reads "1:23",
+     * the way the seek announce does.
+     */
+    internal fun restoreVideoResumePosition() {
+        val fileId = message.mediaFileId
+        if (fileId == 0) return
+        val saved = prefs.getInt(RESUME_KEY_PREFIX + fileId, 0)
+        val vv = vvVideo ?: return
+        if (saved <= 0) return
+        vv.seekTo(saved)
+        announce("Resumed from ${formatTimeMs(saved).removePrefix("0")}")
+    }
+
+    /**
+     * Drops the saved position (phase110 step 5). LSK Restart
+     * clears it, so a restarted video really starts over and a
+     * later reopen does not jump back mid-video.
+     */
+    internal fun clearVideoResumePosition() {
+        val fileId = message.mediaFileId
+        if (fileId == 0) return
+        prefs.edit().remove(RESUME_KEY_PREFIX + fileId).apply()
+    }
+
     private fun restartVideo() {
+        clearVideoResumePosition()
         vvVideo?.seekTo(0)
         vvVideo?.start()
         isVideoPlaying = true
@@ -674,6 +752,8 @@ class MediaViewerDialog(
     }
 
     override fun onStop() {
+        // Save first: stopPlayback() below zeroes the position.
+        saveVideoResumePosition()
         stopProgressTracking()
         try {
             vvVideo?.stopPlayback()
