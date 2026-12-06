@@ -5,11 +5,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -94,7 +95,6 @@ import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
-import com.teleflip.app.report.ReportMailOffer
 import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
@@ -711,11 +711,12 @@ class MainActivity : AppCompatActivity() {
     // shows once per launch, never on every return to the chat list.
     private var pendingUpdatePromptShown = false
 
-    // Bug-report re-offer (queue item 6): the queued-reports offer
-    // shows once per launch, the first time Ready lands on the chat
-    // list — never nagged twice in a session, never over the lock
-    // screen (same placement as the update prompt above).
-    private var queuedReportsOfferShown = false
+    // Bug-report auto-send (queue item 6, spec step 3): queued
+    // reports flush silently at launch and when connectivity returns
+    // — the launch mail offer is retired. The callback below fires
+    // the flush on reconnect; unregistered in onDestroy.
+    private var reportFlushConnectivityManager: ConnectivityManager? = null
+    private var reportFlushNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     // Self-update download (1.0.7 bug (c)): one download at a time on
     // the one update file. `updateDownloadJob` is the in-flight
@@ -772,6 +773,13 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdge.apply(this)
 
         AdbReporter.init(this)
+
+        // Bug-report auto-send (queue item 6, spec step 3): flush any
+        // reports queued by a crashed run before new work starts, and
+        // flush again whenever connectivity returns while the app is
+        // open. Both run off the UI thread ([AdbReporter]).
+        AdbReporter.flushQueuedReports()
+        registerReportFlushNetworkCallback()
 
         val phonePerms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -1020,6 +1028,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterReportFlushNetworkCallback()
         visionJob?.cancel()
         visionJob = null
         translateJob?.cancel()
@@ -1075,7 +1084,6 @@ class MainActivity : AppCompatActivity() {
                                 showChatListScreen()
                             }
                             maybeShowPendingUpdatePrompt()
-                            maybeOfferQueuedReports()
                         }
                         maybeOpenPendingShare()
                         maybeOpenPendingTelegramLink()
@@ -6815,39 +6823,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Shared prefs holding the last bug-report offer time
-     * ([ReportMailOffer.PREF_LAST_OFFERED_MS]) — the app's shared
-     * `teleflip_prefs` file, same as TelegramManager's.
+     * Flushes queued bug reports whenever connectivity returns
+     * (queue item 6, spec §6 step 3) — the app's existing
+     * [ConnectivityManager.NetworkCallback] pattern, as in
+     * [TeleFlipNotificationService]. `onAvailable` also fires once
+     * for the current network at registration, which is a harmless
+     * second launch flush. Never throws; unregistered in [onDestroy].
      */
-    private fun reportMailPrefs(): SharedPreferences = getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+    private fun registerReportFlushNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            reportFlushConnectivityManager = cm
+            val callback =
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        AdbReporter.flushQueuedReports()
+                    }
+                }
+            reportFlushNetworkCallback = callback
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (ignored: Throwable) {
+        }
+    }
 
-    /**
-     * Re-offers queued bug reports once per launch (queue item 6;
-     * Joe's Dec 4 order — reports go out by auto-filled email).
-     * Nothing when the queue is empty, nothing inside the 24-hour
-     * re-offer cooldown after a "Later" ([ReportMailOffer]), and
-     * nothing when no mail app is installed ([ReportMailSender]).
-     * "Send" opens the mail composer for the oldest report; "Later"
-     * leaves everything queued and the cooldown holds the next
-     * offer for a day. Keypad-only: the standard AlertDialog
-     * buttons, D-pad + soft-key reachable.
-     */
-    private fun maybeOfferQueuedReports() {
-        if (queuedReportsOfferShown) return
-        queuedReportsOfferShown = true
-        val pending = AdbReporter.pendingReports()
-        val prefs = reportMailPrefs()
-        val lastOffered = prefs.getLong(ReportMailOffer.PREF_LAST_OFFERED_MS, 0L)
-        val now = System.currentTimeMillis()
-        if (!ReportMailOffer.shouldOffer(pending.size, lastOffered, now)) return
-        if (!ReportMailSender.hasMailApp(this)) return
-        prefs.edit().putLong(ReportMailOffer.PREF_LAST_OFFERED_MS, now).apply()
-        val dialog = AlertDialog.Builder(this)
-        dialog.setTitle("Bug reports")
-        dialog.setMessage(ReportMailOffer.offerText(pending))
-        dialog.setPositiveButton("Send") { _, _ -> sendOldestQueuedReport() }
-        dialog.setNegativeButton("Later", null)
-        dialog.show()
+    private fun unregisterReportFlushNetworkCallback() {
+        try {
+            reportFlushNetworkCallback?.let { reportFlushConnectivityManager?.unregisterNetworkCallback(it) }
+        } catch (ignored: Throwable) {
+        }
+        reportFlushNetworkCallback = null
     }
 
     /**
@@ -7092,7 +7096,9 @@ class MainActivity : AppCompatActivity() {
         btnCheckUpdates?.setOnClickListener { runManualUpdateCheck() }
 
         // Bug reports (queue item 6): manual send from Settings — the
-        // same oldest-first mail-composer flow as the launch offer.
+        // manual mail-composer fallback. Reports now flush
+        // automatically (launch / after capture / on reconnect); this
+        // entry stays for when Joe wants to send one by mail instead.
         // The label carries the queued count so Joe can see what is
         // waiting without opening anything.
         fun updateBugReportsLabel() {

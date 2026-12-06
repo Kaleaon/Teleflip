@@ -173,6 +173,7 @@ object AdbReporter {
     ) {
         writeLog("ERROR", component, message, throwable = throwable, bannerChar = '=', syncFlush = true)
         enqueueReport(ReportKind.ERROR, component, message, throwable)
+        afterCaptureFlush()
     }
 
     @JvmStatic
@@ -198,6 +199,7 @@ object AdbReporter {
     ) {
         writeLog("FATAL CRASH", contextInfo, throwable.message ?: "null", throwable = throwable, bannerChar = '!', syncFlush = true)
         enqueueReport(ReportKind.CRASH, contextInfo, throwable.message ?: "null", throwable)
+        afterCaptureFlush()
     }
 
     /**
@@ -319,11 +321,27 @@ object AdbReporter {
         }
 
     /**
+     * After-capture flush trigger (spec §6 step 3): [reportError] and
+     * [reportCrash] run this right after enqueueing, so a captured
+     * report goes out on the next flush without waiting for a launch
+     * or a reconnect. The default posts the real flush to
+     * [workerExecutor] — no network ever runs on the calling thread,
+     * so calling it from the dying thread on the crash path is safe
+     * (the Runnable may not run before the process dies; the report
+     * stays queued and the launch flush picks it up).
+     *
+     * Replaceable in tests so a capture never fires a real network
+     * attempt from a unit test; [resetForTest] restores the no-op.
+     */
+    internal var afterCaptureFlush: () -> Unit = { flushQueuedReports() }
+
+    /**
      * Flushes queued bug reports to the auto-send endpoint (§6) on
      * the [workerExecutor] background thread — never on the UI
      * thread, and never from the dying thread on the crash path
-     * (capture enqueues synchronously; the flush is a later
-     * trigger's job, step 3). A blank key or endpoint is a silent
+     * (capture enqueues synchronously; the triggers are the launch
+     * flush, the after-capture trigger, and the connectivity
+     * callback — spec step 3). A blank key or endpoint is a silent
      * no-op (queue-only). Never throws.
      */
     @JvmStatic
@@ -459,6 +477,9 @@ object AdbReporter {
             while (signalChannel.tryReceive().isSuccess) { }
             logFile = null
             reportQueue = null
+            // Tests never fire a real flush from a capture: the
+            // trigger is a no-op until a test installs its own.
+            afterCaptureFlush = { }
         }
     }
 

@@ -43,6 +43,7 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
   - **Custom Chat Folders & Archived Chats**: Filter across `All`, `Direct`, `Groups`, `Channels`, `Bots`, `📁 Folders`, and `📦 Archive` tabs using `D-Pad Left/Right`.
   - **End-to-End Encrypted Secret Chats & Self-Destruct Timers**: Start `🔒 Secret Chats` (`TdApi.CreateNewSecretChat`) and configure message self-destruct timers (`Off`, `5s`, `15s`, `30s`, `1m`, `1h`).
   - **Closed-Flip Background Push Service (`TeleFlipNotificationService`)**: Keeps the MTProto connection alive without Google Play Services so incoming messages and voice calls trigger sound/vibration alerts while the flip phone is closed.
+  - **Automatic Bug Reports**: Crashes and errors send themselves to the developer over HTTPS (redacted — no chats, phone numbers, or credentials) with no tap needed; the mail composer stays as the manual fallback from Settings ("📧 Send Bug Reports").
 
 ---
 

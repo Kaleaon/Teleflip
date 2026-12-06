@@ -4,15 +4,18 @@ package com.teleflip.app.report
 
 /**
  * Re-offer decision + dialog text for queued bug reports (queue item 6:
- * automatic bug reporting; Joe's order Dec 4, 2026 — reports leave the
- * phone only through his mail composer).
+ * automatic bug reporting) — the MANUAL mail-composer fallback.
  *
- * The app offers queued reports at launch, oldest first, one composer
- * open per offer. A dismissed offer is not re-offered for
- * [OFFER_COOLDOWN_MS], so a "Later" tap is respected; a sent report is
- * dropped by the caller ([ReportQueue.remove]) and the next-oldest is
- * offered at the next launch. Pure JVM: no `android.*` imports, so it
- * runs in plain JUnit.
+ * The launch offer this object used to drive is retired (spec step 3):
+ * queued reports now flush automatically to the endpoint, and the
+ * mail composer is reachable only from the Settings entry, oldest
+ * first, one composer open per send. A dismissed offer is not
+ * re-offered for [OFFER_COOLDOWN_MS], so a "Later" tap is respected;
+ * a sent report is dropped by the caller ([ReportQueue.remove]) and
+ * the next-oldest is offered at the next manual send. This object
+ * stays as the manual-fallback helper (WIRING §9 rollback: endpoint
+ * blanked → queue only → mail still available manually). Pure JVM:
+ * no `android.*` imports, so it runs in plain JUnit.
  */
 object ReportMailOffer {
     /** SharedPreferences key holding the last offer time (epoch ms). */

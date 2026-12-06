@@ -19,12 +19,14 @@ import java.util.UUID
  *
  * Serialized as one JSON object per line ([BugReportJson]) so the
  * on-device queue ([ReportQueue]) is a plain append-only
- * `bug_reports_queue.jsonl` file. Reports stay on-device only —
- * no network transport sends them anywhere (the planned Vercel
- * ingest endpoint was removed entirely by Joe's order, Dec 4,
- * 2026); the only way out is the user's mail composer via
- * [BugReportEmail], which auto-fills To / Subject / Body from a
- * queued report. Hand-rolled JSON on
+ * `bug_reports_queue.jsonl` file. Queued reports flush
+ * automatically to the bug-report endpoint ([ReportHttpSender]) —
+ * at launch, right after capture, and when connectivity returns —
+ * and the mail composer via [BugReportEmail] is the manual fallback
+ * only, auto-filling To / Subject / Body from a queued report.
+ * (The planned Vercel ingest endpoint was removed entirely by
+ * Joe's order, Dec 4, 2026; the endpoint here is the hands-off
+ * Cloudflare Worker, never Vercel.) Hand-rolled JSON on
  * purpose: `org.json` lives in `android.jar`, whose methods throw in
  * plain-JUnit tests (same reason as `McpJsonRpc`).
  */
