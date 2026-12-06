@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.view.KeyEvent
@@ -25,6 +26,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Shadows.shadowOf
@@ -274,16 +276,25 @@ class MediaViewerDialogTest {
     }
 
     @Test
-    fun onKeyDown_dpadVerticalKeys_consumedDuringVideoPlayback() {
+    fun onKeyDown_dpadVerticalKeys_adjustVolumeDuringVideoPlayback() {
         val message = createTestMessage(MediaType.VIDEO)
         val dialog = MediaViewerDialog(context, message, {}, {})
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).thenReturn(15)
+        `when`(mockAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(9)
+        dialog.audioManager = mockAudioManager
         dialog.show()
 
         val upEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
         val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
 
         assertTrue("KEYCODE_DPAD_UP should be consumed in video mode", dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, upEvent))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
         assertTrue("KEYCODE_DPAD_DOWN should be consumed in video mode", dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, downEvent))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+        // Both presses read the level back for the "Volume N%" announce.
+        verify(mockAudioManager, times(2)).getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        verify(mockAudioManager, times(2)).getStreamVolume(AudioManager.STREAM_MUSIC)
 
         dialog.dismiss()
     }

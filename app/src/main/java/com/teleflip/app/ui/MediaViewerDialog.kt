@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -101,6 +102,17 @@ class MediaViewerDialog(
 
     internal var mediaPlayer: android.media.MediaPlayer? = null
     internal var sdkVersion: Int = android.os.Build.VERSION_CODES.M
+
+    /**
+     * Injectable audio seam (phase110 step 3, mirrors
+     * `VoicePlayer.audioManager`): tests set this to a mock;
+     * production reads the system service lazily. The viewer
+     * adjusts the music stream only — call audio (`CallTonePlayer`,
+     * `STREAM_VOICE_CALL`) is untouched.
+     */
+    internal var audioManager: AudioManager? = null
+    private val activeAudioManager: AudioManager?
+        get() = audioManager ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -615,6 +627,24 @@ class MediaViewerDialog(
         updateProgressUI(currentMs = target, totalMs = duration)
     }
 
+    /**
+     * Raises (`delta` > 0) or lowers the `STREAM_MUSIC` volume one
+     * system step and announces the new level as a percent
+     * (phase110 step 3). System volume, not an app pref — it
+     * follows the phone everywhere else, and `FLAG_SHOW_UI` shows
+     * the volume panel Joe already knows. No-op without an
+     * `AudioManager` (a dialog shown before the service exists).
+     */
+    internal fun adjustVideoVolume(delta: Int) {
+        val am = activeAudioManager ?: return
+        val direction = if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val percent = if (max > 0) current * 100 / max else 0
+        announce("Volume $percent%")
+    }
+
     override fun onStop() {
         stopProgressTracking()
         try {
@@ -704,7 +734,12 @@ class MediaViewerDialog(
                     restartVideo()
                     return true
                 }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
+                    adjustVideoVolume(1)
+                    return true
+                }
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    adjustVideoVolume(-1)
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_4 -> {

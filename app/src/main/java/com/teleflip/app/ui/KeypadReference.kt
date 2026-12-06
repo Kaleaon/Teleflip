@@ -85,7 +85,7 @@ object KeypadReference {
                 context = "In Media Viewer",
                 rows =
                     listOf(
-                        Row("D-Pad Up / Down", "Pan photo up/down"),
+                        Row("D-Pad Up / Down", "Pan photo up/down, Volume up/down in video"),
                         Row("D-Pad Left / Right", "Pan photo / Seek video ±5s"),
                         Row("D-Pad Center (OK)", "Zoom Photo / Play-Pause Video"),
                         Row("Left Softkey (LSK)", "Cycle Zoom / Restart Video"),

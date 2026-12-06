@@ -50,7 +50,7 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 
 | Key | In Chat List | In Conversation | In Media Viewer | In Text Field | In Browser | In Pictures |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **D-Pad Up / Down** | Scroll chat list | Scroll message history | Pan photo up/down | Move cursor / Scroll | Scroll mode: scroll viewport (Up at top → address bar). Link-jump mode: step to previous / next link | Move between pictures |
+| **D-Pad Up / Down** | Scroll chat list | Scroll message history | Pan photo up/down, Volume up/down in video | Move cursor / Scroll | Scroll mode: scroll viewport (Up at top → address bar). Link-jump mode: step to previous / next link | Move between pictures |
 | **D-Pad Left / Right** | Cycle Tabs (`All`..`Archive`) | Navigate elements | Pan photo / Seek video `±5s` | Commit char / Move cursor | Scroll mode: scroll horizontally. Link-jump mode: step links | — |
 | **D-Pad Center (OK)** | Open selected chat | Send / Open Media / Vote Poll | Zoom Photo / Play-Pause Video | Submit | Link-jump mode: open focused link. Address bar focused: Go | Open picture in viewer |
 | **Left Softkey (LSK)** | Chat Options (New, Pin, Folder, Archive) | Attach / Message Options | Cycle Zoom / Restart Video | Clear / Action | Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Light mode, Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close) | Menu (Source, Sort, Refresh) |
