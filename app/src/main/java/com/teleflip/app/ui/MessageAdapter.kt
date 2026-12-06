@@ -24,6 +24,7 @@ import coil.request.Disposable
 import coil.request.ImageRequest
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -61,6 +62,9 @@ class MessageAdapter(
     private var playingMessageId: Long? = null
     private var pausedMessageId: Long? = null
     private var currentSpeed: Float = 1.0f
+
+    /** Latest playback position per message id (phase110 step 2): current/total ms from VoicePlayer's 500 ms `onProgress` tick. */
+    private val playbackProgressById = mutableMapOf<Long, Pair<Int, Int>>()
 
     /** Latest download progress by file id; written on Main by MainActivity. */
     var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
@@ -159,6 +163,12 @@ class MessageAdapter(
         currentSpeed = speed
         // A note starting to play supersedes any paused one.
         if (id != null) pausedMessageId = null
+        // A finished, failed or superseded note drops its stored position
+        // with its playing mark (phase110 step 2). Pausing keeps it:
+        // setPausedMessageId assigns the field directly, not via this fun.
+        if (previousId != null && previousId != id) {
+            playbackProgressById.remove(previousId)
+        }
         notifyPlaybackPositions(previousId, previousPausedId, id)
     }
 
@@ -169,6 +179,24 @@ class MessageAdapter(
         pausedMessageId = id
         if (id != null) playingMessageId = null
         notifyPlaybackPositions(previousPausedId, previousPlayingId, id)
+    }
+
+    /**
+     * Record the latest playback position for a voice/audio row
+     * (phase110 step 2): the 500 ms `onProgress` tick from VoicePlayer.
+     * Rebinds only that row through the playback payload, so a tick
+     * never disturbs D-pad focus.
+     */
+    fun setPlaybackProgress(
+        messageId: Long,
+        currentMs: Int,
+        totalMs: Int,
+    ) {
+        playbackProgressById[messageId] = currentMs to totalMs
+        val pos = getPositionForMessageId(messageId)
+        if (pos != -1) {
+            notifyItemChanged(pos, PAYLOAD_PLAYBACK_STATE)
+        }
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -261,18 +289,42 @@ class MessageAdapter(
             reactionDisposables.clear()
         }
 
+        /**
+         * The voice/audio row's elapsed/total suffix (phase110 step 2):
+         * " 1:23 / 4:56" while the row is playing or paused and a position
+         * is stored. Unknown total (<= 0) shows no position — a
+         * "1:23 / 0:00" readout would be worse than none.
+         */
+        private fun playbackPositionSuffix(message: MessageModel): String {
+            val isActive = playingMessageId == message.id || pausedMessageId == message.id
+            if (!isActive) return ""
+            val progress = playbackProgressById[message.id] ?: return ""
+            if (progress.second <= 0) return ""
+            return " ${formatElapsedTotal(progress.first, progress.second)}"
+        }
+
+        /**
+         * Voice/audio row state text (phase110 step 2): state + speed, with
+         * elapsed/total while a position is stored — "⏸ Playing 1:23 /
+         * 4:56 (1.5x)". Shared by [bindPlaybackState] and [bind] so the
+         * payload rebind and the full bind can never drift apart.
+         */
+        private fun playbackStateText(message: MessageModel): String {
+            val isPlaying = (playingMessageId == message.id)
+            val isPaused = (pausedMessageId == message.id)
+            val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
+            val position = playbackPositionSuffix(message)
+            return when {
+                isPlaying -> "⏸ Playing$position ($speedStr)"
+                isPaused -> "⏸ Paused$position ($speedStr)"
+                else -> "▶ Play (${message.durationSeconds}s)"
+            }
+        }
+
         fun bindPlaybackState(message: MessageModel) {
             if (message.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
                 tvMedia.visibility = View.VISIBLE
-                val isPlaying = (playingMessageId == message.id)
-                val isPaused = (pausedMessageId == message.id)
-                val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
-                val icon =
-                    when {
-                        isPlaying -> "⏸ Playing ($speedStr)"
-                        isPaused -> "⏸ Paused ($speedStr)"
-                        else -> "▶ Play (${message.durationSeconds}s)"
-                    }
+                val icon = playbackStateText(message)
                 tvMedia.text =
                     if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
                         mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
@@ -408,12 +460,7 @@ class MessageAdapter(
                     val isPlaying = (playingMessageId == message.id)
                     val isPaused = (pausedMessageId == message.id)
                     val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
-                    val icon =
-                        when {
-                            isPlaying -> "⏸ Playing ($speedStr)"
-                            isPaused -> "⏸ Paused ($speedStr)"
-                            else -> "▶ Play (${message.durationSeconds}s)"
-                        }
+                    val icon = playbackStateText(message)
                     tvMedia.text =
                         if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
                             mediaTextWithCaption("🎵 [Audio] ", message, " $icon")

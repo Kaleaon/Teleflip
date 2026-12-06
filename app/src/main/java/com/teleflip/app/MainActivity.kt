@@ -2974,6 +2974,9 @@ class MainActivity : AppCompatActivity() {
         val success =
             voicePlayer.play(
                 path = path,
+                onProgress = { current, total ->
+                    messageAdapter?.setPlaybackProgress(msg.id, current, total)
+                },
                 onError = {
                     messageAdapter?.setPlayingMessageId(null)
                     activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
