@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:text="↪ Forwarded message"
             android:textColor="?attr/tfTextSecondary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="italic"
             android:visibility="gone"
             android:layout_marginBottom="2dp" />
@@ -52,7 +52,7 @@
             android:layout_height="wrap_content"
             android:text="↩ Reply preview"
             android:textColor="?attr/tfFocusGold"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:maxLines="2"
             android:ellipsize="end"
             android:background="@drawable/bg_tab_indicator"
@@ -217,7 +217,7 @@
                 android:layout_height="wrap_content"
                 android:text="14:20"
                 android:textColor="?attr/tfTextSecondary"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tv_read_status"
@@ -225,7 +225,7 @@
                 android:layout_height="wrap_content"
                 android:text=" ✓✓"
                 android:textColor="?attr/tfFocus"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:visibility="visible" />
 
         </LinearLayout>

@@ -119,7 +119,7 @@
                 android:layout_height="wrap_content"
                 android:text="12:34"
                 android:textColor="?attr/tfTextSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:layout_marginStart="6dp" />
 
         </LinearLayout>
@@ -149,7 +149,7 @@
                 android:layout_height="wrap_content"
                 android:text="3"
                 android:textColor="?attr/tfBadgeText"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_badge"
                 android:visibility="visible"
