@@ -80,6 +80,7 @@ import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
+import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
@@ -2910,6 +2911,44 @@ class MainActivity : AppCompatActivity() {
         } else {
             startVoiceMessagePlayback(msg, path)
         }
+    }
+
+    /**
+     * The focused voice/audio row for a `4`/`6` seek (phase110 step 1),
+     * or null when no seek applies: not the conversation screen, the
+     * compose box has focus (digits are T9 input while typing), focus
+     * is not on a message row, the row is not voice/audio, or TTS is
+     * reading the row aloud.
+     */
+    private fun focusedVoiceMessage(): MessageModel? {
+        if (currentScreen != Screen.CONVERSATION) return null
+        if (etComposeInput?.hasFocus() == true) return null
+        val focused = currentFocus ?: return null
+        val vh = rvMessages?.findContainingViewHolder(focused) ?: return null
+        val msg = messageAdapter?.getItemAt(vh.adapterPosition) ?: return null
+        if (msg.mediaType != MediaType.VOICE && msg.mediaType != MediaType.AUDIO) return null
+        if (ttsPlaying == msg.chatId to msg.id) return null
+        return msg
+    }
+
+    /**
+     * Seek the focused voice/audio row by [deltaMs] (phase110 step 1).
+     * Returns true when a seek ran; false leaves the key for the
+     * compose engine, exactly as before. A held key repeats DOWN
+     * events and scrubs, like the video player's `4`/`6`.
+     */
+    private fun seekFocusedVoiceMessage(deltaMs: Int): Boolean {
+        val msg = focusedVoiceMessage() ?: return false
+        val path = msg.mediaFilePath ?: return false
+        if (!voicePlayer.isPlayingPath(path) && !voicePlayer.isPausedPath(path)) return false
+        val newPosition = voicePlayer.seekBy(deltaMs)
+        if (newPosition < 0) return false
+        val totalMs = msg.durationSeconds.coerceAtLeast(0) * 1000
+        val positionText = formatElapsedTotal(newPosition, totalMs)
+        val spoken = if (totalMs > 0) positionText.replace(" / ", " of ") else positionText.substringBefore(" / ")
+        val direction = if (deltaMs < 0) "Back" else "Forward"
+        window?.decorView?.announceForAccessibility("$direction 5 seconds, $spoken")
+        return true
     }
 
     /** Resume a paused note from its kept position; on failure clear the row. */
@@ -8108,6 +8147,16 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+
+        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
+        // while it is playing or paused (phase110 step 1). Runs before the
+        // compose engine below, which owns the digits as T9 input while
+        // typing; when no seek runs, the keys fall through unchanged.
+        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
+        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (seekFocusedVoiceMessage(delta)) return true
         }
 
         // In Conversation: Route keypad keys (digits, *, #) to compose box engine even if scrolling messages

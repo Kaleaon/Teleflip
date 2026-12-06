@@ -205,6 +205,103 @@ class VoicePlayerTest {
     }
 
     @Test
+    fun testVoicePlayerSeekByFromPlayingMovesPosition() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        `when`(mockMediaPlayer.currentPosition).thenReturn(83_000)
+        `when`(mockMediaPlayer.duration).thenReturn(296_000)
+        player.mediaPlayer = mockMediaPlayer
+
+        // Reach PLAYING the same way the pause/resume test does.
+        player.pause()
+        assertTrue(player.resume())
+
+        // The mocked position stays stubbed at 83_000, so each seek
+        // computes from there rather than from the previous target.
+        assertEquals(88_000, player.seekBy(5_000))
+        verify(mockMediaPlayer).seekTo(88_000)
+        assertEquals(78_000, player.seekBy(-5_000))
+        verify(mockMediaPlayer).seekTo(78_000)
+    }
+
+    @Test
+    fun testVoicePlayerSeekByFromPausedWorks() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        `when`(mockMediaPlayer.currentPosition).thenReturn(83_000)
+        `when`(mockMediaPlayer.duration).thenReturn(296_000)
+        player.mediaPlayer = mockMediaPlayer
+
+        player.pause()
+        assertEquals(PlayerState.PAUSED, player.currentState)
+
+        assertEquals(88_000, player.seekBy(5_000))
+        verify(mockMediaPlayer).seekTo(88_000)
+    }
+
+    @Test
+    fun testVoicePlayerSeekByWithNothingSeekableReturnsMinusOne() {
+        val player = VoicePlayer(dummyContext())
+        // No player at all.
+        assertEquals(-1, player.seekBy(5_000))
+
+        // Player attached but IDLE: the state guard (PLAYING/PAUSED
+        // only) covers IDLE here, and COMPLETED/ERROR take the same
+        // branch — one guard, one return.
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        player.mediaPlayer = mockMediaPlayer
+        assertEquals(-1, player.seekBy(5_000))
+        verify(mockMediaPlayer, never()).seekTo(anyInt())
+    }
+
+    @Test
+    fun testVoicePlayerSeekByClampsAtBothEnds() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        `when`(mockMediaPlayer.currentPosition).thenReturn(295_000)
+        `when`(mockMediaPlayer.duration).thenReturn(296_000)
+        player.mediaPlayer = mockMediaPlayer
+
+        player.pause()
+        assertTrue(player.resume())
+
+        assertEquals(296_000, player.seekBy(5_000))
+        verify(mockMediaPlayer).seekTo(296_000)
+
+        `when`(mockMediaPlayer.currentPosition).thenReturn(2_000)
+        assertEquals(0, player.seekBy(-5_000))
+        verify(mockMediaPlayer).seekTo(0)
+    }
+
+    @Test
+    fun testVoicePlayerSeekByWithUnknownDurationClampsOnlyAtStart() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        `when`(mockMediaPlayer.currentPosition).thenReturn(83_000)
+        `when`(mockMediaPlayer.duration).thenReturn(0)
+        player.mediaPlayer = mockMediaPlayer
+
+        player.pause()
+        assertTrue(player.resume())
+
+        assertEquals(88_000, player.seekBy(5_000))
+        verify(mockMediaPlayer).seekTo(88_000)
+    }
+
+    @Test
     fun testVoicePlayerResumeWithNothingPausedReturnsFalse() {
         val player = VoicePlayer(dummyContext())
         assertFalse(player.resume())

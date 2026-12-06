@@ -292,6 +292,26 @@ class VoicePlayer(private val context: Context) {
         }
     }
 
+    /**
+     * Seek the playing or paused voice/audio note by [deltaMs] (±5000 from
+     * the `4`/`6` keys, phase110 step 1). Returns the new position in ms,
+     * or -1 when there is nothing seekable (no player, or the state is
+     * IDLE/COMPLETED/ERROR). The position clamps at 0 and at the duration
+     * ([seekTarget]); `resume()` still never seeks.
+     */
+    fun seekBy(deltaMs: Int): Int {
+        val player = mediaPlayer ?: return -1
+        if (currentState != PlayerState.PLAYING && currentState != PlayerState.PAUSED) return -1
+        return try {
+            val target = seekTarget(player.currentPosition, player.duration, deltaMs)
+            player.seekTo(target)
+            target
+        } catch (e: Exception) {
+            Log.e(tag, "Error seeking mediaPlayer: ${e.message}")
+            -1
+        }
+    }
+
     fun stop() {
         abandonAudioFocus()
         stopProgressTimer()
