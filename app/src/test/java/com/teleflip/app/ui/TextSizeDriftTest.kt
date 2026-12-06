@@ -18,19 +18,21 @@ import javax.xml.parsers.DocumentBuilderFactory
  * (its scroll-row buttons pinned at 14sp; the weighted control bar
  * is the recorded 13sp exception — see [primaryMinimums]), step 3
  * the dialogs batch 1 (notification settings, chat export,
- * export progress, create poll).
- * Step 4 extends [coveredFiles] with the remaining dialogs and
- * surfaces as they land; step 5 (close-out) covers every layout
- * file. A file not yet in the set is not asserted — it is not
- * silently passing, it is simply not yet fixed. Plain JUnit — no
- * Robolectric — so it runs in the off-Gradle pure suite.
+ * export progress, create poll), step 4 the dialogs batch 2 and
+ * remaining surfaces (proxy, MCP settings + test, diagnostics,
+ * keypad reference, new chat, GIF pickers, call overlay, login,
+ * passcode lock, profile, settings).
+ * Step 5 (close-out) covers every layout file. A file not yet in
+ * the set is not asserted — it is not silently passing, it is
+ * simply not yet fixed. Plain JUnit — no Robolectric — so it runs
+ * in the off-Gradle pure suite.
  */
 class TextSizeDriftTest {
     private val androidNs = "http://schemas.android.com/apk/res/android"
     private val minMetadataSp = 12
     private val minPrimarySp = 14
 
-    /** Layouts whose sub-14sp lines steps 1-3 fixed (spec §2a, §2b, §2c). */
+    /** Layouts whose sub-14sp lines steps 1-4 fixed (spec §2a–§2d). */
     private val coveredFiles =
         listOf(
             "app/src/main/res/layout/view_message_item.xml",
@@ -43,6 +45,24 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_chat_export.xml",
             "app/src/main/res/layout/dialog_chat_export_progress.xml",
             "app/src/main/res/layout/dialog_create_poll.xml",
+            "app/src/main/res/layout/dialog_proxy_settings.xml",
+            "app/src/main/res/layout/dialog_mcp_settings.xml",
+            "app/src/main/res/layout/dialog_mcp_test.xml",
+            "app/src/main/res/layout/dialog_diagnostics.xml",
+            "app/src/main/res/layout/dialog_keypad_reference.xml",
+            "app/src/main/res/layout/dialog_gif_sticker_picker.xml",
+            "app/src/main/res/layout/dialog_new_chat.xml",
+            "app/src/main/res/layout/dialog_options_menu.xml",
+            "app/src/main/res/layout/item_gif_grid.xml",
+            "app/src/main/res/layout/item_gif_sticker_picker.xml",
+            "app/src/main/res/layout/item_image_browser_row.xml",
+            "app/src/main/res/layout/view_active_call_overlay.xml",
+            "app/src/main/res/layout/view_in_call.xml",
+            "app/src/main/res/layout/view_labeled_input.xml",
+            "app/src/main/res/layout/view_login.xml",
+            "app/src/main/res/layout/view_passcode_lock.xml",
+            "app/src/main/res/layout/view_profile.xml",
+            "app/src/main/res/layout/view_settings.xml",
         )
 
     /**
@@ -70,6 +90,28 @@ class TextSizeDriftTest {
      * sit three-to-a-row in ~84dp cells ("8 HOURS" needs ~63dp at
      * 14sp, AppCompat all-caps) and every other pinned button is
      * full-width, so 14sp fits without clipping.
+     *
+     * Step 4 pins the remaining dialog buttons and two screen
+     * primaries: the proxy type/disable/failover/close buttons, the
+     * MCP TTS-source/disable/close buttons, all seven MCP test
+     * buttons, the diagnostics + keypad-reference Close buttons,
+     * the new-chat Cancel button, the login credentials button, the
+     * passcode Forgot button, and the active-call overlay contact
+     * name (its row ellipsizes, so 14sp cannot clip). No 13sp
+     * exception was needed in step 4 either: the proxy type buttons
+     * sit two-to-a-row in ~150dp cells ("MTProto" needs ~54dp at
+     * 14sp) and every other pinned button is full-width.
+     *
+     * Deliberately NOT pinned by id in step 4: the passcode
+     * instruction ("Enter your 4-digit PIN on the keypad", 14sp —
+     * the lock screen's operative instruction, wrap_content, no
+     * clip risk) and the profile field labels + "Actions" header
+     * (12sp metadata) carry no android:id, so the below-12sp test
+     * is their only pin. The keypad-reference intro line went to
+     * 12sp, not 14sp: it is a caption above reference content that
+     * is itself 12sp, and raising the intro above its content would
+     * invert the hierarchy — recorded here as the ambiguous call,
+     * per the spec §3 step-5 rule.
      */
     private val primaryMinimums =
         mapOf(
@@ -119,6 +161,42 @@ class TextSizeDriftTest {
                     "@+id/btn_poll_multiple_answers_toggle" to minPrimarySp,
                     "@+id/btn_poll_back" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_proxy_settings.xml" to
+                listOf(
+                    "@+id/btn_proxy_type_socks5" to minPrimarySp,
+                    "@+id/btn_proxy_type_mtproto" to minPrimarySp,
+                    "@+id/btn_proxy_disable" to minPrimarySp,
+                    "@+id/btn_auto_failover_toggle" to minPrimarySp,
+                    "@+id/btn_proxy_close" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_mcp_settings.xml" to
+                listOf(
+                    "@+id/btn_mcp_tts_source" to minPrimarySp,
+                    "@+id/btn_mcp_disable" to minPrimarySp,
+                    "@+id/btn_mcp_close" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_mcp_test.xml" to
+                listOf(
+                    "@+id/btn_mcp_send_last" to minPrimarySp,
+                    "@+id/btn_mcp_tts_test" to minPrimarySp,
+                    "@+id/btn_mcp_tts_device_test" to minPrimarySp,
+                    "@+id/btn_mcp_vision_test" to minPrimarySp,
+                    "@+id/btn_mcp_translate_test" to minPrimarySp,
+                    "@+id/btn_mcp_summarize_test" to minPrimarySp,
+                    "@+id/btn_mcp_close" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_diagnostics.xml" to
+                listOf("@+id/btn_close_diag" to minPrimarySp),
+            "app/src/main/res/layout/dialog_keypad_reference.xml" to
+                listOf("@+id/btn_close_keypad" to minPrimarySp),
+            "app/src/main/res/layout/dialog_new_chat.xml" to
+                listOf("@+id/btn_cancel_new_chat" to minPrimarySp),
+            "app/src/main/res/layout/view_active_call_overlay.xml" to
+                listOf("@+id/tv_overlay_name" to minPrimarySp),
+            "app/src/main/res/layout/view_login.xml" to
+                listOf("@+id/btn_config_credentials" to minPrimarySp),
+            "app/src/main/res/layout/view_passcode_lock.xml" to
+                listOf("@+id/btn_passcode_forgot" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

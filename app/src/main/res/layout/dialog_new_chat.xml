@@ -99,7 +99,7 @@
         android:layout_height="36dp"
         android:text="Cancel (Back)"
         android:textColor="?attr/tfTextSecondary"
-        android:textSize="12sp"
+        android:textSize="14sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:focusableInTouchMode="true"

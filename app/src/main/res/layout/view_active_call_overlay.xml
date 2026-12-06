@@ -28,7 +28,7 @@
         android:layout_weight="1"
         android:text="Contact Name"
         android:textColor="?attr/tfTextPrimary"
-        android:textSize="12sp"
+        android:textSize="14sp"
         android:textStyle="bold"
         android:maxLines="1"
         android:ellipsize="end" />

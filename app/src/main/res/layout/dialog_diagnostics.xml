@@ -21,7 +21,7 @@
         android:layout_height="wrap_content"
         android:text="ADB Tag: TELEFLIP_REPORT\nLog File: /sdcard/.../teleflip_reports.log"
         android:textColor="?attr/tfTextSecondary"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:paddingBottom="6dp" />
 
     <View
@@ -55,7 +55,7 @@
         android:layout_height="38dp"
         android:text="Close (or Press Back)"
         android:textColor="?attr/tfTextPrimary"
-        android:textSize="12sp"
+        android:textSize="14sp"
         android:textStyle="bold"
         android:background="@drawable/bg_button_selector"
         android:focusable="true"
