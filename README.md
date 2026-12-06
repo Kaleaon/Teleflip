@@ -15,7 +15,7 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 ## ✨ Features
 
 - **In-App Web Browser (D-pad)**: Open links from chat messages in-app, or from the chat-list menu ("🌐 Browser"). Scroll mode + link-jump mode (`*` toggles, `1`–`9` jump to links), Reader mode (`5`), text zoom (`1`/`3`), Light mode (`7`, JavaScript off), bookmarks and history from the LSK menu. Falls back to the external browser when the phone has no System WebView.
-- **Image Browser (D-pad)**: Browse the pictures on the SD card from the chat-list menu ("🖼 Pictures") — TeleFlip downloads plus the card's DCIM / Pictures / Download folders, 50 rows per page, newest or oldest first from the LSK menu. Center opens a picture in the media viewer; GIFs animate. The Gallery source needs the photos permission and stays off until it is approved.
+- **Image Browser (D-pad)**: Browse the pictures on the SD card from the chat-list menu ("🖼 Pictures") — TeleFlip downloads plus the card's DCIM / Pictures / Download folders, 50 rows per page, newest or oldest first from the LSK menu. Center opens a picture in the media viewer; `7`/`9` step to the previous/next picture in the list, staying put at the ends; GIFs animate. The Gallery source needs the photos permission and stays off until it is approved.
 - **100% Non-Touch Navigation**: Full support for 5-Way Directional Pad (Up, Down, Left, Right, Center D-Pad action). No cursor emulation or touchscreen required.
 - **Physical 12-Key Multi-Tap Text Engine**:
   - Full T9 cycling on physical numeric keys (`2` = a→b→c→2, `9` = w→x→y→z→9, etc.).
@@ -55,7 +55,7 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 | **D-Pad Center (OK)** | Open selected chat | Send / Open Media / Vote Poll | Zoom Photo / Play-Pause Video | Submit | Link-jump mode: open focused link. Address bar focused: Go | Open picture in viewer |
 | **Left Softkey (LSK)** | Chat Options (New, Pin, Folder, Archive) | Attach / Message Options | Cycle Zoom / Restart Video | Clear / Action | Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Light mode, Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close) | Menu (Source, Sort, Refresh) |
 | **Right Softkey (RSK)** | Exit app | Back to Chat List | Close Viewer | Back | Back (page history first, then close) | Back to Chat List |
-| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Quick menu / Reaction / Poll vote | `2` Zoom In, `8` Out, `5` Reset, `1` Save | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `7` light mode, `2` page up, `8` page down | — |
+| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Quick menu / Reaction / Poll vote | `2` Zoom In, `8` Out, `5` Reset, `1` Save, `7`/`9` Prev/Next picture (from Pictures) | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `7` light mode, `2` page up, `8` page down | — |
 | **Key \*** | — | — | — | Symbols & Emoji picker | Toggle link-jump mode (WebView focused only; in the address bar `*` is symbols, as everywhere) | — |
 | **Key #** | — | — | — | Toggle Case Mode (`Abc`/`abc`/`ABC`/`123`) | — | — |
 | **Call / Green Button** | — | Start Call / Voice Recording | — | — | — | — |

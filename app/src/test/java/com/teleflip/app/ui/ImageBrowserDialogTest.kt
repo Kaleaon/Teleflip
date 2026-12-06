@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -35,7 +36,7 @@ class ImageBrowserDialogTest {
 
     private fun showDialog(
         initialEntries: List<ImageEntry> = entries(3),
-        onOpenImage: (ImageEntry) -> Unit = {},
+        onOpenImage: (ImageEntry, List<ImageEntry>, Int) -> Unit = { _, _, _ -> },
     ): ImageBrowserDialog {
         val dialog = ImageBrowserDialog(context, onOpenImage, initialEntries = initialEntries)
         dialog.show()
@@ -82,9 +83,35 @@ class ImageBrowserDialogTest {
     @Test
     fun centerOnImageRowOpensIt() {
         var opened: ImageEntry? = null
-        val dialog = showDialog(onOpenImage = { opened = it })
+        var openedPosition = -1
+        var openedList: List<ImageEntry>? = null
+        val dialog =
+            showDialog(onOpenImage = { entry, entries, position ->
+                opened = entry
+                openedList = entries
+                openedPosition = position
+            })
         rowView(dialog, 1).performClick()
         assertEquals("pic2.jpg", opened?.name)
+        assertEquals(1, openedPosition)
+        assertEquals(3, openedList?.size)
+        assertEquals("pic1.jpg", openedList?.get(0)?.name)
+    }
+
+    @Test
+    fun centerKeyOnFocusedRowOpensItWithListAndPosition() {
+        var opened: ImageEntry? = null
+        var openedPosition = -1
+        val dialog =
+            showDialog(onOpenImage = { entry, _, position ->
+                opened = entry
+                openedPosition = position
+            })
+        rowView(dialog, 2).requestFocus()
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue("Center key must be consumed by the dialog", handled)
+        assertEquals("pic3.jpg", opened?.name)
+        assertEquals(2, openedPosition)
     }
 
     @Test

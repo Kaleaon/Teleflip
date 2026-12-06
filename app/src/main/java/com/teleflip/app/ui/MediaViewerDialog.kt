@@ -15,6 +15,7 @@ import androidx.core.view.ViewCompat
 import coil.dispose
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.CoroutineScope
@@ -36,9 +37,28 @@ class MediaViewerDialog(
     private val onSaveMedia: (MessageModel) -> Unit,
     private val onRequestDownload: (Int) -> Unit,
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
+    private val playlist: List<MessageModel> = emptyList(),
+    playlistPosition: Int = 0,
 ) : BaseDialog(context) {
     private val dialogJob = SupervisorJob()
     private val dialogScope = CoroutineScope(Dispatchers.Main + dialogJob)
+
+    /**
+     * Position inside [playlist] of the picture on screen. Only
+     * meaningful when the playlist is non-empty — the Pictures browser
+     * passes its list, a chat-opened viewer has none and `7`/`9` do
+     * nothing there. The updates collector only fires for chat
+     * messages, so a gallery playlist (chatId 0) can never desync it.
+     */
+    internal var playlistIndex: Int = if (playlist.isEmpty()) 0 else playlistPosition.coerceIn(0, playlist.size - 1)
+        private set
+
+    init {
+        // The dialog always shows playlist[playlistIndex] when a
+        // playlist is present, so a caller passing both cannot
+        // desync the two.
+        if (playlist.isNotEmpty()) message = playlist[playlistIndex]
+    }
 
     private var ivPhoto: ImageView? = null
     private var vvVideo: VideoView? = null
@@ -610,6 +630,44 @@ class MediaViewerDialog(
         dismiss()
     }
 
+    /**
+     * Steps to the previous (`delta` -1, key `7`) or next (`delta` +1, key
+     * `9`) picture in the playlist (phase108 spec §2b). Stay-put at the
+     * ends, announcing "First picture" / "Last picture" instead of
+     * moving; the new picture starts unzoomed. Returns false when there
+     * is no playlist, so the key falls through to the default handling
+     * and a chat-opened viewer behaves exactly as before.
+     */
+    internal fun stepPicture(delta: Int): Boolean {
+        if (playlist.isEmpty()) return false
+        val next = ImageBrowserHelper.stepIndex(playlistIndex, playlist.size, delta)
+        if (next == playlistIndex) {
+            announce(if (delta < 0) "First picture" else "Last picture")
+            return true
+        }
+        playlistIndex = next
+        message = playlist[next]
+        resetZoomAndPan()
+        renderMedia()
+        announce("${message.text}, ${playlistIndex + 1} of ${playlist.size}")
+        return true
+    }
+
+    /** Maps the `7`/`9` keys onto [stepPicture]; any other key is untouched. */
+    private fun stepPictureKey(keyCode: Int): Boolean {
+        val delta =
+            when (keyCode) {
+                KeyEvent.KEYCODE_7 -> -1
+                KeyEvent.KEYCODE_9 -> 1
+                else -> return false
+            }
+        return stepPicture(delta)
+    }
+
+    private fun announce(text: String) {
+        window?.decorView?.announceForAccessibility(text)
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
@@ -625,6 +683,10 @@ class MediaViewerDialog(
 
         if (keyCode == KeyEvent.KEYCODE_1) {
             onSaveMedia(message)
+            return true
+        }
+
+        if (stepPictureKey(keyCode)) {
             return true
         }
 

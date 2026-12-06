@@ -2759,12 +2759,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openMediaViewer(msg: MessageModel) {
+    private fun openMediaViewer(
+        msg: MessageModel,
+        playlist: List<MessageModel> = emptyList(),
+        playlistPosition: Int = 0,
+    ) {
         commitActiveInputEngines()
         MediaViewerDialog(
             context = this,
             message = msg,
             messageUpdates = telegramManager.messages,
+            playlist = playlist,
+            playlistPosition = playlistPosition,
             onSaveMedia = { targetMsg ->
                 if (targetMsg.mediaType == MediaType.STICKER) {
                     telegramManager.saveSticker(
@@ -6639,29 +6645,32 @@ class MainActivity : AppCompatActivity() {
      * through the animated path, the rest are PHOTO. `mediaFileId = 0`
      * is the guard: the viewer's `!= 0` checks never fire a download
      * request for a gallery file, and Save copies the file to the
-     * phone's Pictures folder (step 4 adds `7`/`9` stepping through
-     * the browser's list).
+     * phone's Pictures folder. The whole sorted list rides along as
+     * the viewer's playlist, so `7`/`9` step through it (step 4).
      */
     private fun showImageBrowser() {
         ImageBrowserDialog(
             context = this,
-            onOpenImage = { entry ->
-                val message =
-                    MessageModel(
-                        id = -1L,
-                        chatId = 0L,
-                        senderName = "",
-                        text = entry.name,
-                        time = "",
-                        isOutbound = false,
-                        mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
-                        mediaFilePath = entry.path,
-                        mediaFileId = 0,
-                    )
-                openMediaViewer(message)
+            onOpenImage = { _, entries, position ->
+                val playlist = entries.map { galleryMessage(it) }
+                openMediaViewer(playlist[position], playlist, position)
             },
         ).show()
     }
+
+    /** Synthetic viewer model for one gallery file (phase108 spec §2b). */
+    private fun galleryMessage(entry: ImageBrowserHelper.ImageEntry): MessageModel =
+        MessageModel(
+            id = -1L,
+            chatId = 0L,
+            senderName = "",
+            text = entry.name,
+            time = "",
+            isOutbound = false,
+            mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
+            mediaFilePath = entry.path,
+            mediaFileId = 0,
+        )
 
     private fun showMcpTestDialog() {
         val config = McpStorage.getConfig(this)

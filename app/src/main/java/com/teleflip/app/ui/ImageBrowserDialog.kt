@@ -42,6 +42,10 @@ import java.io.File
  * order is persisted in `teleflip_prefs`; the source is fixed to the
  * SD card until step 5 adds the Gallery half.
  *
+ * The open callback receives the entry plus the current sorted list
+ * and the entry's position in it, so the viewer can step through the
+ * list with `7`/`9` (spec §2b, step 4).
+ *
  * [scanEntries] is the seam the dialog scans through (production: the
  * SD scan below, on a background thread so a big card never blocks the
  * UI). [initialEntries] renders synchronously instead of scanning — the
@@ -50,7 +54,7 @@ import java.io.File
  */
 class ImageBrowserDialog(
     context: Context,
-    private val onOpenImage: (ImageEntry) -> Unit,
+    private val onOpenImage: (ImageEntry, List<ImageEntry>, Int) -> Unit,
     private val scanEntries: () -> List<ImageEntry> = { scanSdCardImages(context) },
     initialEntries: List<ImageEntry>? = null,
 ) : BaseDialog(context) {
@@ -176,7 +180,7 @@ class ImageBrowserDialog(
         val position = holder.adapterPosition
         if (position == RecyclerView.NO_POSITION) return
         when (val row = adapter?.rowAt(position)) {
-            is ImageRow -> onOpenImage(row.entry)
+            is ImageRow -> onOpenImage(row.entry, allEntries, position)
             is MoreRow -> showMore()
             else -> Unit
         }
@@ -269,7 +273,7 @@ class ImageBrowserDialog(
                 name.text = entry.name
                 meta.text = ImageBrowserHelper.formatMeta(entry.dateAdded, entry.sizeBytes)
                 itemView.contentDescription = "${entry.name}, ${position + 1} of ${allEntries.size}"
-                itemView.setOnClickListener { onOpenImage(entry) }
+                itemView.setOnClickListener { onOpenImage(entry, allEntries, position) }
             }
         }
 
