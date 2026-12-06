@@ -1,7 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "1.1.1",
-  "apkUrl": "https://github.com/Kaleaon/Teleflip/releases/download/v1.1.1/TeleFlip-1.1.1.apk",
-  "sha256": "744333dbbfd552a96fde4f54ab6b1ff38d6ed7c54e9a7af2e67e25f3c14e6790",
-  "sizeBytes": 42081398
+  "apkUrl": "https://github.com/Kaleaon/Teleflip/releases/download/v1.1.2/TeleFlip-1.1.2.apk",
+  "notes": "Spatial link stepping, text zoom keys, JS-off light mode, resumable browser downloads, image browser, voice/audio seek, video volume/mute/resume, bug-report auto-send, targetSdk 35.",
+  "sha256": "88345d6be0345485188b9e90738d4361b2d10ecd5c7362047b2488b9f4755cd3",
+  "sizeBytes": 35359289,
+  "versionCode": 13,
+  "versionName": "1.1.2"
 }
