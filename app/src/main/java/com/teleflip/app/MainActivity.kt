@@ -131,6 +131,8 @@ import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
 import com.teleflip.app.ui.NewChatDialog
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.PasscodeLockDialogs
+import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.SoftkeyManager
@@ -216,6 +218,50 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         }, { commitActiveInputEngines() }, { currentScreen == Screen.SETTINGS })
+    }
+
+    // CODE-01 slice 3: passcode lock dialogs + unlock screen,
+    // extracted into ui/PasscodeLockDialogs (same lazy-holder pattern).
+    // The entry field and the unlock method stay here: the
+    // NavigationInterceptorTest suite reaches both by reflection.
+    private val passcodeLockDialogs by lazy {
+        PasscodeLockDialogs(
+            activity = this,
+            notify = { text, error ->
+                showToast(
+                    text,
+                    error,
+                )
+            },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : PasscodeLockHost {
+                    override fun navigateToPasscode(render: () -> Unit) {
+                        navigateTo(Screen.PASSCODE_LOCK, render)
+                    }
+
+                    override fun setCurrentScreen(screen: Screen) {
+                        currentScreen = screen
+                    }
+
+                    override fun showMainOrLogin() {
+                        this@MainActivity.showMainOrLogin()
+                    }
+
+                    override fun onPasscodeReset() {
+                        handlePasscodeReset()
+                    }
+
+                    override fun onUnlocked() {
+                        handlePasscodeUnlocked()
+                    }
+                },
+            mainContainer = mainContainer,
+            softkeyManager = softkeyManager,
+            getPasscodeEntry = { passcodeEntry },
+            setPasscodeEntry = { passcodeEntry = it },
+            passcodePinLength = PASSCODE_PIN_LENGTH,
+        )
     }
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
@@ -668,7 +714,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
-            renderPasscodeUnlockScreen()
+            passcodeLockDialogs.renderPasscodeUnlockScreen()
             return
         }
         if (targetScreen != Screen.PASSCODE_LOCK) {
@@ -754,10 +800,10 @@ class MainActivity : AppCompatActivity() {
     private var updateDownloadCancelled: AtomicBoolean? = null
     private var updateDownloadStarting = false
 
-    // Passcode Lock State
+    // Passcode Lock State — the entry stays here (not in
+    // ui/PasscodeLockDialogs): NavigationInterceptorTest reaches it
+    // by reflection, and the keypad router below reads it directly.
     internal var passcodeEntry: String = ""
-    private var tvPasscodeDots: TextView? = null
-    private var tvPasscodeError: TextView? = null
 
     companion object {
         private const val REQ_CALL_AUDIO_PERM = 1015
@@ -902,7 +948,7 @@ class MainActivity : AppCompatActivity() {
 
         val hadPendingChatTarget = pendingTargetChatId != 0L
         if (PasscodeManager.isLocked(this)) {
-            showPasscodeUnlockScreen()
+            passcodeLockDialogs.showPasscodeUnlockScreen()
         } else if (pendingTargetChatId != 0L) {
             val targetId = pendingTargetChatId
             pendingTargetChatId = 0L
@@ -4780,301 +4826,82 @@ class MainActivity : AppCompatActivity() {
     }
 
     // =========================================================================
-    // Passcode Lock Implementation
+    // Passcode Lock — dialogs + unlock screen live in
+    // ui/PasscodeLockDialogs (CODE-01 slice 3). What stays here is the
+    // reflection surface the NavigationInterceptorTest suite reaches
+    // (passcodeEntry + attemptPasscodeUnlock) and the three host
+    // behaviours the helper calls back into.
     // =========================================================================
-    private fun showPasscodeUnlockScreen() {
-        navigateTo(Screen.PASSCODE_LOCK) {
-            renderPasscodeUnlockScreen()
-        }
-    }
-
-    private fun renderPasscodeUnlockScreen() {
-        commitActiveInputEngines()
-        currentScreen = Screen.PASSCODE_LOCK
-        mainContainer.removeAllViews()
-        val view = LayoutInflater.from(this).inflate(R.layout.view_passcode_lock, mainContainer, true)
-
-        passcodeEntry = ""
-        tvPasscodeDots = view.findViewById(R.id.tv_passcode_dots)
-        tvPasscodeError = view.findViewById(R.id.tv_passcode_error)
-        updatePasscodeDotsDisplay()
-
-        val btnForgot = view.findViewById<Button>(R.id.btn_passcode_forgot)
-        btnForgot.isFocusable = false
-        btnForgot.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Forgot Passcode?")
-                .setMessage("To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared.")
-                .setPositiveButton("Log Out & Reset") { _, _ ->
-                    PasscodeManager.disablePasscode(this)
-                    telegramManager.logOut()
-                    showLoginScreen(AuthState.WaitPhoneNumber())
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
-
-        softkeyManager.update(
-            left = "",
-            center = "Refresh",
-            right = "Clear",
-            onLeft = {},
-            onCenter = {
-                if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                    attemptPasscodeUnlock()
-                }
-            },
-            onRight = {
-                if (passcodeEntry.isNotEmpty()) {
-                    passcodeEntry = passcodeEntry.dropLast(1)
-                    updatePasscodeDotsDisplay()
-                }
-            },
-        )
-
-        if (PasscodeManager.canAuthenticate(this)) {
-            PasscodeManager.promptBiometricUnlock(
-                activity = this,
-                onSuccess = {
-                    tvPasscodeError?.text = ""
-                    if (telegramManager.authState.value is AuthState.Ready) {
-                        showChatListScreen()
-                    } else {
-                        showLoginScreen(telegramManager.authState.value)
-                    }
-                },
-                onError = { err ->
-                    if (err.isNotBlank()) {
-                        tvPasscodeError?.text = err
-                    }
-                },
-            )
-        }
-    }
-
-    private fun updatePasscodeDotsDisplay() {
-        val dots = StringBuilder()
-        for (i in 0 until PASSCODE_PIN_LENGTH) {
-            if (i > 0) dots.append("   ")
-            if (i < passcodeEntry.length) {
-                dots.append("●")
-            } else {
-                dots.append("○")
-            }
-        }
-        tvPasscodeDots?.text = dots.toString()
-        val enteredCount = passcodeEntry.length
-        tvPasscodeDots?.contentDescription = "$enteredCount of $PASSCODE_PIN_LENGTH digits entered"
-        if (passcodeEntry.isEmpty()) {
-            tvPasscodeError?.text = ""
-        }
-    }
-
     @JvmName("attemptPasscodeUnlock")
     internal fun attemptPasscodeUnlock() {
-        val unlocked = PasscodeManager.unlock(this, passcodeEntry)
-        passcodeEntry = ""
-        if (unlocked) {
-            tvPasscodeError?.text = ""
-            if (pendingProxyItem != null) {
-                val proxyItem = pendingProxyItem
-                pendingProxyItem = null
-                ProxySettingsDialog(
-                    context = this,
-                    telegramManager = telegramManager,
-                    initialProxyItem = proxyItem,
-                    onProxyChanged = {
-                        if (currentScreen == Screen.LOGIN) {
-                            updateLoginConnectionState(telegramManager.connectionState.value)
-                        }
-                    },
-                ).show()
-            }
-            maybeOpenPendingShare()
-            maybeOpenPendingTelegramLink()
-            if (pendingTargetChatId != 0L) {
-                val targetId = pendingTargetChatId
-                pendingTargetChatId = 0L
-                pendingNavigationAction = null
-                val targetChat =
-                    telegramManager.chats.value.find { it.id == targetId }
-                        ?: ChatModel(
-                            id = targetId,
-                            title = "Chat #$targetId",
-                            lastMessage = "",
-                            time = "",
-                            unreadCount = 0,
-                            chatType = ChatType.DIRECT,
-                            avatarLetters = "TG",
-                        )
-                openConversation(targetChat)
+        passcodeLockDialogs.attemptPasscodeUnlock()
+    }
+
+    // Post-unlock continuation, verbatim from the old
+    // attemptPasscodeUnlock: a pending proxy prompt, share, Telegram
+    // link or navigation action runs first; otherwise the chat list
+    // or the login screen.
+    private fun handlePasscodeUnlocked() {
+        if (pendingProxyItem != null) {
+            val proxyItem = pendingProxyItem
+            pendingProxyItem = null
+            ProxySettingsDialog(
+                context = this,
+                telegramManager = telegramManager,
+                initialProxyItem = proxyItem,
+                onProxyChanged = {
+                    if (currentScreen == Screen.LOGIN) {
+                        updateLoginConnectionState(telegramManager.connectionState.value)
+                    }
+                },
+            ).show()
+        }
+        maybeOpenPendingShare()
+        maybeOpenPendingTelegramLink()
+        if (pendingTargetChatId != 0L) {
+            val targetId = pendingTargetChatId
+            pendingTargetChatId = 0L
+            pendingNavigationAction = null
+            val targetChat =
+                telegramManager.chats.value.find { it.id == targetId }
+                    ?: ChatModel(
+                        id = targetId,
+                        title = "Chat #$targetId",
+                        lastMessage = "",
+                        time = "",
+                        unreadCount = 0,
+                        chatType = ChatType.DIRECT,
+                        avatarLetters = "TG",
+                    )
+            openConversation(targetChat)
+        } else {
+            val pending = pendingNavigationAction
+            pendingNavigationAction = null
+            if (pending != null) {
+                pending.invoke()
             } else {
-                val pending = pendingNavigationAction
-                pendingNavigationAction = null
-                if (pending != null) {
-                    pending.invoke()
-                } else if (telegramManager.authState.value is AuthState.Ready) {
-                    showChatListScreen()
-                } else {
-                    showLoginScreen(telegramManager.authState.value)
-                }
+                showMainOrLogin()
             }
-        } else {
-            updatePasscodeDotsDisplay()
-            val errorMsg = "Incorrect PIN. Try again."
-            tvPasscodeError?.text = errorMsg
-            tvPasscodeError?.announceForAccessibility(errorMsg)
         }
     }
 
-    private fun showPasscodeSettingsDialog(onChanged: () -> Unit) {
-        commitActiveInputEngines()
-        val isEnabled = PasscodeManager.isEnabled(this)
-        val options = mutableListOf<MenuOption>()
-        if (!isEnabled) {
-            options.add(
-                MenuOption(1, "🔒 Enable 4-Digit Passcode") {
-                    promptNewPasscode { pin ->
-                        PasscodeManager.setPasscode(this, pin)
-                        showToast("Passcode lock enabled")
-                        onChanged()
-                    }
-                },
-            )
+    // Shared by the biometric unlock success path (via the host) and
+    // the post-unlock continuation above: the chat list when signed
+    // in, otherwise the login screen for the current auth state.
+    private fun showMainOrLogin() {
+        if (telegramManager.authState.value is AuthState.Ready) {
+            showChatListScreen()
         } else {
-            options.add(
-                MenuOption(1, "🔑 Change Passcode") {
-                    promptVerifyCurrentPasscode {
-                        promptNewPasscode { pin ->
-                            PasscodeManager.setPasscode(this, pin)
-                            showToast("Passcode updated successfully")
-                            onChanged()
-                        }
-                    }
-                },
-            )
-            val timeoutLabel = PasscodeManager.getAutoLockLabel(this)
-            options.add(
-                MenuOption(2, "⏱️ Auto-Lock: $timeoutLabel") {
-                    showAutoLockTimeoutDialog {
-                        onChanged()
-                    }
-                },
-            )
-            options.add(
-                MenuOption(3, "🔓 Turn Off Passcode Lock") {
-                    promptVerifyCurrentPasscode {
-                        PasscodeManager.disablePasscode(this)
-                        showToast("Passcode lock disabled")
-                        onChanged()
-                    }
-                },
-            )
+            showLoginScreen(telegramManager.authState.value)
         }
-        OptionsMenuDialog(this, "🔒 Passcode Lock Settings", options).show()
     }
 
-    private fun showAutoLockTimeoutDialog(onChanged: () -> Unit) {
-        val options =
-            listOf(
-                MenuOption(1, "Immediately") {
-                    PasscodeManager.setAutoLockTimeoutSeconds(this, PasscodeManager.TIMEOUT_IMMEDIATE)
-                    showToast("Auto-lock set to Immediately")
-                    onChanged()
-                },
-                MenuOption(2, "After 1 Minute") {
-                    PasscodeManager.setAutoLockTimeoutSeconds(this, PasscodeManager.TIMEOUT_1_MIN)
-                    showToast("Auto-lock set to 1 minute")
-                    onChanged()
-                },
-                MenuOption(3, "After 5 Minutes") {
-                    PasscodeManager.setAutoLockTimeoutSeconds(this, PasscodeManager.TIMEOUT_5_MIN)
-                    showToast("Auto-lock set to 5 minutes")
-                    onChanged()
-                },
-            )
-        OptionsMenuDialog(this, "⏱️ Auto-Lock Timeout", options).show()
-    }
-
-    private fun promptVerifyCurrentPasscode(onSuccess: () -> Unit) {
-        val input =
-            EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(PASSCODE_PIN_LENGTH))
-                hint = "Current 4-digit PIN"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(this)
-            .setTitle("Enter Current Passcode")
-            .setView(input)
-            .setPositiveButton("Verify") { _, _ ->
-                val pin = input.text.toString().trim()
-                if (PasscodeManager.verifyPasscode(this, pin)) {
-                    onSuccess()
-                } else {
-                    showToast("Incorrect passcode", isError = true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptNewPasscode(onSuccess: (String) -> Unit) {
-        val input =
-            EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(PASSCODE_PIN_LENGTH))
-                hint = "New 4-digit PIN"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(this)
-            .setTitle("Set 4-Digit Passcode")
-            .setView(input)
-            .setPositiveButton("Next") { _, _ ->
-                val pin = input.text.toString().trim()
-                if (pin.length == PASSCODE_PIN_LENGTH) {
-                    promptConfirmPasscode(pin, onSuccess)
-                } else {
-                    showToast("Passcode must be exactly 4 digits", isError = true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptConfirmPasscode(
-        expectedPin: String,
-        onSuccess: (String) -> Unit,
-    ) {
-        val input =
-            EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(PASSCODE_PIN_LENGTH))
-                hint = "Re-enter 4-digit PIN"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(this)
-            .setTitle("Confirm Passcode")
-            .setView(input)
-            .setPositiveButton("Confirm") { _, _ ->
-                val confirmPin = input.text.toString().trim()
-                if (confirmPin == expectedPin) {
-                    onSuccess(expectedPin)
-                } else {
-                    showToast("Passcodes do not match", isError = true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    // "Log Out & Reset" from the forgot-passcode dialog: clear the
+    // passcode, sign out, and show the phone-number login screen.
+    private fun handlePasscodeReset() {
+        PasscodeManager.disablePasscode(this)
+        telegramManager.logOut()
+        showLoginScreen(AuthState.WaitPhoneNumber())
     }
 
     private fun formatAutoDeleteTimer(sec: Int): String {
@@ -6926,7 +6753,7 @@ class MainActivity : AppCompatActivity() {
         }
         updatePasscodeLabel()
         btnPasscodeLock?.setOnClickListener {
-            showPasscodeSettingsDialog {
+            passcodeLockDialogs.showPasscodeSettingsDialog {
                 updatePasscodeLabel()
             }
         }
@@ -7909,7 +7736,7 @@ class MainActivity : AppCompatActivity() {
                 val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
                 if (passcodeEntry.length < PASSCODE_PIN_LENGTH) {
                     passcodeEntry += digit
-                    updatePasscodeDotsDisplay()
+                    passcodeLockDialogs.updatePasscodeDotsDisplay()
                     if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
                         attemptPasscodeUnlock()
                     }
@@ -7919,7 +7746,7 @@ class MainActivity : AppCompatActivity() {
             if (keyCode == KeyEvent.KEYCODE_DEL) {
                 if (passcodeEntry.isNotEmpty()) {
                     passcodeEntry = passcodeEntry.dropLast(1)
-                    updatePasscodeDotsDisplay()
+                    passcodeLockDialogs.updatePasscodeDotsDisplay()
                 }
                 return true
             }
