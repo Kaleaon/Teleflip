@@ -11,12 +11,12 @@ import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.export.ChatExportEngine
 import com.teleflip.app.export.ExportFormat
+import com.teleflip.app.export.ExportedFile
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import java.io.File
 
 class ChatExportProgressDialog : BaseDialog {
     private var onCancelRequested: (() -> Unit)? = null
@@ -27,7 +27,7 @@ class ChatExportProgressDialog : BaseDialog {
     private var chatId: Long = 0L
     private var chatTitle: String = ""
     private var format: ExportFormat? = null
-    private var onCompleteCallback: ((Result<List<File>>) -> Unit)? = null
+    private var onCompleteCallback: ((Result<List<ExportedFile>>) -> Unit)? = null
 
     private var exportJob: Job? = null
 
@@ -51,7 +51,7 @@ class ChatExportProgressDialog : BaseDialog {
         chatId: Long,
         chatTitle: String,
         format: ExportFormat,
-        onCompleteCallback: (Result<List<File>>) -> Unit,
+        onCompleteCallback: (Result<List<ExportedFile>>) -> Unit,
     ) : super(context) {
         this.scope = scope
         this.telegramManager = telegramManager

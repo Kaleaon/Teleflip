@@ -16,8 +16,15 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- MAN-02: storage permissions are capped to the API levels that
+         still need them — WRITE_EXTERNAL_STORAGE only drives the legacy
+         File save path on Android 9 and below (Joe's 8.1 Go phone);
+         READ_EXTERNAL_STORAGE only drives the recent-file scans up to
+         Android 12. Android 10+ saves/exports go through MediaStore,
+         which needs neither; READ_MEDIA_* is NOT declared (Joe has not
+         approved it), so the Gallery source stays unavailable. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -35,7 +42,6 @@
     <application
         android:name=".TeleFlipApp"
         android:allowBackup="false"
-        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:label="TeleFlip"
         android:roundIcon="@mipmap/ic_launcher_round"

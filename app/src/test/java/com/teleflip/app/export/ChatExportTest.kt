@@ -22,7 +22,6 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -209,7 +208,7 @@ class ChatExportTest {
             `when`(mockManager.getChatHistoryBatch(999L, 900L, 100)).thenReturn(emptyList())
             `when`(mockManager.resolveSenderName(org.mockito.ArgumentMatchers.any())).thenReturn("Alice")
 
-            val completionDeferred = CompletableDeferred<Result<List<File>>>()
+            val completionDeferred = CompletableDeferred<Result<List<ExportedFile>>>()
             var progressCount = 0
 
             val job =
@@ -242,20 +241,20 @@ class ChatExportTest {
             assertNotNull(jsonFile)
             assertNotNull(htmlFile)
 
-            assertTrue(jsonFile!!.exists())
-            assertTrue(htmlFile!!.exists())
+            assertTrue(jsonFile!!.file!!.exists())
+            assertTrue(htmlFile!!.file!!.exists())
 
-            val jsonText = jsonFile.readText()
+            val jsonText = jsonFile.file!!.readText()
             assertTrue(jsonText.contains("First Message"))
             assertTrue(jsonText.contains("Second Message"))
 
-            val htmlText = htmlFile.readText()
+            val htmlText = htmlFile.file!!.readText()
             assertTrue(htmlText.contains("First Message"))
             assertTrue(htmlText.contains("Second Message"))
 
             // Cleanup test files
-            jsonFile.delete()
-            htmlFile.delete()
+            jsonFile.file?.delete()
+            htmlFile.file?.delete()
         }
 
     @Test
@@ -290,7 +289,7 @@ class ChatExportTest {
             }
             `when`(mockManager.resolveSenderName(org.mockito.ArgumentMatchers.any())).thenReturn("User1")
 
-            val completionDeferred = CompletableDeferred<Result<List<File>>>()
+            val completionDeferred = CompletableDeferred<Result<List<ExportedFile>>>()
             var maxProgress = 0
 
             val testScope = CoroutineScope(Dispatchers.IO)
@@ -324,12 +323,12 @@ class ChatExportTest {
             assertEquals(1, files.size)
             assertEquals(1000, maxProgress)
 
-            val exportedJson = files[0].readText()
+            val exportedJson = files[0].file!!.readText()
             val jsonObj = JSONObject(exportedJson)
             assertEquals(1000, jsonObj.getInt("message_count"))
 
             // Cleanup
-            files[0].delete()
+            files[0].file?.delete()
         }
 
     @Test
@@ -352,7 +351,7 @@ class ChatExportTest {
             }
             `when`(mockManager.resolveSenderName(msg1.senderId)).thenReturn("User1")
 
-            val completionDeferred = CompletableDeferred<Result<List<File>>>()
+            val completionDeferred = CompletableDeferred<Result<List<ExportedFile>>>()
 
             val testScope = CoroutineScope(Dispatchers.IO)
             val exportJob =

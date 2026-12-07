@@ -1,7 +1,10 @@
 package com.teleflip.app.export
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
+import com.teleflip.app.storage.MediaSaveTarget
+import com.teleflip.app.storage.MediaStoreSaver
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +23,19 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CancellationException
 
+/**
+ * MAN-02: one exported file, as the caller sees it. On Android 10+
+ * the file lives in MediaStore, where no java.io.File exists for it,
+ * so only the display name and its parent folder travel back; on
+ * older Android the File is attached, so callers (and the Robolectric
+ * tests, which run at SDK 28) can still read and delete it.
+ */
+data class ExportedFile(
+    val name: String,
+    val parentDisplayPath: String,
+    val file: File?,
+)
+
 object ChatExportEngine {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun exportChatHistory(
@@ -31,7 +47,7 @@ object ChatExportEngine {
         format: ExportFormat,
         mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
         onProgress: (completedCount: Int) -> Unit,
-        onComplete: (Result<List<File>>) -> Unit,
+        onComplete: (Result<List<ExportedFile>>) -> Unit,
     ): Job {
         return scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
             val allMessages = mutableListOf<ExportMessage>()
@@ -77,28 +93,23 @@ object ChatExportEngine {
                 val sortedMessages = allMessages.sortedBy { it.timestamp }
 
                 val exportedAt = dateFormat.format(Date())
-                val targetDir = getExportDirectory(context)
                 val cleanTitle = chatTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(30).ifEmpty { "chat" }
                 val timeStampStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
-                val savedFiles = mutableListOf<File>()
+                val savedFiles = mutableListOf<ExportedFile>()
 
                 if (format == ExportFormat.JSON || format == ExportFormat.BOTH) {
                     val jsonContent = ChatExportFormatter.formatToJson(chatId, chatTitle, sortedMessages, exportedAt)
-                    val jsonFile = File(targetDir, "chat_export_${cleanTitle}_$timeStampStr.json")
-                    jsonFile.writeText(jsonContent, Charsets.UTF_8)
-                    savedFiles.add(jsonFile)
+                    savedFiles.add(writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.json", jsonContent))
                 }
 
                 if (format == ExportFormat.HTML || format == ExportFormat.BOTH) {
                     val htmlContent = ChatExportFormatter.formatToHtml(chatId, chatTitle, sortedMessages, exportedAt)
-                    val htmlFile = File(targetDir, "chat_export_${cleanTitle}_$timeStampStr.html")
-                    htmlFile.writeText(htmlContent, Charsets.UTF_8)
-                    savedFiles.add(htmlFile)
+                    savedFiles.add(writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.html", htmlContent))
                 }
 
                 if (!coroutineContext.isActive) {
-                    savedFiles.forEach { if (it.exists()) it.delete() }
+                    savedFiles.mapNotNull { it.file }.forEach { if (it.exists()) it.delete() }
                     withContext(NonCancellable + mainDispatcher) {
                         onComplete(Result.failure(CancellationException("Export cancelled")))
                     }
@@ -211,6 +222,33 @@ object ChatExportEngine {
             attachmentDetails = attachmentDetails,
             isOutbound = msg.isOutgoing,
         )
+    }
+
+    /**
+     * MAN-02: writes one export file — through MediaStore on Android
+     * 10+, where the File path to Documents is scoped-storage blocked,
+     * and through the legacy public-Documents folder below that.
+     * Throws when the write fails, like the old File.writeText did, so
+     * the caller's catch turns it into a failed Result.
+     */
+    private fun writeExportFile(
+        context: Context,
+        fileName: String,
+        content: String,
+    ): ExportedFile {
+        val extension = fileName.substringAfterLast('.', "")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val target = MediaSaveTarget.forChatExport(extension, Build.VERSION.SDK_INT)
+            val uri = target?.let { MediaStoreSaver.writeText(context, fileName, it, content) }
+            if (uri != null && target != null) {
+                return ExportedFile(fileName, target.relativePath, null)
+            }
+            throw IllegalStateException("Could not save export $fileName")
+        }
+        val targetDir = getExportDirectory(context)
+        val file = File(targetDir, fileName)
+        file.writeText(content, Charsets.UTF_8)
+        return ExportedFile(file.name, file.parent ?: "", file)
     }
 
     fun getExportDirectory(context: Context): File {
