@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.teleflip.app.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +44,11 @@ object AdbReporter {
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "AdbReporter-Worker").apply { isDaemon = true }
         }
-    private val workerScope = CoroutineScope(workerExecutor.asCoroutineDispatcher() + SupervisorJob())
+    private val workerScope =
+        CoroutineScope(
+            workerExecutor.asCoroutineDispatcher() + SupervisorJob() +
+                CoroutineFailureHandler.handler("AdbReporter"),
+        )
 
     init {
         workerScope.launch {
@@ -218,7 +223,14 @@ object AdbReporter {
      * filed, so the marker check can suppress its own report for
      * the same run. Never throws; an empty list on any failure
      * (a failed inspection simply files nothing this launch).
+     *
+     * The [RequiresApi] annotation is the lint guard for the API-30
+     * members this reads (`getHistoricalProcessExitReasons`,
+     * `ApplicationExitInfo` fields — CI run 715 failed lintDebug
+     * with 6 NewApi errors without it); the runtime guard is the
+     * `SDK_INT >= R` check in [inspectPreviousRun], the only caller.
      */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun inspectApi30Exits(context: Context): List<Long> {
         return try {
             val activityManager =
@@ -249,7 +261,8 @@ object AdbReporter {
         }
     }
 
-    /** Maps one platform exit record onto the pure inspector's shape. */
+    /** Maps one platform exit record onto the pure inspector's shape. API-30 members — see [inspectApi30Exits]. */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun ApplicationExitInfo.toExitRecord(): ProcessExitInspector.HistoricalExitRecord {
         val reason =
             when (reason) {

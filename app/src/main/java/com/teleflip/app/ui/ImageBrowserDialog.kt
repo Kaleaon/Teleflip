@@ -16,6 +16,7 @@ import coil.load
 import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +60,11 @@ class ImageBrowserDialog(
     initialEntries: List<ImageEntry>? = null,
 ) : BaseDialog(context) {
     private val dialogJob = SupervisorJob()
-    private val dialogScope = CoroutineScope(Dispatchers.Main + dialogJob)
+    private val dialogScope =
+        CoroutineScope(
+            Dispatchers.Main + dialogJob +
+                CoroutineFailureHandler.handler("ImageBrowserDialog"),
+        )
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var newestFirst: Boolean = prefs.getBoolean(PREF_SORT_NEWEST, true)
     private var allEntries: List<ImageEntry> = initialEntries ?: emptyList()

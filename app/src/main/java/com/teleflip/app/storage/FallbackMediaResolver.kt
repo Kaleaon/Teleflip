@@ -2,6 +2,7 @@ package com.teleflip.app.storage
 
 import android.content.Context
 import android.util.Log
+import com.teleflip.app.report.CoroutineFailureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,11 @@ object FallbackMediaResolver {
     private const val TAG = "FallbackMediaResolver"
     private const val TELEGRAM_DIR_NAME = "Telegram"
 
-    private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val resolverScope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                CoroutineFailureHandler.handler("FallbackMediaResolver"),
+        )
 
     @Volatile
     var applicationContext: Context? = null

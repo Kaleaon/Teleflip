@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,11 @@ class SearchDialog(
     private val maxResultsLimit = 50
 
     private var searchJob: Job? = null
-    private var dialogScope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var dialogScope: CoroutineScope =
+        CoroutineScope(
+            Dispatchers.Main + SupervisorJob() +
+                CoroutineFailureHandler.handler("SearchDialog"),
+        )
     private var searchSequence: Long = 0L
 
     companion object {

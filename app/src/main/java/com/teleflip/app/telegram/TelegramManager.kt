@@ -118,7 +118,11 @@ class TelegramManager(
 ) : Client.ResultHandler {
     private val context: Context = paramContext.applicationContext ?: paramContext
     private val tag = "TelegramManager"
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                com.teleflip.app.report.CoroutineFailureHandler.handler("TelegramManager"),
+        )
     private val prefs: SharedPreferences = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
 
     private val _connectionState = MutableStateFlow("Offline")

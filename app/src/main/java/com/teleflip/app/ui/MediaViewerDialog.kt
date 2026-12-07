@@ -19,6 +19,7 @@ import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.report.CoroutineFailureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,7 +56,11 @@ class MediaViewerDialog(
     }
 
     private val dialogJob = SupervisorJob()
-    private val dialogScope = CoroutineScope(Dispatchers.Main + dialogJob)
+    private val dialogScope =
+        CoroutineScope(
+            Dispatchers.Main + dialogJob +
+                CoroutineFailureHandler.handler("MediaViewerDialog"),
+        )
 
     /**
      * Position inside [playlist] of the picture on screen. Only
