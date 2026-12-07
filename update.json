@@ -1,8 +1,1 @@
-{
-  "apkUrl": "https://github.com/Kaleaon/Teleflip/releases/download/v1.1.3/TeleFlip-1.1.3.apk",
-  "notes": "Automatic crash reporting with breadcrumbs, repeat-crash collapsing, native crash/ANR capture, coroutine failure reports.",
-  "sha256": "6ff480741830e793c1d26cef06644a5324f5661a94e593a9e10e2314ff7659d7",
-  "sizeBytes": 35375673,
-  "versionCode": 14,
-  "versionName": "1.1.3"
-}
+{"apkUrl":"https://github.com/Kaleaon/Teleflip/releases/download/v1.1.4/TeleFlip-1.1.4.apk","notes":"Hotfix: 1.1.2/1.1.3 would not launch on the Schok SC3218. This build is packaged with plain d8 again (no R8 minification — the minifier is removed permanently), the same packaging as working 1.1.1, and the crash reporter's startup path is hardened so it can never take the app down.","sha256":"335f8032049f57eeeef9acbb81f01d6ce172e7b3a0c8845d5dca7c11dba8c637","sizeBytes":42618057,"versionCode":15,"versionName":"1.1.4"}
