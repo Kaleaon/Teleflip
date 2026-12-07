@@ -772,6 +772,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         EdgeToEdge.apply(this)
 
+        // Crash-report port (P-01): the handler already installed
+        // in TeleFlipApp.onCreate; this second init re-attaches
+        // the log file / queue and does not re-wrap the handler.
         AdbReporter.init(this)
 
         // Bug-report auto-send (queue item 6, spec step 3): flush any

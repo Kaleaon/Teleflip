@@ -11,6 +11,7 @@ import coil.disk.DiskCache
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
+import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.UpdateCheckWorker
@@ -19,6 +20,13 @@ import org.telegram.messenger.ApplicationLoader
 class TeleFlipApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Crash-report port (P-01): the uncaught handler installs
+        // FIRST — before TelegramManager starts and before the
+        // notification service starts — so a crash anywhere after
+        // this point lands a CRASH report in the on-device queue.
+        // MainActivity calls init again; that call is a no-op for
+        // the handler (AdbReporter.installUncaughtHandler).
+        AdbReporter.init(this)
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         NotificationHelper.ensureChannels(this)

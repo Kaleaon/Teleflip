@@ -51,18 +51,70 @@ object AdbReporter {
         }
     }
 
+    /**
+     * Crash-report port (P-01): whether the uncaught handler is
+     * installed in this process, and the handler it chains to.
+     * Guarded by [handlerLock]: [init] runs on the main thread
+     * from both TeleFlipApp and MainActivity, and tests install
+     * from the test thread.
+     */
+    private val handlerLock = Any()
+    private var handlerInstalled = false
+    private var previousHandler: Thread.UncaughtExceptionHandler? = null
+
+    /**
+     * The uncaught handler itself (Linkpoint's CrashUncaughtHandler
+     * shape): capture the crash, then chain to the handler that was
+     * default before the install, so the process still dies the way
+     * the platform expects.
+     */
+    private class CrashUncaughtHandler(
+        val previous: Thread.UncaughtExceptionHandler?,
+    ) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(
+            thread: Thread,
+            throwable: Throwable,
+        ) {
+            AdbReporter.reportCrash("Thread: ${thread.name}", throwable)
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    /**
+     * Installs the global uncaught handler exactly once per process
+     * (P-01). A second call — the MainActivity init after
+     * TeleFlipApp's — is a no-op, and an already-installed handler
+     * of ours is kept rather than double-wrapped (Linkpoint's
+     * unwrap rule); its chained handler is recovered so
+     * [resetForTest] still restores the right one. No Context
+     * needed, so tests can drive it directly.
+     */
+    internal fun installUncaughtHandler() {
+        synchronized(handlerLock) {
+            if (handlerInstalled) return
+            val current = Thread.getDefaultUncaughtExceptionHandler()
+            if (current is CrashUncaughtHandler) {
+                previousHandler = current.previous
+                handlerInstalled = true
+                return
+            }
+            previousHandler = current
+            Thread.setDefaultUncaughtExceptionHandler(CrashUncaughtHandler(current))
+            handlerInstalled = true
+        }
+    }
+
     @JvmStatic
     fun init(context: Context) {
         try {
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             setLogFile(File(dir, "teleflip_reports.log"))
 
-            // Install global uncaught exception handler
-            val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                reportCrash("Thread: ${thread.name}", throwable)
-                defaultHandler?.uncaughtException(thread, throwable)
-            }
+            // Crash-report port (P-01): the handler installs here
+            // (TeleFlipApp.onCreate calls init first) and exactly
+            // once — a second init (MainActivity) re-attaches the
+            // log file / queue but does not re-wrap the handler.
+            installUncaughtHandler()
 
             reportInfo("AdbReporter", "Error reporting initialized. Log file: ${logFile?.absolutePath}")
         } catch (e: Exception) {
@@ -480,6 +532,20 @@ object AdbReporter {
             // Tests never fire a real flush from a capture: the
             // trigger is a no-op until a test installs its own.
             afterCaptureFlush = { }
+        }
+        // The handler is JVM-wide: a test that installed it must
+        // not leak it into the next suite. Restore the handler
+        // that was default before the install, but only when ours
+        // is still the current one — never clobber a replacement.
+        synchronized(handlerLock) {
+            if (handlerInstalled) {
+                val current = Thread.getDefaultUncaughtExceptionHandler()
+                if (current is CrashUncaughtHandler) {
+                    Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+                }
+                handlerInstalled = false
+                previousHandler = null
+            }
         }
     }
 
