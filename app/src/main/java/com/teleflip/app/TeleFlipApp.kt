@@ -26,17 +26,28 @@ class TeleFlipApp : Application() {
         // this point lands a CRASH report in the on-device queue.
         // MainActivity calls init again; that call is a no-op for
         // the handler (AdbReporter.installUncaughtHandler).
-        AdbReporter.init(this)
-        // Crash-report port (P-04, spec §5.3): the app lifecycle
-        // opens and closes the breadcrumb trail — a crash report
-        // then shows the run started here.
-        AdbReporter.recordBreadcrumb("lifecycle", "app start")
-        // Crash-report port (P-02/P-06, spec §5.4): the previous
-        // run's exit is inspected before TelegramManager starts —
-        // a native crash, ANR, or low-memory kill (API 30+) or an
-        // unclean end on older APIs (the clean-shutdown marker)
-        // files a CRASH report in the on-device queue.
-        AdbReporter.inspectPreviousRun(this)
+        //
+        // 1.1.4: the whole reporter startup sits behind a Throwable
+        // guard of its own. 1.1.3 crashed at startup on an API 27
+        // phone with every JVM test green; whatever the reporter
+        // path hits on a given device — an Exception or a linkage
+        // Error — it must never take app start down with it. The
+        // reporter is a witness, never a cause.
+        try {
+            AdbReporter.init(this)
+            // Crash-report port (P-04, spec §5.3): the app lifecycle
+            // opens and closes the breadcrumb trail — a crash report
+            // then shows the run started here.
+            AdbReporter.recordBreadcrumb("lifecycle", "app start")
+            // Crash-report port (P-02/P-06, spec §5.4): the previous
+            // run's exit is inspected before TelegramManager starts —
+            // a native crash, ANR, or low-memory kill (API 30+) or an
+            // unclean end on older APIs (the clean-shutdown marker)
+            // files a CRASH report in the on-device queue.
+            AdbReporter.inspectPreviousRun(this)
+        } catch (t: Throwable) {
+            android.util.Log.e("TeleFlipApp", "Crash reporter startup failed; continuing without it", t)
+        }
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         NotificationHelper.ensureChannels(this)

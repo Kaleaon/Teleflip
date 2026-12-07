@@ -846,13 +846,7 @@ class MainActivity : AppCompatActivity() {
         // Crash-report port (P-01): the handler already installed
         // in TeleFlipApp.onCreate; this second init re-attaches
         // the log file / queue and does not re-wrap the handler.
-        AdbReporter.init(this)
-
-        // Bug-report auto-send (queue item 6, spec step 3): flush any
-        // reports queued by a crashed run before new work starts, and
-        // flush again whenever connectivity returns while the app is
-        // open. Both run off the UI thread ([AdbReporter]).
-        AdbReporter.flushQueuedReports()
+        initCrashReporter()
         registerReportFlushNetworkCallback()
 
         val phonePerms = mutableListOf<String>()
@@ -1130,7 +1124,13 @@ class MainActivity : AppCompatActivity() {
             // mid-session push toggle, where the app is still
             // alive and the marker must stay — so it removes
             // nothing.
-            CleanShutdownMarker.remove(filesDir)
+            // 1.1.4: the removal itself is guarded — a reporter
+            // failure during teardown must never crash the exit.
+            try {
+                CleanShutdownMarker.remove(filesDir)
+            } catch (ignored: Throwable) {
+                // Diagnostics only; teardown continues regardless.
+            }
         }
         if (!telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
             telegramManager.stop()
@@ -6565,6 +6565,25 @@ class MainActivity : AppCompatActivity() {
         val dialog = newUpdateDialog(updateManager())
         dialog.show()
         dialog.render(UpdateState.UpdateAvailable(info))
+    }
+
+    /**
+     * Crash-reporter attach + first flush for this activity
+     * (crash-report port P-01; bug-report auto-send step 3):
+     * [AdbReporter.init] re-attaches the log file / queue (the
+     * handler itself installed once, in TeleFlipApp.onCreate),
+     * then any reports queued by a crashed run flush before new
+     * work starts. 1.1.4: guarded like the TeleFlipApp startup —
+     * the reporter must never break activity start, so any
+     * failure here is swallowed whole.
+     */
+    private fun initCrashReporter() {
+        try {
+            AdbReporter.init(this)
+            AdbReporter.flushQueuedReports()
+        } catch (ignored: Throwable) {
+            // Diagnostics only; activity start continues regardless.
+        }
     }
 
     /**

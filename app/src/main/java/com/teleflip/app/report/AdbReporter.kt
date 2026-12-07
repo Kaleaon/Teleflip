@@ -1,7 +1,5 @@
 package com.teleflip.app.report
 
-import android.app.ActivityManager
-import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -147,7 +145,7 @@ object AdbReporter {
     ) {
         try {
             breadcrumbs.record(category, message)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Breadcrumbs are diagnostics; never break the caller.
         }
     }
@@ -172,7 +170,7 @@ object AdbReporter {
             installUncaughtHandler()
 
             reportInfo("AdbReporter", "Error reporting initialized. Log file: ${logFile?.absolutePath}")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "Failed to initialize AdbReporter: ${e.message}")
         }
     }
@@ -204,7 +202,10 @@ object AdbReporter {
                 enqueueSystemExitReport(CleanShutdownMarker.MARKER_MESSAGE, null)
             }
             CleanShutdownMarker.write(context.filesDir)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            // Throwable, not Exception (1.1.4): a linkage Error in
+            // this path must never take the app down with it — the
+            // reporter is a witness, never a cause.
             Log.e(TAG, "Failed to inspect previous run exit")
         }
     }
@@ -224,24 +225,21 @@ object AdbReporter {
      * the same run. Never throws; an empty list on any failure
      * (a failed inspection simply files nothing this launch).
      *
-     * The [RequiresApi] annotation is the lint guard for the API-30
-     * members this reads (`getHistoricalProcessExitReasons`,
-     * `ApplicationExitInfo` fields — CI run 715 failed lintDebug
-     * with 6 NewApi errors without it); the runtime guard is the
+     * The platform reads themselves live in [Api30ExitInspector]
+     * (1.1.4): that class is the only one naming API 30 types, so
+     * this file — and, after R8, the Application class it inlines
+     * into — carries no API 30 references for a pre-30 device to
+     * trip over. The [RequiresApi] annotation stays as the lint
+     * guard for the delegation; the runtime guard is the
      * `SDK_INT >= R` check in [inspectPreviousRun], the only caller.
      */
     @RequiresApi(Build.VERSION_CODES.R)
     private fun inspectApi30Exits(context: Context): List<Long> {
         return try {
-            val activityManager =
-                context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                    ?: return emptyList()
-            val infos =
-                activityManager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
-                    ?: return emptyList()
+            val records = Api30ExitInspector.fetchHistoricalRecords(context)
+            if (records.isEmpty()) return emptyList()
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val watermark = prefs.getLong(PREF_LAST_EXIT_TIMESTAMP_MS, 0L)
-            val records = infos.map { it.toExitRecord() }
             val recentJvmCrashes =
                 pendingReports()
                     .filter { it.kind == ReportKind.CRASH }
@@ -255,30 +253,10 @@ object AdbReporter {
                 prefs.edit().putLong(PREF_LAST_EXIT_TIMESTAMP_MS, maxSeen).apply()
             }
             decisions.map { it.timestampMs }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             Log.e(TAG, "Failed to inspect previous process exits")
             emptyList()
         }
-    }
-
-    /** Maps one platform exit record onto the pure inspector's shape. API-30 members — see [inspectApi30Exits]. */
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun ApplicationExitInfo.toExitRecord(): ProcessExitInspector.HistoricalExitRecord {
-        val reason =
-            when (reason) {
-                ApplicationExitInfo.REASON_CRASH -> ProcessExitInspector.ExitReason.CRASH
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> ProcessExitInspector.ExitReason.CRASH_NATIVE
-                ApplicationExitInfo.REASON_ANR -> ProcessExitInspector.ExitReason.ANR
-                ApplicationExitInfo.REASON_LOW_MEMORY -> ProcessExitInspector.ExitReason.LOW_MEMORY
-                else -> ProcessExitInspector.ExitReason.OTHER
-            }
-        return ProcessExitInspector.HistoricalExitRecord(
-            timestampMs = timestamp,
-            reason = reason,
-            status = status,
-            processName = processName ?: "",
-            description = description,
-        )
     }
 
     /**
