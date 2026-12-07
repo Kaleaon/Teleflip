@@ -1,0 +1,122 @@
+package com.teleflip.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.teleflip.app.storage.AutoDownloadMode
+import com.teleflip.app.storage.ChatCacheSizeOptions
+import com.teleflip.app.storage.KeepMediaDuration
+import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.TelegramManager
+
+/**
+ * Storage / media settings dialogs for the Settings screen.
+ *
+ * CODE-01 slice 1 (standards gap list §5): the first extraction out of
+ * `MainActivity` — the storage-location, auto-download, chat-cache-size
+ * and keep-media dialogs plus the public-downloads permission request,
+ * moved verbatim. The dialogs keep the same behaviour: each option row
+ * writes through `StorageManager` / `TelegramManager` and reports back
+ * through [notify], and `onChanged` refreshes the Settings labels.
+ * `MainActivity` keeps the permission-result handling for
+ * [storagePermissionRequestCode] (it toasts the outcome there).
+ */
+class StorageSettingsDialogs(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val storagePermissionRequestCode: Int,
+) {
+    /**
+     * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
+     * the WRITE_EXTERNAL_STORAGE runtime grant on Android 8.1 Go (Joe's
+     * phone). Without it, downloads fall back to the app-private
+     * folder, so ask the moment Joe turns automatic saving on. On
+     * Android 10+ the File-based public path is scoped-storage blocked
+     * anyway, so there is nothing to ask for there.
+     */
+    fun requestPublicDownloadsPermission() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
+        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), storagePermissionRequestCode)
+    }
+
+    fun showStorageLocationDialog(onChanged: () -> Unit) {
+        val storageOptions = StorageManager.getStorageOptions(activity)
+        val currentType = StorageManager.getSelectedStorageType(activity)
+        val menuOptions =
+            storageOptions.mapIndexed { idx, opt ->
+                val check = if (opt.type == currentType) "✓ " else ""
+                val status = if (opt.isAvailable) opt.description else "Not Mounted"
+                MenuOption(idx + 1, "$check💾 ${opt.title}\n   $status") {
+                    if (!opt.isAvailable) {
+                        notify("MicroSD Card is not detected. Please insert an SD card.", true)
+                    } else {
+                        telegramManager.switchStorageLocation(opt.type) { ok, msg ->
+                            notify(msg, !ok)
+                            onChanged()
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "💾 Storage Location (Downloads + Media)", menuOptions).show()
+    }
+
+    fun showAutoDownloadDialog(onChanged: () -> Unit) {
+        val modes = AutoDownloadMode.values()
+        val currentMode = StorageManager.getAutoDownloadMode(activity)
+        val menuOptions =
+            modes.mapIndexed { idx, mode ->
+                val check = if (mode == currentMode) "✓ " else ""
+                MenuOption(idx + 1, "$check📥 ${mode.label}") {
+                    StorageManager.setAutoDownloadMode(activity, mode)
+                    notify("Auto-download set to ${mode.label}", false)
+                    onChanged()
+                }
+            }
+        OptionsMenuDialog(activity, "📥 Auto-Download Media", menuOptions).show()
+    }
+
+    fun showChatCacheSizeDialog(onChanged: () -> Unit) {
+        telegramManager.getChatCacheUsageBytes { used ->
+            val current = ChatCacheSizeOptions.optionFor(telegramManager.getChatCacheMaxBytes())
+            val menuOptions =
+                ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
+                    val check = if (opt == current) "✓ " else ""
+                    MenuOption(idx + 1, "$check💬 ${opt.label}") {
+                        telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
+                            val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
+                            notify("Chat cache size: ${opt.label}$cleaned", false)
+                            onChanged()
+                        }
+                    }
+                }
+            OptionsMenuDialog(activity, "💬 Chat Cache Size (${ChatCacheSizeOptions.formatBytes(used)} used)", menuOptions).show()
+        }
+    }
+
+    fun showKeepMediaDialog(onChanged: () -> Unit) {
+        val durations = KeepMediaDuration.values()
+        val currentDur = StorageManager.getKeepMediaDuration(activity)
+        val menuOptions =
+            durations.mapIndexed { idx, dur ->
+                val check = if (dur == currentDur) "✓ " else ""
+                MenuOption(idx + 1, "$check⏳ ${dur.label}") {
+                    StorageManager.setKeepMediaDuration(activity, dur)
+                    telegramManager.clearMediaCache(dur.days) { _, freed ->
+                        val mb = freed / BYTES_PER_MB
+                        notify("Keep Media: ${dur.label} ($mb MB cleaned)", false)
+                        onChanged()
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "⏳ Keep Media Duration", menuOptions).show()
+    }
+
+    companion object {
+        private const val BYTES_PER_MB = 1024 * 1024L
+    }
+}

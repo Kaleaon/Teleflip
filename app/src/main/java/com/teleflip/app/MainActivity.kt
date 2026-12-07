@@ -135,6 +135,7 @@ import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
+import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
@@ -192,6 +193,18 @@ class MainActivity : AppCompatActivity() {
                 it.id == chatId
             }?.let { sendLocationFlow(it) }
         }, { url -> openBrowser(url) })
+    }
+
+    // CODE-01 slice 1: storage / media settings dialogs, extracted from
+    // this class into ui/StorageSettingsDialogs (same lazy-holder pattern
+    // as featureMenus above).
+    private val storageSettingsDialogs by lazy {
+        StorageSettingsDialogs(this, telegramManager, { text, error ->
+            showToast(
+                text,
+                error,
+            )
+        }, REQ_STORAGE_PERM)
     }
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
@@ -4755,92 +4768,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
-     * the WRITE_EXTERNAL_STORAGE runtime grant on Android 8.1 Go (Joe's
-     * phone). Without it, downloads fall back to the app-private
-     * folder, so ask the moment Joe turns automatic saving on. On
-     * Android 10+ the File-based public path is scoped-storage blocked
-     * anyway, so there is nothing to ask for there.
-     */
-    private fun requestPublicDownloadsPermission() {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE_PERM)
-    }
-
-    private fun showStorageLocationDialog(onChanged: () -> Unit) {
-        val storageOptions = com.teleflip.app.storage.StorageManager.getStorageOptions(this)
-        val currentType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(this)
-        val menuOptions =
-            storageOptions.mapIndexed { idx, opt ->
-                val check = if (opt.type == currentType) "✓ " else ""
-                val status = if (opt.isAvailable) opt.description else "Not Mounted"
-                MenuOption(idx + 1, "$check💾 ${opt.title}\n   $status") {
-                    if (!opt.isAvailable) {
-                        showToast("MicroSD Card is not detected. Please insert an SD card.", true)
-                    } else {
-                        telegramManager.switchStorageLocation(opt.type) { ok, msg ->
-                            showToast(msg, !ok)
-                            onChanged()
-                        }
-                    }
-                }
-            }
-        OptionsMenuDialog(this, "💾 Storage Location (Downloads + Media)", menuOptions).show()
-    }
-
-    private fun showAutoDownloadDialog(onChanged: () -> Unit) {
-        val modes = com.teleflip.app.storage.AutoDownloadMode.values()
-        val currentMode = com.teleflip.app.storage.StorageManager.getAutoDownloadMode(this)
-        val menuOptions =
-            modes.mapIndexed { idx, mode ->
-                val check = if (mode == currentMode) "✓ " else ""
-                MenuOption(idx + 1, "$check📥 ${mode.label}") {
-                    com.teleflip.app.storage.StorageManager.setAutoDownloadMode(this, mode)
-                    showToast("Auto-download set to ${mode.label}")
-                    onChanged()
-                }
-            }
-        OptionsMenuDialog(this, "📥 Auto-Download Media", menuOptions).show()
-    }
-
-    private fun showChatCacheSizeDialog(onChanged: () -> Unit) {
-        telegramManager.getChatCacheUsageBytes { used ->
-            val current = ChatCacheSizeOptions.optionFor(telegramManager.getChatCacheMaxBytes())
-            val menuOptions =
-                ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
-                    val check = if (opt == current) "✓ " else ""
-                    MenuOption(idx + 1, "$check💬 ${opt.label}") {
-                        telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
-                            val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
-                            showToast("Chat cache size: ${opt.label}$cleaned")
-                            onChanged()
-                        }
-                    }
-                }
-            OptionsMenuDialog(this, "💬 Chat Cache Size (${ChatCacheSizeOptions.formatBytes(used)} used)", menuOptions).show()
-        }
-    }
-
-    private fun showKeepMediaDialog(onChanged: () -> Unit) {
-        val durations = com.teleflip.app.storage.KeepMediaDuration.values()
-        val currentDur = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(this)
-        val menuOptions =
-            durations.mapIndexed { idx, dur ->
-                val check = if (dur == currentDur) "✓ " else ""
-                MenuOption(idx + 1, "$check⏳ ${dur.label}") {
-                    com.teleflip.app.storage.StorageManager.setKeepMediaDuration(this, dur)
-                    telegramManager.clearMediaCache(dur.days) { _, freed ->
-                        val mb = freed / BYTES_PER_MB
-                        showToast("Keep Media: ${dur.label} ($mb MB cleaned)")
-                        onChanged()
-                    }
-                }
-            }
-        OptionsMenuDialog(this, "⏳ Keep Media Duration", menuOptions).show()
-    }
-
     // =========================================================================
     // Passcode Lock Implementation
     // =========================================================================
@@ -7137,7 +7064,7 @@ class MainActivity : AppCompatActivity() {
             }.show()
         }
 
-        btnStorageLocation?.setOnClickListener { showStorageLocationDialog { updateStorageLabels() } }
+        btnStorageLocation?.setOnClickListener { storageSettingsDialogs.showStorageLocationDialog { updateStorageLabels() } }
 
         // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
         // cycle button like the other Settings controls — D-pad +
@@ -7160,15 +7087,15 @@ class MainActivity : AppCompatActivity() {
         // scrolls the text, RSK/Back closes.
         btnKeypad?.setOnClickListener { KeypadReferenceDialog(this).show() }
 
-        btnAutoDownload?.setOnClickListener { showAutoDownloadDialog { updateStorageLabels() } }
-        btnKeepMedia?.setOnClickListener { showKeepMediaDialog { updateStorageLabels() } }
-        btnChatCacheSize?.setOnClickListener { showChatCacheSizeDialog { updateStorageLabels() } }
+        btnAutoDownload?.setOnClickListener { storageSettingsDialogs.showAutoDownloadDialog { updateStorageLabels() } }
+        btnKeepMedia?.setOnClickListener { storageSettingsDialogs.showKeepMediaDialog { updateStorageLabels() } }
+        btnChatCacheSize?.setOnClickListener { storageSettingsDialogs.showChatCacheSizeDialog { updateStorageLabels() } }
         btnSaveToGallery?.setOnClickListener {
             val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
             com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(this, newState)
             updateStorageLabels()
             if (newState) {
-                requestPublicDownloadsPermission()
+                storageSettingsDialogs.requestPublicDownloadsPermission()
                 showToast("Automatic save to downloads enabled")
             } else {
                 showToast("Automatic save to downloads disabled")
