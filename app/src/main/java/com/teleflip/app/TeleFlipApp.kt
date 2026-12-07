@@ -31,6 +31,12 @@ class TeleFlipApp : Application() {
         // opens and closes the breadcrumb trail — a crash report
         // then shows the run started here.
         AdbReporter.recordBreadcrumb("lifecycle", "app start")
+        // Crash-report port (P-02/P-06, spec §5.4): the previous
+        // run's exit is inspected before TelegramManager starts —
+        // a native crash, ANR, or low-memory kill (API 30+) or an
+        // unclean end on older APIs (the clean-shutdown marker)
+        // files a CRASH report in the on-device queue.
+        AdbReporter.inspectPreviousRun(this)
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         NotificationHelper.ensureChannels(this)

@@ -1,5 +1,7 @@
 package com.teleflip.app.report
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -61,6 +63,15 @@ object AdbReporter {
     private val handlerLock = Any()
     private var handlerInstalled = false
     private var previousHandler: Thread.UncaughtExceptionHandler? = null
+
+    /**
+     * Crash-report port (P-02/P-06): whether the previous-run
+     * inspection may run. [resetForTest] disables it — inspection
+     * must never fire a real send from a test (spec §5.4) — and a
+     * real [init] re-enables it. [inspectionArmed] is the check
+     * [inspectPreviousRun] starts with.
+     */
+    private var inspectionDisabledForTest = false
 
     /**
      * Breadcrumb ring (crash-report port P-04, spec §5.3): the
@@ -142,6 +153,10 @@ object AdbReporter {
     @JvmStatic
     fun init(context: Context) {
         try {
+            // Crash-report port (P-02/P-06): a real init re-arms
+            // the previous-run inspection; tests disable it again
+            // in resetForTest.
+            inspectionDisabledForTest = false
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             setLogFile(File(dir, "teleflip_reports.log"))
 
@@ -155,6 +170,120 @@ object AdbReporter {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize AdbReporter: ${e.message}")
         }
+    }
+
+    /**
+     * Crash-report port (P-02/P-06, spec §5.4): inspects the
+     * previous run's exit and files a report when it ended
+     * uncleanly — on API 30+ from the platform's exit reasons
+     * ([inspectApi30Exits]), on older APIs from the
+     * clean-shutdown marker ([CleanShutdownMarker]). Called from
+     * [TeleFlipApp.onCreate] after [init], before TelegramManager
+     * starts, so a crash in the startup path itself is still
+     * caught by the next launch. A no-op when the queue is not
+     * attached or after [resetForTest] (a test must never fire a
+     * real send), and never throws — an inspection failure must
+     * never break app start.
+     */
+    @JvmStatic
+    fun inspectPreviousRun(context: Context) {
+        if (!inspectionArmed()) return
+        try {
+            val covering =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    inspectApi30Exits(context)
+                } else {
+                    emptyList()
+                }
+            if (CleanShutdownMarker.check(context.filesDir, covering)) {
+                enqueueSystemExitReport(CleanShutdownMarker.MARKER_MESSAGE, null)
+            }
+            CleanShutdownMarker.write(context.filesDir)
+        } catch (_: Exception) {
+            Log.e(TAG, "Failed to inspect previous run exit")
+        }
+    }
+
+    /** Whether [inspectPreviousRun] may run: a queue is attached and no test reset disabled it. */
+    internal fun inspectionArmed(): Boolean = reportQueue != null && !inspectionDisabledForTest
+
+    /**
+     * API-30+ exit inspection (crash-report port P-02, spec §5.4):
+     * reads the platform's historical exit reasons for this
+     * package, files a CRASH report per interesting new record
+     * ([ProcessExitInspector.decide]), and advances the
+     * `pref_last_exit_timestamp_ms` watermark in `teleflip_prefs`
+     * past every record seen, so a second inspection never
+     * re-files them. Returns the record timestamps of the reports
+     * filed, so the marker check can suppress its own report for
+     * the same run. Never throws; an empty list on any failure
+     * (a failed inspection simply files nothing this launch).
+     */
+    private fun inspectApi30Exits(context: Context): List<Long> {
+        return try {
+            val activityManager =
+                context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                    ?: return emptyList()
+            val infos =
+                activityManager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+                    ?: return emptyList()
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val watermark = prefs.getLong(PREF_LAST_EXIT_TIMESTAMP_MS, 0L)
+            val records = infos.map { it.toExitRecord() }
+            val recentJvmCrashes =
+                pendingReports()
+                    .filter { it.kind == ReportKind.CRASH }
+                    .map { it.epochMs }
+            val decisions = ProcessExitInspector.decide(records, watermark, recentJvmCrashes)
+            for (decision in decisions) {
+                enqueueSystemExitReport(decision.message, decision.stackTrace)
+            }
+            val maxSeen = records.maxOfOrNull { it.timestampMs } ?: watermark
+            if (maxSeen > watermark) {
+                prefs.edit().putLong(PREF_LAST_EXIT_TIMESTAMP_MS, maxSeen).apply()
+            }
+            decisions.map { it.timestampMs }
+        } catch (_: Exception) {
+            Log.e(TAG, "Failed to inspect previous process exits")
+            emptyList()
+        }
+    }
+
+    /** Maps one platform exit record onto the pure inspector's shape. */
+    private fun ApplicationExitInfo.toExitRecord(): ProcessExitInspector.HistoricalExitRecord {
+        val reason =
+            when (reason) {
+                ApplicationExitInfo.REASON_CRASH -> ProcessExitInspector.ExitReason.CRASH
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> ProcessExitInspector.ExitReason.CRASH_NATIVE
+                ApplicationExitInfo.REASON_ANR -> ProcessExitInspector.ExitReason.ANR
+                ApplicationExitInfo.REASON_LOW_MEMORY -> ProcessExitInspector.ExitReason.LOW_MEMORY
+                else -> ProcessExitInspector.ExitReason.OTHER
+            }
+        return ProcessExitInspector.HistoricalExitRecord(
+            timestampMs = timestamp,
+            reason = reason,
+            status = status,
+            processName = processName ?: "",
+            description = description,
+        )
+    }
+
+    /**
+     * Enqueues a previous-run exit report (crash-report port
+     * P-02/P-06, spec §5.4): a CRASH report with component
+     * "SystemExit", the exit's message and trace, the recent log
+     * tail, and the current breadcrumbs — then triggers the
+     * after-capture flush, like [reportError]/[reportCrash].
+     * Internal so the marker tests can drive it directly; the
+     * caller is [inspectPreviousRun] (API-30 exit records and
+     * the clean-shutdown marker). Never throws.
+     */
+    internal fun enqueueSystemExitReport(
+        message: String,
+        stackTrace: String?,
+    ) {
+        enqueueReport(ReportKind.CRASH, SYSTEM_EXIT_COMPONENT, message, stackTrace)
+        afterCaptureFlush()
     }
 
     @JvmStatic
@@ -289,6 +418,15 @@ object AdbReporter {
         afterCaptureFlush()
     }
 
+    private fun enqueueReport(
+        kind: ReportKind,
+        component: String,
+        message: String,
+        throwable: Throwable?,
+    ) {
+        enqueueReport(kind, component, message, throwable?.let { getStackTraceString(it) })
+    }
+
     /**
      * Appends a structured [BugReport] for a crash or error to the
      * on-device queue (item 6), with the recent log tail attached.
@@ -301,11 +439,10 @@ object AdbReporter {
         kind: ReportKind,
         component: String,
         message: String,
-        throwable: Throwable?,
+        stackTrace: String?,
     ) {
         try {
             val queue = reportQueue ?: return
-            val stackTrace = throwable?.let { getStackTraceString(it) }
             val logTail =
                 try {
                     getRecentLogs(REPORT_LOG_TAIL_LINES)
@@ -481,6 +618,15 @@ object AdbReporter {
     /** Log lines attached to a queued report (same as the default tail). */
     private const val REPORT_LOG_TAIL_LINES = 30
 
+    /** SharedPreferences file holding the exit-inspection watermark (spec §5.4). */
+    private const val PREFS_NAME: String = "teleflip_prefs"
+
+    /** Watermark key: newest exit timestamp already inspected (spec §5.4). */
+    private const val PREF_LAST_EXIT_TIMESTAMP_MS: String = "pref_last_exit_timestamp_ms"
+
+    /** Component for previous-run exit reports (spec §3). */
+    private const val SYSTEM_EXIT_COMPONENT: String = "SystemExit"
+
     @JvmStatic
     @JvmOverloads
     fun getRecentLogs(maxLines: Int = 30): List<String> {
@@ -578,6 +724,10 @@ object AdbReporter {
             while (signalChannel.tryReceive().isSuccess) { }
             logFile = null
             reportQueue = null
+            // Crash-report port (P-02/P-06): the previous-run
+            // inspection stays off until a real init re-arms it —
+            // a test must never fire a real send (spec §5.4).
+            inspectionDisabledForTest = true
             // The breadcrumb ring is test state too: a capture in
             // one test must not trail into the next suite's report.
             breadcrumbs.clear()

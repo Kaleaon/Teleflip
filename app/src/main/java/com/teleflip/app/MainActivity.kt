@@ -95,6 +95,7 @@ import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
@@ -1043,6 +1044,24 @@ class MainActivity : AppCompatActivity() {
         voicePlayer.stop()
         deviceTts?.shutdown()
         cleanupInCallAudio()
+        if (isFinishing && !telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
+            // Crash-report port (P-06, spec §5.4): this is a clean
+            // exit — the activity is finishing and nothing (no
+            // background service, no ongoing call) keeps the
+            // process alive — so the clean-shutdown marker comes
+            // off and the next launch files no "previous run ended
+            // uncleanly" report. When the service keeps running,
+            // the run is NOT over: the marker stays, so a later
+            // native crash in the background service is still
+            // caught. (The spec's shorthand "when isFinishing"
+            // would blind exactly that case on Joe's phone, where
+            // the service runs TelegramManager.) The service's own
+            // onDestroy owns no shutdown: it also fires on a
+            // mid-session push toggle, where the app is still
+            // alive and the marker must stay — so it removes
+            // nothing.
+            CleanShutdownMarker.remove(filesDir)
+        }
         if (!telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
             telegramManager.stop()
         }
