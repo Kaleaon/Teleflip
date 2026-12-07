@@ -78,8 +78,7 @@ object CleanShutdownMarker {
     fun remove(filesDir: File): Boolean =
         try {
             val marker = file(filesDir)
-            if (!marker.exists()) return true
-            marker.delete()
+            !marker.exists() || marker.delete()
         } catch (_: Exception) {
             false
         }
@@ -102,10 +101,13 @@ object CleanShutdownMarker {
     ): Boolean =
         try {
             val marker = file(filesDir)
-            if (!marker.exists()) return false
-            val markerTimeMs = marker.lastModified()
-            marker.delete()
-            coveringExitTimestamps.none { abs(it - markerTimeMs) <= SUPPRESSION_WINDOW_MS }
+            if (!marker.exists()) {
+                false
+            } else {
+                val markerTimeMs = marker.lastModified()
+                marker.delete()
+                coveringExitTimestamps.none { abs(it - markerTimeMs) <= SUPPRESSION_WINDOW_MS }
+            }
         } catch (_: Exception) {
             false
         }
