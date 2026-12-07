@@ -113,7 +113,7 @@ import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
-import com.teleflip.app.ui.ChatNotificationSettingsDialog
+import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.GifStickerPickerDialog
@@ -205,6 +205,17 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         }, REQ_STORAGE_PERM)
+    }
+
+    // CODE-01 slice 2: chat mute + blocked-users dialogs, extracted
+    // into ui/ChatMuteBlockedUsersDialogs (same lazy-holder pattern).
+    private val chatMuteBlockedUsersDialogs by lazy {
+        ChatMuteBlockedUsersDialogs(this, telegramManager, { text, error ->
+            showToast(
+                text,
+                error,
+            )
+        }, { commitActiveInputEngines() }, { currentScreen == Screen.SETTINGS })
     }
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
@@ -2055,7 +2066,7 @@ class MainActivity : AppCompatActivity() {
         val muteLabel = if (focusedChat.isMuted) "🔔 Unmute ${focusedChat.title}" else "🔇 Mute Notifications..."
         options.add(
             MenuOption(options.size + 1, muteLabel) {
-                showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
+                chatMuteBlockedUsersDialogs.showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
             },
         )
         val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
@@ -3946,7 +3957,7 @@ class MainActivity : AppCompatActivity() {
         val muteLabel = if (isMuted) "🔔 Unmute Notifications" else "🔇 Mute Notifications..."
         options.add(
             MenuOption(options.size + 1, muteLabel) {
-                showChatMuteDialog(chat.id, isMuted, chat.title)
+                chatMuteBlockedUsersDialogs.showChatMuteDialog(chat.id, isMuted, chat.title)
             },
         )
         options.add(
@@ -5060,117 +5071,6 @@ class MainActivity : AppCompatActivity() {
                     onSuccess(expectedPin)
                 } else {
                     showToast("Passcodes do not match", isError = true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    // =========================================================================
-    // Chat Notification Mute Implementation
-    // =========================================================================
-    private fun showChatMuteDialog(
-        chatId: Long,
-        isCurrentlyMuted: Boolean,
-        chatTitle: String,
-        onMuteStateChanged: ((Boolean) -> Unit)? = null,
-    ) {
-        commitActiveInputEngines()
-        ChatNotificationSettingsDialog(
-            context = this,
-            telegramManager = telegramManager,
-            chatId = chatId,
-            chatTitle = chatTitle,
-            onSettingsChanged = { isMuted ->
-                onMuteStateChanged?.invoke(isMuted)
-            },
-        ).show()
-    }
-
-    // =========================================================================
-    // Blocked Users Management Implementation
-    // =========================================================================
-    private fun showBlockedUsersDialog() {
-        commitActiveInputEngines()
-        telegramManager.loadBlockedUsers { blockedList ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "🚫 Block User from Contacts...") {
-                    showBlockUserSelectionDialog()
-                },
-            )
-            blockedList.forEachIndexed { index, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
-                val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
-                options.add(
-                    MenuOption(index + 2, "❌ Unblock $name$handle") {
-                        confirmUnblockUser(contact.userId, name)
-                    },
-                )
-            }
-            val title = "🚫 Blocked Users (${blockedList.size})"
-            OptionsMenuDialog(this, title, options).show()
-        }
-    }
-
-    private fun confirmUnblockUser(
-        userId: Long,
-        name: String,
-    ) {
-        AlertDialog.Builder(this)
-            .setTitle("Unblock User")
-            .setMessage("Are you sure you want to unblock $name?")
-            .setPositiveButton("Unblock") { _, _ ->
-                telegramManager.unblockUser(userId) { success, err ->
-                    if (success) {
-                        showToast("Unblocked $name")
-                        showBlockedUsersDialog()
-                    } else {
-                        showToast(err ?: "Failed to unblock", isError = true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun showBlockUserSelectionDialog() {
-        commitActiveInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                options.add(
-                    MenuOption(idx + 1, "🚫 Block $name") {
-                        confirmBlockUser(contact.userId, name)
-                    },
-                )
-            }
-            if (options.isEmpty()) {
-                showToast("No contacts found to block")
-            } else {
-                OptionsMenuDialog(this, "Select Contact to Block", options).show()
-            }
-        }
-    }
-
-    private fun confirmBlockUser(
-        userId: Long,
-        name: String,
-    ) {
-        AlertDialog.Builder(this)
-            .setTitle("Block User")
-            .setMessage("Are you sure you want to block $name? They will not be able to send you messages or call you.")
-            .setPositiveButton("Block") { _, _ ->
-                telegramManager.blockUser(userId) { success, err ->
-                    if (success) {
-                        showToast("Blocked $name")
-                        if (currentScreen == Screen.SETTINGS) {
-                            showBlockedUsersDialog()
-                        }
-                    } else {
-                        showToast(err ?: "Failed to block", isError = true)
-                    }
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -7017,7 +6917,7 @@ class MainActivity : AppCompatActivity() {
 
         btnEditProfile?.setOnClickListener { showEditProfileMenu() }
         btnActiveSessions?.setOnClickListener { showActiveSessionsMenu() }
-        btnBlockedUsers?.setOnClickListener { showBlockedUsersDialog() }
+        btnBlockedUsers?.setOnClickListener { chatMuteBlockedUsersDialogs.showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {
             val isEnabled = PasscodeManager.isEnabled(this)
@@ -7825,7 +7725,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnToggleMute?.setOnClickListener {
-            showChatMuteDialog(chat.id, chat.isMuted, chat.title) { newMuted ->
+            chatMuteBlockedUsersDialogs.showChatMuteDialog(chat.id, chat.isMuted, chat.title) { newMuted ->
                 val updatedProfile = currentProfile?.copy(isMuted = newMuted)
                 currentProfile = updatedProfile
                 btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
@@ -7836,7 +7736,7 @@ class MainActivity : AppCompatActivity() {
         if (chat.chatType == ChatType.DIRECT) {
             btnBlock?.setOnClickListener {
                 val targetUserId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                confirmBlockUser(targetUserId, chat.title)
+                chatMuteBlockedUsersDialogs.confirmBlockUser(targetUserId, chat.title)
             }
         }
         btnSelfDestruct?.visibility = View.VISIBLE
@@ -7923,7 +7823,7 @@ class MainActivity : AppCompatActivity() {
 
             btnToggleMute.text = if (profile.isMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
             btnToggleMute.setOnClickListener {
-                showChatMuteDialog(profile.chatId, profile.isMuted, profile.title) { newMuted ->
+                chatMuteBlockedUsersDialogs.showChatMuteDialog(profile.chatId, profile.isMuted, profile.title) { newMuted ->
                     val updatedProfile = currentProfile?.copy(isMuted = newMuted) ?: profile
                     currentProfile = updatedProfile
                     btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
@@ -7935,7 +7835,7 @@ class MainActivity : AppCompatActivity() {
                 btnBlock?.visibility = View.VISIBLE
                 btnBlock?.setOnClickListener {
                     val targetUserId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                    confirmBlockUser(targetUserId, chat.title)
+                    chatMuteBlockedUsersDialogs.confirmBlockUser(targetUserId, chat.title)
                 }
             } else {
                 btnBlock?.visibility = View.GONE
