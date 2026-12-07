@@ -31,6 +31,13 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
+      - name: Guard — minification must stay off
+        run: |
+          if grep -q "minifyEnabled true" app/build.gradle || grep -q "shrinkResources true" app/build.gradle; then
+            echo "minifyEnabled/shrinkResources is on — R8 minification was removed permanently (Joe, Dec 7 2026): 1.1.2/1.1.3 would not launch on the Schok SC3218. Keep minifyEnabled false."
+            exit 1
+          fi
+
       - name: Run Detekt static analysis
         run: ./gradlew detekt
 
