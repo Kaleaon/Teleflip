@@ -27,6 +27,10 @@ class TeleFlipApp : Application() {
         // MainActivity calls init again; that call is a no-op for
         // the handler (AdbReporter.installUncaughtHandler).
         AdbReporter.init(this)
+        // Crash-report port (P-04, spec §5.3): the app lifecycle
+        // opens and closes the breadcrumb trail — a crash report
+        // then shows the run started here.
+        AdbReporter.recordBreadcrumb("lifecycle", "app start")
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         NotificationHelper.ensureChannels(this)
@@ -58,5 +62,8 @@ class TeleFlipApp : Application() {
                     }
                 }.build()
         Coil.setImageLoader(imageLoader)
+        // Crash-report port (P-04, spec §5.3): the trail's closing
+        // line — the run reached a ready app.
+        AdbReporter.recordBreadcrumb("lifecycle", "app ready")
     }
 }

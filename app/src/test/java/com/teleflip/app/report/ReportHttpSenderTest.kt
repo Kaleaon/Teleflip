@@ -22,6 +22,7 @@ class ReportHttpSenderTest {
         message: String = "boom",
         stackTrace: String? = "java.lang.RuntimeException: boom\n\tat Main.onCreate(Main.java:1)",
         logTail: List<String> = listOf("line one", "line two"),
+        breadcrumbs: List<String> = emptyList(),
     ): BugReport =
         BugReport(
             id = id,
@@ -35,6 +36,7 @@ class ReportHttpSenderTest {
             appVersionCode = 12,
             deviceModel = "Test",
             deviceApi = 27,
+            breadcrumbs = breadcrumbs,
         )
 
     @Test
@@ -64,6 +66,41 @@ class ReportHttpSenderTest {
     fun testWireJsonDetailWithoutStackTraceIsMessageOnly() {
         val wire = ReportHttpSender.toWireJson(report(stackTrace = null))
         assertTrue(wire.contains("\"detail\":\"boom\""))
+    }
+
+    @Test
+    fun testWireJsonDetailWithoutBreadcrumbsHasNoSection() {
+        val wire = ReportHttpSender.toWireJson(report())
+        assertFalse(wire.contains("Breadcrumbs:"))
+    }
+
+    @Test
+    fun testWireJsonDetailAppendsBreadcrumbs() {
+        val wire =
+            ReportHttpSender.toWireJson(
+                report(
+                    breadcrumbs =
+                        listOf(
+                            "[12:00:00] lifecycle: app start",
+                            "[12:00:01] telegram: online",
+                        ),
+                ),
+            )
+        assertTrue(
+            wire.contains(
+                "\"detail\":\"boom\\njava.lang.RuntimeException: boom\\n\\tat Main.onCreate(Main.java:1)" +
+                    "\\nBreadcrumbs:\\n[12:00:00] lifecycle: app start\\n[12:00:01] telegram: online\"",
+            ),
+        )
+    }
+
+    @Test
+    fun testWireJsonDetailKeepsLast20Breadcrumbs() {
+        val crumbs = (1..25).map { index -> "crumb-" + index.toString().padStart(2, '0') }
+        val wire = ReportHttpSender.toWireJson(report(breadcrumbs = crumbs))
+        assertTrue(wire.contains("crumb-25"))
+        assertTrue(wire.contains("crumb-06"))
+        assertFalse(wire.contains("crumb-05"))
     }
 
     @Test

@@ -38,7 +38,7 @@ enum class ReportKind {
 /**
  * The fields [BugReport.create] needs, grouped so the factory stays
  * under the LongParameterList threshold (detekt T3 #12). A data
- * class, so its own 9-field constructor is not flagged either
+ * class, so its own 10-field constructor is not flagged either
  * (detekt ignores data-class constructors here).
  */
 data class BugReportDetails(
@@ -51,6 +51,8 @@ data class BugReportDetails(
     val appVersionCode: Int,
     val deviceModel: String,
     val deviceApi: Int,
+    /** Breadcrumbs recorded up to the capture (crash-report port P-04, spec §5.3). */
+    val breadcrumbs: List<String> = emptyList(),
 )
 
 data class BugReport(
@@ -65,6 +67,25 @@ data class BugReport(
     val appVersionCode: Int,
     val deviceModel: String,
     val deviceApi: Int,
+    /**
+     * Crash fingerprint (crash-report port P-03, spec §5.5): a
+     * stable short hash of the crash's identity, computed in
+     * [create]; the queue dedups on it (spec step 3). Empty on
+     * reports decoded from queue lines written before the port.
+     */
+    val fingerprint: String = "",
+    /**
+     * Times this crash identity was seen (crash-report port P-03,
+     * spec §5.5). Starts at 1; the queue bumps it on a repeat
+     * (spec step 3) instead of appending a duplicate line.
+     */
+    val occurrenceCount: Int = 1,
+    /**
+     * Breadcrumb trail recorded up to the capture (crash-report
+     * port P-04, spec §5.3): at most 60 entries, each already
+     * sanitized and capped at 240 chars at record time.
+     */
+    val breadcrumbs: List<String> = emptyList(),
 ) {
     companion object {
         /** Schema version carried in every serialized report. */
@@ -88,6 +109,9 @@ data class BugReport(
                 appVersionCode = details.appVersionCode,
                 deviceModel = details.deviceModel,
                 deviceApi = details.deviceApi,
+                fingerprint = CrashFingerprint.compute(details.kind, details.component, details.stackTrace),
+                occurrenceCount = 1,
+                breadcrumbs = details.breadcrumbs,
             )
     }
 }
@@ -121,6 +145,14 @@ object BugReportJson {
         fieldRaw(out, "appVersionCode", report.appVersionCode.toString())
         field(out, "deviceModel", report.deviceModel)
         fieldRaw(out, "deviceApi", report.deviceApi.toString())
+        field(out, "fingerprint", report.fingerprint)
+        fieldRaw(out, "occurrenceCount", report.occurrenceCount.toString())
+        out.append(",\"breadcrumbs\":[")
+        report.breadcrumbs.forEachIndexed { index, line ->
+            if (index > 0) out.append(",")
+            out.append(escape(line))
+        }
+        out.append("]")
         out.append("}")
         return out.toString()
     }
@@ -144,6 +176,15 @@ object BugReportJson {
             val appVersionCode = requiredLong(parsed, "appVersionCode")
             val deviceModel = requiredString(parsed, "deviceModel")
             val deviceApi = requiredLong(parsed, "deviceApi")
+            // Crash-report port (P-03/P-04): the new fields are
+            // optional on decode, so queue lines written before
+            // the port still read — a missing fingerprint is "",
+            // a missing count is 1, missing breadcrumbs are empty.
+            val fingerprint = parsed["fingerprint"] as? String ?: ""
+            val occurrenceCount = (parsed["occurrenceCount"] as? Long)?.toInt() ?: 1
+
+            @Suppress("UNCHECKED_CAST")
+            val breadcrumbs = parsed["breadcrumbs"] as? List<String> ?: emptyList()
             BugReport(
                 id = id,
                 epochMs = epochMs,
@@ -156,6 +197,9 @@ object BugReportJson {
                 appVersionCode = appVersionCode.toInt(),
                 deviceModel = deviceModel,
                 deviceApi = deviceApi.toInt(),
+                fingerprint = fingerprint,
+                occurrenceCount = occurrenceCount,
+                breadcrumbs = breadcrumbs,
             )
         } catch (_: Exception) {
             null

@@ -111,4 +111,83 @@ class BugReportTest {
         assertTrue(report.id.isNotEmpty())
         assertTrue(report.epochMs > 0)
     }
+
+    @Test
+    fun testCreateComputesStableFingerprint() {
+        val details =
+            BugReportDetails(
+                kind = ReportKind.CRASH,
+                component = "ChatList",
+                message = "first message",
+                stackTrace = "java.lang.NullPointerException\n\tat com.teleflip.app.MainActivity.onCreate(MainActivity.kt:123)",
+                logTail = emptyList(),
+                appVersion = "1.1.0",
+                appVersionCode = 11,
+                deviceModel = "SC3218",
+                deviceApi = 26,
+            )
+        val first = BugReport.create(details)
+        // Same crash site, different message text: same fingerprint
+        // (the message is not in the seed — spec §5.5).
+        val second = BugReport.create(details.copy(message = "second message"))
+        assertEquals(first.fingerprint, second.fingerprint)
+        assertEquals(CrashFingerprint.LENGTH, first.fingerprint.length)
+        // A different top frame is a different crash.
+        val third =
+            BugReport.create(
+                details.copy(
+                    stackTrace = "java.lang.NullPointerException\n\tat com.teleflip.app.ChatActivity.onResume(ChatActivity.kt:45)",
+                ),
+            )
+        assertTrue(first.fingerprint != third.fingerprint)
+        assertEquals(1, first.occurrenceCount)
+    }
+
+    @Test
+    fun testCreateCarriesBreadcrumbs() {
+        val crumbs = listOf("[12:00:00] lifecycle: app start", "[12:00:01] telegram: online")
+        val report =
+            BugReport.create(
+                BugReportDetails(
+                    kind = ReportKind.ERROR,
+                    component = "Update",
+                    message = "check failed",
+                    stackTrace = null,
+                    logTail = emptyList(),
+                    appVersion = "1.1.0",
+                    appVersionCode = 11,
+                    deviceModel = "SC3218",
+                    deviceApi = 26,
+                    breadcrumbs = crumbs,
+                ),
+            )
+        assertEquals(crumbs, report.breadcrumbs)
+        assertEquals(1, report.occurrenceCount)
+    }
+
+    @Test
+    fun testRoundTripWithNewFields() {
+        val report =
+            sample().copy(
+                fingerprint = "0123456789abcdef01234567",
+                occurrenceCount = 3,
+                breadcrumbs = listOf("[12:00:00] lifecycle: app start"),
+            )
+        val decoded = BugReportJson.decode(BugReportJson.encode(report))
+        assertEquals(report, decoded)
+    }
+
+    @Test
+    fun testDecodeOldLineWithoutNewFields() {
+        // A queue line written before the port carries no
+        // fingerprint / occurrenceCount / breadcrumbs — it still
+        // decodes, with the documented defaults.
+        val line =
+            BugReportJson.encode(sample())
+                .replace(",\"fingerprint\":\"\",\"occurrenceCount\":1,\"breadcrumbs\":[]", "")
+        val decoded = BugReportJson.decode(line)
+        assertEquals("", decoded?.fingerprint)
+        assertEquals(1, decoded?.occurrenceCount)
+        assertEquals(emptyList<String>(), decoded?.breadcrumbs)
+    }
 }

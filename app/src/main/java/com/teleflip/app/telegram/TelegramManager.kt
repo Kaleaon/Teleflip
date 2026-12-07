@@ -879,6 +879,10 @@ class TelegramManager(
             try {
                 _connectionState.value = "Connecting..."
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "Creating TDLib Client...")
+                // Crash-report port (P-04, spec §5.3): the client
+                // creation is a trail point — a connect crash then
+                // shows whether the client was ever created.
+                com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "creating TDLib client")
                 val client = Client.create(this@TelegramManager, null, null)
                 synchronized(clientLock) {
                     isStartingClient = false
@@ -5836,6 +5840,10 @@ class TelegramManager(
         clearAuthTimeoutSafeguard()
         isAuthQueryInProgress = false
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Auth state updated: ${state.javaClass.simpleName}")
+        // Crash-report port (P-04, spec §5.3): auth transitions
+        // are trail points — a connect crash then shows how far
+        // auth got.
+        com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "auth state: ${state.javaClass.simpleName}")
         when (state.constructor) {
             TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR -> {
                 if (this@TelegramManager.apiId == 0 || this@TelegramManager.apiHash.isBlank()) {
@@ -5958,6 +5966,10 @@ class TelegramManager(
             }
         _connectionState.value = label
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Connection state: $label")
+        // Crash-report port (P-04, spec §5.3): connection
+        // transitions are trail points — a crash report then shows
+        // the last connection state.
+        com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "connection state: $label")
     }
 
     fun updateUserCache(user: TdApi.User) {

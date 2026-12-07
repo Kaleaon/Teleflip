@@ -63,6 +63,14 @@ object AdbReporter {
     private var previousHandler: Thread.UncaughtExceptionHandler? = null
 
     /**
+     * Breadcrumb ring (crash-report port P-04, spec §5.3): the
+     * "what just happened" trail, attached to every captured
+     * report in [enqueueReport]. In-memory only, no init needed —
+     * a breadcrumb recorded before [init] still lands.
+     */
+    private val breadcrumbs = Breadcrumbs()
+
+    /**
      * The uncaught handler itself (Linkpoint's CrashUncaughtHandler
      * shape): capture the crash, then chain to the handler that was
      * default before the install, so the process still dies the way
@@ -101,8 +109,35 @@ object AdbReporter {
             previousHandler = current
             Thread.setDefaultUncaughtExceptionHandler(CrashUncaughtHandler(current))
             handlerInstalled = true
+            // Crash-report port (P-04, spec §5.3): the install
+            // itself is the first breadcrumb — a crash report
+            // then shows the handler was in place.
+            recordBreadcrumb("lifecycle", "crash handler installed")
         }
     }
+
+    /**
+     * Records one breadcrumb (crash-report port P-04, spec §5.3)
+     * — `"<category>: <message>"`, sanitized and capped at 240
+     * chars by [Breadcrumbs], oldest evicted past 60. Call sites
+     * sit next to the existing `reportInfo` points (TeleFlipApp
+     * lifecycle, TelegramManager start / client / connection /
+     * auth, update check, flush attempts, captures). Never throws.
+     */
+    @JvmStatic
+    fun recordBreadcrumb(
+        category: String,
+        message: String,
+    ) {
+        try {
+            breadcrumbs.record(category, message)
+        } catch (_: Exception) {
+            // Breadcrumbs are diagnostics; never break the caller.
+        }
+    }
+
+    /** A copy of the breadcrumb ring, oldest first — tests and [enqueueReport]. */
+    internal fun breadcrumbsSnapshot(): List<String> = breadcrumbs.snapshot()
 
     @JvmStatic
     fun init(context: Context) {
@@ -278,6 +313,11 @@ object AdbReporter {
                 } catch (_: Exception) {
                     emptyList()
                 }
+            // Crash-report port (P-04, spec §5.3): the capture
+            // itself is the last breadcrumb, recorded before the
+            // snapshot is taken — the report carries its own
+            // capture as the trail's final line.
+            recordBreadcrumb("capture", "$kind in $component")
             val report =
                 BugReport.create(
                     BugReportDetails(
@@ -290,6 +330,7 @@ object AdbReporter {
                         appVersionCode = BuildConfig.VERSION_CODE,
                         deviceModel = Build.MODEL ?: "unknown",
                         deviceApi = Build.VERSION.SDK_INT,
+                        breadcrumbs = breadcrumbsSnapshot(),
                     ),
                 )
             queue.enqueue(report)
@@ -414,13 +455,21 @@ object AdbReporter {
         send: (BugReport, String, String) -> SendResult = { report, key, ep -> ReportHttpSender.send(report, key, ep) },
     ) {
         try {
+            // Crash-report port (P-04, spec §5.3): the flush
+            // attempt itself is a breadcrumb, and the outcome
+            // lines (422 / oversized drop) trail alongside the
+            // ReportFlush log lines.
+            recordBreadcrumb("flush", "attempt (${pendingReports().size} queued)")
             ReportFlusher.flush(
                 pending = { pendingReports() },
                 drop = { id -> dropReport(id) },
                 appKey = appKey,
                 endpoint = endpoint,
                 send = send,
-                log = { message -> reportInfo("ReportFlush", message) },
+                log = { message ->
+                    reportInfo("ReportFlush", message)
+                    recordBreadcrumb("flush", message)
+                },
             )
         } catch (_: Exception) {
             Log.e(TAG, "Failed to flush queued bug reports")
@@ -529,6 +578,9 @@ object AdbReporter {
             while (signalChannel.tryReceive().isSuccess) { }
             logFile = null
             reportQueue = null
+            // The breadcrumb ring is test state too: a capture in
+            // one test must not trail into the next suite's report.
+            breadcrumbs.clear()
             // Tests never fire a real flush from a capture: the
             // trigger is a no-op until a test installs its own.
             afterCaptureFlush = { }

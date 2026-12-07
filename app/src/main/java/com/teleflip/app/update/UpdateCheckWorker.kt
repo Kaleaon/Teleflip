@@ -63,6 +63,10 @@ class UpdateCheckWorker(
                     }
                     else -> Unit
                 }
+                // Crash-report port (P-04, spec §5.3): the check
+                // result is a trail point — a crash report then
+                // shows whether an update check just ran.
+                AdbReporter.recordBreadcrumb("update", "check result: ${state.javaClass.simpleName}")
                 when (UpdateCheckPolicy.outcomeFor(state)) {
                     UpdateCheckOutcome.SUCCESS -> Result.success()
                     UpdateCheckOutcome.RETRY -> Result.retry()
@@ -114,6 +118,9 @@ class UpdateCheckWorker(
                     ExistingPeriodicWorkPolicy.KEEP,
                     request,
                 )
+                // Crash-report port (P-04, spec §5.3): the daily
+                // check enqueue is a trail point.
+                AdbReporter.recordBreadcrumb("update", "daily check enqueued")
             } catch (e: IllegalStateException) {
                 AdbReporter.reportWarning(
                     TAG,

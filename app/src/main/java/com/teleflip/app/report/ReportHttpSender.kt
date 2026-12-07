@@ -71,6 +71,9 @@ object ReportHttpSender {
     /** logTail cap (last lines kept) on the single truncated retry after a 413. */
     internal const val TRUNCATED_LOG_TAIL_MAX_LINES: Int = 50
 
+    /** Breadcrumb lines appended to `detail` (crash-report port P-04, spec §3: last 20). */
+    internal const val DETAIL_BREADCRUMB_MAX_LINES: Int = 20
+
     /**
      * POSTs one queued [report] to [endpoint] with
      * `Authorization: Bearer <appKey>`. A 413 truncates `detail` /
@@ -195,8 +198,22 @@ object ReportHttpSender {
         return out.toString()
     }
 
-    /** `message` plus the stack trace, when present — the wire `detail`. */
-    private fun detailOf(report: BugReport): String = report.message + (report.stackTrace?.let { "\n$it" } ?: "")
+    /**
+     * `message` plus the stack trace, when present — the wire
+     * `detail`. Crash reports carry a trailing `Breadcrumbs:`
+     * section with the last 20 trail lines (crash-report port
+     * P-04, spec §3); a report with no breadcrumbs sends the
+     * plain message + trace, so the pre-port shape is unchanged.
+     */
+    private fun detailOf(report: BugReport): String {
+        val base = report.message + (report.stackTrace?.let { "\n$it" } ?: "")
+        val crumbs = report.breadcrumbs.takeLast(DETAIL_BREADCRUMB_MAX_LINES)
+        return if (crumbs.isEmpty()) {
+            base
+        } else {
+            base + "\nBreadcrumbs:\n" + crumbs.joinToString("\n")
+        }
+    }
 
     /** Caps [detail] for the truncated retry, marked so the reader knows it was cut. */
     private fun truncateDetail(detail: String): String =

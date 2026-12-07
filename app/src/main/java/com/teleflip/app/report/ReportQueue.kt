@@ -65,6 +65,11 @@ class ReportQueue(
                     message = ReportRedactor.redact(report.message),
                     stackTrace = report.stackTrace?.let { ReportRedactor.redact(it) },
                     logTail = report.logTail.map { ReportRedactor.redact(it) },
+                    // Crash-report port (P-04): breadcrumbs are
+                    // already sanitized at record time; the queue
+                    // is the last gate before disk, so they are
+                    // redacted here too, like every other field.
+                    breadcrumbs = report.breadcrumbs.map { ReportRedactor.redact(it) },
                 )
             queueFile().appendText(BugReportJson.encode(redacted) + "\n", Charsets.UTF_8)
             enforceCaps()
