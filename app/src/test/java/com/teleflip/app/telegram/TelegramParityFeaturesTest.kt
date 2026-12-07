@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -34,7 +33,7 @@ class TelegramParityFeaturesTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        setTestMainDispatcher(UnconfinedTestDispatcher())
         val context = mock(Context::class.java)
         val prefs = mock(SharedPreferences::class.java)
         val editor = mock(SharedPreferences.Editor::class.java)

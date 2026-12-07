@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -88,7 +87,7 @@ class TelegramCallTransportTest {
     }
 
     @Before fun setUp() {
-        Dispatchers.setMain(dispatcher)
+        setTestMainDispatcher(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         audio = mock(CallAudioSession::class.java)

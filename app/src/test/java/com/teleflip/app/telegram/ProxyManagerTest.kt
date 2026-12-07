@@ -10,7 +10,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -37,7 +36,7 @@ class ProxyManagerTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        setTestMainDispatcher(UnconfinedTestDispatcher())
         context = ApplicationProvider.getApplicationContext()
         ProxyStorage.clearCache()
         ProxyStorage.setAutoProxyFailoverEnabled(context, true)

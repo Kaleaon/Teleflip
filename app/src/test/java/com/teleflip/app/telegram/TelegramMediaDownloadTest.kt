@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -45,7 +44,7 @@ class TelegramMediaDownloadTest {
         // runTest installs a test Main dispatcher that outlives the test and breaks
         // the next scope.launch(Dispatchers.Main) ("main looper is not available");
         // Unconfined keeps Main usable for every test in this file (speech-test fix).
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        setTestMainDispatcher(UnconfinedTestDispatcher())
         val context = mock(Context::class.java)
         val prefs = mock(SharedPreferences::class.java)
         `when`(context.getSharedPreferences(anyString(), anyInt())).thenReturn(prefs)

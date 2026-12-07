@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -38,7 +37,7 @@ class TelegramManagerSpeechTest {
         // main looper, so the hop throws "The main looper is not available"
         // on an IO worker after the test method returns and the suite is
         // counted failed. Unconfined runs the hop inline instead.
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        setTestMainDispatcher(UnconfinedTestDispatcher())
         mockContext = mock(Context::class.java)
         mockPrefs = mock(SharedPreferences::class.java)
         mockEditor = mock(SharedPreferences.Editor::class.java)
