@@ -157,12 +157,14 @@ object ReportHttpSender {
      * The §3 wire shape for [report]: TeleFlip's queue shape mapped
      * onto schema v1 — `platform` is the constant `"android"`,
      * `title` is `"<KIND> in <component>"`, `detail` is the message
-     * plus the stack trace, and `context` carries `app: "TeleFlip"`
-     * plus the device/app diagnostics. The queue file keeps
-     * TeleFlip's own shape (no migration of queued reports); the
-     * mapping happens here, at send time. Hand-rolled JSON on
-     * purpose: `org.json` throws in plain JUnit (same reason as
-     * [BugReportJson]).
+     * plus the stack trace, `occurrenceCount` is the queue-dedup
+     * count (crash-report port §9 item 4: a repeat crash arrives
+     * as one report whose count says how many times it fired),
+     * and `context` carries `app: "TeleFlip"` plus the device/app
+     * diagnostics. The queue file keeps TeleFlip's own shape (no
+     * migration of queued reports); the mapping happens here, at
+     * send time. Hand-rolled JSON on purpose: `org.json` throws
+     * in plain JUnit (same reason as [BugReportJson]).
      */
     internal fun toWireJson(
         report: BugReport,
@@ -180,6 +182,7 @@ object ReportHttpSender {
         field(out, "platform", "android")
         field(out, "appVersion", report.appVersion)
         field(out, "kind", report.kind.name)
+        fieldRaw(out, "occurrenceCount", report.occurrenceCount.toString())
         field(out, "title", "${report.kind.name} in ${report.component}")
         field(out, "detail", shownDetail)
         out.append(",\"logTail\":[")

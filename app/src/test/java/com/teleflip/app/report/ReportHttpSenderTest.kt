@@ -51,6 +51,18 @@ class ReportHttpSenderTest {
     }
 
     @Test
+    fun testWireJsonCarriesOccurrenceCount() {
+        val wire = ReportHttpSender.toWireJson(report().copy(occurrenceCount = 3))
+        assertTrue(wire.contains("\"occurrenceCount\":3"))
+    }
+
+    @Test
+    fun testWireJsonDefaultOccurrenceCountIsOne() {
+        val wire = ReportHttpSender.toWireJson(report())
+        assertTrue(wire.contains("\"occurrenceCount\":1"))
+    }
+
+    @Test
     fun testWireJsonTitleJoinsKindAndComponent() {
         val wire = ReportHttpSender.toWireJson(report(kind = ReportKind.ERROR, component = "TelegramManager"))
         assertTrue(wire.contains("\"title\":\"ERROR in TelegramManager\""))
