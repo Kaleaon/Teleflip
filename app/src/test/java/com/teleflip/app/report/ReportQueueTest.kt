@@ -129,6 +129,57 @@ class ReportQueueTest {
     }
 
     @Test
+    fun testDuplicateFingerprintBumpsCountInPlace() {
+        val (queue, _) = newQueue()
+        val first = sample("r1").copy(fingerprint = "aa11bb22", epochMs = 1764834000000L)
+        val second = sample("r2").copy(fingerprint = "aa11bb22", epochMs = 1764834001000L)
+        val third = sample("r3").copy(fingerprint = "aa11bb22", epochMs = 1764834002000L)
+        assertTrue(queue.enqueue(first))
+        assertTrue(queue.enqueue(second))
+        assertTrue(queue.enqueue(third))
+        val pending = queue.pending()
+        assertEquals(1, pending.size)
+        // The first occurrence's line survives, with the count and
+        // the newest occurrence's time bumped in place.
+        assertEquals("r1", pending[0].id)
+        assertEquals(3, pending[0].occurrenceCount)
+        assertEquals(1764834002000L, pending[0].epochMs)
+        assertEquals("aa11bb22", pending[0].fingerprint)
+    }
+
+    @Test
+    fun testDifferentFingerprintAppends() {
+        val (queue, _) = newQueue()
+        assertTrue(queue.enqueue(sample("r1").copy(fingerprint = "aa11bb22")))
+        assertTrue(queue.enqueue(sample("r2").copy(fingerprint = "cc33dd44")))
+        val pending = queue.pending()
+        assertEquals(listOf("r1", "r2"), pending.map { it.id })
+        assertEquals(listOf(1, 1), pending.map { it.occurrenceCount })
+    }
+
+    @Test
+    fun testEmptyFingerprintNeverDedups() {
+        val (queue, _) = newQueue()
+        // Queue lines written before the port carry no fingerprint;
+        // they must not collapse into one another.
+        assertTrue(queue.enqueue(sample("r1")))
+        assertTrue(queue.enqueue(sample("r2")))
+        assertEquals(listOf("r1", "r2"), queue.pending().map { it.id })
+    }
+
+    @Test
+    fun testCrashLoopCostsOneSlot() {
+        val (queue, _) = newQueue()
+        for (i in 1..ReportQueue.MAX_REPORTS + 5) {
+            assertTrue(queue.enqueue(sample("r$i").copy(fingerprint = "aa11bb22")))
+        }
+        val pending = queue.pending()
+        assertEquals(1, pending.size)
+        assertEquals("r1", pending[0].id)
+        assertEquals(ReportQueue.MAX_REPORTS + 5, pending[0].occurrenceCount)
+    }
+
+    @Test
     fun testEnqueueToUnwritableDirReturnsFalse() {
         val file = Files.createTempFile("not-a-dir", ".tmp").toFile()
         val queue = ReportQueue(file)

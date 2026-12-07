@@ -28,7 +28,11 @@ import java.io.File
  * by Joe's order, Dec 4, 2026.) [pending] lists what is queued. The
  * queue is capped at [MAX_REPORTS]
  * reports and [MAX_QUEUE_BYTES] bytes; the oldest reports are
- * dropped first, so a crash loop can never fill the phone.
+ * dropped first, so a crash loop can never fill the phone. A
+ * repeat of a crash already queued (same non-empty fingerprint,
+ * crash-report port P-03) bumps that report's occurrence count
+ * and timestamp in place instead of appending a duplicate line,
+ * so a crash loop costs one queue slot per distinct crash.
  *
  * Every method never throws: this code runs on the crash path, and
  * a queue failure must never become a second crash. A failed
@@ -53,7 +57,11 @@ class ReportQueue(
 
     /**
      * Redacts and appends [report] to the queue, then enforces the
-     * caps. Returns false when the report could not be queued.
+     * caps — unless a report with the same non-empty fingerprint
+     * is already queued (crash-report port P-03, spec §5.5), in
+     * which case that line's occurrence count and timestamp are
+     * bumped in place and nothing is appended. Returns false when
+     * the report could not be queued.
      */
     fun enqueue(report: BugReport): Boolean =
         try {
@@ -71,12 +79,48 @@ class ReportQueue(
                     // redacted here too, like every other field.
                     breadcrumbs = report.breadcrumbs.map { ReportRedactor.redact(it) },
                 )
-            queueFile().appendText(BugReportJson.encode(redacted) + "\n", Charsets.UTF_8)
-            enforceCaps()
-            true
+            if (redacted.fingerprint.isNotEmpty() && bumpDuplicate(redacted)) {
+                enforceCaps()
+                true
+            } else {
+                queueFile().appendText(BugReportJson.encode(redacted) + "\n", Charsets.UTF_8)
+                enforceCaps()
+                true
+            }
         } catch (_: Exception) {
             false
         }
+
+    /**
+     * Bumps the queued report with the same fingerprint as
+     * [report]: its [BugReport.occurrenceCount] goes up by one
+     * and its [BugReport.epochMs] moves to the new occurrence's
+     * time, rewritten in place at the same line position — the
+     * first occurrence's id, message, and stack trace are kept.
+     * Returns true when a line was bumped, false when no queued
+     * report carries that fingerprint (or the file is absent).
+     * An empty fingerprint never matches: queue lines written
+     * before the port carry none and must not collapse together.
+     */
+    private fun bumpDuplicate(report: BugReport): Boolean {
+        val file = queueFile()
+        if (!file.exists()) return false
+        val lines = file.readLines(Charsets.UTF_8).toMutableList()
+        for (index in lines.indices) {
+            val decoded = BugReportJson.decode(lines[index]) ?: continue
+            if (decoded.fingerprint != report.fingerprint) continue
+            lines[index] =
+                BugReportJson.encode(
+                    decoded.copy(
+                        occurrenceCount = decoded.occurrenceCount + 1,
+                        epochMs = report.epochMs,
+                    ),
+                )
+            writeLines(file, lines)
+            return true
+        }
+        return false
+    }
 
     /** All queued reports, oldest first. Corrupt lines are skipped. */
     fun pending(): List<BugReport> {
