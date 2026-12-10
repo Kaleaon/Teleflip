@@ -1,0 +1,125 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.telegram
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StorySummaryTest {
+    private val now = 1_800_000_000
+
+    private fun story(
+        id: Int,
+        ageSeconds: Int = 3600,
+        closeFriends: Boolean = false,
+        live: Boolean = false,
+    ) = StorySummary.StoryInput(
+        storyId = id,
+        dateSeconds = now - ageSeconds,
+        isForCloseFriends = closeFriends,
+        isLive = live,
+    )
+
+    private fun poster(
+        chatId: Long,
+        order: Long = 0,
+        maxRead: Int = 0,
+        stories: List<StorySummary.StoryInput>,
+        archived: Boolean = false,
+    ) = StorySummary.PosterInput(
+        chatId = chatId,
+        order = order,
+        maxReadStoryId = maxRead,
+        stories = stories,
+        isArchivedList = archived,
+    )
+
+    @Test
+    fun unseenFirstThenTdlibOrder() {
+        val seen = poster(1, order = 900, maxRead = 5, stories = listOf(story(5)))
+        val unseenLow = poster(2, order = 10, maxRead = 0, stories = listOf(story(1)))
+        val unseenHigh = poster(3, order = 50, maxRead = 0, stories = listOf(story(1)))
+        val result = StorySummary.summarize(listOf(seen, unseenLow, unseenHigh), now)
+        assertEquals(listOf(3L, 2L, 1L), result.map { it.chatId })
+    }
+
+    @Test
+    fun storiesOldestFirstAndFirstUnseenIsOpenTarget() {
+        val p =
+            poster(
+                7,
+                maxRead = 2,
+                stories = listOf(story(3, ageSeconds = 100), story(1, ageSeconds = 7200), story(2, ageSeconds = 3600)),
+            )
+        val summary = StorySummary.summarizePoster(p, now)!!
+        assertEquals(listOf(1, 2, 3), summary.stories.map { it.storyId })
+        assertEquals(1, summary.unseenCount)
+        assertEquals(3, summary.firstUnseenStoryId)
+        assertTrue(summary.hasUnseen)
+    }
+
+    @Test
+    fun allSeenOpensAtOldest() {
+        val p = poster(7, maxRead = 9, stories = listOf(story(2, ageSeconds = 100), story(1, ageSeconds = 200)))
+        val summary = StorySummary.summarizePoster(p, now)!!
+        assertEquals(0, summary.unseenCount)
+        assertFalse(summary.hasUnseen)
+        assertEquals(1, summary.firstUnseenStoryId)
+    }
+
+    @Test
+    fun expiredDroppedLiveExemptEmptyPosterDropped() {
+        val ttl = StorySummary.STORY_TTL_SECONDS
+        val p =
+            poster(
+                7,
+                stories =
+                    listOf(
+                        story(1, ageSeconds = ttl),
+                        story(2, ageSeconds = ttl - 1),
+                        story(3, ageSeconds = ttl * 2, live = true),
+                    ),
+            )
+        val summary = StorySummary.summarizePoster(p, now)!!
+        assertEquals(listOf(3, 2), summary.stories.map { it.storyId })
+        assertTrue(summary.hasLive)
+        assertEquals(StorySummary.StoryKind.LIVE, summary.stories.first().kind)
+        assertEquals(StorySummary.StoryKind.UNKNOWN, summary.stories.last().kind)
+
+        val empty = poster(8, stories = listOf(story(1, ageSeconds = ttl + 5)))
+        assertNull(StorySummary.summarizePoster(empty, now))
+        assertTrue(StorySummary.summarize(listOf(empty), now).isEmpty())
+    }
+
+    @Test
+    fun duplicateStoryIdsCollapseToNewestReport() {
+        val p =
+            poster(
+                7,
+                stories =
+                    listOf(
+                        story(1, ageSeconds = 7200),
+                        story(1, ageSeconds = 60, closeFriends = true),
+                    ),
+            )
+        val summary = StorySummary.summarizePoster(p, now)!!
+        assertEquals(1, summary.stories.size)
+        assertTrue(summary.hasCloseFriends)
+        assertEquals(now - 60, summary.latestDateSeconds)
+    }
+
+    @Test
+    fun archivedListExcludedUnlessAsked() {
+        val main = poster(1, stories = listOf(story(1)))
+        val archived = poster(2, stories = listOf(story(1)), archived = true)
+        assertEquals(listOf(1L), StorySummary.summarize(listOf(main, archived), now).map { it.chatId })
+        assertEquals(
+            setOf(1L, 2L),
+            StorySummary.summarize(listOf(main, archived), now, includeArchived = true)
+                .map { it.chatId }.toSet(),
+        )
+    }
+}

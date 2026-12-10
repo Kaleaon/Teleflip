@@ -1,0 +1,140 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.telegram
+
+/**
+ * Stories pure layer (parity queue A2, step 1): the poster/story
+ * summary model the D-pad stories list will render, with no Android
+ * and no TDLib types so it is plain-JUnit testable off-device.
+ *
+ * Field shapes mirror the bundled TDLib (tdlib-android core 0.1.3,
+ * verified by javap against its classes.jar on Dec 10, 2026):
+ * `TdApi.ChatActiveStories` carries chatId, list (StoryListMain /
+ * StoryListArchive), order, canBeArchived, maxReadStoryId and
+ * stories; each `TdApi.StoryInfo` carries storyId, date (unix
+ * seconds), isForCloseFriends and isLive. Step 2 maps those types
+ * onto [PosterInput] / [StoryInput] in TelegramManager (fetch via
+ * LoadActiveStories + UpdateChatActiveStories updates); step 3 is
+ * the D-pad list/viewer. Caption and photo/video kind are NOT on
+ * StoryInfo — they come from the full `TdApi.Story` (GetStory:
+ * content is StoryContentPhoto / StoryContentVideo /
+ * StoryContentLive / StoryContentUnsupported, plus caption), so
+ * [StoryEntry.kind] starts as [StoryKind.LIVE] or
+ * [StoryKind.UNKNOWN] here and step 2 fills the rest in.
+ */
+object StorySummary {
+    /** Regular stories live 24 hours; live stories are exempt. */
+    const val STORY_TTL_SECONDS = 24 * 60 * 60
+
+    enum class StoryKind { UNKNOWN, PHOTO, VIDEO, LIVE, UNSUPPORTED }
+
+    /** One story as TDLib's StoryInfo reports it. */
+    data class StoryInput(
+        val storyId: Int,
+        val dateSeconds: Int,
+        val isForCloseFriends: Boolean = false,
+        val isLive: Boolean = false,
+    )
+
+    /** One poster's active stories as ChatActiveStories reports them. */
+    data class PosterInput(
+        val chatId: Long,
+        val order: Long,
+        val maxReadStoryId: Int,
+        val stories: List<StoryInput>,
+        val isArchivedList: Boolean = false,
+    )
+
+    data class StoryEntry(
+        val storyId: Int,
+        val dateSeconds: Int,
+        val isForCloseFriends: Boolean,
+        val isLive: Boolean,
+        val isUnseen: Boolean,
+        val kind: StoryKind,
+        val caption: String? = null,
+    )
+
+    data class PosterSummary(
+        val chatId: Long,
+        val order: Long,
+        val stories: List<StoryEntry>,
+        val unseenCount: Int,
+        val hasLive: Boolean,
+        val hasCloseFriends: Boolean,
+        val latestDateSeconds: Int,
+        /** Where Center should open: first unseen, else the oldest. */
+        val firstUnseenStoryId: Int?,
+    ) {
+        val hasUnseen: Boolean get() = unseenCount > 0
+    }
+
+    /**
+     * Build the render-ready poster list: expired stories dropped
+     * (live exempt), duplicate storyIds collapsed to the newest
+     * report, each poster's stories oldest-first (viewing order),
+     * posters with nothing left dropped, archived-list posters
+     * excluded unless [includeArchived], and posters ordered
+     * unseen-first, then by TDLib order (higher first), then by
+     * latest story, then chatId for a stable D-pad list.
+     */
+    fun summarize(
+        posters: List<PosterInput>,
+        nowSeconds: Int,
+        includeArchived: Boolean = false,
+    ): List<PosterSummary> =
+        posters
+            .filter { includeArchived || !it.isArchivedList }
+            .mapNotNull { summarizePoster(it, nowSeconds) }
+            .sortedWith(
+                compareByDescending<PosterSummary> { it.hasUnseen }
+                    .thenByDescending { it.order }
+                    .thenByDescending { it.latestDateSeconds }
+                    .thenBy { it.chatId },
+            )
+
+    fun summarizePoster(
+        poster: PosterInput,
+        nowSeconds: Int,
+    ): PosterSummary? {
+        val live =
+            poster.stories
+                .filter { !isExpired(it, nowSeconds) }
+                .groupBy { it.storyId }
+                .values
+                .map { reports -> reports.maxByOrNull { it.dateSeconds }!! }
+                .sortedWith(compareBy<StoryInput> { it.dateSeconds }.thenBy { it.storyId })
+        if (live.isEmpty()) return null
+        val entries =
+            live.map { story ->
+                StoryEntry(
+                    storyId = story.storyId,
+                    dateSeconds = story.dateSeconds,
+                    isForCloseFriends = story.isForCloseFriends,
+                    isLive = story.isLive,
+                    isUnseen = story.storyId > poster.maxReadStoryId,
+                    kind = if (story.isLive) StoryKind.LIVE else StoryKind.UNKNOWN,
+                )
+            }
+        return PosterSummary(
+            chatId = poster.chatId,
+            order = poster.order,
+            stories = entries,
+            unseenCount = entries.count { it.isUnseen },
+            hasLive = entries.any { it.isLive },
+            hasCloseFriends = entries.any { it.isForCloseFriends },
+            latestDateSeconds = entries.maxOf { it.dateSeconds },
+            firstUnseenStoryId =
+                entries.firstOrNull { it.isUnseen }?.storyId
+                    ?: entries.first().storyId,
+        )
+    }
+
+    fun isExpired(
+        story: StoryInput,
+        nowSeconds: Int,
+    ): Boolean =
+        !story.isLive &&
+            story.dateSeconds > 0 &&
+            nowSeconds - story.dateSeconds >= STORY_TTL_SECONDS
+}
