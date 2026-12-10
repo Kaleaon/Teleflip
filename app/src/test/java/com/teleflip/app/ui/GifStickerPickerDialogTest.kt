@@ -323,4 +323,36 @@ class GifStickerPickerDialogTest {
         assertTrue(file.exists() && file.length() > 0)
         dialog.dismiss()
     }
+
+    @Test
+    fun testSearchAddsOneResultsPackAndReplacesIt() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val packsBefore = dialog.packCount
+
+        // No TDLib client in the test, so the search lands empty —
+        // the pack, its title, and the empty line are the contract.
+        dialog.performSearch("  cat  ", isGif = true)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(packsBefore + 1, dialog.packCount)
+        assertEquals("🔎 GIFs: cat", dialog.currentPack?.title)
+        assertEquals("cat", dialog.currentPack?.searchQuery)
+        assertTrue(dialog.currentPack?.items?.isEmpty() == true)
+
+        dialog.performSearch("dog", isGif = false)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(packsBefore + 1, dialog.packCount)
+        assertEquals("🔎 Stickers: dog", dialog.currentPack?.title)
+
+        dialog.performSearch("   ", isGif = true)
+        assertEquals("🔎 Stickers: dog", dialog.currentPack?.title)
+        dialog.dismiss()
+    }
 }

@@ -28,6 +28,7 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
@@ -2295,6 +2296,57 @@ class TelegramManager(
         }
     }
 
+    /**
+     * Keyword sticker search over public sticker sets (parity B4).
+     * Results are plain stickers: sending one by file id works whether
+     * or not its set is installed.
+     */
+    fun searchStickers(
+        query: String,
+        onResult: (List<StickerItem>) -> Unit,
+    ) {
+        val client = tdClient
+        val normalized = MediaSearchPolicy.normalizeQuery(query)
+        if (client == null || normalized.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val request =
+            TdApi.SearchStickers(
+                TdApi.StickerTypeRegular(),
+                "",
+                normalized,
+                arrayOf("en"),
+                0,
+                MediaSearchPolicy.MAX_RESULTS,
+            )
+        client.send(request) { obj ->
+            val items =
+                if (obj is TdApi.Stickers) {
+                    obj.stickers.map { st ->
+                        val localPath =
+                            if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                                st.sticker.local.path
+                            } else {
+                                if (!st.sticker.local.isDownloadingActive) {
+                                    requestFileDownload(st.sticker.id, 1)
+                                }
+                                null
+                            }
+                        StickerItem(
+                            fileId = st.sticker.id,
+                            emoji = st.emoji,
+                            filePath = localPath,
+                            setName = "Search",
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            scope.launch(Dispatchers.Main) { onResult(items) }
+        }
+    }
+
     private val fileUpdateListeners = java.util.concurrent.CopyOnWriteArrayList<(TdApi.File) -> Unit>()
 
     fun addFileUpdateListener(listener: (TdApi.File) -> Unit) {
@@ -2348,7 +2400,7 @@ class TelegramManager(
                         }
                     }
                     scope.launch(Dispatchers.Main) {
-                        onResult(items)
+                        onResult(items.take(MediaSearchPolicy.MAX_RESULTS))
                     }
                 } else {
                     scope.launch(Dispatchers.Main) {

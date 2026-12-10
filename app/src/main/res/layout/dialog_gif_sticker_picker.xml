@@ -62,6 +62,16 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <TextView
+        android:id="@+id/tv_picker_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="* Search"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:gravity="center"
+        android:paddingTop="2dp" />
+
     <include layout="@layout/layout_softkeys" />
 
 </LinearLayout>

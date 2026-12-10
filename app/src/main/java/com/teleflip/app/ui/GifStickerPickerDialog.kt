@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.telegram.TelegramManager
@@ -35,6 +36,8 @@ data class PickerPack(
     val title: String,
     val isGif: Boolean,
     val items: List<PickerItem>,
+    val searchQuery: String? = null,
+    val isSearching: Boolean = false,
 )
 
 class GifStickerPickerDialog(
@@ -275,6 +278,90 @@ class GifStickerPickerDialog(
         updatePackDisplay()
     }
 
+    /** '*' opens keyword search for whichever kind of pack is showing. */
+    private fun openSearch() {
+        val isGif = currentPack?.isGif ?: initialIsGif
+        KeypadTextDialog(
+            context = context,
+            title = if (isGif) "Search GIFs" else "Search stickers",
+            submitLabel = "Search",
+        ) { raw -> performSearch(raw, isGif) }.show()
+    }
+
+    internal fun performSearch(
+        rawQuery: String,
+        isGif: Boolean,
+    ) {
+        val query = MediaSearchPolicy.normalizeQuery(rawQuery)
+        if (query.isEmpty()) return
+        showSearchPack(
+            PickerPack(
+                title = MediaSearchPolicy.packTitle(isGif, query),
+                isGif = isGif,
+                items = emptyList(),
+                searchQuery = query,
+                isSearching = true,
+            ),
+        )
+        if (isGif) {
+            telegramManager.searchInlineGifs(query, chat.id) { gifs ->
+                val items =
+                    gifs.mapIndexed { idx, gif ->
+                        PickerItem(
+                            id = "search_gif_${gif.fileId}_$idx",
+                            title = gif.caption.ifBlank { "GIF #${idx + 1}" },
+                            filePath = gif.filePath,
+                            fileId = gif.fileId,
+                            isGif = true,
+                            rawGif = gif,
+                        )
+                    }
+                showSearchPack(searchPack(isGif, query, items))
+            }
+        } else {
+            telegramManager.searchStickers(query) { stickers ->
+                val items =
+                    stickers.mapIndexed { idx, st ->
+                        PickerItem(
+                            id = "search_st_${st.fileId}_$idx",
+                            title = if (st.emoji.isNotBlank()) "${st.emoji} Sticker" else "Sticker #${idx + 1}",
+                            emoji = st.emoji,
+                            filePath = st.filePath,
+                            fileId = st.fileId,
+                            isGif = false,
+                            rawSticker = st,
+                        )
+                    }
+                showSearchPack(searchPack(isGif, query, items))
+            }
+        }
+    }
+
+    private fun searchPack(
+        isGif: Boolean,
+        query: String,
+        items: List<PickerItem>,
+    ): PickerPack =
+        PickerPack(
+            title = MediaSearchPolicy.packTitle(isGif, query),
+            isGif = isGif,
+            items = items,
+            searchQuery = query,
+        )
+
+    /** One search pack at a time: a new search replaces the old one. */
+    private fun showSearchPack(pack: PickerPack) {
+        val existing = packs.indexOfFirst { it.searchQuery != null }
+        if (existing >= 0) {
+            packs[existing] = pack
+            currentPackIndex = existing
+        } else {
+            packs.add(0, pack)
+            currentPackIndex = 0
+        }
+        updatePackDisplay()
+    }
+
     private fun updatePackDisplay() {
         val pack = currentPack ?: return
         val titleView = findViewById<TextView>(R.id.tv_picker_title)
@@ -287,7 +374,12 @@ class GifStickerPickerDialog(
 
         if (pack.items.isEmpty()) {
             emptyView?.visibility = View.VISIBLE
-            emptyView?.text = "No ${if (pack.isGif) "GIFs" else "stickers"} saved yet"
+            emptyView?.text =
+                when {
+                    pack.isSearching -> "Searching…"
+                    pack.searchQuery != null -> MediaSearchPolicy.emptyText(pack.isGif, pack.searchQuery)
+                    else -> "No ${if (pack.isGif) "GIFs" else "stickers"} saved yet"
+                }
             adapter?.submitItems(emptyList())
         } else {
             emptyView?.visibility = View.GONE
@@ -376,32 +468,53 @@ class GifStickerPickerDialog(
 
     private fun sendItem(item: PickerItem) {
         dismiss()
-        if (item.isGif) {
-            if (onSendGif != null) {
-                onSendGif.invoke(item.rawGif ?: SavedGifItem(item.fileId, item.filePath, 0, item.title))
-            } else {
-                if (item.fileId > 0) {
-                    telegramManager.sendSavedAnimation(chat.id, item.fileId, item.rawGif?.durationSeconds ?: 0, item.title)
-                } else if (!item.filePath.isNullOrBlank()) {
-                    telegramManager.sendDocument(chat.id, item.filePath, item.title)
-                } else {
-                    telegramManager.sendMessage(chat.id, "🎞️ [${item.title}]")
-                }
-            }
+        if (item.isGif) sendGifItem(item) else sendStickerItem(item)
+    }
+
+    private fun sendGifItem(item: PickerItem) {
+        if (onSendGif != null) {
+            onSendGif.invoke(item.rawGif ?: SavedGifItem(item.fileId, item.filePath, 0, item.title))
+            return
+        }
+        val route =
+            MediaSearchPolicy.gifSendRoute(
+                queryId = item.rawGif?.queryId ?: 0L,
+                resultId = item.rawGif?.resultId.orEmpty(),
+                fileId = item.fileId,
+                filePath = item.filePath,
+            )
+        when (route) {
+            MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
+                telegramManager.sendInlineQueryResult(
+                    chat.id,
+                    item.rawGif?.queryId ?: 0L,
+                    item.rawGif?.resultId.orEmpty(),
+                )
+            MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
+                telegramManager.sendSavedAnimation(
+                    chat.id,
+                    item.fileId,
+                    item.rawGif?.durationSeconds ?: 0,
+                    item.title,
+                )
+            MediaSearchPolicy.GifSendRoute.DOCUMENT ->
+                telegramManager.sendDocument(chat.id, item.filePath.orEmpty(), item.title)
+            MediaSearchPolicy.GifSendRoute.TEXT ->
+                telegramManager.sendMessage(chat.id, "🎞️ [${item.title}]")
+        }
+    }
+
+    private fun sendStickerItem(item: PickerItem) {
+        if (onSendSticker != null) {
+            onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
+        } else if (item.fileId > 0) {
+            telegramManager.sendSticker(chat.id, item.fileId, item.emoji)
+        } else if (item.emoji.isNotBlank()) {
+            telegramManager.sendStickerEmoji(chat.id, item.emoji)
+        } else if (!item.filePath.isNullOrBlank()) {
+            telegramManager.sendLocalSticker(chat.id, item.filePath)
         } else {
-            if (onSendSticker != null) {
-                onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
-            } else {
-                if (item.fileId > 0) {
-                    telegramManager.sendSticker(chat.id, item.fileId, item.emoji)
-                } else if (item.emoji.isNotBlank()) {
-                    telegramManager.sendStickerEmoji(chat.id, item.emoji)
-                } else if (!item.filePath.isNullOrBlank()) {
-                    telegramManager.sendLocalSticker(chat.id, item.filePath)
-                } else {
-                    telegramManager.sendMessage(chat.id, item.title)
-                }
-            }
+            telegramManager.sendMessage(chat.id, item.title)
         }
     }
 
@@ -427,6 +540,10 @@ class GifStickerPickerDialog(
                 } else {
                     sendFocusedItem()
                 }
+                true
+            }
+            keyCode == KeyEvent.KEYCODE_STAR || keyCode == KeyEvent.KEYCODE_SEARCH -> {
+                openSearch()
                 true
             }
             keyCode == KeyEvent.KEYCODE_BACK -> {
