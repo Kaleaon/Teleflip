@@ -2198,21 +2198,53 @@ class MainActivity : AppCompatActivity() {
         title: String,
     ) {
         val now = (System.currentTimeMillis() / 1000).toInt()
-        val options =
-            poster.stories.mapIndexed { idx, entry ->
-                MenuOption(idx + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
-                    showStoryDetail(poster.chatId, entry.storyId, title)
-                }
-            }
+        val options = mutableListOf<MenuOption>()
+        // A2 step 5: one entry that opens at the first unseen
+        // story; Left/Right then steps across the poster's stories.
+        options.add(
+            MenuOption(1, "▶ View stories") {
+                showStoryDetail(poster, title, StorySummary.openIndex(poster))
+            },
+        )
+        poster.stories.forEachIndexed { idx, entry ->
+            options.add(
+                MenuOption(options.size + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
+                    showStoryDetail(poster, title, idx)
+                },
+            )
+        }
         OptionsMenuDialog(this, "📖 $title", options, onCancel = { showStoriesList() }).show()
     }
 
-    private fun showStoryDetail(
-        chatId: Long,
-        storyId: Int,
+    /**
+     * Step to the neighbouring story (A2 step 5). Returns false at
+     * either end after announcing it, so the current viewer/dialog
+     * stays up; on a real step the caller dismisses its dialog
+     * first, then this opens the neighbour.
+     */
+    private fun stepStory(
+        poster: StorySummary.PosterSummary,
         title: String,
+        index: Int,
+        delta: Int,
+    ): Boolean {
+        val next = StorySummary.neighborIndex(index, poster.stories.size, delta)
+        if (next == null) {
+            showToast(if (delta < 0) "First story" else "Last story")
+            return false
+        }
+        showStoryDetail(poster, title, next)
+        return true
+    }
+
+    private fun showStoryDetail(
+        poster: StorySummary.PosterSummary,
+        title: String,
+        index: Int,
     ) {
-        showToast("Loading story...")
+        val chatId = poster.chatId
+        val storyId = poster.stories[index].storyId
+        showToast("Loading story ${index + 1}/${poster.stories.size}...")
         telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
             runOnUiThread {
                 if (detail == null) {
@@ -2226,48 +2258,85 @@ class MainActivity : AppCompatActivity() {
                     // synthetic message id is negative — real message
                     // ids are positive, so no message update can
                     // ever match and swap this story out.
-                    openMediaViewer(
-                        MessageModel(
-                            id = -storyId.toLong(),
-                            chatId = chatId,
-                            senderName = title,
-                            text = detail.caption ?: "",
-                            time = "",
-                            isOutbound = false,
-                            mediaType =
-                                if (detail.kind == StorySummary.StoryKind.PHOTO) {
-                                    MediaType.PHOTO
-                                } else {
-                                    MediaType.VIDEO
-                                },
-                            mediaCaption = detail.caption ?: "",
-                            mediaFilePath = detail.localPath,
-                            mediaFileId = detail.fileId,
-                            durationSeconds = detail.durationSeconds,
-                        ),
-                    )
+                    var viewer: MediaViewerDialog? = null
+                    viewer =
+                        openMediaViewer(
+                            MessageModel(
+                                id = -storyId.toLong(),
+                                chatId = chatId,
+                                senderName = title,
+                                text = detail.caption ?: "",
+                                time = "",
+                                isOutbound = false,
+                                mediaType =
+                                    if (detail.kind == StorySummary.StoryKind.PHOTO) {
+                                        MediaType.PHOTO
+                                    } else {
+                                        MediaType.VIDEO
+                                    },
+                                mediaCaption = detail.caption ?: "",
+                                mediaFilePath = detail.localPath,
+                                mediaFileId = detail.fileId,
+                                durationSeconds = detail.durationSeconds,
+                            ),
+                            onStepAdjacent = { delta ->
+                                // A2 step 5: Left/Right across this
+                                // poster's stories. At an end the
+                                // viewer stays; on a step it closes
+                                // and the neighbour loads.
+                                val stepped = StorySummary.neighborIndex(index, poster.stories.size, delta) != null
+                                if (stepped) viewer?.dismiss()
+                                stepStory(poster, title, index, delta)
+                                true
+                            },
+                        )
                 } else {
-                    val kindText =
-                        when (detail.kind) {
-                            StorySummary.StoryKind.PHOTO -> "🖼 Photo story"
-                            StorySummary.StoryKind.VIDEO -> "🎬 Video story"
-                            StorySummary.StoryKind.LIVE -> "🔴 Live story"
-                            else -> "Story"
-                        }
-                    val body =
-                        if (detail.caption.isNullOrBlank()) {
-                            kindText
-                        } else {
-                            "$kindText\n\n${detail.caption}"
-                        }
-                    AlertDialog.Builder(this)
-                        .setTitle("📖 $title")
-                        .setMessage(body)
-                        .setPositiveButton("Back") { dialog, _ -> dialog.dismiss() }
-                        .show()
+                    showStoryTextDialog(poster, title, index, detail)
                 }
             }
         }
+    }
+
+    /** Text fallback for a story with no local media file (A2 steps 3–5). */
+    private fun showStoryTextDialog(
+        poster: StorySummary.PosterSummary,
+        title: String,
+        index: Int,
+        detail: StorySummary.StoryDetail,
+    ) {
+        val kindText =
+            when (detail.kind) {
+                StorySummary.StoryKind.PHOTO -> "🖼 Photo story"
+                StorySummary.StoryKind.VIDEO -> "🎬 Video story"
+                StorySummary.StoryKind.LIVE -> "🔴 Live story"
+                else -> "Story"
+            }
+        val body =
+            if (detail.caption.isNullOrBlank()) {
+                kindText
+            } else {
+                "$kindText\n\n${detail.caption}"
+            }
+        // A2 step 5: live/unsupported/failed-download
+        // stories step with Previous/Next buttons too.
+        val builder =
+            AlertDialog.Builder(this)
+                .setTitle("📖 $title (${index + 1}/${poster.stories.size})")
+                .setMessage(body)
+                .setNeutralButton("Back") { dialog, _ -> dialog.dismiss() }
+        if (index > 0) {
+            builder.setNegativeButton("◀ Previous") { dialog, _ ->
+                dialog.dismiss()
+                stepStory(poster, title, index, -1)
+            }
+        }
+        if (index < poster.stories.size - 1) {
+            builder.setPositiveButton("Next ▶") { dialog, _ ->
+                dialog.dismiss()
+                stepStory(poster, title, index, 1)
+            }
+        }
+        builder.show()
     }
 
     private fun addFocusedChatOptions(
@@ -3038,36 +3107,41 @@ class MainActivity : AppCompatActivity() {
         msg: MessageModel,
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
-    ) {
+        onStepAdjacent: ((Int) -> Boolean)? = null,
+    ): MediaViewerDialog {
         commitActiveInputEngines()
-        MediaViewerDialog(
-            context = this,
-            message = msg,
-            messageUpdates = telegramManager.messages,
-            playlist = playlist,
-            playlistPosition = playlistPosition,
-            onSaveMedia = { targetMsg ->
-                if (targetMsg.mediaType == MediaType.STICKER) {
-                    telegramManager.saveSticker(
-                        fileId = targetMsg.mediaFileId,
-                        emoji = targetMsg.stickerEmoji,
-                        filePath = targetMsg.mediaFilePath,
-                    )
-                } else if (targetMsg.mediaType == MediaType.ANIMATION) {
-                    telegramManager.saveGif(
-                        fileId = targetMsg.mediaFileId,
-                        duration = targetMsg.durationSeconds,
-                        caption = targetMsg.mediaCaption.ifBlank { targetMsg.text },
-                        filePath = targetMsg.mediaFilePath,
-                    )
-                }
-                saveMessageToDevice(targetMsg)
-            },
-            onRequestDownload = { fileId ->
-                telegramManager.downloadFilePriority(fileId)
-                showToast("Prioritizing media download...")
-            },
-        ).show()
+        val dialog =
+            MediaViewerDialog(
+                context = this,
+                message = msg,
+                messageUpdates = telegramManager.messages,
+                playlist = playlist,
+                playlistPosition = playlistPosition,
+                onStepAdjacent = onStepAdjacent,
+                onSaveMedia = { targetMsg ->
+                    if (targetMsg.mediaType == MediaType.STICKER) {
+                        telegramManager.saveSticker(
+                            fileId = targetMsg.mediaFileId,
+                            emoji = targetMsg.stickerEmoji,
+                            filePath = targetMsg.mediaFilePath,
+                        )
+                    } else if (targetMsg.mediaType == MediaType.ANIMATION) {
+                        telegramManager.saveGif(
+                            fileId = targetMsg.mediaFileId,
+                            duration = targetMsg.durationSeconds,
+                            caption = targetMsg.mediaCaption.ifBlank { targetMsg.text },
+                            filePath = targetMsg.mediaFilePath,
+                        )
+                    }
+                    saveMessageToDevice(targetMsg)
+                },
+                onRequestDownload = { fileId ->
+                    telegramManager.downloadFilePriority(fileId)
+                    showToast("Prioritizing media download...")
+                },
+            )
+        dialog.show()
+        return dialog
     }
 
     private fun showPollVoteMenu(msg: MessageModel) {

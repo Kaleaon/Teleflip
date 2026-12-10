@@ -3430,31 +3430,7 @@ class TelegramManager(
             try {
                 runCatching { sendQuery(TdApi.OpenStory(chatId, storyId)) }
                 val story = sendQuery(TdApi.GetStory(chatId, storyId, false)) as TdApi.Story
-                val content = story.content
-                val kind =
-                    when (content) {
-                        is TdApi.StoryContentPhoto -> StorySummary.StoryKind.PHOTO
-                        is TdApi.StoryContentVideo -> StorySummary.StoryKind.VIDEO
-                        is TdApi.StoryContentLive -> StorySummary.StoryKind.LIVE
-                        else -> StorySummary.StoryKind.UNSUPPORTED
-                    }
-                var fileId = 0
-                var durationSeconds = 0
-                when (content) {
-                    is TdApi.StoryContentPhoto ->
-                        fileId =
-                            StorySummary.pickPhotoFileId(
-                                (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
-                                    StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
-                                },
-                            )
-                    is TdApi.StoryContentVideo -> {
-                        val video = content.video ?: content.alternativeVideo
-                        fileId = video?.video?.id ?: 0
-                        durationSeconds = (video?.duration ?: 0.0).toInt()
-                    }
-                    else -> Unit
-                }
+                val (kind, fileId, durationSeconds) = storyMedia(story.content)
                 val localPath = if (fileId > 0) downloadFileSuspending(fileId) else null
                 runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
                 callback(
@@ -3474,6 +3450,36 @@ class TelegramManager(
             }
         }
     }
+
+    /**
+     * Kind + downloadable file for one story's content (A2 steps
+     * 3–4, extracted for detekt complexity): largest photo size,
+     * else the video file with the alternative as fallback.
+     * fileId 0 = nothing to download (live / unsupported).
+     */
+    private fun storyMedia(content: TdApi.StoryContent?): Triple<StorySummary.StoryKind, Int, Int> =
+        when (content) {
+            is TdApi.StoryContentPhoto ->
+                Triple(
+                    StorySummary.StoryKind.PHOTO,
+                    StorySummary.pickPhotoFileId(
+                        (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
+                            StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
+                        },
+                    ),
+                    0,
+                )
+            is TdApi.StoryContentVideo -> {
+                val video = content.video ?: content.alternativeVideo
+                Triple(
+                    StorySummary.StoryKind.VIDEO,
+                    video?.video?.id ?: 0,
+                    (video?.duration ?: 0.0).toInt(),
+                )
+            }
+            is TdApi.StoryContentLive -> Triple(StorySummary.StoryKind.LIVE, 0, 0)
+            else -> Triple(StorySummary.StoryKind.UNSUPPORTED, 0, 0)
+        }
 
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) {
         val input =

@@ -167,6 +167,28 @@ class StorySummaryTest {
     }
 
     @Test
+    fun openIndexAndNeighborStepping() {
+        val summary =
+            StorySummary.summarizePoster(
+                poster(1, maxRead = 2, stories = listOf(story(1), story(2), story(3))),
+                now,
+            )!!
+        // First unseen is story 3, the last row.
+        assertEquals(2, StorySummary.openIndex(summary))
+        val allSeen =
+            StorySummary.summarizePoster(
+                poster(1, maxRead = 9, stories = listOf(story(1), story(2))),
+                now,
+            )!!
+        assertEquals(0, StorySummary.openIndex(allSeen))
+        assertEquals(1, StorySummary.neighborIndex(0, 3, 1))
+        assertEquals(0, StorySummary.neighborIndex(1, 3, -1))
+        assertEquals(null, StorySummary.neighborIndex(0, 3, -1))
+        assertEquals(null, StorySummary.neighborIndex(2, 3, 1))
+        assertEquals(null, StorySummary.neighborIndex(0, 0, 1))
+    }
+
+    @Test
     fun archivedListExcludedUnlessAsked() {
         val main = poster(1, stories = listOf(story(1)))
         val archived = poster(2, stories = listOf(story(1)), archived = true)

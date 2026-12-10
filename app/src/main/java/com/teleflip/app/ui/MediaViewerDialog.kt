@@ -41,6 +41,14 @@ class MediaViewerDialog(
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
     private val playlist: List<MessageModel> = emptyList(),
     playlistPosition: Int = 0,
+    /**
+     * Stories stepping (parity A2 step 5): when set, D-pad
+     * Left/Right hand the delta (-1/+1) to the caller instead of
+     * panning/seeking — the caller dismisses this viewer and opens
+     * the neighbouring story, or announces first/last and stays.
+     * Returning true consumes the key.
+     */
+    private val onStepAdjacent: ((Int) -> Boolean)? = null,
 ) : BaseDialog(context) {
     companion object {
         /**
@@ -832,6 +840,15 @@ class MediaViewerDialog(
 
         if (stepPictureKey(keyCode)) {
             return true
+        }
+
+        if (onStepAdjacent != null &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+            if (onStepAdjacent.invoke(delta)) {
+                return true
+            }
         }
 
         if (isVideoMedia) {

@@ -241,6 +241,31 @@ object StorySummary {
         return "Story ${position + 1}/$total — ${ageLabel(entry.dateSeconds, nowSeconds)}, $state$close"
     }
 
+    /**
+     * Where "View stories" opens (A2 step 5): the first unseen
+     * story, else the oldest — the index form of
+     * [PosterSummary.firstUnseenStoryId], 0 for an empty poster.
+     */
+    fun openIndex(poster: PosterSummary): Int {
+        val target = poster.firstUnseenStoryId ?: return 0
+        val index = poster.stories.indexOfFirst { it.storyId == target }
+        return if (index >= 0) index else 0
+    }
+
+    /**
+     * Left/Right stepping across one poster's stories (A2 step 5):
+     * the neighbouring index, or null at either end so the viewer
+     * stays put and announces first/last instead of wrapping.
+     */
+    fun neighborIndex(
+        current: Int,
+        total: Int,
+        delta: Int,
+    ): Int? {
+        val next = current + delta
+        return if (next in 0 until total) next else null
+    }
+
     fun isExpired(
         story: StoryInput,
         nowSeconds: Int,
