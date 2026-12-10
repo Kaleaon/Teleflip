@@ -89,6 +89,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -4459,6 +4460,7 @@ class MainActivity : AppCompatActivity() {
         chat: ChatModel,
         disableNotification: Boolean = false,
         schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState? = null,
+        disableLinkPreview: Boolean = false,
     ) {
         commitActiveInputEngines()
         draftSyncJob?.cancel()
@@ -4502,6 +4504,7 @@ class MainActivity : AppCompatActivity() {
                 replyToPreview = preview,
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
+                disableLinkPreview = disableLinkPreview,
             )
             clearReplyOrEditMode()
             etComposeInput?.setText("")
@@ -4511,6 +4514,7 @@ class MainActivity : AppCompatActivity() {
                 text = text,
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
+                disableLinkPreview = disableLinkPreview,
             )
             etComposeInput?.setText("")
         }
@@ -4541,6 +4545,16 @@ class MainActivity : AppCompatActivity() {
                 dispatchOutboundMessageWithOptions(chat, disableNotification = false)
             },
         )
+        // B2 step 2: offer the bare-link send only when the draft
+        // holds a link TDLib would preview (never while editing).
+        val draft = etComposeInput?.text?.toString().orEmpty()
+        if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, activeEditMessage != null)) {
+            options.add(
+                MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
+                    dispatchOutboundMessageWithOptions(chat, disableLinkPreview = true)
+                },
+            )
+        }
         OptionsMenuDialog(this, "Send Options", options).show()
     }
 

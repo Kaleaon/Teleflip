@@ -1219,6 +1219,7 @@ class TelegramManager(
         replyToPreview: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        disableLinkPreview: Boolean = false,
     ) {
         if (text.isBlank()) return
 
@@ -1237,7 +1238,14 @@ class TelegramManager(
         val content =
             TdApi.InputMessageText(
                 TdApi.FormattedText(text, emptyArray()),
-                null,
+                // B2 step 2: null keeps TDLib's default (preview
+                // generated); the Send Options choice sends the bare
+                // link with the preview explicitly disabled.
+                if (disableLinkPreview) {
+                    TdApi.LinkPreviewOptions(true, "", false, false, false)
+                } else {
+                    null
+                },
                 true,
             )
         val sendReq =
