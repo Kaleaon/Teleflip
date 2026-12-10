@@ -99,7 +99,11 @@ object StorySummary {
     ): PosterSummary? {
         val live =
             poster.stories
-                .filter { !isExpired(it, nowSeconds) }
+                .filter {
+                    // Expired = not live and at/past the 24 h TTL.
+                    it.isLive || it.dateSeconds <= 0 ||
+                        nowSeconds - it.dateSeconds < STORY_TTL_SECONDS
+                }
                 .groupBy { it.storyId }
                 .values
                 .map { reports -> reports.maxByOrNull { it.dateSeconds }!! }
@@ -266,11 +270,36 @@ object StorySummary {
         return if (next in 0 until total) next else null
     }
 
-    fun isExpired(
-        story: StoryInput,
-        nowSeconds: Int,
-    ): Boolean =
-        !story.isLive &&
-            story.dateSeconds > 0 &&
-            nowSeconds - story.dateSeconds >= STORY_TTL_SECONDS
+    /**
+     * Who may see a story TeleFlip posts (A2 step 6). Maps onto
+     * TDLib's StoryPrivacySettingsEveryone / Contacts /
+     * CloseFriends in TelegramManager; SelectedUsers needs a
+     * multi-select user picker and is not offered yet.
+     */
+    enum class PostPrivacy(val label: String) {
+        EVERYONE("🌍 Everyone"),
+        CONTACTS("👥 My contacts"),
+        CLOSE_FRIENDS("💚 Close friends"),
+    }
+
+    /**
+     * Which story content a picked file becomes (A2 step 6), from
+     * the picker's MIME type with the file name as fallback when a
+     * picker reports a generic type. Null = not postable as a
+     * story (only photo/video stories exist).
+     */
+    fun postKind(
+        mimeType: String?,
+        fileName: String?,
+    ): StoryKind? {
+        val mime = mimeType?.lowercase().orEmpty()
+        if (mime.startsWith("image/")) return StoryKind.PHOTO
+        if (mime.startsWith("video/")) return StoryKind.VIDEO
+        val ext = fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        return when (ext) {
+            "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif" -> StoryKind.PHOTO
+            "mp4", "mov", "mkv", "webm", "3gp", "avi" -> StoryKind.VIDEO
+            else -> null
+        }
+    }
 }

@@ -305,6 +305,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    // Story posting (parity A2 step 6): one picker for photo or
+    // video stories; the kind is resolved from the returned URI's
+    // MIME type, so no pending-kind state is needed. Unlike the
+    // attach pickers this needs no active chat.
+    private val storyPickerLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            handleStoryPickerResult(result)
+        }
+
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             receivePhotoAlbum(result.resultCode, result.data)
@@ -2177,20 +2186,122 @@ class MainActivity : AppCompatActivity() {
     private fun showStoriesList() {
         telegramManager.loadActiveStories()
         val posters = telegramManager.storyPosters.value
-        if (posters.isEmpty()) {
-            showToast("No stories right now")
-            return
-        }
         val titles = telegramManager.chats.value.associate { it.id to it.title }
         val now = (System.currentTimeMillis() / 1000).toInt()
-        val options =
-            posters.mapIndexed { idx, poster ->
-                val title = titles[poster.chatId] ?: "Chat #${poster.chatId}"
-                MenuOption(idx + 1, StorySummary.rowLabel(poster, title, now)) {
+        val options = mutableListOf<MenuOption>()
+        // A2 step 6: posting lives at the top, and the menu shows
+        // even with no active stories so posting is always reachable.
+        options.add(
+            MenuOption(1, "➕ Post a story") { showPostStoryMenu() },
+        )
+        posters.forEach { poster ->
+            val title = titles[poster.chatId] ?: "Chat #${poster.chatId}"
+            options.add(
+                MenuOption(options.size + 1, StorySummary.rowLabel(poster, title, now)) {
                     showPosterStories(poster, title)
+                },
+            )
+        }
+        OptionsMenuDialog(this, "📖 Stories", options).show()
+    }
+
+    /** Post-a-story entry (A2 step 6): pick a photo or a video. */
+    private fun showPostStoryMenu() {
+        val options =
+            listOf(
+                MenuOption(1, "🖼 Photo story") {
+                    storyPickerLauncher.launch(pickerIntent("image/*"))
+                },
+                MenuOption(2, "🎬 Video story") {
+                    storyPickerLauncher.launch(pickerIntent("video/*"))
+                },
+            )
+        OptionsMenuDialog(this, "➕ Post a story", options, onCancel = { showStoriesList() }).show()
+    }
+
+    /**
+     * Copy the picked story file into the cache (same SAF route as
+     * attach, no storage permission), then caption → privacy →
+     * post. Runs without an active chat, unlike handlePickerResult.
+     */
+    private fun handleStoryPickerResult(result: ActivityResult) {
+        if (result.resultCode != RESULT_OK || result.data?.data == null) return
+        val uri = result.data?.data ?: return
+        try {
+            takePickerUriPermission(uri)
+            val mime = contentResolver.getType(uri)
+            val kind = StorySummary.postKind(mime, uri.lastPathSegment)
+            if (kind == null) {
+                showToast("Only photos and videos can be stories", isError = true)
+                return
+            }
+            val ext = if (kind == StorySummary.StoryKind.VIDEO) "mp4" else "jpg"
+            val tempFile = File(StorageManager.getCacheDirectory(this), "story_${System.currentTimeMillis()}.$ext")
+            contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) {
+                showStoryCaptionDialog(tempFile.absolutePath, kind)
+            } else {
+                showToast("Could not read that file", isError = true)
+            }
+        } catch (e: Exception) {
+            showToast("Failed to load story file: ${e.message}", isError = true)
+        }
+    }
+
+    /** Caption entry for a story being posted (A2 step 6); empty is fine. */
+    private fun showStoryCaptionDialog(
+        filePath: String,
+        kind: StorySummary.StoryKind,
+    ) {
+        commitActiveInputEngines()
+        val container =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(40, 20, 40, 20)
+            }
+        val etCaption =
+            EditText(this).apply {
+                hint = "Caption (optional)"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
+                setPadding(24, 20, 24, 20)
+            }
+        container.addView(etCaption)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("📖 Story caption")
+            .setView(container)
+            .setPositiveButton("Next") { dialog, _ ->
+                dialog.dismiss()
+                showStoryPrivacyMenu(filePath, kind, etCaption.text.toString().trim())
+            }
+            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
+            .show()
+        etCaption.post { etCaption.requestFocus() }
+    }
+
+    /** Who may see the story (A2 step 6), then post it. */
+    private fun showStoryPrivacyMenu(
+        filePath: String,
+        kind: StorySummary.StoryKind,
+        caption: String,
+    ) {
+        val options =
+            StorySummary.PostPrivacy.values().mapIndexed { idx, privacy ->
+                MenuOption(idx + 1, privacy.label) {
+                    showToast("Posting story…")
+                    telegramManager.postStory(filePath, kind, caption, privacy) { posted, error ->
+                        if (posted) {
+                            showToast("Story posted")
+                        } else {
+                            showToast(error ?: "Could not post story", isError = true)
+                        }
+                    }
                 }
             }
-        OptionsMenuDialog(this, "📖 Stories", options).show()
+        OptionsMenuDialog(this, "Who can see this story?", options).show()
     }
 
     private fun showPosterStories(

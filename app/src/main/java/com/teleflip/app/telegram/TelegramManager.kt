@@ -3481,6 +3481,88 @@ class TelegramManager(
             else -> Triple(StorySummary.StoryKind.UNSUPPORTED, 0, 0)
         }
 
+    /**
+     * Post a photo/video story as the current user (parity A2
+     * step 6). TDLib wants the Saved Messages chat id when posting
+     * on behalf of the current user (postStory docs), so resolve it
+     * the same way [openSavedMessages] does. CanPostStory runs
+     * first so a Premium/limit block reads as a plain sentence
+     * instead of a raw TDLib error after an upload. All via
+     * sendQuery, never the shared onResult handler (CI-730 trap).
+     * Callback on Main. The story lives [StorySummary
+     * .STORY_TTL_SECONDS] (24 h) and is not saved to the profile
+     * page; caption may be empty.
+     */
+    fun postStory(
+        filePath: String,
+        kind: StorySummary.StoryKind,
+        caption: String,
+        privacy: StorySummary.PostPrivacy,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val me = sendQuery(TdApi.GetMe()) as TdApi.User
+                val saved = sendQuery(TdApi.CreatePrivateChat(me.id, false)) as TdApi.Chat
+                val canPost = sendQuery(TdApi.CanPostStory(saved.id))
+                if (canPost !is TdApi.CanPostStoryResultOk) {
+                    withContext(Dispatchers.Main) { callback(false, canPostStoryBlockedReason(canPost)) }
+                    return@launch
+                }
+                val content: TdApi.InputStoryContent =
+                    if (kind == StorySummary.StoryKind.VIDEO) {
+                        TdApi.InputStoryContentVideo().apply {
+                            video = TdApi.InputFileLocal(filePath)
+                            addedStickerFileIds = intArrayOf()
+                        }
+                    } else {
+                        TdApi.InputStoryContentPhoto().apply {
+                            photo = TdApi.InputFileLocal(filePath)
+                            addedStickerFileIds = intArrayOf()
+                        }
+                    }
+                sendQuery(
+                    TdApi.PostStory().apply {
+                        chatId = saved.id
+                        this.content = content
+                        this.caption = TdApi.FormattedText(caption, emptyArray())
+                        privacySettings =
+                            when (privacy) {
+                                StorySummary.PostPrivacy.EVERYONE ->
+                                    TdApi.StoryPrivacySettingsEveryone(longArrayOf())
+                                StorySummary.PostPrivacy.CONTACTS ->
+                                    TdApi.StoryPrivacySettingsContacts(longArrayOf())
+                                StorySummary.PostPrivacy.CLOSE_FRIENDS ->
+                                    TdApi.StoryPrivacySettingsCloseFriends()
+                            }
+                        albumIds = intArrayOf()
+                        activePeriod = StorySummary.STORY_TTL_SECONDS
+                    },
+                )
+                loadActiveStories()
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not post story") }
+            }
+        }
+    }
+
+    /** Plain-language CanPostStory block (A2 step 6). */
+    private fun canPostStoryBlockedReason(result: TdApi.Object): String =
+        when (result) {
+            is TdApi.CanPostStoryResultPremiumNeeded -> "Posting stories needs Telegram Premium"
+            is TdApi.CanPostStoryResultActiveStoryLimitExceeded -> "Too many active stories right now"
+            is TdApi.CanPostStoryResultWeeklyLimitExceeded -> "Weekly story limit reached"
+            is TdApi.CanPostStoryResultMonthlyLimitExceeded -> "Monthly story limit reached"
+            is TdApi.CanPostStoryResultLiveStoryIsActive -> "A live story is already active"
+            is TdApi.CanPostStoryResultBoostNeeded -> "This chat needs more boosts to post stories"
+            else -> "Stories can't be posted right now"
+        }
+
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) {
         val input =
             StorySummary.PosterInput(

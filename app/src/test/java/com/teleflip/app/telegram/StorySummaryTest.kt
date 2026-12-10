@@ -201,4 +201,16 @@ class StorySummaryTest {
                 .toSet(),
         )
     }
+
+    @Test
+    fun postKindFromMimeThenExtension() {
+        assertEquals(StorySummary.StoryKind.PHOTO, StorySummary.postKind("image/jpeg", null))
+        assertEquals(StorySummary.StoryKind.VIDEO, StorySummary.postKind("video/mp4", "x.bin"))
+        // Generic MIME falls back to the file name.
+        assertEquals(StorySummary.StoryKind.PHOTO, StorySummary.postKind("application/octet-stream", "IMG_1.JPG"))
+        assertEquals(StorySummary.StoryKind.VIDEO, StorySummary.postKind(null, "clip.mov"))
+        assertNull(StorySummary.postKind("application/pdf", "notes.pdf"))
+        assertNull(StorySummary.postKind(null, null))
+        assertTrue(StorySummary.PostPrivacy.CLOSE_FRIENDS.label.contains("Close friends"))
+    }
 }
