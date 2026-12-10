@@ -195,6 +195,13 @@ object ChatExportEngine {
                 attachmentType = "Location"
                 attachmentDetails = "Lat: ${content.location?.latitude ?: 0.0}, Lon: ${content.location?.longitude ?: 0.0}"
             }
+            is TdApi.MessageLiveLocation -> {
+                attachmentType = "Live Location"
+                val live = content.location
+                attachmentDetails =
+                    "Lat: ${live?.location?.latitude ?: 0.0}, Lon: ${live?.location?.longitude ?: 0.0}, " +
+                    "livePeriod: ${live?.livePeriod ?: 0}s, expiresIn: ${content.expiresIn}s"
+            }
             is TdApi.MessageCall -> {
                 attachmentType = "Call"
                 attachmentDetails = "${content.duration}s"

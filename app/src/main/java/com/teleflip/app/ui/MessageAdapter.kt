@@ -24,6 +24,7 @@ import coil.request.ImageRequest
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.formatElapsedTotal
+import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -63,6 +64,8 @@ class MessageAdapter(
                 "🎤 [Voice Note]",
                 "🎵 [Audio]",
                 "📍 [Location]",
+                "📍 [Live location]",
+                "📍 [Live location ended]",
                 "📊 [Poll]",
             )
     }
@@ -501,7 +504,13 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    tvMedia.text = "📍 [Location: ${String.format("%.4f, %.4f", message.latitude, message.longitude)}]"
+                    tvMedia.text =
+                        LiveLocationLabel.format(
+                            message.latitude,
+                            message.longitude,
+                            message.livePeriodSeconds,
+                            message.liveExpiresInSeconds,
+                        )
                 }
                 MediaType.PHOTO -> {
                     ViewCompat.setStateDescription(tvMedia, null)

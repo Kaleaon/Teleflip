@@ -6884,22 +6884,27 @@ class TelegramManager(
                         if (old.id != messageId) {
                             old
                         } else {
-                            old.copy(
-                                text = if (newText.isNotBlank()) newText else old.text,
-                                mediaCaption = newCaption,
-                                formatting = extractFormatting(newContent),
-                                mediaType = newMediaType,
-                                mediaFileId = newMediaInfo.first,
-                                mediaFilePath =
-                                    newMediaInfo.second
-                                        ?: downloadedFilePaths[newMediaInfo.first]
-                                        ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
-                                mediaMimeType = extractMediaMimeType(newContent),
-                                starCount = starCount,
-                                isPaidMediaLocked = isLocked,
-                                transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
-                                linkPreview = extractLinkPreview(newContent),
-                                isEdited = true,
+                            applyLocationFields(
+                                old.copy(
+                                    text = if (newText.isNotBlank()) newText else old.text,
+                                    mediaCaption = newCaption,
+                                    formatting = extractFormatting(newContent),
+                                    mediaType = newMediaType,
+                                    mediaFileId = newMediaInfo.first,
+                                    mediaFilePath =
+                                        newMediaInfo.second
+                                            ?: downloadedFilePaths[newMediaInfo.first]
+                                            ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
+                                    mediaMimeType = extractMediaMimeType(newContent),
+                                    starCount = starCount,
+                                    isPaidMediaLocked = isLocked,
+                                    transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
+                                    linkPreview = extractLinkPreview(newContent),
+                                    // Live-location position updates arrive as
+                                    // content updates; they are not edits.
+                                    isEdited = if (newContent is TdApi.MessageLiveLocation) old.isEdited else true,
+                                ),
+                                newContent,
                             )
                         }
                     }
@@ -7079,8 +7084,10 @@ class TelegramManager(
                         is TdApi.MessageAnimation -> content.animation?.duration ?: 0
                         else -> 0
                     },
-                latitude = (msg.content as? TdApi.MessageLocation)?.location?.latitude ?: 0.0,
-                longitude = (msg.content as? TdApi.MessageLocation)?.location?.longitude ?: 0.0,
+                latitude = extractLatitude(msg.content),
+                longitude = extractLongitude(msg.content),
+                livePeriodSeconds = (msg.content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
+                liveExpiresInSeconds = (msg.content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
                 pollQuestion = pollData.question,
                 pollOptions = pollData.options,
                 pollIsAnonymous = pollData.isAnonymous,
@@ -7657,13 +7664,48 @@ class TelegramManager(
         }
     }
 
+    // Refresh coordinates/live state on a content update; other
+    // content types keep the row's existing location fields.
+    private fun applyLocationFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel =
+        when (content) {
+            is TdApi.MessageLocation ->
+                model.copy(latitude = extractLatitude(content), longitude = extractLongitude(content))
+            is TdApi.MessageLiveLocation ->
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
+                    liveExpiresInSeconds = content.expiresIn,
+                )
+            else -> model
+        }
+
+    // Static pin and live share carry coordinates in different
+    // TDLib types (MessageLocation vs MessageLiveLocation.location).
+    private fun extractLatitude(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.latitude ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.latitude ?: 0.0
+            else -> 0.0
+        }
+
+    private fun extractLongitude(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.longitude ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.longitude ?: 0.0
+            else -> 0.0
+        }
+
     private fun extractMediaType(content: TdApi.MessageContent?): MediaType {
         if (content == null) return MediaType.NONE
         return when (content.constructor) {
             TdApi.MessageContact.CONSTRUCTOR -> MediaType.CONTACT
             TdApi.MessageVoiceNote.CONSTRUCTOR -> MediaType.VOICE
             TdApi.MessageAudio.CONSTRUCTOR -> MediaType.AUDIO
-            TdApi.MessageLocation.CONSTRUCTOR -> MediaType.LOCATION
+            TdApi.MessageLocation.CONSTRUCTOR, TdApi.MessageLiveLocation.CONSTRUCTOR -> MediaType.LOCATION
             TdApi.MessagePhoto.CONSTRUCTOR -> MediaType.PHOTO
             TdApi.MessageDocument.CONSTRUCTOR -> MediaType.DOCUMENT
             TdApi.MessageSticker.CONSTRUCTOR -> MediaType.STICKER
@@ -7686,6 +7728,12 @@ class TelegramManager(
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
             TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
+            TdApi.MessageLiveLocation.CONSTRUCTOR ->
+                if ((content as TdApi.MessageLiveLocation).expiresIn > 0) {
+                    "📍 [Live location]"
+                } else {
+                    "📍 [Live location ended]"
+                }
             TdApi.MessageAudio.CONSTRUCTOR -> "🎵 [Audio]"
             TdApi.MessageVideo.CONSTRUCTOR -> "📹 [Video] " + (content as TdApi.MessageVideo).caption.text
             TdApi.MessageVideoNote.CONSTRUCTOR -> "📹 [Video]"
