@@ -46,4 +46,25 @@ class LinkPreviewSummaryTest {
         assertTrue(descLine.length <= LinkPreviewSummary.MAX_DESCRIPTION_CHARS)
         assertTrue(descLine.endsWith("…"))
     }
+
+    @Test
+    fun photoOnlyPreviewHasContent() {
+        val preview = LinkPreviewSummary(photoFileId = 42)
+        assertTrue(preview.hasContent)
+        assertFalse(preview.hasPhoto)
+        assertTrue(preview.copy(photoFilePath = "/tmp/p.jpg").hasPhoto)
+    }
+
+    @Test
+    fun choosePhotoSizePicksSmallestBigEnough() {
+        assertEquals(1, LinkPreviewSummary.choosePhotoSizeIndex(listOf(90, 320, 800, 1280)))
+        assertEquals(2, LinkPreviewSummary.choosePhotoSizeIndex(listOf(1280, 800, 320)))
+        assertEquals(0, LinkPreviewSummary.choosePhotoSizeIndex(listOf(640)))
+    }
+
+    @Test
+    fun choosePhotoSizeFallsBackToWidest() {
+        assertEquals(1, LinkPreviewSummary.choosePhotoSizeIndex(listOf(90, 160, 0)))
+        assertEquals(-1, LinkPreviewSummary.choosePhotoSizeIndex(emptyList()))
+    }
 }

@@ -7356,15 +7356,30 @@ class TelegramManager(
             _chats.value = synchronized(chatMap) { chatMap.values.toList() }
         }
         _messages.update { current ->
-            val hasMatch = current.values.any { list -> list.any { it.mediaFileId == file.id && it.mediaFilePath != path } }
+            fun matches(m: MessageModel) =
+                (m.mediaFileId == file.id && m.mediaFilePath != path) ||
+                    (m.linkPreview?.photoFileId == file.id && m.linkPreview.photoFilePath != path)
+            val hasMatch = current.values.any { list -> list.any(::matches) }
             if (!hasMatch) {
                 current
             } else {
                 current.mapValues { (_, messages) ->
-                    if (messages.none { it.mediaFileId == file.id && it.mediaFilePath != path }) {
+                    if (messages.none(::matches)) {
                         messages
                     } else {
-                        messages.map { if (it.mediaFileId == file.id) it.copy(mediaFilePath = path) else it }
+                        messages.map { m ->
+                            if (!matches(m)) {
+                                m
+                            } else {
+                                m.copy(
+                                    mediaFilePath = if (m.mediaFileId == file.id) path else m.mediaFilePath,
+                                    linkPreview =
+                                        m.linkPreview?.let { lp ->
+                                            if (lp.photoFileId == file.id) lp.copy(photoFilePath = path) else lp
+                                        },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -7384,6 +7399,24 @@ class TelegramManager(
 
     private fun extractLinkPreview(content: TdApi.MessageContent?): LinkPreviewSummary? {
         val preview = (content as? TdApi.MessageText)?.linkPreview ?: return null
+        // B2 step 3: a photo preview's image, sized for the flip
+        // screen. An already-downloaded size wins (no re-fetch);
+        // otherwise resolveFile applies the same auto-download gate
+        // (mode + size cap) as message photos, and handleFileUpdate
+        // fills photoFilePath in when the download lands. Other
+        // preview types (video, animation, ...) keep the text card.
+        val photoInfo =
+            (preview.type as? TdApi.LinkPreviewTypePhoto)?.photo?.sizes
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { sizes ->
+                    val downloaded = sizes.lastOrNull { localFilePath(it.photo) != null }
+                    if (downloaded != null) {
+                        Pair(downloaded.photo.id, localFilePath(downloaded.photo))
+                    } else {
+                        val idx = LinkPreviewSummary.choosePhotoSizeIndex(sizes.map { it.width })
+                        resolveFile(sizes.getOrNull(idx)?.photo)
+                    }
+                } ?: Pair(0, null)
         val summary =
             LinkPreviewSummary(
                 url = preview.url.orEmpty(),
@@ -7393,6 +7426,8 @@ class TelegramManager(
                 description = preview.description?.text.orEmpty(),
                 author = preview.author.orEmpty(),
                 showAboveText = preview.showAboveText,
+                photoFileId = photoInfo.first,
+                photoFilePath = photoInfo.second,
             )
         return summary.takeIf { it.hasContent }
     }

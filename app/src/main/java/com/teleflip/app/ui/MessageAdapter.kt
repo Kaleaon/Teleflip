@@ -642,6 +642,27 @@ class MessageAdapter(
                 } else {
                     tvStarBadge?.visibility = View.GONE
                 }
+            } else if (message.linkPreview?.hasPhoto == true) {
+                // B2 step 3: link-preview photo in the same slot a
+                // message photo uses. Until the download lands the
+                // text card alone shows (no empty box, no spinner).
+                val preview = message.linkPreview
+                val density = context.resources.displayMetrics.density
+                ivPhoto.scaleType = ImageView.ScaleType.CENTER_CROP
+                val lp = ivPhoto.layoutParams
+                lp.width = (160 * density).toInt()
+                lp.height = (120 * density).toInt()
+                ivPhoto.layoutParams = lp
+                ivPhoto.contentDescription =
+                    listOf("Link preview image", preview.title, preview.siteName)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .joinToString(": ")
+                val resolved =
+                    com.teleflip.app.storage.FallbackMediaResolver
+                        .resolvePath(context, preview.photoFilePath)
+                ivPhoto.loadMediaFromFile(resolved)
+                tvStarBadge?.visibility = View.GONE
             } else {
                 ivPhoto.setImageDrawable(null)
                 ivPhoto.visibility = View.GONE
