@@ -24,6 +24,14 @@ class SessionBackupMessagesTest {
     }
 
     @Test
+    fun firstRunOfferNamesFolderNoCodeAndRestart() {
+        val text = SessionBackupMessages.firstRunOffer("/sdcard/Download/TeleFlipBackup")
+        assertTrue(text.contains("/sdcard/Download/TeleFlipBackup"))
+        assertTrue(text.contains("without a sign-in code"))
+        assertTrue(text.contains("app restarts"))
+    }
+
+    @Test
     fun keyImportFailureIsRecognised() {
         assertTrue(
             SessionBackupMessages.isKeyImportFailure(

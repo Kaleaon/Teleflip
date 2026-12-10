@@ -1193,7 +1193,15 @@ class MainActivity : AppCompatActivity() {
             telegramManager.authState.collectLatest { state ->
                 when (state) {
                     is AuthState.Initial, is AuthState.WaitParameters -> {}
-                    is AuthState.WaitPhoneNumber,
+                    is AuthState.WaitPhoneNumber -> {
+                        if (currentScreen != Screen.SETTINGS) {
+                            showLoginScreen(state)
+                            // Parity A1 step 5: fresh install / no
+                            // session — offer a found session backup
+                            // once per process before sign-in.
+                            sessionBackupDialogs.maybeOfferFirstRunRestore()
+                        }
+                    }
                     is AuthState.WaitOtherDeviceConfirmation,
                     is AuthState.WaitCode,
                     is AuthState.WaitPassword,

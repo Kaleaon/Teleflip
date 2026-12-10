@@ -10,6 +10,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.teleflip.app.BuildConfig
 import com.teleflip.app.security.DatabaseKeyStore
+import com.teleflip.app.storage.FirstRunRestoreOffer
 import com.teleflip.app.storage.SessionBackupCoordinator
 import com.teleflip.app.storage.SessionBackupMessages
 import com.teleflip.app.storage.StorageManager
@@ -41,6 +42,12 @@ class SessionBackupDialogs(
 ) {
     @Volatile
     private var running = false
+
+    // First-run offer (step 5): at most once per process, set before
+    // the dialog shows so declining never re-nags on later auth
+    // emissions. In-memory only — a fresh process with still no
+    // session may offer again.
+    private var firstRunOffered = false
 
     fun showBackupConfirm() {
         if (running) {
@@ -75,11 +82,7 @@ class SessionBackupDialogs(
             notify(SessionBackupMessages.NEED_STORAGE_PERMISSION, true)
             return
         }
-        // The stored storage choice dies with an erased app, so both
-        // the phone and the SD card are checked, phone first.
-        val backupDir =
-            StorageManager.getSessionBackupCandidates(activity)
-                .firstOrNull { SessionBackupCoordinator.hasRestorableBackup(it) }
+        val backupDir = firstRestorableCandidate()
         if (backupDir == null) {
             notify(SessionBackupMessages.NO_RESTORABLE_BACKUP, true)
             return
@@ -87,10 +90,49 @@ class SessionBackupDialogs(
         AlertDialog.Builder(activity)
             .setTitle("💾 Restore Session")
             .setMessage(SessionBackupMessages.restoreWarning(backupDir.absolutePath))
-            .setPositiveButton("Restore") { _, _ -> runRestore(backupDir) }
+            .setPositiveButton("Restore") { _, _ -> restoreFrom(backupDir) }
             .setNegativeButton("Cancel", null)
             .show()
     }
+
+    /**
+     * First-run restore offer (parity A1 step 5): called when auth
+     * first waits for a phone number — a fresh install / erased app
+     * with no session. If a restorable backup is on the phone or SD
+     * card, offer to restore it (signs in without a code) over the
+     * login screen; declining (or Back) just leaves the login
+     * screen. Silent skip when storage permission is missing — no
+     * first-run permission ambush; Settings > Restore Session is
+     * the manual path. Decision logic: [FirstRunRestoreOffer].
+     */
+    fun maybeOfferFirstRunRestore() {
+        if (running || activity.isFinishing || activity.isDestroyed) return
+        var backupDir: File? = null
+        val offer =
+            FirstRunRestoreOffer.shouldOffer(
+                isWaitPhoneNumber = true,
+                alreadyOffered = firstRunOffered,
+                hasStoragePermission = hasStoragePermission(),
+            ) {
+                backupDir = firstRestorableCandidate()
+                backupDir != null
+            }
+        val dir = backupDir
+        if (!offer || dir == null) return
+        firstRunOffered = true
+        AlertDialog.Builder(activity)
+            .setTitle("💾 Session Backup Found")
+            .setMessage(SessionBackupMessages.firstRunOffer(dir.absolutePath))
+            .setPositiveButton("Restore") { _, _ -> restoreFrom(dir) }
+            .setNegativeButton("Sign In Instead", null)
+            .show()
+    }
+
+    // The stored storage choice dies with an erased app, so both
+    // the phone and the SD card are checked, phone first.
+    private fun firstRestorableCandidate(): File? =
+        StorageManager.getSessionBackupCandidates(activity)
+            .firstOrNull { SessionBackupCoordinator.hasRestorableBackup(it) }
 
     private fun runBackup(backupDir: File) {
         running = true
@@ -127,7 +169,8 @@ class SessionBackupDialogs(
         }.start()
     }
 
-    private fun runRestore(backupDir: File) {
+    /** Shared restore path for Settings and the first-run offer. */
+    private fun restoreFrom(backupDir: File) {
         running = true
         notify(SessionBackupMessages.RESTORING, false)
         Thread {

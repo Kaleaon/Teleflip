@@ -22,6 +22,12 @@ object SessionBackupMessages {
             "The app restarts when it is done. Anything signed in now " +
             "that is not in the backup is lost."
 
+    fun firstRunOffer(backupPath: String): String =
+        "A session backup was found in:\n\n" +
+            "$backupPath\n\n" +
+            "Restoring it signs you in without a sign-in code. " +
+            "The app restarts when it is done."
+
     const val NO_BACKUP_FOLDER =
         "No public storage folder is available for the backup. " +
             "Check the SD card / storage setting and try again."
