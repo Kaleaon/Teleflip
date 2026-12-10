@@ -307,23 +307,63 @@ object StorageManager {
     }
 
     /**
+     * The SD-card session backup folder for the selected storage
+     * (parity A1): public storage only, NO app-private fallback — a
+     * backup inside the app's own folder would be erased with the
+     * app. Null when the public folder cannot be resolved (SD
+     * selected but no card root, public Downloads unavailable); the
+     * caller refuses the backup and says why. The folder is not
+     * created here; the backup engine creates it on write.
+     */
+    fun getSessionBackupDirectory(context: Context): File? {
+        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
+        return DownloadDirectory.sessionBackupDirectory(useSdCard, phonePublic, sdRoot)
+    }
+
+    /**
+     * Every folder a session backup may already sit in, for the
+     * first-run restore offer: the stored storage choice dies with
+     * an erased app, so both the phone and the SD card are checked
+     * regardless of the current selection.
+     */
+    fun getSessionBackupCandidates(context: Context): List<File> {
+        val (phonePublic, sdRoot) = publicStorageRoots(context, needSdRoot = true) ?: return emptyList()
+        return DownloadDirectory.sessionBackupCandidates(phonePublic, sdRoot)
+    }
+
+    /**
      * The public download folder for the selected storage, or null
      * when it cannot be resolved (no SD volume root, public Downloads
      * unavailable). The caller falls back to the legacy folder.
      */
     private fun publicDownloadDirectory(context: Context): File? {
+        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
+        return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
+    }
+
+    /**
+     * The phone's public Downloads folder and, when [needSdRoot],
+     * the SD volume root (null when no card is detected); null when
+     * public Downloads itself is unavailable. SD detection is only
+     * run when a caller actually needs the card root.
+     */
+    private fun publicStorageRoots(
+        context: Context,
+        needSdRoot: Boolean,
+    ): Pair<File, File?>? {
         return try {
             @Suppress("DEPRECATION")
             val phonePublic =
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
-            val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
             val sdRoot =
-                if (useSdCard) {
+                if (needSdRoot) {
                     detectSdCardDirectory(context)?.let { DownloadDirectory.sdVolumeRootFrom(it) }
                 } else {
                     null
                 }
-            DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
+            phonePublic to sdRoot
         } catch (_: Throwable) {
             null
         }

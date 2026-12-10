@@ -78,7 +78,9 @@ import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
@@ -870,6 +872,11 @@ class TelegramManager(
     @Volatile
     private var reconnectPending = false
 
+    // SD-card session backup quiesce (parity A1): counted down when
+    // AuthorizationStateClosed lands for a quiesce-initiated close.
+    @Volatile
+    private var quiesceLatch: CountDownLatch? = null
+
     fun start() {
         synchronized(clientLock) {
             if (tdClient != null || isStartingClient) {
@@ -932,6 +939,59 @@ class TelegramManager(
             tdClient = null
             _connectionState.value = "Offline"
         }
+    }
+
+    /**
+     * Stop TDLib writing its database directory so a session backup
+     * (parity A1) can copy it, blocking the calling thread until
+     * AuthorizationStateClosed confirms the client is released or
+     * [timeoutMs] passes. True means the database directory is
+     * quiesced (or no client was running); false means the backup
+     * must not proceed — client still starting, another quiesce in
+     * flight, or the close did not land in time. Never call on the
+     * main thread. The caller restarts TDLib afterwards with
+     * [restartAfterSessionBackup], whatever the outcome; if a timed
+     * -out close lands later, that restart is queued behind it by
+     * [start]'s reconnect-pending path.
+     */
+    fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean {
+        val client: Client?
+        val latch = CountDownLatch(1)
+        synchronized(clientLock) {
+            if (quiesceLatch != null || isStartingClient) return false
+            client = tdClient
+            if (client == null && !isClosingClient) return true
+            quiesceLatch = latch
+            isClosingClient = true
+            reconnectPending = false
+        }
+        if (client != null) {
+            try {
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Closing TDLib client for session backup...")
+                client.send(TdApi.Close(), this@TelegramManager)
+            } catch (e: Throwable) {
+                Log.w(tag, "Error closing TDLib for session backup: ${e.message}")
+                synchronized(clientLock) {
+                    if (quiesceLatch === latch) quiesceLatch = null
+                }
+                return false
+            }
+        }
+        return try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } finally {
+            synchronized(clientLock) {
+                if (quiesceLatch === latch) quiesceLatch = null
+            }
+        }
+    }
+
+    /** Restart TDLib after a session backup/restore quiesce. */
+    fun restartAfterSessionBackup() {
+        start()
     }
 
     fun retryConnection() {
@@ -6083,6 +6143,7 @@ class TelegramManager(
                     shouldRestart = reconnectPending
                     reconnectPending = false
                 }
+                quiesceLatch?.countDown()
                 _authState.value = AuthState.Initial
                 if (shouldRestart) {
                     start()

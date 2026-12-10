@@ -59,6 +59,57 @@ class DownloadDirectoryTest {
     }
 
     @Test
+    fun sessionBackupDirectoryPhoneUsesPublicDownloads() {
+        assertEquals(
+            File("/storage/emulated/0/Download/TeleFlipBackup"),
+            DownloadDirectory.sessionBackupDirectory(
+                false,
+                File("/storage/emulated/0/Download"),
+                File("/storage/ABCD-1234"),
+            ),
+        )
+    }
+
+    @Test
+    fun sessionBackupDirectorySdUsesCardPublicDownload() {
+        assertEquals(
+            File("/storage/ABCD-1234/Download/TeleFlipBackup"),
+            DownloadDirectory.sessionBackupDirectory(
+                true,
+                File("/storage/emulated/0/Download"),
+                File("/storage/ABCD-1234"),
+            ),
+        )
+    }
+
+    @Test
+    fun sessionBackupDirectorySdWithoutRootIsNull() {
+        // No app-private fallback: a backup that dies with the app
+        // is worse than a refused backup.
+        assertNull(
+            DownloadDirectory.sessionBackupDirectory(true, File("/storage/emulated/0/Download"), null),
+        )
+    }
+
+    @Test
+    fun sessionBackupCandidatesChecksPhoneThenCard() {
+        assertEquals(
+            listOf(
+                File("/storage/emulated/0/Download/TeleFlipBackup"),
+                File("/storage/ABCD-1234/Download/TeleFlipBackup"),
+            ),
+            DownloadDirectory.sessionBackupCandidates(
+                File("/storage/emulated/0/Download"),
+                File("/storage/ABCD-1234"),
+            ),
+        )
+        assertEquals(
+            listOf(File("/storage/emulated/0/Download/TeleFlipBackup")),
+            DownloadDirectory.sessionBackupCandidates(File("/storage/emulated/0/Download"), null),
+        )
+    }
+
+    @Test
     fun resolveUsesPublicDirWhenWritable() {
         val tmp = Files.createTempDirectory("dlpublic").toFile()
         try {

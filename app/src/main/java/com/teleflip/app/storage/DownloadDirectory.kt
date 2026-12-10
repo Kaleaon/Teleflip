@@ -25,6 +25,16 @@ import java.io.File
  */
 const val DOWNLOAD_FOLDER_NAME = "TeleFlip_Downloads"
 
+/**
+ * SD-card session backup folder (parity A1, Joe's order Dec 7, 2026):
+ * a sibling of the downloads folder in the same public Download(s)
+ * folder, so it survives the app being erased. Unlike downloads it
+ * has NO app-private fallback — a backup inside the app's own folder
+ * would be erased with the app, which is the one thing it exists to
+ * survive. The folder is as sensitive as the signed-in session.
+ */
+const val SESSION_BACKUP_FOLDER_NAME = "TeleFlipBackup"
+
 object DownloadDirectory {
     /**
      * The removable volume's root from its app-private files dir:
@@ -55,6 +65,41 @@ object DownloadDirectory {
         } else {
             File(phoneDownloadsDir, DOWNLOAD_FOLDER_NAME)
         }
+
+    /**
+     * The public session-backup folder for the selected storage:
+     * `TeleFlipBackup` beside the downloads folder — the phone's
+     * public Downloads folder, or the SD card's public `Download`
+     * folder. Null for SD when no volume root resolves; the caller
+     * must refuse the backup rather than fall back to app-private
+     * storage (see [SESSION_BACKUP_FOLDER_NAME]).
+     */
+    fun sessionBackupDirectory(
+        useSdCard: Boolean,
+        phoneDownloadsDir: File,
+        sdVolumeRoot: File?,
+    ): File? =
+        if (useSdCard) {
+            sdVolumeRoot?.let { File(it, "Download/$SESSION_BACKUP_FOLDER_NAME") }
+        } else {
+            File(phoneDownloadsDir, SESSION_BACKUP_FOLDER_NAME)
+        }
+
+    /**
+     * Every place a session backup may already sit, for the
+     * first-run restore offer: a fresh install has lost the stored
+     * storage choice (it dies with the erased app), so both the
+     * phone's public Downloads folder and the SD card's public
+     * `Download` folder are checked, phone first, duplicates removed.
+     */
+    fun sessionBackupCandidates(
+        phoneDownloadsDir: File,
+        sdVolumeRoot: File?,
+    ): List<File> =
+        listOfNotNull(
+            sessionBackupDirectory(false, phoneDownloadsDir, sdVolumeRoot),
+            sessionBackupDirectory(true, phoneDownloadsDir, sdVolumeRoot),
+        ).distinct()
 
     /**
      * The folder downloads actually go to: the public one when it can
