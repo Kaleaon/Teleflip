@@ -752,12 +752,19 @@ class TelegramManager(
     fun dispatchChatBatches(
         chatIds: LongArray,
         batchSize: Int = chatBatchSize,
+        skipKnown: Boolean = false,
     ) {
         if (chatIds.isEmpty()) return
         val effectiveBatchSize = batchSize.coerceAtLeast(1)
         val semaphore = Semaphore(effectiveBatchSize)
         scope.launch {
             for (id in chatIds) {
+                // Pagination re-asks for the whole loaded prefix every
+                // page: re-fetching chats already in the map wastes the
+                // GetChat slots the tail needs on a slow phone, so the
+                // Chats handler skips them (their updates still arrive
+                // via updateNewChat / updateChatPosition).
+                if (skipKnown && synchronized(chatMap) { chatMap.containsKey(id) }) continue
                 launch {
                     semaphore.withPermit {
                         try {
@@ -3310,12 +3317,39 @@ class TelegramManager(
     }
 
     fun loadChats(limit: Int = 30) {
-        tdClient?.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
+        val client = tdClient ?: return
+        chatsLoadInFlight = true
+        lastChatsRequestedLimit = limit
+        client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
     }
 
+    /**
+     * Chat-list pagination state (Joe-reported Dec 9 2026: scrolling
+     * the Personal folder list showed "No chats found" and the deep
+     * chats never loaded). GetChats only returns the chats TDLib has
+     * loaded so far; the tail loads from its database in the
+     * background. So a short page is "not loaded yet", not "end of
+     * list" — the Chats handler chains a follow-up load while the
+     * response is short of the known total. The in-flight flag stops
+     * rapid scroll events from firing duplicate GetChats calls with
+     * the same limit (each one used to re-fetch the whole loaded
+     * prefix). [knownChatListTotal] is TDLib's own total for the list.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal var knownChatListTotal: Int = -1
+
+    private var chatsLoadInFlight = false
+    private var lastChatsRequestedLimit = 0
+    private var chatsLoadNoGrowthChains = 0
+
     fun loadMoreChats(step: Int = 20) {
+        if (chatsLoadInFlight) return
         val currentCount = synchronized(chatMap) { chatMap.size }
-        tdClient?.send(TdApi.GetChats(TdApi.ChatListMain(), currentCount + step), this)
+        val client = tdClient ?: return
+        chatsLoadInFlight = true
+        val limit = currentCount + step
+        lastChatsRequestedLimit = limit
+        client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
     }
 
     fun loadChatFolders() {
@@ -5562,6 +5596,11 @@ class TelegramManager(
         if (obj == null) return
 
         when (obj.constructor) {
+            TdApi.Error.CONSTRUCTOR -> {
+                // A failed GetChats must not wedge pagination: clear the
+                // in-flight flag so the next scroll can retry the load.
+                chatsLoadInFlight = false
+            }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo
                 val fullInfo = update.supergroupFullInfo
@@ -5775,8 +5814,27 @@ class TelegramManager(
                 reportOperationError("Message failed to send: ${update.error.message}")
             }
             TdApi.Chats.CONSTRUCTOR -> {
-                val chatIds = (obj as TdApi.Chats).chatIds
-                dispatchChatBatches(chatIds)
+                val chatsResult = obj as TdApi.Chats
+                knownChatListTotal = chatsResult.totalCount
+                chatsLoadInFlight = false
+                val mapSizeBefore = synchronized(chatMap) { chatMap.size }
+                dispatchChatBatches(chatsResult.chatIds, skipKnown = true)
+                // A short page means TDLib hasn't loaded that far yet,
+                // not that the list ends there: chain one follow-up load
+                // while the response is short of the known total, so the
+                // tail keeps loading without another scroll. Bounded: the
+                // chain stops after three consecutive follow-ups that add
+                // nothing, and only runs when no other load is in flight.
+                if (chatsResult.chatIds.size < chatsResult.totalCount) {
+                    scope.launch {
+                        delay(750)
+                        if (!chatsLoadInFlight) {
+                            val mapSizeNow = synchronized(chatMap) { chatMap.size }
+                            if (mapSizeNow > mapSizeBefore) chatsLoadNoGrowthChains = 0 else chatsLoadNoGrowthChains++
+                            if (chatsLoadNoGrowthChains < 3) loadMoreChats()
+                        }
+                    }
+                }
             }
             TdApi.Chat.CONSTRUCTOR -> {
                 addOrUpdateChat(obj as TdApi.Chat)
@@ -6147,6 +6205,15 @@ class TelegramManager(
                 draftText = draftStr,
                 pinnedMessageId = existingModel?.pinnedMessageId ?: existingPinnedIds.lastOrNull() ?: 0L,
                 pinnedMessageIds = existingPinnedIds,
+                // Folder assignment + archive state are app-side, not in
+                // TdApi.Chat: a refresh must carry them over, or every
+                // GetChat/updateNewChat silently un-files the chat from
+                // its folder (Joe-reported Dec 9 2026: contacts assigned
+                // to Personal vanished from the folder list as the list
+                // re-fetched them while scrolling) and un-archives it.
+                // Same carry-over pattern as pin/order above.
+                folderName = existingModel?.folderName ?: "",
+                isArchived = existingModel?.isArchived ?: false,
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
