@@ -116,6 +116,49 @@ object DatabaseKeyStore {
         }
     }
 
+    /**
+     * The raw database key for an SD-card session backup (parity A1),
+     * or null when there is no exportable key: legacy unencrypted
+     * database (no stored blob), an undecryptable blob, or the
+     * Keystore being unavailable. Never generates a key — a backup
+     * must carry the key the current database actually uses.
+     *
+     * The returned bytes are the session's master secret: the caller
+     * writes them only into the user-confirmed backup folder (see
+     * [DatabaseKeyBackup]) and never logs them.
+     */
+    fun exportRawKeyForBackup(context: Context): ByteArray? {
+        val storedBlob = getPrefs(context).getString(PREF_ENCRYPTED_DB_KEY, null) ?: return null
+        val wrappingKey = getOrCreateWrappingKey() ?: return null
+        return TdlibDatabaseKey.decryptFromStorage(storedBlob, wrappingKey)
+    }
+
+    /**
+     * Adopt a raw database key restored from an SD-card session
+     * backup (parity A1): wrap it under this install's Keystore key
+     * and store it as the current database key, clearing the legacy
+     * flag. Returns false — changing nothing — when [key] is not
+     * [TdlibDatabaseKey.KEY_BYTES] long, the Keystore is unavailable,
+     * or the wrapped blob cannot be persisted.
+     *
+     * Caller duties: restore the backed-up database directory to
+     * match this key and do both before TDLib starts; importing a
+     * key that does not match the database on disk makes that
+     * database unopenable ([resolveDatabaseKey] then resets it and
+     * the user re-logs in — recoverable, but the restore is lost).
+     */
+    fun importRawKeyFromBackup(
+        context: Context,
+        key: ByteArray,
+    ): Boolean {
+        if (key.size != TdlibDatabaseKey.KEY_BYTES) return false
+        val wrappingKey = getOrCreateWrappingKey() ?: return false
+        if (!storeKey(context, key, wrappingKey)) return false
+        getPrefs(context).edit().remove(PREF_DB_LEGACY_UNENCRYPTED).apply()
+        Log.i(TAG, "TDLib database key imported from session backup")
+        return true
+    }
+
     private fun storeKey(
         context: Context,
         key: ByteArray,
