@@ -151,6 +151,11 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
         done: (Result<TdApi.Chat>) -> Unit,
     ) = query(TdApi.JoinChatByInviteLink(link.trim()), done)
 
+    fun joinChat(
+        chatId: Long,
+        done: (Result<TdApi.ChatJoinResult>) -> Unit,
+    ) = query(TdApi.JoinChat(chatId), done)
+
     fun leave(
         chatId: Long,
         done: (Result<TdApi.Ok>) -> Unit,

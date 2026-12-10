@@ -4102,6 +4102,9 @@ class MainActivity : AppCompatActivity() {
                 }
             },
         )
+        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            options.add(MenuOption(options.size + 1, "Join group / channel") { featureMenus.join(chat) })
+        }
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) options.add(MenuOption(options.size + 1, "Leave group / channel") { featureMenus.leave(chat) })
         OptionsMenuDialog(this, "Attach & Actions", options).show()
     }

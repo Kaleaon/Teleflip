@@ -74,10 +74,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 sealed class AuthState {
@@ -3741,6 +3744,76 @@ class TelegramManager(
                 scope.launch(Dispatchers.Main) {
                     onResult(localMatched)
                 }
+            }
+        }
+    }
+
+    /**
+     * Public-group search (Joe-requested Dec 9 2026: "properly search
+     * for groups ... so it works fully"). [TdApi.SearchPublicChats]
+     * finds public groups and channels by username and title — chats
+     * the user is NOT in yet — which [searchChats] never sees (it only
+     * covers the user's own chats). Each hit is resolved with GetChat
+     * through the manager's own [onResult] path so it lands in chatMap
+     * like any other chat, then the collected models go back on Main.
+     * A 2 s fallback delivers whatever arrived, so a dropped GetChat
+     * never leaves the search spinning.
+     */
+    fun searchPublicChats(
+        query: String,
+        onFound: (List<ChatModel>) -> Unit,
+    ) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            onFound(emptyList())
+            return
+        }
+        val client = tdClient
+        if (client == null) {
+            onFound(emptyList())
+            return
+        }
+        // typeFilter is null = all public chat types (this tdlib has
+        // no Group filter — only Bot and Channel — so null is the only
+        // way to include groups, which is what Joe asked for).
+        client.send(TdApi.SearchPublicChats(trimmed, null)) { obj ->
+            if (obj !is TdApi.Chats) {
+                scope.launch(Dispatchers.Main) { onFound(emptyList()) }
+                return@send
+            }
+            val ids = obj.chatIds
+            if (ids.isEmpty()) {
+                scope.launch(Dispatchers.Main) { onFound(emptyList()) }
+                return@send
+            }
+            val pending = AtomicInteger(ids.size)
+            val delivered = AtomicBoolean(false)
+            val collected = Collections.synchronizedList(mutableListOf<ChatModel>())
+
+            fun finish() {
+                if (delivered.compareAndSet(false, true)) {
+                    scope.launch(Dispatchers.Main) { onFound(collected.toList()) }
+                }
+            }
+            for (id in ids) {
+                tdClient?.send(TdApi.GetChat(id)) { chatObj ->
+                    if (chatObj is TdApi.Chat) {
+                        this.onResult(chatObj)
+                        // addOrUpdateChat stages the model in pendingChats
+                        // and only flushes it to chatMap on the 120 ms
+                        // batch job, so read the staged model here —
+                        // chatMap will not have it yet.
+                        val model =
+                            synchronized(pendingChats) { pendingChats[id] }
+                                ?: synchronized(chatMap) { chatMap[id] }
+                        model?.let { collected.add(it) }
+                    }
+                    if (pending.decrementAndGet() == 0) finish()
+                }
+            }
+            scope.launch {
+                delay(2000)
+                if (pending.get() > 0) finish()
             }
         }
     }

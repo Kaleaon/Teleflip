@@ -290,6 +290,28 @@ class TelegramFeatureMenus(
         }
     }
 
+    fun join(chat: ChatModel) {
+        confirm("Join ${chat.title}?", "You will join this group/channel and start receiving its messages") {
+            api.joinChat(chat.id) { result ->
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    result.fold(
+                        onSuccess = {
+                            notify("Joined ${chat.title}", false)
+                            manager.loadChats()
+                        },
+                        onFailure = { error ->
+                            val msg = error.message.orEmpty()
+                            val text =
+                                if (msg.contains("already", ignoreCase = true)) "Already a member of ${chat.title}" else msg.ifBlank { "Could not join chat" }
+                            notify(text, true)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     fun leave(chat: ChatModel) {
         confirm("Leave ${chat.title}?", "You will stop receiving new messages from this chat") {
             api.leave(chat.id) {

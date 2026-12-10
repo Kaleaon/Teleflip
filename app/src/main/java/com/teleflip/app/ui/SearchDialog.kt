@@ -305,21 +305,7 @@ class SearchDialog(
         layoutEmpty.visibility = View.GONE
 
         when (currentTab) {
-            SearchTab.CHATS -> {
-                telegramManager.searchChats(trimmed) { results ->
-                    if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChats
-                    val focusedBefore = currentFocus
-                    progressBar.visibility = View.GONE
-                    chatAdapter?.submitList(results)
-                    if (results.isEmpty()) {
-                        layoutEmpty.visibility = View.VISIBLE
-                        tvEmptyTitle.text = "No chats found for \"$trimmed\""
-                    } else {
-                        layoutEmpty.visibility = View.GONE
-                    }
-                    restoreFocusIfNeeded(focusedBefore)
-                }
-            }
+            SearchTab.CHATS -> performChatSearch(trimmed, requestId)
             SearchTab.CONTACTS -> {
                 telegramManager.searchContacts(trimmed) { results ->
                     if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchContacts
@@ -354,6 +340,36 @@ class SearchDialog(
                     }
                     restoreFocusIfNeeded(focusedBefore)
                 }
+            }
+        }
+    }
+
+    /**
+     * Chats tab: own chats first, then public groups/channels the user
+     * is not in yet (Joe-requested Dec 9 2026: group search must work
+     * fully, not just load the chats already in the list). Same list,
+     * deduped, so tapping any row opens the chat. Split out of
+     * [performSearch] to keep that function under the complexity limit.
+     */
+    private fun performChatSearch(
+        trimmed: String,
+        requestId: Long,
+    ) {
+        telegramManager.searchChats(trimmed) { results ->
+            if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChats
+            telegramManager.searchPublicChats(trimmed) { public ->
+                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchPublicChats
+                val merged = (results + public).distinctBy { it.id }.take(maxResultsLimit)
+                val focusedBefore = currentFocus
+                progressBar.visibility = View.GONE
+                chatAdapter?.submitList(merged)
+                if (merged.isEmpty()) {
+                    layoutEmpty.visibility = View.VISIBLE
+                    tvEmptyTitle.text = "No chats found for \"$trimmed\""
+                } else {
+                    layoutEmpty.visibility = View.GONE
+                }
+                restoreFocusIfNeeded(focusedBefore)
             }
         }
     }
