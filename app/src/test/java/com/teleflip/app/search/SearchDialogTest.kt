@@ -429,6 +429,15 @@ class SearchDialogTest {
             null
         }.`when`(tm).searchChats(eqKotlin("Query2"), anyKotlin())
 
+        // Chats tab chains public group/channel search after own chats;
+        // the mock must answer it or the spinner never hides.
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
+            callback(emptyList())
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
 
