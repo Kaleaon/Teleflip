@@ -31,4 +31,46 @@ object ChatReadGate {
         isConversationScreen: Boolean,
         isActivityResumed: Boolean,
     ): Boolean = isConversationScreen && isActivityResumed
+
+    /**
+     * Most ids one ViewMessages call carries. The newest ids are the
+     * ones kept, so the read position still advances to the latest
+     * message; older ids below them are already covered by it.
+     */
+    const val MAX_IDS_PER_MARK: Int = 200
+
+    /**
+     * Bounded, watermarked id selection for one mark-read call
+     * (Dec 9 2026 OOM on Joe's Schok, 48 MiB heap: the collector
+     * rebuilt a LongArray of EVERY inbound id in the open chat on
+     * every messages emission — a 95,504-byte allocation, ~12k ids,
+     * failed with 8 bytes free). Only inbound ids above
+     * [alreadyMarkedUpTo] are fresh, and at most [MAX_IDS_PER_MARK]
+     * of the newest fresh ids are returned, so the result is at
+     * most 1.6 KB however long the loaded history is. Two passes
+     * over the accessors; nothing is allocated but the result.
+     * Callers advance their watermark to the returned maximum.
+     */
+    fun idsToMarkRead(
+        count: Int,
+        idAt: (Int) -> Long,
+        isOutboundAt: (Int) -> Boolean,
+        alreadyMarkedUpTo: Long,
+    ): LongArray {
+        var fresh = 0
+        for (i in 0 until count) {
+            if (!isOutboundAt(i) && idAt(i) > alreadyMarkedUpTo) fresh++
+        }
+        if (fresh == 0) return LongArray(0)
+        val skip = if (fresh > MAX_IDS_PER_MARK) fresh - MAX_IDS_PER_MARK else 0
+        val result = LongArray(fresh - skip)
+        var seen = 0
+        var out = 0
+        for (i in 0 until count) {
+            if (isOutboundAt(i) || idAt(i) <= alreadyMarkedUpTo) continue
+            if (seen++ < skip) continue
+            result[out++] = idAt(i)
+        }
+        return result
+    }
 }

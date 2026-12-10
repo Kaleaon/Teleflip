@@ -652,6 +652,14 @@ class TelegramManager(
             chatCacheStore.saveChats(chats.map { CachedChat.fromModel(it) })
             chatCacheStore.enforceLimit()
             lastSavedChats = chats
+        } catch (e: OutOfMemoryError) {
+            // Dec 9 OOM pair: this snapshot OOM'd in CachedChat.fromModel
+            // on the Schok's 48 MiB heap and, OutOfMemoryError not being
+            // an Exception, escaped as a crash. The cache is a cold-start
+            // convenience — skip this snapshot, drop it (no retry until
+            // the list changes again), and do not report: building a
+            // report allocates too.
+            lastSavedChats = chats
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
         }
@@ -665,6 +673,9 @@ class TelegramManager(
                 chatCacheStore.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) chatCacheStore.touchChat(chatId)
             }
+            lastSavedMessages = current
+        } catch (e: OutOfMemoryError) {
+            // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
             lastSavedMessages = current
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")

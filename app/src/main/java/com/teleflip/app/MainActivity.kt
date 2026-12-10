@@ -364,6 +364,13 @@ class MainActivity : AppCompatActivity() {
 
     internal var currentScreen: Screen = Screen.CHAT_LIST
     internal var activeChat: ChatModel? = null
+
+    // Read-mark watermark for the open conversation (Dec 9 OOM):
+    // ids at or below it were already sent to ViewMessages, so the
+    // collector does not rebuild/re-send the whole history's ids on
+    // every emission. Reset when a different chat is marked.
+    private var readMarkChatId: Long = 0L
+    private var readMarkWatermark: Long = 0L
     internal var pendingTargetChatId: Long = 0L
     internal var pendingProxyItem: ProxyItem? = null
 
@@ -2653,10 +2660,35 @@ class MainActivity : AppCompatActivity() {
             } else {
                 rawList
             }
-        val unread = list.filter { !it.isOutbound }.map { it.id }.toLongArray()
-        if (unread.isNotEmpty()) {
-            telegramManager.markMessagesAsRead(chat.id, unread)
+        markReadBounded(chat.id, list)
+    }
+
+    /**
+     * Send one bounded ViewMessages for the fresh inbound ids in
+     * [list] (see ChatReadGate.idsToMarkRead) and advance the
+     * watermark past them. Replaces building a LongArray of every
+     * inbound id in the loaded history on every emission — the
+     * allocation that OOM-crashed on the Schok's 48 MiB heap.
+     */
+    private fun markReadBounded(
+        chatId: Long,
+        list: List<com.teleflip.app.model.MessageModel>,
+    ) {
+        if (chatId != readMarkChatId) {
+            readMarkChatId = chatId
+            readMarkWatermark = 0L
         }
+        val ids =
+            ChatReadGate.idsToMarkRead(
+                count = list.size,
+                idAt = { list[it].id },
+                isOutboundAt = { list[it].isOutbound },
+                alreadyMarkedUpTo = readMarkWatermark,
+            )
+        if (ids.isEmpty()) return
+        telegramManager.markMessagesAsRead(chatId, ids)
+        val newest = ids.max()
+        if (newest > readMarkWatermark) readMarkWatermark = newest
     }
 
     private fun renderConversation(
@@ -2820,10 +2852,11 @@ class MainActivity : AppCompatActivity() {
         val currentMsgs = telegramManager.messages.value[chat.id] ?: emptyList()
         messageAdapter?.submitList(currentMsgs)
         updatePinnedMessageBanner(chat, currentMsgs)
-        val unreadInitial = currentMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()
-        if (unreadInitial.isNotEmpty()) {
-            telegramManager.markMessagesAsRead(chat.id, unreadInitial)
-        }
+        // Fresh open: forget the watermark so a chat Joe marked
+        // unread by hand is marked read again on opening.
+        readMarkChatId = 0L
+        readMarkWatermark = 0L
+        markReadBounded(chat.id, currentMsgs)
         if (targetMessageId != null) {
             val pos = messageAdapter?.getPositionForMessageId(targetMessageId) ?: -1
             if (pos != -1) {
