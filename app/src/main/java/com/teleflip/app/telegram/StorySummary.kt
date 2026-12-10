@@ -147,6 +147,68 @@ object StorySummary {
             current + (update.chatId to update)
         }
 
+    /** Full-story detail step 3 fetches via GetStory (kind + caption). */
+    data class StoryDetail(
+        val kind: StoryKind,
+        val caption: String?,
+        val dateSeconds: Int,
+    )
+
+    /** Relative age for list rows: "now", "5m", "3h", "1d". */
+    fun ageLabel(
+        dateSeconds: Int,
+        nowSeconds: Int,
+    ): String {
+        val age = (nowSeconds - dateSeconds).coerceAtLeast(0)
+        return when {
+            age < 60 -> "now"
+            age < 3600 -> "${age / 60}m"
+            age < STORY_TTL_SECONDS -> "${age / 3600}h"
+            else -> "${age / STORY_TTL_SECONDS}d"
+        }
+    }
+
+    /**
+     * One D-pad row in the stories list (A2 step 3): unseen dot,
+     * live / close-friends markers, title, story count, how many
+     * are new, and the newest story's age. Plain text so the row
+     * reads correctly through accessibility announcement too.
+     */
+    fun rowLabel(
+        poster: PosterSummary,
+        title: String,
+        nowSeconds: Int,
+    ): String {
+        val markers =
+            buildString {
+                if (poster.hasUnseen) append("● ")
+                if (poster.hasLive) append("🔴 LIVE ")
+                if (poster.hasCloseFriends) append("💚 ")
+            }
+        val count = poster.stories.size
+        val parts = mutableListOf("$count ${if (count == 1) "story" else "stories"}")
+        if (poster.unseenCount > 0) parts.add("${poster.unseenCount} new")
+        parts.add(ageLabel(poster.latestDateSeconds, nowSeconds))
+        return "$markers$title — ${parts.joinToString(", ")}"
+    }
+
+    /** One row in a poster's story list: position, age, state. */
+    fun storyLabel(
+        entry: StoryEntry,
+        position: Int,
+        total: Int,
+        nowSeconds: Int,
+    ): String {
+        val state =
+            when {
+                entry.isLive -> "🔴 LIVE"
+                entry.isUnseen -> "new"
+                else -> "seen"
+            }
+        val close = if (entry.isForCloseFriends) ", 💚 close friends" else ""
+        return "Story ${position + 1}/$total — ${ageLabel(entry.dateSeconds, nowSeconds)}, $state$close"
+    }
+
     fun isExpired(
         story: StoryInput,
         nowSeconds: Int,

@@ -3408,6 +3408,42 @@ class TelegramManager(
         }
     }
 
+    /**
+     * Stories detail fetch (parity A2 step 3): OpenStory registers
+     * the view, GetStory returns the full story (kind + caption —
+     * neither is on StoryInfo), CloseStory ends the view. All via
+     * sendQuery, never the shared onResult handler (CI-730 trap).
+     * Photo/video rendering is the next chunk; this returns the
+     * text detail the list UI shows today. Callback on the
+     * manager scope; callers hop to Main for UI.
+     */
+    fun fetchStoryDetail(
+        chatId: Long,
+        storyId: Int,
+        callback: (StorySummary.StoryDetail?, String?) -> Unit,
+    ) {
+        scope.launch {
+            try {
+                runCatching { sendQuery(TdApi.OpenStory(chatId, storyId)) }
+                val story = sendQuery(TdApi.GetStory(chatId, storyId, false)) as TdApi.Story
+                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
+                val kind =
+                    when (story.content) {
+                        is TdApi.StoryContentPhoto -> StorySummary.StoryKind.PHOTO
+                        is TdApi.StoryContentVideo -> StorySummary.StoryKind.VIDEO
+                        is TdApi.StoryContentLive -> StorySummary.StoryKind.LIVE
+                        else -> StorySummary.StoryKind.UNSUPPORTED
+                    }
+                callback(
+                    StorySummary.StoryDetail(kind, story.caption?.text?.ifBlank { null }, story.date),
+                    null,
+                )
+            } catch (e: Exception) {
+                callback(null, e.message ?: "Could not load story")
+            }
+        }
+    }
+
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) {
         val input =
             StorySummary.PosterInput(

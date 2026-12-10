@@ -107,6 +107,7 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
@@ -2127,6 +2128,15 @@ class MainActivity : AppCompatActivity() {
                 showImageBrowser()
             },
         )
+        val unseenStories = telegramManager.storyPosters.value.sumOf { it.unseenCount }
+        options.add(
+            MenuOption(
+                options.size + 1,
+                if (unseenStories > 0) "📖 Stories ($unseenStories new)" else "📖 Stories",
+            ) {
+                showStoriesList()
+            },
+        )
         options.add(
             MenuOption(options.size + 1, "🎤 MCP Speech Test") {
                 showMcpTestDialog()
@@ -2154,6 +2164,81 @@ class MainActivity : AppCompatActivity() {
                 showContactsMenu()
             },
         )
+    }
+
+    /**
+     * Stories list (parity A2 step 3): D-pad rows from the
+     * manager's storyPosters flow (unseen-first), titles from the
+     * loaded chat list. Center on a poster opens their story
+     * list; Center on a story fetches its detail (kind + caption,
+     * view receipt via Open/CloseStory). Photo/video rendering
+     * is the next chunk. RSK backs out at every level.
+     */
+    private fun showStoriesList() {
+        telegramManager.loadActiveStories()
+        val posters = telegramManager.storyPosters.value
+        if (posters.isEmpty()) {
+            showToast("No stories right now")
+            return
+        }
+        val titles = telegramManager.chats.value.associate { it.id to it.title }
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val options =
+            posters.mapIndexed { idx, poster ->
+                val title = titles[poster.chatId] ?: "Chat #${poster.chatId}"
+                MenuOption(idx + 1, StorySummary.rowLabel(poster, title, now)) {
+                    showPosterStories(poster, title)
+                }
+            }
+        OptionsMenuDialog(this, "📖 Stories", options).show()
+    }
+
+    private fun showPosterStories(
+        poster: StorySummary.PosterSummary,
+        title: String,
+    ) {
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val options =
+            poster.stories.mapIndexed { idx, entry ->
+                MenuOption(idx + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
+                    showStoryDetail(poster.chatId, entry.storyId, title)
+                }
+            }
+        OptionsMenuDialog(this, "📖 $title", options, onCancel = { showStoriesList() }).show()
+    }
+
+    private fun showStoryDetail(
+        chatId: Long,
+        storyId: Int,
+        title: String,
+    ) {
+        showToast("Loading story...")
+        telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
+            runOnUiThread {
+                if (detail == null) {
+                    showToast(error ?: "Could not load story", isError = true)
+                } else {
+                    val kindText =
+                        when (detail.kind) {
+                            StorySummary.StoryKind.PHOTO -> "🖼 Photo story"
+                            StorySummary.StoryKind.VIDEO -> "🎬 Video story"
+                            StorySummary.StoryKind.LIVE -> "🔴 Live story"
+                            else -> "Story"
+                        }
+                    val body =
+                        if (detail.caption.isNullOrBlank()) {
+                            kindText
+                        } else {
+                            "$kindText\n\n${detail.caption}"
+                        }
+                    AlertDialog.Builder(this)
+                        .setTitle("📖 $title")
+                        .setMessage(body)
+                        .setPositiveButton("Back") { dialog, _ -> dialog.dismiss() }
+                        .show()
+                }
+            }
+        }
     }
 
     private fun addFocusedChatOptions(

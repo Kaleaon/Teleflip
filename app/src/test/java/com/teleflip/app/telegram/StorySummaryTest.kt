@@ -127,6 +127,31 @@ class StorySummaryTest {
     }
 
     @Test
+    fun rowAndStoryLabelsCarryMarkersCountsAndAge() {
+        val p =
+            poster(
+                3,
+                maxRead = 1,
+                stories =
+                    listOf(
+                        story(1, ageSeconds = 7200),
+                        story(2, ageSeconds = 1800, closeFriends = true),
+                    ),
+            )
+        val summary = StorySummary.summarizePoster(p, now)!!
+        assertEquals("● 💚 Ada — 2 stories, 1 new, 30m", StorySummary.rowLabel(summary, "Ada", now))
+        assertEquals(
+            "Story 2/2 — 30m, new, 💚 close friends",
+            StorySummary.storyLabel(summary.stories[1], 1, 2, now),
+        )
+        assertEquals("Story 1/2 — 2h, seen", StorySummary.storyLabel(summary.stories[0], 0, 2, now))
+        val live = StorySummary.summarizePoster(poster(4, stories = listOf(story(9, live = true))), now)!!
+        assertEquals("● 🔴 LIVE Bo — 1 story, 1 new, 1h", StorySummary.rowLabel(live, "Bo", now))
+        assertEquals("now", StorySummary.ageLabel(now - 30, now))
+        assertEquals("1d", StorySummary.ageLabel(now - 90000, now))
+    }
+
+    @Test
     fun archivedListExcludedUnlessAsked() {
         val main = poster(1, stories = listOf(story(1)))
         val archived = poster(2, stories = listOf(story(1)), archived = true)
