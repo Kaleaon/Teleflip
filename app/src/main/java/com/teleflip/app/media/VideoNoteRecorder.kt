@@ -107,7 +107,7 @@ class VideoNoteRecorder(private val context: Context) {
         releaseAll(stopRecorder = true)
         val sendable = file != null && VideoNoteSpec.isSendable(duration, file.length())
         if (!sendable) file?.delete()
-        return if (sendable) VideoNoteRecording(file, duration, length) else null
+        return if (sendable && file != null) VideoNoteRecording(file, duration, length) else null
     }
 
     /** Abandon the recording: stop everything, delete the file. */

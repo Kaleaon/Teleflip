@@ -1,0 +1,165 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.ui
+
+import android.content.Context
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.teleflip.app.media.VideoNoteRecorder
+import com.teleflip.app.media.VideoNoteRecording
+import com.teleflip.app.media.VideoNoteSpec
+
+/**
+ * Round video note record/send dialog (parity queue A3, step 3).
+ *
+ * D-pad only, like everything on the flip phone: Center starts
+ * recording, Center again stops and sends, Right soft key / Back
+ * cancels (the file is deleted). Recording auto-stops and sends
+ * at the one-minute cap. The caller must already hold CAMERA +
+ * RECORD_AUDIO ([VideoNoteRecorder.hasPermissions]); this dialog
+ * only records and hands the finished note to [onSend].
+ */
+class VideoNoteRecordDialog(
+    context: Context,
+    private val chatTitle: String,
+    private val onSend: (VideoNoteRecording) -> Unit,
+    private val onStatus: (String, Boolean) -> Unit,
+) : BaseDialog(context) {
+    private val recorder = VideoNoteRecorder(context)
+    private lateinit var statusLabel: TextView
+    private lateinit var timerLabel: TextView
+    private var surfaceHolder: SurfaceHolder? = null
+    private var finished = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val density = context.resources.displayMetrics.density
+        val padding = (8 * density).toInt()
+        val previewSide = (240 * density).toInt()
+        val layout =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(padding, padding, padding, padding)
+            }
+        layout.addView(
+            TextView(context).apply {
+                text = "⭕ Video note to $chatTitle"
+                textSize = 17f
+            },
+        )
+        val preview = SurfaceView(context)
+        preview.holder.addCallback(
+            object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surfaceHolder = holder
+                }
+
+                override fun surfaceChanged(
+                    holder: SurfaceHolder,
+                    format: Int,
+                    width: Int,
+                    height: Int,
+                ) {
+                    surfaceHolder = holder
+                }
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    surfaceHolder = null
+                    if (recorder.isRecording()) cancelAndClose()
+                }
+            },
+        )
+        layout.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewSide))
+        timerLabel =
+            TextView(context).apply {
+                text = timerText(0)
+                textSize = 20f
+            }
+        layout.addView(timerLabel)
+        statusLabel =
+            TextView(context).apply {
+                text = "Center: start recording • RSK: cancel"
+                textSize = 13f
+            }
+        layout.addView(statusLabel)
+        setContentView(layout)
+        setCanceledOnTouchOutside(false)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        return when {
+            isCenterKey(event.keyCode) -> {
+                onCenterPressed()
+                true
+            }
+            isBackOrRightSoftKey(event.keyCode) -> {
+                cancelAndClose()
+                true
+            }
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun dismiss() {
+        if (recorder.isRecording()) recorder.cancelRecording()
+        super.dismiss()
+    }
+
+    private fun onCenterPressed() {
+        if (finished) return
+        if (recorder.isRecording()) {
+            finishWith(recorder.stopRecording())
+        } else {
+            startRecording()
+        }
+    }
+
+    private fun startRecording() {
+        val surface = surfaceHolder?.surface
+        if (surface == null || !surface.isValid) {
+            onStatus("Camera is still starting — try again in a moment", true)
+            return
+        }
+        val started =
+            recorder.startRecording(
+                preview = surface,
+                onTick = { elapsedMs -> timerLabel.text = timerText(elapsedMs) },
+                onAutoStop = { recording -> finishWith(recording) },
+            )
+        if (!started) {
+            onStatus("Could not start the camera — it may be busy, missing, or offer no square video size", true)
+            finished = true
+            dismiss()
+            return
+        }
+        statusLabel.text = "Recording… Center: stop & send • RSK: cancel"
+        statusLabel.announceForAccessibility("Video note recording started")
+    }
+
+    private fun finishWith(recording: VideoNoteRecording?) {
+        if (finished) return
+        finished = true
+        dismiss()
+        if (recording != null && recording.file.exists()) {
+            onSend(recording)
+        } else {
+            onStatus("Recording was too short or empty", true)
+        }
+    }
+
+    private fun cancelAndClose() {
+        if (finished) return
+        finished = true
+        if (recorder.isRecording()) recorder.cancelRecording()
+        dismiss()
+        onStatus("Video note discarded", false)
+    }
+
+    private fun timerText(elapsedMs: Long): String = "${VideoNoteSpec.elapsedLabel(elapsedMs)} / 1:00 (${VideoNoteSpec.remainingSeconds(elapsedMs)}s left)"
+}

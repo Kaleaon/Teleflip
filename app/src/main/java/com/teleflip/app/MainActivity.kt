@@ -79,6 +79,7 @@ import com.teleflip.app.mcp.tools.summarizeMessageText
 import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.ImageBrowserHelper
+import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.formatElapsedTotal
@@ -146,6 +147,7 @@ import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
 import com.teleflip.app.ui.UpdateDialog
+import com.teleflip.app.ui.VideoNoteRecordDialog
 import com.teleflip.app.ui.loadCircularAvatarOrFallback
 import com.teleflip.app.update.PackageManagerSignerChecker
 import com.teleflip.app.update.SystemUpdateInstaller
@@ -868,6 +870,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_CALL_AUDIO_PERM = 1015
+        private const val REQ_VIDEO_NOTE_PERM = 1016
         private const val REQ_AUDIO_PERM = 1001
         private const val REQ_LOC_PERM = 1002
         private const val REQ_PHONE_PERM = 1003
@@ -3527,6 +3530,24 @@ class MainActivity : AppCompatActivity() {
         showToast("Recording discarded")
     }
 
+    // Round video notes (parity A3 step 3): permission first, then the
+    // D-pad record dialog; stop (or the 60 s auto-stop) sends.
+    private fun startVideoNoteFlow(chat: ChatModel) {
+        if (!VideoNoteRecorder.hasPermissions(this)) {
+            ActivityCompat.requestPermissions(this, VideoNoteRecorder.requiredPermissions, REQ_VIDEO_NOTE_PERM)
+            return
+        }
+        VideoNoteRecordDialog(
+            context = this,
+            chatTitle = chat.title,
+            onSend = { recording ->
+                telegramManager.sendVideoNote(chat.id, recording.file.absolutePath, recording.durationSeconds, recording.length)
+                showToast("Sending video note (${recording.durationSeconds}s)…")
+            },
+            onStatus = { message, isError -> showToast(message, isError) },
+        ).show()
+    }
+
     // =========================================================================
     // DICTATION (Phase 4a — MCP speech-to-text into the compose box)
     // =========================================================================
@@ -4281,6 +4302,11 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "🎤 Record Voice Message (Push-to-Talk)") {
                 startVoiceRecordingFlow(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⭕ Record Video Note (Round)") {
+                startVideoNoteFlow(chat)
             },
         )
         options.add(
@@ -8663,6 +8689,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == REQ_AUDIO_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             activeChat?.let { startVoiceRecordingFlow(it) }
+        }
+        if (requestCode == REQ_VIDEO_NOTE_PERM) {
+            if (VideoNoteRecorder.hasPermissions(this)) {
+                activeChat?.let { startVideoNoteFlow(it) }
+            } else {
+                showToast("Camera and microphone permission are needed for video notes", isError = true)
+            }
         }
         if (requestCode == REQ_LOC_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             activeChat?.let { sendLocationFlow(it) }
