@@ -153,10 +153,35 @@ object DatabaseKeyStore {
     ): Boolean {
         if (key.size != TdlibDatabaseKey.KEY_BYTES) return false
         val wrappingKey = getOrCreateWrappingKey() ?: return false
-        if (!storeKey(context, key, wrappingKey)) return false
-        getPrefs(context).edit().remove(PREF_DB_LEGACY_UNENCRYPTED).apply()
-        Log.i(TAG, "TDLib database key imported from session backup")
-        return true
+        val blob = TdlibDatabaseKey.encryptForStorage(key, wrappingKey) ?: return false
+        // Write the prefs FILE directly, never through
+        // SharedPreferences (A1 step 4b): the restore just swapped
+        // the prefs files on disk, so the in-memory cache holds
+        // pre-restore values and an editor apply() would write that
+        // stale map back over the restored settings — asynchronously,
+        // so the process restart that follows a restore could kill
+        // it before it lands. The caller restarts the process right
+        // after this returns true.
+        val prefsFile = File(context.dataDir, "shared_prefs/$PREFS_NAME.xml")
+        return try {
+            val current = if (prefsFile.isFile) prefsFile.readText() else "<map/>"
+            val edited =
+                PrefsXmlEditor.remove(
+                    PrefsXmlEditor.setString(current, PREF_ENCRYPTED_DB_KEY, blob),
+                    PREF_DB_LEGACY_UNENCRYPTED,
+                )
+            prefsFile.parentFile?.mkdirs()
+            val tmp = File(prefsFile.parentFile, prefsFile.name + ".tmp")
+            tmp.writeText(edited)
+            if (!tmp.renameTo(prefsFile)) {
+                tmp.delete()
+                return false
+            }
+            Log.i(TAG, "TDLib database key imported from session backup")
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun storeKey(

@@ -1,0 +1,208 @@
+package com.teleflip.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.teleflip.app.BuildConfig
+import com.teleflip.app.security.DatabaseKeyStore
+import com.teleflip.app.storage.SessionBackupCoordinator
+import com.teleflip.app.storage.SessionBackupMessages
+import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.TelegramManager
+import java.io.File
+import kotlin.system.exitProcess
+
+/**
+ * Settings entries for the SD-card session backup (parity A1 step 4b;
+ * Joe's order Dec 7, 2026): "Back Up Session" and "Restore Session"
+ * buttons, D-pad + soft-key only (plain AlertDialogs, Center picks,
+ * Back cancels). The ordering logic lives in
+ * [SessionBackupCoordinator]; this class supplies the Android pieces
+ * — the public backup folder, the TDLib database directory, the
+ * shared_prefs directory, DatabaseKeyStore export/import, and the
+ * TDLib quiesce — and runs the copy on a background thread.
+ *
+ * The backup folder is as sensitive as the signed-in session, so the
+ * confirm dialog says so plainly before anything is written (see
+ * [SessionBackupMessages]). A restore ends in a process restart:
+ * SharedPreferences caches in memory and TDLib must not start until
+ * the restored files and key are the ones on disk.
+ */
+class SessionBackupDialogs(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val storagePermissionRequestCode: Int,
+) {
+    @Volatile
+    private var running = false
+
+    fun showBackupConfirm() {
+        if (running) {
+            notify(SessionBackupMessages.ALREADY_RUNNING, true)
+            return
+        }
+        if (!hasStoragePermission()) {
+            requestStoragePermission()
+            notify(SessionBackupMessages.NEED_STORAGE_PERMISSION, true)
+            return
+        }
+        val backupDir = StorageManager.getSessionBackupDirectory(activity)
+        if (backupDir == null) {
+            notify(SessionBackupMessages.NO_BACKUP_FOLDER, true)
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("💾 Back Up Session")
+            .setMessage(SessionBackupMessages.backupWarning(backupDir.absolutePath))
+            .setPositiveButton("Back Up") { _, _ -> runBackup(backupDir) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun showRestoreConfirm() {
+        if (running) {
+            notify(SessionBackupMessages.ALREADY_RUNNING, true)
+            return
+        }
+        if (!hasStoragePermission()) {
+            requestStoragePermission()
+            notify(SessionBackupMessages.NEED_STORAGE_PERMISSION, true)
+            return
+        }
+        // The stored storage choice dies with an erased app, so both
+        // the phone and the SD card are checked, phone first.
+        val backupDir =
+            StorageManager.getSessionBackupCandidates(activity)
+                .firstOrNull { SessionBackupCoordinator.hasRestorableBackup(it) }
+        if (backupDir == null) {
+            notify(SessionBackupMessages.NO_RESTORABLE_BACKUP, true)
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("💾 Restore Session")
+            .setMessage(SessionBackupMessages.restoreWarning(backupDir.absolutePath))
+            .setPositiveButton("Restore") { _, _ -> runRestore(backupDir) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun runBackup(backupDir: File) {
+        running = true
+        notify(SessionBackupMessages.BACKING_UP, false)
+        Thread {
+            val outcome =
+                try {
+                    SessionBackupCoordinator.backup(
+                        backupDir = backupDir,
+                        tdlibDir = File(activity.filesDir, "tdlib_${telegramManager.apiId}"),
+                        sharedPrefsDir = sharedPrefsDir(),
+                        exportRawKey = { DatabaseKeyStore.exportRawKeyForBackup(activity) },
+                        quiesceTdlib = {
+                            telegramManager.quiesceForSessionBackupBlocking(QUIESCE_TIMEOUT_MS)
+                        },
+                        createdAtMillis = System.currentTimeMillis(),
+                        appVersion = BuildConfig.VERSION_NAME,
+                    )
+                } finally {
+                    // Whatever happened — refusal before quiesce, a
+                    // timed-out close, a failed copy — Telegram comes
+                    // back. start() no-ops while a client is active
+                    // and queues behind a late close.
+                    telegramManager.restartAfterSessionBackup()
+                    running = false
+                }
+            activity.runOnUiThread {
+                if (outcome.ok) {
+                    notify(SessionBackupMessages.backupDone(backupDir.absolutePath), false)
+                } else {
+                    notify(outcome.message, true)
+                }
+            }
+        }.start()
+    }
+
+    private fun runRestore(backupDir: File) {
+        running = true
+        notify(SessionBackupMessages.RESTORING, false)
+        Thread {
+            // TDLib must be stopped before its database directory is
+            // swapped under it; the coordinator verifies the backup
+            // before touching any target.
+            if (!telegramManager.quiesceForSessionBackupBlocking(QUIESCE_TIMEOUT_MS)) {
+                telegramManager.restartAfterSessionBackup()
+                running = false
+                activity.runOnUiThread {
+                    notify("Telegram did not stop; restore not started", true)
+                }
+                return@Thread
+            }
+            val outcome =
+                SessionBackupCoordinator.restore(
+                    backupDir = backupDir,
+                    filesDir = activity.filesDir,
+                    sharedPrefsDir = sharedPrefsDir(),
+                    importRawKey = { key ->
+                        DatabaseKeyStore.importRawKeyFromBackup(activity, key)
+                    },
+                )
+            when {
+                outcome.ok -> restartProcess()
+                SessionBackupMessages.isKeyImportFailure(outcome.message) -> {
+                    // Files landed but the key did not import: leave
+                    // Telegram stopped rather than opening the
+                    // restored database with the wrong key.
+                    running = false
+                    activity.runOnUiThread { notify(outcome.message, true) }
+                }
+                else -> {
+                    telegramManager.restartAfterSessionBackup()
+                    running = false
+                    activity.runOnUiThread { notify(outcome.message, true) }
+                }
+            }
+        }.start()
+    }
+
+    private fun restartProcess() {
+        val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
+        if (launch?.component != null) {
+            activity.startActivity(Intent.makeRestartActivityTask(launch.component))
+        }
+        activity.finishAffinity()
+        exitProcess(0)
+    }
+
+    private fun sharedPrefsDir(): File = File(activity.dataDir, "shared_prefs")
+
+    /**
+     * The public Downloads folder needs the WRITE_EXTERNAL_STORAGE
+     * runtime grant on Android 8.1 Go (Joe's phone), same as the
+     * downloads path. On Android 10+ the File-based public path is
+     * scoped-storage blocked anyway, so there is nothing to ask for.
+     */
+    private fun hasStoragePermission(): Boolean {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return true
+        return ContextCompat.checkSelfPermission(
+            activity,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestStoragePermission() {
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            storagePermissionRequestCode,
+        )
+    }
+
+    companion object {
+        private const val QUIESCE_TIMEOUT_MS = 30_000L
+    }
+}

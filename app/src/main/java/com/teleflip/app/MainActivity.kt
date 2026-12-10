@@ -135,6 +135,7 @@ import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.SessionBackupDialogs
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StorageSettingsDialogs
@@ -202,6 +203,17 @@ class MainActivity : AppCompatActivity() {
     // as featureMenus above).
     private val storageSettingsDialogs by lazy {
         StorageSettingsDialogs(this, telegramManager, { text, error ->
+            showToast(
+                text,
+                error,
+            )
+        }, REQ_STORAGE_PERM)
+    }
+
+    // Parity A1: SD-card session backup / restore Settings entries
+    // (same lazy-holder pattern as storageSettingsDialogs above).
+    private val sessionBackupDialogs by lazy {
+        SessionBackupDialogs(this, telegramManager, { text, error ->
             showToast(
                 text,
                 error,
@@ -6749,6 +6761,8 @@ class MainActivity : AppCompatActivity() {
         val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
+        val btnBackupSession = view.findViewById<Button>(R.id.btn_backup_session)
+        val btnRestoreSession = view.findViewById<Button>(R.id.btn_restore_session)
         val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
         val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
@@ -6886,6 +6900,13 @@ class MainActivity : AppCompatActivity() {
                 showToast("Cleared media cache ($mb MB freed)")
             }
         }
+
+        // Session backup / restore (parity A1): copies the signed-in
+        // session to the public TeleFlipBackup folder (SD card when
+        // selected) so an erase/reinstall can restore it; the confirm
+        // dialogs carry the sensitivity warning.
+        btnBackupSession?.setOnClickListener { sessionBackupDialogs.showBackupConfirm() }
+        btnRestoreSession?.setOnClickListener { sessionBackupDialogs.showRestoreConfirm() }
 
         // 1.0.7 self-update: manual check from Settings. The label shows
         // the installed version so Joe can see what he is running.

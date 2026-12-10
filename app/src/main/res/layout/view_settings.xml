@@ -304,6 +304,30 @@
             android:focusable="true"
             android:layout_marginBottom="14dp" />
 
+        <!-- Session Backup / Restore Buttons (parity A1: SD-card
+             session backup so an erase/reinstall keeps the login) -->
+        <Button
+            android:id="@+id/btn_backup_session"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="💾 Back Up Session"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="14dp" />
+
+        <Button
+            android:id="@+id/btn_restore_session"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="💾 Restore Session"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="14dp" />
+
         <!-- Check for Updates Button (1.0.7 self-update) -->
         <Button
             android:id="@+id/btn_check_updates"
