@@ -297,6 +297,45 @@ class MainActivity : AppCompatActivity() {
             receivePhotoAlbum(result.resultCode, result.data)
         }
 
+    /**
+     * System picker intent (Joe-reported Dec 9 2026: attaching a photo
+     * failed with "Permission Denial ... requires READ_EXTERNAL_STORAGE,
+     * or grantUriPermission()" on a raw media:// URI). ACTION_GET_CONTENT
+     * hands back a URI with only a temporary grant, and some pickers
+     * (notably the stock gallery on Joe's Schok) return a bare MediaStore
+     * URI with no grant at all — reading it then needs the storage
+     * permission the app deliberately does not request. ACTION_OPEN_DOCUMENT
+     * (Storage Access Framework, API 19+) returns a URI the app can keep
+     * via [takePickerUriPermission], so the attach works with no storage
+     * permission at all.
+     */
+    internal fun pickerIntent(
+        type: String,
+        allowMultiple: Boolean = false,
+    ): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            this.type = type
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+        }
+
+    /**
+     * Take the persistable read grant for a URI returned by the system
+     * picker. Returns true when the grant stuck; false when the URI
+     * came from a picker that only gives a temporary grant (or none) —
+     * the copy in the attach path still runs while that grant is live,
+     * so a false here is not fatal, it just means no lasting access.
+     * Never throws.
+     */
+    internal fun takePickerUriPermission(uri: Uri): Boolean {
+        return try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     internal var currentScreen: Screen = Screen.CHAT_LIST
     internal var activeChat: ChatModel? = null
     internal var pendingTargetChatId: Long = 0L
@@ -4258,12 +4297,7 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(1, "📂 Browse System Videos / GIFs...") {
                 try {
-                    val intent =
-                        Intent(Intent.ACTION_GET_CONTENT).apply {
-                            type = "video/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                        }
-                    videoPickerLauncher.launch(intent)
+                    videoPickerLauncher.launch(pickerIntent("video/*"))
                 } catch (e: Exception) {
                     showToast("System video picker unavailable", isError = true)
                 }
@@ -5012,11 +5046,7 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(1, if (isPhoto) "📂 Browse System Gallery..." else "📂 Browse System Files...") {
                 try {
-                    val intent =
-                        Intent(Intent.ACTION_GET_CONTENT).apply {
-                            type = if (isPhoto) "image/*" else "*/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                        }
+                    val intent = pickerIntent(if (isPhoto) "image/*" else "*/*")
                     when {
                         isSticker -> stickerPickerLauncher.launch(intent)
                         isPhoto -> photoPickerLauncher.launch(intent)
@@ -8187,17 +8217,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickPhotoAlbum(chat: ChatModel) {
         commitActiveInputEngines()
-        val intent =
-            Intent(Intent.ACTION_GET_CONTENT).apply {
-                type = "image/*"
-                addCategory(Intent.CATEGORY_OPENABLE)
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
         pendingAlbumChatId = chat.id
         pendingAlbumCaption = etComposeInput?.text?.toString().orEmpty()
         pendingAlbumReplyId = activeReplyMessage?.id ?: 0
         try {
-            albumPickerLauncher.launch(intent)
+            albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
         } catch (_: android.content.ActivityNotFoundException) {
             pendingAlbumChatId = null
             showToast("No image picker is installed", true)
@@ -8226,6 +8250,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 withContext(Dispatchers.IO) {
                     uris.forEach { uri ->
+                        takePickerUriPermission(uri)
                         val mime = contentResolver.getType(uri).orEmpty()
                         require(mime.startsWith("image/")) { "Choose image files only" }
                         val file = File.createTempFile("album_", ".image", albumCacheDir)
@@ -8268,6 +8293,7 @@ class MainActivity : AppCompatActivity() {
         val uri = result.data?.data ?: return
         val chat = activeChat ?: return
         try {
+            takePickerUriPermission(uri)
             val tempFile = File(StorageManager.getCacheDirectory(this), "upload_${System.currentTimeMillis()}.$ext")
             contentResolver.openInputStream(uri)?.use { input ->
                 tempFile.outputStream().use { output ->
