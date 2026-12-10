@@ -24,6 +24,7 @@ import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
@@ -44,6 +45,8 @@ import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.UserProfileModel
+import com.teleflip.app.model.WallpaperKind
+import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.DatabaseKeyStore
@@ -177,6 +180,12 @@ class TelegramManager(
         MutableStateFlow<List<com.teleflip.app.model.ActiveLiveShare>>(emptyList())
     val activeLiveShares: StateFlow<List<com.teleflip.app.model.ActiveLiveShare>> =
         _activeLiveShares.asStateFlow()
+
+    // B5 chat wallpaper: each chat's current background, from
+    // TdApi.Chat.background and UpdateChatBackground. A chat with no
+    // entry (or a null background) paints the palette colour.
+    private val _chatWallpapers = MutableStateFlow<Map<Long, WallpaperOption>>(emptyMap())
+    val chatWallpapers: StateFlow<Map<Long, WallpaperOption>> = _chatWallpapers.asStateFlow()
 
     private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
 
@@ -2344,6 +2353,125 @@ class TelegramManager(
                     emptyList()
                 }
             scope.launch(Dispatchers.Main) { onResult(items) }
+        }
+    }
+
+    /** Map one TDLib background onto the pure picker/renderer model. */
+    private fun wallpaperOption(
+        background: TdApi.Background,
+        darkThemeDimming: Int = 0,
+    ): WallpaperOption {
+        val (kind, colors) =
+            when (val type = background.type) {
+                is TdApi.BackgroundTypeWallpaper -> WallpaperKind.WALLPAPER to emptyList()
+                is TdApi.BackgroundTypeFill -> WallpaperKind.FILL to fillColors(type.fill)
+                is TdApi.BackgroundTypePattern -> WallpaperKind.PATTERN to fillColors(type.fill)
+                is TdApi.BackgroundTypeChatTheme -> WallpaperKind.CHAT_THEME to emptyList()
+                else -> WallpaperKind.UNKNOWN to emptyList()
+            }
+        val documentFile = background.document?.document
+        val localPath = documentFile?.let { localFilePath(it) }
+        if (documentFile != null && localPath == null && !documentFile.local.isDownloadingActive) {
+            // Wallpaper art is small next to media; fetch it so the
+            // conversation can paint it instead of the palette colour.
+            requestFileDownload(documentFile.id, 1)
+        }
+        return WallpaperOption(
+            id = background.id,
+            name = background.name.orEmpty(),
+            isDark = background.isDark,
+            kind = kind,
+            colors = colors,
+            documentFileId = documentFile?.id ?: 0,
+            documentPath = localPath,
+            darkThemeDimming = ChatWallpaperPolicy.clampDimming(darkThemeDimming),
+        )
+    }
+
+    private fun fillColors(fill: TdApi.BackgroundFill?): List<Int> =
+        when (fill) {
+            is TdApi.BackgroundFillSolid -> listOf(fill.color)
+            is TdApi.BackgroundFillGradient -> listOf(fill.topColor, fill.bottomColor)
+            is TdApi.BackgroundFillFreeformGradient -> fill.colors?.toList().orEmpty()
+            else -> emptyList()
+        }
+
+    /** Record a chat's background (null clears back to the palette). */
+    private fun recordChatWallpaper(
+        chatId: Long,
+        background: TdApi.ChatBackground?,
+    ) {
+        val option = background?.background?.let { wallpaperOption(it, background.darkThemeDimming) }
+        _chatWallpapers.update { current ->
+            if (option == null) current - chatId else current + (chatId to option)
+        }
+    }
+
+    /** Installed backgrounds for the picker (parity B5). */
+    fun loadInstalledWallpapers(
+        forDarkTheme: Boolean,
+        onResult: (List<WallpaperOption>) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(emptyList())
+            return
+        }
+        client.send(TdApi.GetInstalledBackgrounds(forDarkTheme)) { obj ->
+            val options =
+                if (obj is TdApi.Backgrounds) {
+                    ChatWallpaperPolicy.pickerOptions(obj.backgrounds.orEmpty().map { wallpaperOption(it) })
+                } else {
+                    emptyList()
+                }
+            scope.launch(Dispatchers.Main) { onResult(options) }
+        }
+    }
+
+    /** Set [option] as the chat's wallpaper, for Joe only. */
+    fun setChatWallpaper(
+        chatId: Long,
+        option: WallpaperOption,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(false)
+            return
+        }
+        val request =
+            TdApi.SetChatBackground(
+                chatId,
+                TdApi.InputBackgroundRemote(option.id),
+                null,
+                option.darkThemeDimming,
+                true,
+            )
+        client.send(request) { obj ->
+            val ok = obj is TdApi.Ok
+            if (ok) {
+                _chatWallpapers.update { it + (chatId to option) }
+            }
+            scope.launch(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
+    /** Remove the chat's wallpaper, back to the palette colour. */
+    fun clearChatWallpaper(
+        chatId: Long,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(false)
+            return
+        }
+        client.send(TdApi.DeleteChatBackground(chatId, false)) { obj ->
+            val ok = obj is TdApi.Ok
+            if (ok) {
+                _chatWallpapers.update { it - chatId }
+            }
+            scope.launch(Dispatchers.Main) { onResult(ok) }
         }
     }
 
@@ -6348,6 +6476,10 @@ class TelegramManager(
                         }
                     }
             }
+            TdApi.UpdateChatBackground.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatBackground
+                recordChatWallpaper(update.chatId, update.background)
+            }
             TdApi.UpdatePoll.CONSTRUCTOR -> {
                 val poll = (obj as TdApi.UpdatePoll).poll
                 _messages.update { current ->
@@ -6763,6 +6895,7 @@ class TelegramManager(
             supergroupToChatIdMap[supergroupId] = chat.id
         }
         lastReadOutboxIds[chat.id] = chat.lastReadOutboxMessageId
+        recordChatWallpaper(chat.id, chat.background)
         val title = chat.title.ifBlank { "Chat #${chat.id}" }
         val lastMsg = chat.lastMessage
         val lastMsgText = extractMessageText(lastMsg?.content)

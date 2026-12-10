@@ -89,6 +89,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
@@ -1335,6 +1336,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
+            // B5: repaint the open conversation when its wallpaper
+            // changes (picked here, or set on another client).
+            telegramManager.chatWallpapers.collectLatest {
+                if (currentScreen == Screen.CONVERSATION && activeChat != null) {
+                    applyChatWallpaper(activeChat!!.id)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
             telegramManager.chats.collectLatest { chats ->
                 if (currentScreen == Screen.CONVERSATION && activeChat != null) {
                     val updatedActive = chats.find { it.id == activeChat?.id }
@@ -2510,10 +2521,98 @@ class MainActivity : AppCompatActivity() {
             )
         }
         options.add(
+            MenuOption(options.size + 1, "🖼 Chat Wallpaper...") {
+                showWallpaperPicker(focusedChat)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "📥 Export Chat History") {
                 showChatExportFormatDialog(focusedChat.id, focusedChat.title)
             },
         )
+    }
+
+    /**
+     * B5 wallpaper picker: installed backgrounds as a D-pad menu,
+     * current pick checked, plus clearing back to the palette.
+     * Setting applies to Joe only (onlyForSelf in the manager), so
+     * picking one never changes the other person's chat.
+     */
+    private fun showWallpaperPicker(chat: ChatModel) {
+        commitActiveInputEngines()
+        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
+        showToast("Loading wallpapers...")
+        telegramManager.loadInstalledWallpapers(forDark) { installed ->
+            if (installed.isEmpty()) {
+                showToast("No wallpapers available", isError = true)
+                return@loadInstalledWallpapers
+            }
+            val currentId = telegramManager.chatWallpapers.value[chat.id]?.id ?: 0L
+            val options = mutableListOf<MenuOption>()
+            for (option in installed) {
+                options.add(
+                    MenuOption(options.size + 1, ChatWallpaperPolicy.menuLabel(option, currentId)) {
+                        telegramManager.setChatWallpaper(chat.id, option) { ok ->
+                            showToast(
+                                if (ok) "Wallpaper set for ${chat.title}" else "Could not set wallpaper",
+                                isError = !ok,
+                            )
+                        }
+                    },
+                )
+            }
+            if (currentId != 0L) {
+                options.add(
+                    MenuOption(options.size + 1, "🚫 No wallpaper (palette colour)") {
+                        telegramManager.clearChatWallpaper(chat.id) { ok ->
+                            showToast(
+                                if (ok) "Wallpaper removed" else "Could not remove wallpaper",
+                                isError = !ok,
+                            )
+                        }
+                    },
+                )
+            }
+            OptionsMenuDialog(this, "🖼 Wallpaper — ${chat.title}", options).show()
+        }
+    }
+
+    /**
+     * Paint the open conversation's message list with the chat's
+     * wallpaper: the downloaded image when there is one, else the
+     * fill/gradient colours, else nothing (the palette background
+     * of the layout shows through).
+     */
+    private fun applyChatWallpaper(chatId: Long) {
+        val rv = rvMessages ?: return
+        val option = telegramManager.chatWallpapers.value[chatId]
+        if (option == null) {
+            rv.background = null
+            return
+        }
+        val path = option.documentPath
+        val bitmap =
+            if (!path.isNullOrBlank()) {
+                runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
+            } else {
+                null
+            }
+        if (bitmap != null) {
+            rv.background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+            return
+        }
+        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
+        val colors = ChatWallpaperPolicy.paintColors(option, forDark)
+        rv.background =
+            when {
+                colors.isEmpty() -> null
+                colors.size == 1 -> android.graphics.drawable.ColorDrawable(colors[0])
+                else ->
+                    android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        colors.toIntArray(),
+                    )
+            }
     }
 
     private fun showChatExportFormatDialog(
@@ -2772,6 +2871,7 @@ class MainActivity : AppCompatActivity() {
             }
         rvMessages?.layoutManager = layoutManager
         rvMessages?.itemAnimator = null
+        applyChatWallpaper(chat.id)
 
         layoutVoiceRecording = view.findViewById(R.id.layout_voice_recording)
         layoutCompose = view.findViewById(R.id.layout_compose)
