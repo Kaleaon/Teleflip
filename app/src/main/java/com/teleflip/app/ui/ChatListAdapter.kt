@@ -7,7 +7,6 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
@@ -17,7 +16,16 @@ class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
     private val onChatAction: ((actionId: Int, chat: ChatModel) -> Boolean)? = null,
     private val onChatSelected: (ChatModel) -> Unit = {},
-) : ListAdapter<ChatModel, ChatListAdapter.ChatViewHolder>(ChatDiffCallback()) {
+) : RecyclerView.Adapter<ChatListAdapter.ChatViewHolder>() {
+    private val differ = BoundedListDiffer(this, ChatDiffCallback())
+
+    val currentList: List<ChatModel>
+        get() = differ.currentList
+
+    override fun getItemCount(): Int = currentList.size
+
+    private fun getItem(position: Int): ChatModel = currentList[position]
+
     private var attachedRecyclerView: RecyclerView? = null
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -32,7 +40,11 @@ class ChatListAdapter(
         }
     }
 
-    override fun submitList(
+    fun submitList(newItems: List<ChatModel>?) {
+        submitList(newItems, null)
+    }
+
+    fun submitList(
         newItems: List<ChatModel>?,
         commitCallback: Runnable?,
     ) {
@@ -52,7 +64,7 @@ class ChatListAdapter(
 
         val itemsCopy = if (newItems != null) ArrayList(newItems) else null
 
-        super.submitList(
+        differ.submitList(
             itemsCopy,
             Runnable {
                 if (rv != null && focusedChatId != null) {

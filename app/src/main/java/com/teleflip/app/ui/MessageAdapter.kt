@@ -17,7 +17,6 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.imageLoader
 import coil.request.Disposable
@@ -43,7 +42,16 @@ class MessageAdapter(
     private val onQuoteClick: ((Long) -> Unit)? = null,
     private val onReplyQuoteClick: ((MessageModel) -> Unit)? = null,
     private val onReactionsClick: ((MessageModel) -> Unit)? = null,
-) : ListAdapter<MessageModel, MessageAdapter.MessageViewHolder>(MessageDiffCallback()) {
+) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
+    private val differ = BoundedListDiffer(this, MessageDiffCallback())
+
+    val currentList: List<MessageModel>
+        get() = differ.currentList
+
+    override fun getItemCount(): Int = currentList.size
+
+    private fun getItem(position: Int): MessageModel = currentList[position]
+
     companion object {
         const val PAYLOAD_PLAYBACK_STATE = "PAYLOAD_PLAYBACK_STATE"
         const val PAYLOAD_DOWNLOAD_PROGRESS = "PAYLOAD_DOWNLOAD_PROGRESS"
@@ -83,7 +91,11 @@ class MessageAdapter(
         }
     }
 
-    override fun submitList(
+    fun submitList(newItems: List<MessageModel>?) {
+        submitList(newItems, null)
+    }
+
+    fun submitList(
         newItems: List<MessageModel>?,
         commitCallback: Runnable?,
     ) {
@@ -103,7 +115,7 @@ class MessageAdapter(
 
         val itemsCopy = if (newItems != null) ArrayList(newItems) else null
 
-        super.submitList(
+        differ.submitList(
             itemsCopy,
             Runnable {
                 if (rv != null && focusedMessageId != null) {
