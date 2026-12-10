@@ -14,6 +14,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.calls.CallLabels
 
 object NotificationHelper {
     const val CHANNEL_MESSAGES = "teleflip_messages"
@@ -196,6 +197,7 @@ object NotificationHelper {
         context: Context,
         callId: Int,
         callerName: String,
+        isVideo: Boolean = false,
     ) {
         try {
             ensureChannels(context)
@@ -211,7 +213,7 @@ object NotificationHelper {
             val notification =
                 NotificationCompat.Builder(context, CHANNEL_CALLS)
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("📞 Incoming Telegram Call")
+                    .setContentTitle(CallLabels.incomingTitle(isVideo))
                     .setContentText("$callerName is calling...")
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_CALL)

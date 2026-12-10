@@ -5230,7 +5230,7 @@ class TelegramManager(
                 this.isDisconnected = false
                 this.inviteLink = ""
                 this.duration = durationSec
-                this.isVideo = false
+                this.isVideo = _activeCall.value?.isVideo ?: false
                 this.connectionId = 0L
             }
         client.send(req) { result ->
@@ -5292,7 +5292,7 @@ class TelegramManager(
             return
         }
         if (previous != null && previous.callId != call.id && previous.state != CallState.ERROR && previous.state != CallState.DISCARDED) {
-            tdClient?.send(TdApi.DiscardCall(call.id, false, "", 0, false, 0L)) { }
+            tdClient?.send(TdApi.DiscardCall(call.id, false, "", 0, call.isVideo, 0L)) { }
             return
         }
         val state =
@@ -5323,6 +5323,7 @@ class TelegramManager(
                 verificationEmojis = (call.state as? TdApi.CallStateReady)?.emojis?.toList() ?: existing?.verificationEmojis.orEmpty(),
                 isMuted = existing?.isMuted ?: false,
                 isSpeakerOn = existing?.isSpeakerOn ?: false,
+                isVideo = call.isVideo,
             )
         _activeCall.value = updated
         if (call.isOutgoing) {
@@ -5364,7 +5365,7 @@ class TelegramManager(
             releaseCallAudio(call.id)
         }
         if (!call.isOutgoing && state == CallState.PENDING && backgroundPushEnabled) {
-            NotificationHelper.showIncomingCallNotification(context, call.id, userName)
+            NotificationHelper.showIncomingCallNotification(context, call.id, userName, call.isVideo)
         }
 
         if (state == CallState.DISCARDED || state == CallState.ERROR) {

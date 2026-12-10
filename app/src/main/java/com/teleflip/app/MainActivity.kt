@@ -50,6 +50,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.DeepLinkDestination
 import com.teleflip.app.browser.DeepLinkRouter
+import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
@@ -7498,7 +7499,7 @@ class MainActivity : AppCompatActivity() {
 
         when (call.state) {
             CallState.PENDING -> {
-                tvStatus.text = if (call.isOutgoing) "Calling..." else "Incoming Telegram Call..."
+                tvStatus.text = CallLabels.pendingStatus(call.isOutgoing, call.isVideo)
                 stopCallTimer()
             }
             CallState.EXCHANGING_KEYS -> {
@@ -7508,7 +7509,8 @@ class MainActivity : AppCompatActivity() {
                 tvStatus.text = "Connecting audio..."
             }
             CallState.READY -> {
-                tvStatus.text = "In Call • ${formatCallDuration(call.durationSec)}"
+                tvStatus.text =
+                    CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
             }
             CallState.HANGING_UP -> {
                 tvStatus.text = "Hanging up..."
@@ -7686,10 +7688,11 @@ class MainActivity : AppCompatActivity() {
             tvName?.text = call.userName
             val statusText =
                 when (call.state) {
-                    CallState.PENDING -> if (call.isOutgoing) "Calling..." else "Incoming Telegram Call..."
+                    CallState.PENDING -> CallLabels.pendingStatus(call.isOutgoing, call.isVideo)
                     CallState.EXCHANGING_KEYS -> "Exchanging encryption keys..."
                     CallState.CONNECTING -> "Connecting audio..."
-                    CallState.READY -> "In Call • ${formatCallDuration(call.durationSec)}"
+                    CallState.READY ->
+                        CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
                     CallState.HANGING_UP -> "Hanging up..."
                     CallState.DISCARDED -> "Call Ended"
                     CallState.ERROR -> "Call Failed"

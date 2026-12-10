@@ -176,6 +176,7 @@ data class ActiveCall(
     val durationSec: Int = 0,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = false,
+    val isVideo: Boolean = false,
     val verificationEmojis: List<String> = emptyList(),
 )
 
