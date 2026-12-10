@@ -112,14 +112,31 @@ class StorySummaryTest {
     }
 
     @Test
+    fun applyUpdateAddsReplacesAndRemovesPosters() {
+        val first = poster(1, stories = listOf(story(1)))
+        var map = StorySummary.applyUpdate(emptyMap(), first)
+        assertEquals(setOf(1L), map.keys)
+        // Newest report replaces wholesale (maxRead advanced).
+        val refreshed = poster(1, maxRead = 5, stories = listOf(story(5)))
+        map = StorySummary.applyUpdate(map, refreshed)
+        assertEquals(5, map.getValue(1L).maxReadStoryId)
+        // Empty story list removes the poster; unknown removal is a no-op.
+        map = StorySummary.applyUpdate(map, poster(1, stories = emptyList()))
+        assertTrue(map.isEmpty())
+        assertTrue(StorySummary.applyUpdate(map, poster(9, stories = emptyList())).isEmpty())
+    }
+
+    @Test
     fun archivedListExcludedUnlessAsked() {
         val main = poster(1, stories = listOf(story(1)))
         val archived = poster(2, stories = listOf(story(1)), archived = true)
         assertEquals(listOf(1L), StorySummary.summarize(listOf(main, archived), now).map { it.chatId })
         assertEquals(
             setOf(1L, 2L),
-            StorySummary.summarize(listOf(main, archived), now, includeArchived = true)
-                .map { it.chatId }.toSet(),
+            StorySummary
+                .summarize(listOf(main, archived), now, includeArchived = true)
+                .map { it.chatId }
+                .toSet(),
         )
     }
 }

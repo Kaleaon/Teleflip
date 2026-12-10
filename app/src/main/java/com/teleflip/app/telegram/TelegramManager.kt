@@ -147,6 +147,13 @@ class TelegramManager(
     private val _chats = MutableStateFlow<List<ChatModel>>(emptyList())
     val chats: StateFlow<List<ChatModel>> = _chats.asStateFlow()
 
+    // Stories (parity A2 step 2): raw poster reports keyed by chatId,
+    // folded by StorySummary.applyUpdate; the flow is the render-ready
+    // unseen-first poster list step 3's D-pad screen will collect.
+    private var storyPosterInputs: Map<Long, StorySummary.PosterInput> = emptyMap()
+    private val _storyPosters = MutableStateFlow<List<StorySummary.PosterSummary>>(emptyList())
+    val storyPosters: StateFlow<List<StorySummary.PosterSummary>> = _storyPosters.asStateFlow()
+
     private val _messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<MessageModel>>> = _messages.asStateFlow()
 
@@ -3387,6 +3394,48 @@ class TelegramManager(
     }
 
     /**
+     * Stories fetch (parity A2 step 2): ask TDLib to load the main
+     * story list; results arrive as UpdateChatActiveStories updates
+     * (one per poster), folded into [storyPosters]. Sent via
+     * sendQuery, NOT the shared onResult handler: an Ok/Error there
+     * would clear the auth timeout safeguard / set a login error
+     * (the exclusive-when trap behind CI 730). A failure just leaves
+     * the list empty until the next login or manual reload.
+     */
+    fun loadActiveStories() {
+        scope.launch {
+            runCatching { sendQuery(TdApi.LoadActiveStories(TdApi.StoryListMain())) }
+        }
+    }
+
+    private fun applyChatActiveStories(active: TdApi.ChatActiveStories) {
+        val input =
+            StorySummary.PosterInput(
+                chatId = active.chatId,
+                order = active.order,
+                maxReadStoryId = active.maxReadStoryId,
+                stories =
+                    (active.stories ?: emptyArray()).filterNotNull().map { info ->
+                        StorySummary.StoryInput(
+                            storyId = info.storyId,
+                            dateSeconds = info.date,
+                            isForCloseFriends = info.isForCloseFriends,
+                            isLive = info.isLive,
+                        )
+                    },
+                isArchivedList = active.list is TdApi.StoryListArchive,
+            )
+        synchronized(this) {
+            storyPosterInputs = StorySummary.applyUpdate(storyPosterInputs, input)
+            _storyPosters.value =
+                StorySummary.summarize(
+                    storyPosterInputs.values.toList(),
+                    (System.currentTimeMillis() / 1000).toInt(),
+                )
+        }
+    }
+
+    /**
      * Chat-list pagination state (Joe-reported Dec 9 2026: scrolling
      * the Personal folder list showed "No chats found" and the deep
      * chats never loaded). GetChats only returns the chats TDLib has
@@ -5772,6 +5821,10 @@ class TelegramManager(
                 val updateCall = obj as TdApi.UpdateCall
                 scope.launch(Dispatchers.Main) { handleCallUpdate(updateCall.call) }
             }
+            TdApi.UpdateChatActiveStories.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatActiveStories
+                update.activeStories?.let { applyChatActiveStories(it) }
+            }
             TdApi.UpdateUser.CONSTRUCTOR -> {
                 val updateUser = obj as TdApi.UpdateUser
                 updateUserCache(updateUser.user)
@@ -6104,6 +6157,7 @@ class TelegramManager(
             TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
                 _authState.value = AuthState.Ready
                 loadChats(100)
+                loadActiveStories()
                 loadCurrentUser()
                 loadChatFolders()
                 loadScopeNotificationSettings()

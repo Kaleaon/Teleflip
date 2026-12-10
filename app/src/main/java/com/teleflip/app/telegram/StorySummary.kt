@@ -130,6 +130,23 @@ object StorySummary {
         )
     }
 
+    /**
+     * Fold one ChatActiveStories report into the poster map (A2
+     * step 2): a poster whose story list came back empty is removed
+     * (all expired or deleted), otherwise the newest report replaces
+     * the old one wholesale — TDLib sends the full list each time,
+     * never a delta.
+     */
+    fun applyUpdate(
+        current: Map<Long, PosterInput>,
+        update: PosterInput,
+    ): Map<Long, PosterInput> =
+        if (update.stories.isEmpty()) {
+            current - update.chatId
+        } else {
+            current + (update.chatId to update)
+        }
+
     fun isExpired(
         story: StoryInput,
         nowSeconds: Int,
