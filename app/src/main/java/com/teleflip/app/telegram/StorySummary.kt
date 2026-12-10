@@ -147,12 +147,44 @@ object StorySummary {
             current + (update.chatId to update)
         }
 
-    /** Full-story detail step 3 fetches via GetStory (kind + caption). */
+    /**
+     * Full-story detail fetched via GetStory (kind + caption, step 3;
+     * step 4 adds the media file: [fileId] is the TDLib file to
+     * download and [localPath] where the download landed, null when
+     * the story has no downloadable media or the download failed —
+     * the viewer then falls back to the kind + caption dialog).
+     */
     data class StoryDetail(
         val kind: StoryKind,
         val caption: String?,
         val dateSeconds: Int,
+        val fileId: Int = 0,
+        val localPath: String? = null,
+        val durationSeconds: Int = 0,
     )
+
+    /** One PhotoSize as the manager maps it for [pickPhotoFileId]. */
+    data class PhotoSizeInput(
+        val fileId: Int,
+        val width: Int,
+        val height: Int,
+    )
+
+    /**
+     * Which photo size to download for the viewer (A2 step 4): the
+     * largest by area, ties broken by width then fileId so the pick
+     * is stable. Sizes with no file are ignored; 0 = nothing usable.
+     * Full size over a thumbnail: the flip screen is small, but the
+     * viewer's zoom steps need real pixels behind them.
+     */
+    fun pickPhotoFileId(sizes: List<PhotoSizeInput>): Int =
+        sizes
+            .filter { it.fileId > 0 }
+            .maxWithOrNull(
+                compareBy<PhotoSizeInput> { it.width.toLong() * it.height }
+                    .thenBy { it.width }
+                    .thenBy { it.fileId },
+            )?.fileId ?: 0
 
     /** Relative age for list rows: "now", "5m", "3h", "1d". */
     fun ageLabel(

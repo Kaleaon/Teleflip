@@ -152,6 +152,21 @@ class StorySummaryTest {
     }
 
     @Test
+    fun pickPhotoFileIdTakesLargestUsableSize() {
+        val sizes =
+            listOf(
+                StorySummary.PhotoSizeInput(fileId = 11, width = 90, height = 160),
+                StorySummary.PhotoSizeInput(fileId = 0, width = 4000, height = 4000),
+                StorySummary.PhotoSizeInput(fileId = 12, width = 720, height = 1280),
+                StorySummary.PhotoSizeInput(fileId = 13, width = 1280, height = 720),
+            )
+        // 12 and 13 tie on area; the wider one (13) wins.
+        assertEquals(13, StorySummary.pickPhotoFileId(sizes))
+        assertEquals(0, StorySummary.pickPhotoFileId(emptyList()))
+        assertEquals(0, StorySummary.pickPhotoFileId(listOf(StorySummary.PhotoSizeInput(0, 10, 10))))
+    }
+
+    @Test
     fun archivedListExcludedUnlessAsked() {
         val main = poster(1, stories = listOf(story(1)))
         val archived = poster(2, stories = listOf(story(1)), archived = true)

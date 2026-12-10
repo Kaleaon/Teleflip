@@ -3409,13 +3409,17 @@ class TelegramManager(
     }
 
     /**
-     * Stories detail fetch (parity A2 step 3): OpenStory registers
+     * Stories detail fetch (parity A2 steps 3–4): OpenStory registers
      * the view, GetStory returns the full story (kind + caption —
      * neither is on StoryInfo), CloseStory ends the view. All via
      * sendQuery, never the shared onResult handler (CI-730 trap).
-     * Photo/video rendering is the next chunk; this returns the
-     * text detail the list UI shows today. Callback on the
-     * manager scope; callers hop to Main for UI.
+     * Step 4: a photo/video story's file (largest photo size via
+     * [StorySummary.pickPhotoFileId]; the video file, alternative
+     * as fallback) is downloaded through the existing suspending
+     * path before CloseStory, so the viewer opens on a local path —
+     * it cannot wait on message updates, a story has no message.
+     * A failed download still returns the text detail. Callback on
+     * the manager scope; callers hop to Main for UI.
      */
     fun fetchStoryDetail(
         chatId: Long,
@@ -3426,19 +3430,46 @@ class TelegramManager(
             try {
                 runCatching { sendQuery(TdApi.OpenStory(chatId, storyId)) }
                 val story = sendQuery(TdApi.GetStory(chatId, storyId, false)) as TdApi.Story
-                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
+                val content = story.content
                 val kind =
-                    when (story.content) {
+                    when (content) {
                         is TdApi.StoryContentPhoto -> StorySummary.StoryKind.PHOTO
                         is TdApi.StoryContentVideo -> StorySummary.StoryKind.VIDEO
                         is TdApi.StoryContentLive -> StorySummary.StoryKind.LIVE
                         else -> StorySummary.StoryKind.UNSUPPORTED
                     }
+                var fileId = 0
+                var durationSeconds = 0
+                when (content) {
+                    is TdApi.StoryContentPhoto ->
+                        fileId =
+                            StorySummary.pickPhotoFileId(
+                                (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
+                                    StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
+                                },
+                            )
+                    is TdApi.StoryContentVideo -> {
+                        val video = content.video ?: content.alternativeVideo
+                        fileId = video?.video?.id ?: 0
+                        durationSeconds = (video?.duration ?: 0.0).toInt()
+                    }
+                    else -> Unit
+                }
+                val localPath = if (fileId > 0) downloadFileSuspending(fileId) else null
+                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
                 callback(
-                    StorySummary.StoryDetail(kind, story.caption?.text?.ifBlank { null }, story.date),
+                    StorySummary.StoryDetail(
+                        kind = kind,
+                        caption = story.caption?.text?.ifBlank { null },
+                        dateSeconds = story.date,
+                        fileId = fileId,
+                        localPath = localPath,
+                        durationSeconds = durationSeconds,
+                    ),
                     null,
                 )
             } catch (e: Exception) {
+                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
                 callback(null, e.message ?: "Could not load story")
             }
         }

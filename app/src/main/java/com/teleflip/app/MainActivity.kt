@@ -2217,6 +2217,35 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (detail == null) {
                     showToast(error ?: "Could not load story", isError = true)
+                } else if (
+                    detail.localPath != null &&
+                    (detail.kind == StorySummary.StoryKind.PHOTO || detail.kind == StorySummary.StoryKind.VIDEO)
+                ) {
+                    // A2 step 4: the file is already downloaded, so
+                    // the media viewer opens on the local path. The
+                    // synthetic message id is negative — real message
+                    // ids are positive, so no message update can
+                    // ever match and swap this story out.
+                    openMediaViewer(
+                        MessageModel(
+                            id = -storyId.toLong(),
+                            chatId = chatId,
+                            senderName = title,
+                            text = detail.caption ?: "",
+                            time = "",
+                            isOutbound = false,
+                            mediaType =
+                                if (detail.kind == StorySummary.StoryKind.PHOTO) {
+                                    MediaType.PHOTO
+                                } else {
+                                    MediaType.VIDEO
+                                },
+                            mediaCaption = detail.caption ?: "",
+                            mediaFilePath = detail.localPath,
+                            mediaFileId = detail.fileId,
+                            durationSeconds = detail.durationSeconds,
+                        ),
+                    )
                 } else {
                     val kindText =
                         when (detail.kind) {
