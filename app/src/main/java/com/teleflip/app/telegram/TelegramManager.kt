@@ -3189,6 +3189,41 @@ class TelegramManager(
         }
     }
 
+    fun sendVideoNote(
+        chatId: Long,
+        filePath: String,
+        durationSeconds: Int,
+        length: Int,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        // Live TDLib Send Video Note (parity queue A3, step 1; shapes
+        // verified by javap against tdlib-android core 0.1.3).
+        try {
+            val inputVideo =
+                TdApi.InputVideoNote().apply {
+                    this.videoNote = TdApi.InputFileLocal(filePath)
+                    this.thumbnail = null
+                    this.duration = durationSeconds
+                    this.length = length
+                }
+            val videoContent =
+                TdApi.InputMessageVideoNote().apply {
+                    this.videoNote = inputVideo
+                }
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = videoContent
+                    this.options = createSendOptions(disableNotification, schedulingState)
+                }
+            dispatchMessage(sendReq)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send video note via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not send message")
+        }
+    }
+
     fun recognizeSpeech(
         chatId: Long,
         messageId: Long,
