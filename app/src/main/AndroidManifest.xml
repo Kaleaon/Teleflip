@@ -14,6 +14,10 @@
          self-update, which is the approval for this one permission. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Round video notes (parity A3): recording needs the camera.
+         Joe's Dec 9, 2026 parity order is the go-ahead; requested at
+         runtime only when he opens the record dialog. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- MAN-02: storage permissions are capped to the API levels that
