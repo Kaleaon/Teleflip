@@ -90,6 +90,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.LinkPreviewSendPolicy
+import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -1122,6 +1123,11 @@ class MainActivity : AppCompatActivity() {
         // open. markVisibleConversationRead re-checks the gate: nothing
         // is marked unless the conversation is current and resumed.
         markVisibleConversationRead()
+        // B3 step 2: a share started before an app restart still
+        // needs its refresh loop once we are back in the foreground.
+        if (telegramManager.activeLiveShares.value.isNotEmpty()) {
+            ensureLiveLocationRefreshLoop()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1169,6 +1175,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        liveLocationRefreshJob?.cancel()
+        liveLocationRefreshJob = null
         unregisterReportFlushNetworkCallback()
         visionJob?.cancel()
         visionJob = null
@@ -4174,6 +4182,11 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // LOCATION (GPS on Non-Google Flip Phone + Organic Maps / Google Maps bridge)
     // =========================================================================
+    // B3 step 2: refresh loop for Joe's own live shares. Runs only
+    // while TDLib reports an active share; cancelled in onDestroy.
+    private var liveLocationRefreshJob: Job? = null
+    private var liveLocationLastSentAtMillis: Long = 0L
+
     private fun sendLocationFlow(chat: ChatModel) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(
@@ -4184,17 +4197,110 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        showToast("Acquiring GPS position from hardware...")
+        // B3 step 2: one menu for the pin, the live durations, and
+        // stopping a share already running in this chat. D-pad list,
+        // no touch needed; Back cancels.
+        val options = mutableListOf<MenuOption>()
+        var nextId = 1
+        telegramManager.activeLiveShares.value
+            .filter { it.chatId == chat.id }
+            .forEach { share ->
+                options.add(
+                    MenuOption(nextId++, "Stop sharing live location") {
+                        telegramManager.stopLiveLocation(share.chatId, share.messageId)
+                        showToast("Live location sharing stopped")
+                    },
+                )
+            }
+        options.add(
+            MenuOption(nextId++, "Send current location") {
+                fetchAndSendLocation(chat, livePeriodSeconds = 0)
+            },
+        )
+        LiveLocationSharePolicy.DURATIONS_SECONDS.forEach { duration ->
+            options.add(
+                MenuOption(nextId++, LiveLocationSharePolicy.menuLabel(duration)) {
+                    fetchAndSendLocation(chat, livePeriodSeconds = duration)
+                },
+            )
+        }
+        OptionsMenuDialog(this, "Send location", options).show()
+    }
 
+    private fun fetchAndSendLocation(
+        chat: ChatModel,
+        livePeriodSeconds: Int,
+    ) {
+        showToast("Acquiring GPS position from hardware...")
         locationHelper.fetchCurrentLocation(
             onSuccess = { locInfo ->
-                telegramManager.sendLocation(chat.id, locInfo.latitude, locInfo.longitude, locInfo.accuracyMeters)
-                showToast("Sending GPS location…")
+                if (livePeriodSeconds > 0) {
+                    telegramManager.sendLiveLocation(
+                        chat.id,
+                        locInfo.latitude,
+                        locInfo.longitude,
+                        locInfo.accuracyMeters,
+                        livePeriodSeconds,
+                    )
+                    liveLocationLastSentAtMillis = System.currentTimeMillis()
+                    ensureLiveLocationRefreshLoop()
+                    showToast("Sharing live location…")
+                } else {
+                    telegramManager.sendLocation(chat.id, locInfo.latitude, locInfo.longitude, locInfo.accuracyMeters)
+                    showToast("Sending GPS location…")
+                }
             },
             onError = { errMsg ->
                 showToast(errMsg, true)
             },
         )
+    }
+
+    /**
+     * Once-a-minute position refresh for active live shares (battery:
+     * fetchCurrentLocation reuses a fresh last-known fix before waking
+     * GPS). The loop ends when TDLib reports no active shares, and
+     * never edits past a share's expiry.
+     */
+    private fun ensureLiveLocationRefreshLoop() {
+        if (liveLocationRefreshJob?.isActive == true) return
+        liveLocationRefreshJob =
+            lifecycleScope.launch {
+                while (isActive) {
+                    delay(LiveLocationSharePolicy.REFRESH_INTERVAL_SECONDS * 1000L)
+                    val shares = telegramManager.activeLiveShares.value
+                    if (shares.isEmpty()) break
+                    val now = System.currentTimeMillis()
+                    val due =
+                        shares.filter {
+                            LiveLocationSharePolicy.shouldRefresh(
+                                liveLocationLastSentAtMillis,
+                                it.expiresAtMillis,
+                                now,
+                            )
+                        }
+                    if (due.isEmpty()) continue
+                    locationHelper.fetchCurrentLocation(
+                        onSuccess = { locInfo ->
+                            val sentAt = System.currentTimeMillis()
+                            due.forEach { share ->
+                                val remaining = ((share.expiresAtMillis - sentAt) / 1000L).toInt()
+                                telegramManager.updateLiveLocation(
+                                    share.chatId,
+                                    share.messageId,
+                                    locInfo.latitude,
+                                    locInfo.longitude,
+                                    locInfo.accuracyMeters,
+                                    remaining,
+                                )
+                            }
+                            liveLocationLastSentAtMillis = sentAt
+                        },
+                        onError = { /* keep sharing the last pin; retry next minute */ },
+                    )
+                }
+                liveLocationRefreshJob = null
+            }
     }
 
     private fun startReplyToMessage(msg: MessageModel) {

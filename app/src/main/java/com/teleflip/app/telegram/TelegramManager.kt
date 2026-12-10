@@ -169,6 +169,14 @@ class TelegramManager(
     private val _messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<MessageModel>>> = _messages.asStateFlow()
 
+    // B3 step 2: Joe's own running live shares, as TDLib reports them
+    // via UpdateActiveLiveLocationMessages. The UI reads this to offer
+    // "Stop sharing" and to drive the once-a-minute position refresh.
+    private val _activeLiveShares =
+        MutableStateFlow<List<com.teleflip.app.model.ActiveLiveShare>>(emptyList())
+    val activeLiveShares: StateFlow<List<com.teleflip.app.model.ActiveLiveShare>> =
+        _activeLiveShares.asStateFlow()
+
     private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
 
     private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
@@ -3388,6 +3396,99 @@ class TelegramManager(
         }
     }
 
+    /**
+     * B3 step 2: start sharing live location for [livePeriodSeconds].
+     * TDLib then reports the share through
+     * UpdateActiveLiveLocationMessages; the position only moves when
+     * [updateLiveLocation] edits it, which the UI drives once a minute
+     * (LiveLocationSharePolicy.REFRESH_INTERVAL_SECONDS).
+     */
+    fun sendLiveLocation(
+        chatId: Long,
+        latitude: Double,
+        longitude: Double,
+        accuracy: Float,
+        livePeriodSeconds: Int,
+    ) {
+        try {
+            val content =
+                TdApi.InputMessageLiveLocation(
+                    TdApi.LiveLocation(
+                        TdApi.Location(latitude, longitude, accuracy.toDouble()),
+                        livePeriodSeconds,
+                        0,
+                        0,
+                    ),
+                )
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = content
+                    this.options = createSendOptions(false, null)
+                }
+            dispatchMessage(sendReq)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send live location via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not share live location")
+        }
+    }
+
+    /**
+     * Move a running live share to a fresh position. The edit carries
+     * the seconds REMAINING, not the original period — passing the
+     * full period again would push the expiry out on every refresh
+     * and the share would never end.
+     */
+    fun updateLiveLocation(
+        chatId: Long,
+        messageId: Long,
+        latitude: Double,
+        longitude: Double,
+        accuracy: Float,
+        remainingSeconds: Int,
+    ) {
+        if (remainingSeconds <= 0) return
+        editLiveLocation(
+            chatId,
+            messageId,
+            TdApi.LiveLocation(
+                TdApi.Location(latitude, longitude, accuracy.toDouble()),
+                remainingSeconds,
+                0,
+                0,
+            ),
+        )
+    }
+
+    /** End a running live share now (null location stops it in TDLib). */
+    fun stopLiveLocation(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        editLiveLocation(chatId, messageId, null)
+    }
+
+    private fun editLiveLocation(
+        chatId: Long,
+        messageId: Long,
+        location: TdApi.LiveLocation?,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            reportOperationError("Cannot update live location: TDLib is not initialized")
+            return
+        }
+        try {
+            client.send(TdApi.EditMessageLiveLocation(chatId, messageId, null, location)) { result ->
+                if (result is TdApi.Error) {
+                    Log.e(tag, "Live location edit failed: ${result.message}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to edit live location via TDLib: ${e.message}")
+        }
+    }
+
     fun updateMessageStatus(
         chatId: Long,
         messageId: Long,
@@ -6172,6 +6273,28 @@ class TelegramManager(
             TdApi.UpdateNewMessage.CONSTRUCTOR -> {
                 val updateMsg = obj as TdApi.UpdateNewMessage
                 handleIncomingMessage(updateMsg.message)
+            }
+            TdApi.UpdateActiveLiveLocationMessages.CONSTRUCTOR -> {
+                // B3 step 2: TDLib's list of Joe's own running shares.
+                // expiresIn is seconds left at receipt; pin it to a
+                // wall-clock expiry so the refresh loop and the stop
+                // option can reason about it later.
+                val update = obj as TdApi.UpdateActiveLiveLocationMessages
+                val now = System.currentTimeMillis()
+                _activeLiveShares.value =
+                    update.messages.orEmpty().mapNotNull { message ->
+                        val content = message.content as? TdApi.MessageLiveLocation
+                        val expiresIn = content?.expiresIn ?: 0
+                        if (expiresIn <= 0) {
+                            null
+                        } else {
+                            com.teleflip.app.model.ActiveLiveShare(
+                                chatId = message.chatId,
+                                messageId = message.id,
+                                expiresAtMillis = now + expiresIn * 1000L,
+                            )
+                        }
+                    }
             }
             TdApi.UpdatePoll.CONSTRUCTOR -> {
                 val poll = (obj as TdApi.UpdatePoll).poll
