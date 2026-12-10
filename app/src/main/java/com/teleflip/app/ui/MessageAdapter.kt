@@ -675,8 +675,23 @@ class MessageAdapter(
                     tvText.text = ""
                     tvText.visibility = View.GONE
                 } else {
-                    tvText.text = MessageTextFormatter.format(message)
-                    tvText.visibility = if (message.text.isNotBlank()) View.VISIBLE else View.GONE
+                    val body = MessageTextFormatter.format(message)
+                    val previewBlock = message.linkPreview?.blockText().orEmpty()
+                    tvText.text =
+                        when {
+                            previewBlock.isEmpty() -> body
+                            body.isEmpty() -> previewBlock
+                            message.linkPreview?.showAboveText == true ->
+                                android.text.SpannableStringBuilder(previewBlock)
+                                    .append("\n\n")
+                                    .append(body)
+                            else ->
+                                android.text.SpannableStringBuilder(body)
+                                    .append("\n\n")
+                                    .append(previewBlock)
+                        }
+                    tvText.visibility =
+                        if (message.text.isNotBlank() || previewBlock.isNotEmpty()) View.VISIBLE else View.GONE
                 }
             }
 

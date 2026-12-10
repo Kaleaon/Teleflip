@@ -145,6 +145,7 @@ data class MessageModel(
     val stickerFormat: String = "",
     val hasBotButtons: Boolean = false,
     val formatting: List<MessageFormatting> = emptyList(),
+    val linkPreview: LinkPreviewSummary? = null,
 )
 
 data class MessageSearchResult(

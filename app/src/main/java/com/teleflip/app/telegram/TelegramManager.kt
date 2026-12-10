@@ -26,6 +26,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
@@ -6806,6 +6807,7 @@ class TelegramManager(
                                 starCount = starCount,
                                 isPaidMediaLocked = isLocked,
                                 transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
+                                linkPreview = extractLinkPreview(newContent),
                                 isEdited = true,
                             )
                         }
@@ -7004,6 +7006,7 @@ class TelegramManager(
                         reply.quote?.text?.text ?: extractMessageText(reply.content)
                     }.orEmpty(),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
+                linkPreview = extractLinkPreview(msg.content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isEdited = msg.editDate > 0,
                 isPinned = msg.isPinned,
@@ -7286,6 +7289,21 @@ class TelegramManager(
                 }
             }
         }
+    }
+
+    private fun extractLinkPreview(content: TdApi.MessageContent?): LinkPreviewSummary? {
+        val preview = (content as? TdApi.MessageText)?.linkPreview ?: return null
+        val summary =
+            LinkPreviewSummary(
+                url = preview.url.orEmpty(),
+                displayUrl = preview.displayUrl.orEmpty(),
+                siteName = preview.siteName.orEmpty(),
+                title = preview.title.orEmpty(),
+                description = preview.description?.text.orEmpty(),
+                author = preview.author.orEmpty(),
+                showAboveText = preview.showAboveText,
+            )
+        return summary.takeIf { it.hasContent }
     }
 
     private fun extractStarCount(content: TdApi.MessageContent?): Long {
