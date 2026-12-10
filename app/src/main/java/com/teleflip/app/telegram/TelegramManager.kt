@@ -39,6 +39,7 @@ import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SlowModeState
+import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.UserProfileModel
@@ -263,12 +264,23 @@ class TelegramManager(
 
     /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
     fun refreshUserStatus(userId: Long) {
+        // Best-effort presence refresh (triage #4): racing client
+        // teardown used to escape as an uncaught "TDLib client is
+        // null" ERROR report. Fail soft — cached status stays, the
+        // next chat open retries.
+        if (!StatusRefreshPolicy.shouldAttempt(tdClient != null)) return
         scope.launch {
-            val user =
-                withTimeoutOrNull(3000L) {
-                    sendQuery(TdApi.GetUser(userId))
-                } as? TdApi.User
-            if (user != null) updateUserCache(user)
+            try {
+                val user =
+                    withTimeoutOrNull(3000L) {
+                        sendQuery(TdApi.GetUser(userId))
+                    } as? TdApi.User
+                if (user != null) updateUserCache(user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "Status refresh skipped (${StatusRefreshPolicy.classifyError(e.message)}): ${e.message}")
+            }
         }
     }
 

@@ -286,9 +286,12 @@ class TelegramManagerBatchTest {
         // Ensure logs are flushed to disk before querying AdbReporter
         AdbReporter.flush()
         val recentLogs = AdbReporter.getRecentLogs(50)
+        // Per-chat failure reports were coalesced (triage #1+#2):
+        // chat 1's null result is unexpected, chat 2 is chat-not-found,
+        // so exactly the one summary line is logged/reported.
         assertTrue(
-            "Recent logs should record timeout or error: $recentLogs",
-            recentLogs.any { it.contains("Timeout fetching chat 1 in batch chunk") || it.contains("Failed to fetch chat 2") },
+            "Recent logs should record the coalesced batch summary: $recentLogs",
+            recentLogs.any { it.contains("Batch chat fetch: 1 unexpected failure(s)") && it.contains("1 chat-not-found") },
         )
     }
 }
