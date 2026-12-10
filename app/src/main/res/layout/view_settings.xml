@@ -232,6 +232,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- Font Size (parity B6): cycles Small/Normal/Large/Extra Large -->
+        <Button
+            android:id="@+id/btn_font_size"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🔤 Font Size: Normal (100%)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Keypad Reference (standards gap A11Y-02) -->
         <Button
             android:id="@+id/btn_keypad"

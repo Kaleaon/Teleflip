@@ -122,6 +122,8 @@ import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FontSizeApplier
+import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.KeypadReferenceDialog
@@ -908,6 +910,12 @@ class MainActivity : AppCompatActivity() {
             if (clean.isNullOrBlank()) return null
             return if (clean.startsWith("+")) clean else "+$clean"
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        // Font-size setting (parity B6): scale every sp in the app
+        // by wrapping the base context before inflation.
+        super.attachBaseContext(FontSizeApplier.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -7342,6 +7350,7 @@ class MainActivity : AppCompatActivity() {
         val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
+        val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
@@ -7458,6 +7467,21 @@ class MainActivity : AppCompatActivity() {
         btnTheme?.setOnClickListener {
             val next = ThemePalettes.next(ThemeApplier.currentPaletteId(this))
             ThemeApplier.storePalette(this, next.id)
+            intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
+            recreate()
+        }
+
+        // Font size (parity B6): cycle button like Theme — stores
+        // the next size and recreates so attachBaseContext re-wraps
+        // at the new scale; Settings re-opens after the recreate.
+        fun updateFontSizeLabel() {
+            btnFontSize?.text =
+                "🔤 Font Size: ${FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(this))}"
+        }
+        updateFontSizeLabel()
+        btnFontSize?.setOnClickListener {
+            val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(this))
+            FontSizeApplier.storeOption(this, next.id)
             intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
             recreate()
         }

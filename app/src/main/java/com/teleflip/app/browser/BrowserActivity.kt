@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
@@ -25,6 +26,7 @@ import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -87,6 +89,10 @@ class BrowserActivity : AppCompatActivity() {
     @Volatile
     private var downloadCancelled = false
     private var downloadThread: Thread? = null
+
+    // Font-size setting (parity B6): same wrap as MainActivity so
+    // browser chrome follows the chosen size; pages keep their zoom.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(FontSizeApplier.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Stored theme BEFORE super.onCreate(), or the window keeps
