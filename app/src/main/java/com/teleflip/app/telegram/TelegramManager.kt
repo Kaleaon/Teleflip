@@ -5596,11 +5596,6 @@ class TelegramManager(
         if (obj == null) return
 
         when (obj.constructor) {
-            TdApi.Error.CONSTRUCTOR -> {
-                // A failed GetChats must not wedge pagination: clear the
-                // in-flight flag so the next scroll can retry the load.
-                chatsLoadInFlight = false
-            }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo
                 val fullInfo = update.supergroupFullInfo
@@ -5869,6 +5864,13 @@ class TelegramManager(
                 isAuthQueryInProgress = false
             }
             TdApi.Error.CONSTRUCTOR -> {
+                // A failed GetChats must not wedge pagination: clear the
+                // in-flight flag so the next scroll can retry the load.
+                // (Merged here: this `when` is exclusive, so a separate
+                // Error branch above used to swallow every TdApi.Error
+                // and the auth error mapping below never ran — 2FA/login
+                // errors never reached the auth screen, CI 730.)
+                chatsLoadInFlight = false
                 clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val err = obj as TdApi.Error
