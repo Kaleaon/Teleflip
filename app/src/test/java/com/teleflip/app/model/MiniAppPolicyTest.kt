@@ -52,4 +52,49 @@ class MiniAppPolicyTest {
         assertEquals("Could not open this Mini App", MiniAppPolicy.failureLabel(null))
         assertEquals("Could not open this Mini App: BOT_INVALID", MiniAppPolicy.failureLabel(" BOT_INVALID "))
     }
+
+    @Test
+    fun parseAppLinkAcceptsTmeForms() {
+        val link = MiniAppPolicy.parseAppLink("https://t.me/gamebot/play")
+        assertEquals("gamebot", link?.botUsername)
+        assertEquals("play", link?.shortName)
+        assertEquals("", link?.startParameter)
+        assertEquals("play", MiniAppPolicy.parseAppLink("t.me/gamebot/play")?.shortName)
+        assertEquals("play", MiniAppPolicy.parseAppLink("https://telegram.me/gamebot/play/")?.shortName)
+    }
+
+    @Test
+    fun parseAppLinkKeepsStartParameter() {
+        val link = MiniAppPolicy.parseAppLink("https://t.me/gamebot/play?startapp=room-42_x")
+        assertEquals("room-42_x", link?.startParameter)
+        // A start value outside the charset is dropped, not guessed.
+        assertEquals("", MiniAppPolicy.parseAppLink("https://t.me/gamebot/play?startapp=a%20b")?.startParameter)
+    }
+
+    @Test
+    fun parseAppLinkAcceptsTgResolveForm() {
+        val link = MiniAppPolicy.parseAppLink("tg://resolve?domain=gamebot&appname=play&startapp=room1")
+        assertEquals("gamebot", link?.botUsername)
+        assertEquals("play", link?.shortName)
+        assertEquals("room1", link?.startParameter)
+        assertNull(MiniAppPolicy.parseAppLink("tg://resolve?domain=gamebot"))
+    }
+
+    @Test
+    fun parseAppLinkRejectsNonAppLinks() {
+        assertNull(MiniAppPolicy.parseAppLink(null))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/gamebot"))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/channelname/12345"))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/proxy?server=x"))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/joinchat/abc"))
+        assertNull(MiniAppPolicy.parseAppLink("https://example.com/gamebot/play"))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/gamebot/play/extra"))
+        assertNull(MiniAppPolicy.parseAppLink("https://t.me/game-bot/play"))
+    }
+
+    @Test
+    fun entryConfirmTextNamesTheApp() {
+        assertTrue(MiniAppPolicy.entryConfirmText("@gamebot/play").contains("@gamebot/play"))
+        assertTrue(MiniAppPolicy.entryConfirmText("  ").contains("Mini App"))
+    }
 }

@@ -275,37 +275,73 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
             done(Result.failure(IllegalStateException("This Mini App's bot could not be identified")))
             return
         }
-        val parameters =
-            TdApi.WebAppOpenParameters(
-                TdApi.ThemeParameters(
-                    0xFFFFFFFF.toInt(), 0xFFF1F1F1.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(),
-                    0xFFFFFFFF.toInt(), 0xFFE6E6E6.toInt(), 0xFF000000.toInt(), 0xFF2481CC.toInt(),
-                    0xFF6D6D72.toInt(), 0xFF707579.toInt(), 0xFFFF3B30.toInt(), 0xFF8E8E93.toInt(),
-                    0xFF2481CC.toInt(), 0xFF2481CC.toInt(), 0xFFFFFFFF.toInt(),
-                ),
-                "TeleFlip",
-                TdApi.WebAppOpenModeFullSize(),
-            )
-        val resolved: (Result<String?>) -> Unit = { result ->
-            done(
-                result.fold(
-                    onSuccess = { raw ->
-                        MiniAppPolicy.openableUrl(raw)?.let { Result.success(it) }
-                            ?: Result.failure(IllegalStateException("Telegram returned an unusable Mini App address"))
-                    },
-                    onFailure = { Result.failure(it) },
-                ),
-            )
-        }
         when (source) {
             MiniAppPolicy.Source.INLINE ->
-                query<TdApi.WebAppInfo>(TdApi.OpenWebApp(chatId, botUserId, url, null, null, parameters)) {
-                    resolved(it.map { info -> info.url?.url })
+                query<TdApi.WebAppInfo>(TdApi.OpenWebApp(chatId, botUserId, url, null, null, miniAppParameters())) {
+                    resolvedMiniApp(it.map { info -> info.url?.url }, done)
                 }
             MiniAppPolicy.Source.KEYBOARD ->
-                query<TdApi.WebAppUrl>(TdApi.GetWebAppUrl(botUserId, url, parameters)) {
-                    resolved(it.map { webAppUrl -> webAppUrl.url })
+                query<TdApi.WebAppUrl>(TdApi.GetWebAppUrl(botUserId, url, miniAppParameters())) {
+                    resolvedMiniApp(it.map { webAppUrl -> webAppUrl.url }, done)
                 }
+        }
+    }
+
+    /**
+     * Mini Apps slice 2: a bot's main Mini App from its chat.
+     * The chat must be a private bot chat whose bot actually has
+     * a main web app (UserTypeBot.hasMainWebApp); anything else
+     * is an honest failure, not a blank browser.
+     */
+    fun openMainWebApp(
+        chatId: Long,
+        done: (Result<String>) -> Unit,
+    ) {
+        query<TdApi.Chat>(TdApi.GetChat(chatId)) { chat ->
+            chat.fold(onFailure = { done(Result.failure(it)) }, onSuccess = { value ->
+                val userId = (value.type as? TdApi.ChatTypePrivate)?.userId
+                if (userId == null) {
+                    done(Result.failure(IllegalStateException("Mini Apps open from a bot chat")))
+                    return@fold
+                }
+                query<TdApi.User>(TdApi.GetUser(userId)) { user ->
+                    user.fold(onFailure = { done(Result.failure(it)) }, onSuccess = { bot ->
+                        val type = bot.type as? TdApi.UserTypeBot
+                        if (type?.hasMainWebApp != true) {
+                            done(Result.failure(IllegalStateException("This bot has no main Mini App")))
+                        } else {
+                            query<TdApi.MainWebApp>(
+                                TdApi.GetMainWebApp(chatId, userId, "", miniAppParameters()),
+                            ) { resolvedMiniApp(it.map { main -> main.url?.url }, done) }
+                        }
+                    })
+                }
+            })
+        }
+    }
+
+    /**
+     * Mini Apps slice 2: a t.me/<bot>/<app> link. Resolves the
+     * bot by username, then GetWebAppLinkUrl. Write access is
+     * never granted silently (allowWriteAccess=false).
+     */
+    fun openWebAppLink(
+        link: MiniAppPolicy.AppLink,
+        done: (Result<String>) -> Unit,
+    ) {
+        query<TdApi.Chat>(TdApi.SearchPublicChat(link.botUsername)) { chat ->
+            chat.fold(onFailure = { done(Result.failure(it)) }, onSuccess = { value ->
+                val userId = (value.type as? TdApi.ChatTypePrivate)?.userId
+                if (userId == null) {
+                    done(Result.failure(IllegalStateException("@${link.botUsername} is not a bot")))
+                    return@fold
+                }
+                query<TdApi.WebAppUrl>(
+                    TdApi.GetWebAppLinkUrl(
+                        value.id, userId, link.shortName, link.startParameter, false, miniAppParameters(),
+                    ),
+                ) { resolvedMiniApp(it.map { webAppUrl -> webAppUrl.url }, done) }
+            })
         }
     }
 
@@ -476,4 +512,44 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
         hint: String,
         done: (Result<TdApi.PasswordState>) -> Unit,
     ) = query(TdApi.SetPassword(old, password, hint, false, ""), done)
+}
+
+// Mini Apps helpers live at file level: TelegramFeatures is at
+// detekt's TooManyFunctions threshold.
+private fun miniAppParameters() =
+    TdApi.WebAppOpenParameters(
+        TdApi.ThemeParameters(
+            0xFFFFFFFF.toInt(),
+            0xFFF1F1F1.toInt(),
+            0xFFFFFFFF.toInt(),
+            0xFFFFFFFF.toInt(),
+            0xFFFFFFFF.toInt(),
+            0xFFE6E6E6.toInt(),
+            0xFF000000.toInt(),
+            0xFF2481CC.toInt(),
+            0xFF6D6D72.toInt(),
+            0xFF707579.toInt(),
+            0xFFFF3B30.toInt(),
+            0xFF8E8E93.toInt(),
+            0xFF2481CC.toInt(),
+            0xFF2481CC.toInt(),
+            0xFFFFFFFF.toInt(),
+        ),
+        "TeleFlip",
+        TdApi.WebAppOpenModeFullSize(),
+    )
+
+private fun resolvedMiniApp(
+    result: Result<String?>,
+    done: (Result<String>) -> Unit,
+) {
+    done(
+        result.fold(
+            onSuccess = { raw ->
+                MiniAppPolicy.openableUrl(raw)?.let { Result.success(it) }
+                    ?: Result.failure(IllegalStateException("Telegram returned an unusable Mini App address"))
+            },
+            onFailure = { Result.failure(it) },
+        ),
+    )
 }

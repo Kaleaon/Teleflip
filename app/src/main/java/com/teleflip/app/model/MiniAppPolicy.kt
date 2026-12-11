@@ -13,6 +13,10 @@ package com.teleflip.app.model
  * and the failure wording. The resolved URL carries signed
  * init data, so prompts show only the host, never the full URL,
  * and the browser session must not write it to history.
+ * Slice 2 adds the two entry points that are not buttons: a
+ * bot's main Mini App (GetMainWebApp, from the bot chat menu)
+ * and t.me/<bot>/<app> links (GetWebAppLinkUrl). Parsing those
+ * links is pure and lives here too.
  * Pure: no Android classes, plain-JUnit testable.
  */
 object MiniAppPolicy {
@@ -35,8 +39,13 @@ object MiniAppPolicy {
     fun hostOf(url: String): String? {
         val rest = url.trim().substringAfter("://", "")
         val host =
-            rest.substringBefore('/').substringBefore('?').substringBefore('#')
-                .substringAfter('@').substringBefore(':').lowercase()
+            rest
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringAfter('@')
+                .substringBefore(':')
+                .lowercase()
         return host.takeIf { it.contains('.') && it.none { c -> c.isWhitespace() } }
     }
 
@@ -61,5 +70,94 @@ object MiniAppPolicy {
     fun failureLabel(detail: String?): String {
         val text = detail?.trim().orEmpty()
         return if (text.isEmpty()) "Could not open this Mini App" else "Could not open this Mini App: $text"
+    }
+
+    /** A t.me/<bot>/<app> Mini App link, parsed. */
+    data class AppLink(
+        val botUsername: String,
+        val shortName: String,
+        val startParameter: String,
+    )
+
+    // First path segments that are Telegram routes, never a bot
+    // username, so t.me/proxy/... etc. stay on their own paths.
+    private val RESERVED =
+        setOf("proxy", "socks", "joinchat", "share", "addstickers", "addemoji", "c", "s", "iv", "bg", "setlanguage")
+
+    private val NAME = Regex("[A-Za-z0-9_]{1,64}")
+    private val START = Regex("[A-Za-z0-9_-]{1,512}")
+
+    /**
+     * Parse a Mini App link: t.me/<bot>/<app> (https, http, or
+     * schemeless, optional ?startapp=) and the tg:// form
+     * tg://resolve?domain=<bot>&appname=<app>[&startapp=].
+     * Null for anything else — in particular t.me/<chat>/<id>
+     * message links (numeric second segment) and reserved
+     * routes, which keep their existing handling.
+     */
+    fun parseAppLink(raw: String?): AppLink? {
+        val url = raw?.trim().orEmpty()
+        if (url.isEmpty() || url.any { it.isWhitespace() }) return null
+        val query = url.substringAfter('?', "")
+        val start = queryParam(query, "startapp")?.takeIf { START.matches(it) }.orEmpty()
+        if (url.startsWith("tg://", ignoreCase = true)) {
+            val host =
+                url
+                    .substringAfter("://")
+                    .substringBefore('/')
+                    .substringBefore('?')
+                    .lowercase()
+            if (host != "resolve") return null
+            val bot = queryParam(query, "domain").orEmpty()
+            val app = queryParam(query, "appname").orEmpty()
+            return appLink(bot, app, start)
+        }
+        val rest = url.substringAfter("://", url)
+        val host =
+            rest
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringAfter('@')
+                .substringBefore(':')
+                .lowercase()
+        if (host !in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) return null
+        val segments =
+            rest
+                .substringAfter('/', "")
+                .substringBefore('?')
+                .substringBefore('#')
+                .split('/')
+                .filter { it.isNotEmpty() }
+        if (segments.size != 2) return null
+        return appLink(segments[0], segments[1], start)
+    }
+
+    private fun appLink(
+        bot: String,
+        app: String,
+        start: String,
+    ): AppLink? {
+        if (!NAME.matches(bot) || !NAME.matches(app)) return null
+        if (bot.lowercase() in RESERVED) return null
+        if (app.all { it.isDigit() }) return null
+        return AppLink(bot, app, start)
+    }
+
+    private fun queryParam(
+        query: String,
+        name: String,
+    ): String? =
+        query
+            .split('&')
+            .firstNotNullOfOrNull { pair ->
+                val key = pair.substringBefore('=')
+                if (key.equals(name, ignoreCase = true)) pair.substringAfter('=', "") else null
+            }?.takeIf { it.isNotEmpty() }
+
+    /** Confirm prompt for a link/main entry, before TDLib resolves it. */
+    fun entryConfirmText(name: String): String {
+        val text = name.trim().ifEmpty { "Mini App" }
+        return "$text opens a Mini App in the TeleFlip browser. " +
+            "The bot receives your Telegram sign-in data for this app."
     }
 }

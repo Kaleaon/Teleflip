@@ -57,9 +57,9 @@ class NavigationInterceptorTest {
 
         assertFalse(PasscodeManager.isLocked(activity))
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java)
+        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
         openConversationMethod.isAccessible = true
-        openConversationMethod.invoke(activity, testChatA, null)
+        openConversationMethod.invoke(activity, testChatA, null, false)
 
         val currentScreenField = MainActivity::class.java.getDeclaredField("currentScreen")
         currentScreenField.isAccessible = true
@@ -80,9 +80,9 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java)
+        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
         openConversationMethod.isAccessible = true
-        openConversationMethod.invoke(activity, testChatA, null)
+        openConversationMethod.invoke(activity, testChatA, null, false)
 
         val currentScreenField = MainActivity::class.java.getDeclaredField("currentScreen")
         currentScreenField.isAccessible = true
@@ -124,9 +124,9 @@ class NavigationInterceptorTest {
         PasscodeManager.lock()
         assertTrue(PasscodeManager.isLocked(activity))
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java)
+        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
         openConversationMethod.isAccessible = true
-        openConversationMethod.invoke(activity, testChatA, null)
+        openConversationMethod.invoke(activity, testChatA, null, false)
 
         assertEquals(Screen.PASSCODE_LOCK, currentScreenField.get(activity))
 
@@ -150,9 +150,9 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java)
+        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
         openConversationMethod.isAccessible = true
-        openConversationMethod.invoke(activity, testChatA, null)
+        openConversationMethod.invoke(activity, testChatA, null, false)
 
         val currentScreenField = MainActivity::class.java.getDeclaredField("currentScreen")
         currentScreenField.isAccessible = true
@@ -190,11 +190,11 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java)
+        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
         openConversationMethod.isAccessible = true
 
-        openConversationMethod.invoke(activity, testChatA, null)
-        openConversationMethod.invoke(activity, testChatB, null)
+        openConversationMethod.invoke(activity, testChatA, null, false)
+        openConversationMethod.invoke(activity, testChatB, null, false)
 
         val passcodeEntryField = MainActivity::class.java.getDeclaredField("passcodeEntry")
         passcodeEntryField.isAccessible = true

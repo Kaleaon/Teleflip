@@ -33,7 +33,7 @@ class TelegramFeatureMenus(
     private val api get() = manager.features
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
-    private val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
+    val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
 
     private fun <T> display(
         result: Result<T>,
@@ -109,6 +109,14 @@ class TelegramFeatureMenus(
                 inviteLink(normalizedUrl)
                 return
             }
+            // Mini Apps slice 2: t.me/<bot>/<app> opens the app,
+            // not the bot chat. Checked before the message-link
+            // branch; the policy rejects numeric app names, so
+            // t.me/<chat>/<id> still lands there.
+            MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
+                miniApps.openLink(it)
+                return
+            }
             if (path.size >= 2 && (path.last().toLongOrNull() != null)) {
                 openLinkedMessage(normalizedUrl)
                 return
@@ -124,6 +132,10 @@ class TelegramFeatureMenus(
         // instead of falling through to the system, which has no
         // Telegram to hand them to on Joe's phone.
         if (uri.scheme == "tg" && uri.host == "resolve") {
+            MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
+                miniApps.openLink(it)
+                return
+            }
             val domain = uri.getQueryParameter("domain")
             if (!domain.isNullOrBlank()) {
                 openTelegramChat(domain)

@@ -4725,6 +4725,13 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         }
+        if (chat.chatType == ChatType.BOT) {
+            options.add(
+                MenuOption(options.size + 1, "🌐 Open Mini App") {
+                    featureMenus.miniApps.openMain(chat)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "Symbols & Emoji (*)") {
                 showSymbolsDialog { sym -> composeInputEngine?.insertSymbol(sym) }
