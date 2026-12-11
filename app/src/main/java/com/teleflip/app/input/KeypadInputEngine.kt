@@ -36,6 +36,9 @@ class KeypadInputEngine(
 
     var isModeSwitchingEnabled: Boolean = true
     var isSymbolPickerEnabled: Boolean = true
+    var isPhonePlusEnabled: Boolean = false
+
+    private val phoneZeroChars = listOf("0", "+")
 
     private var lastKeyCode = -1
 
@@ -197,6 +200,11 @@ class KeypadInputEngine(
         // Multi-tap for 0-9
         if (keyCode in keyMap.keys) {
             if (currentMode == InputMode.NUMERIC) {
+                if (isPhonePlusEnabled && keyCode == KeyEvent.KEYCODE_0) {
+                    handleMultiTapKey(keyCode, phoneZeroChars)
+                    return true
+                }
+                commitCurrentChar()
                 val numChar =
                     when (keyCode) {
                         KeyEvent.KEYCODE_0 -> "0"
@@ -216,32 +224,38 @@ class KeypadInputEngine(
             }
 
             val chars = keyMap[keyCode] ?: return false
-            val now = System.currentTimeMillis()
-
-            handler.removeCallbacks(commitRunnable)
-
-            if (keyCode == lastKeyCode && (now - lastKeyTime) < timeoutMs) {
-                // Cycle to next character on same key
-                charIndex = (charIndex + 1) % chars.size
-                val rawChar = chars[charIndex]
-                val formattedChar = formatChar(rawChar, isReplacement = true)
-                replaceLastChar(formattedChar)
-            } else {
-                // New key pressed
-                commitCurrentChar()
-                lastKeyCode = keyCode
-                charIndex = 0
-                val rawChar = chars[0]
-                val formattedChar = formatChar(rawChar, isReplacement = false)
-                insertString(formattedChar)
-            }
-
-            lastKeyTime = now
-            handler.postDelayed(commitRunnable, timeoutMs)
+            handleMultiTapKey(keyCode, chars)
             return true
         }
 
         return false
+    }
+
+    private fun handleMultiTapKey(
+        keyCode: Int,
+        chars: List<String>,
+    ) {
+        val now = System.currentTimeMillis()
+        handler.removeCallbacks(commitRunnable)
+
+        if (keyCode == lastKeyCode && (now - lastKeyTime) < timeoutMs) {
+            // Cycle to next character on same key
+            charIndex = (charIndex + 1) % chars.size
+            val rawChar = chars[charIndex]
+            val formattedChar = formatChar(rawChar, isReplacement = true)
+            replaceLastChar(formattedChar)
+        } else {
+            // New key pressed
+            commitCurrentChar()
+            lastKeyCode = keyCode
+            charIndex = 0
+            val rawChar = chars[0]
+            val formattedChar = formatChar(rawChar, isReplacement = false)
+            insertString(formattedChar)
+        }
+
+        lastKeyTime = now
+        handler.postDelayed(commitRunnable, timeoutMs)
     }
 
     fun commitCurrentChar() {

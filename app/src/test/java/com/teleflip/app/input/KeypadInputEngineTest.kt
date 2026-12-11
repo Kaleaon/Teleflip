@@ -464,4 +464,38 @@ class KeypadInputEngineTest {
         assertEquals("A!", editable.toString())
         assertEquals(2, selectionStart)
     }
+
+    @Test
+    fun testNumericPhonePlusCyclesZeroAndPlusWhenEnabled() {
+        val engine = KeypadInputEngine(editText, timeoutMs = 900L)
+        engine.setMode(InputMode.NUMERIC)
+        engine.isPhonePlusEnabled = true
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        assertEquals("0", editable.toString())
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        assertEquals("+", editable.toString())
+
+        // Following with digit '1' commits '+' and appends '1'
+        engine.handleKeyEvent(KeyEvent.KEYCODE_1, createDownEvent(KeyEvent.KEYCODE_1))
+        assertEquals("+1", editable.toString())
+
+        // Cycling 0 three times wraps back to '0'
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        assertEquals("+10", editable.toString())
+    }
+
+    @Test
+    fun testNumericZeroStaysStrictlyNumericWhenPhonePlusDisabled() {
+        val engine = KeypadInputEngine(editText, timeoutMs = 900L)
+        engine.setMode(InputMode.NUMERIC)
+        engine.isPhonePlusEnabled = false
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        engine.handleKeyEvent(KeyEvent.KEYCODE_0, createDownEvent(KeyEvent.KEYCODE_0))
+        assertEquals("00", editable.toString())
+    }
 }

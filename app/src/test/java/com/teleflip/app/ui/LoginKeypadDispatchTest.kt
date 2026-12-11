@@ -115,4 +115,64 @@ class LoginKeypadDispatchTest {
 
         assertTrue("etLoginInput should regain focus on keypad press after returning to Phone mode", etLoginInput.hasFocus())
     }
+
+    @Test
+    fun testCountryButtonVisibleAndFocusLinkedOnlyInWaitPhoneNumber() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPhoneNumber(null))
+        val btnCountry = activity.findViewById<Button>(R.id.btn_login_country)
+        val inputContainer = activity.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val etLoginInput = inputContainer.editText
+
+        assertNotNull(btnCountry)
+        assertEquals(View.VISIBLE, btnCountry.visibility)
+        assertEquals(R.id.liv_login_input, btnCountry.nextFocusDownId)
+        assertEquals(R.id.btn_login_country, etLoginInput.nextFocusUpId)
+        assertTrue("Phone input should prefill calling code starting with +", etLoginInput.text.toString().startsWith("+"))
+
+        // Manual prefix edit updates btn_login_country
+        etLoginInput.setText("+44 7911 123456")
+        assertTrue(
+            "Country button should sync to United Kingdom (+44)",
+            btnCountry.text.toString().contains("+44"),
+        )
+
+        // Hidden in WaitCode and key 0 stays strictly numeric
+        setAuthState(activity, AuthState.WaitCode())
+        val btnCountryInCode = activity.findViewById<Button>(R.id.btn_login_country)
+        val etCodeInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        assertEquals(View.GONE, btnCountryInCode.visibility)
+        assertEquals(View.NO_ID, etCodeInput.nextFocusUpId)
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        assertEquals("00", etCodeInput.text.toString())
+
+        // Hidden in WaitPasswordRecoveryCode and WaitOtherDeviceConfirmation
+        setAuthState(activity, AuthState.WaitPasswordRecoveryCode("a***@b.com", null))
+        assertEquals(View.GONE, activity.findViewById<Button>(R.id.btn_login_country).visibility)
+
+        setAuthState(activity, AuthState.WaitOtherDeviceConfirmation("tg://login?token=123"))
+        assertEquals(View.GONE, activity.findViewById<Button>(R.id.btn_login_country).visibility)
+    }
+
+    @Test
+    fun testZeroKeyCyclesPlusInWaitPhoneNumber() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPhoneNumber(null))
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        etLoginInput.setText("")
+        etLoginInput.requestFocus()
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        assertEquals("0", etLoginInput.text.toString())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        assertEquals("+", etLoginInput.text.toString())
+    }
 }

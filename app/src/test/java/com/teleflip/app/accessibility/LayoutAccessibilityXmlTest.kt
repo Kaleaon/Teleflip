@@ -47,6 +47,7 @@ class LayoutAccessibilityXmlTest {
                 "view_passcode_lock.xml",
                 "dialog_new_chat.xml",
                 "dialog_search.xml",
+                "dialog_country_select.xml",
                 "dialog_options_menu.xml",
             )
 
@@ -137,6 +138,7 @@ class LayoutAccessibilityXmlTest {
         val formLayoutsWithExpectedIds =
             mapOf(
                 "view_login.xml" to listOf("@+id/liv_login_input"),
+                "dialog_country_select.xml" to listOf("@+id/liv_country_search"),
                 "dialog_search.xml" to listOf("@+id/liv_search_input"),
                 "dialog_create_poll.xml" to
                     listOf(
@@ -207,6 +209,16 @@ class LayoutAccessibilityXmlTest {
         assertNotNull("tv_reactions should exist in view_message_item.xml", rxnNode)
         assertEquals("true", rxnNode?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
         assertEquals("true", rxnNode?.attributes?.getNamedItemNS(androidNs, "clickable")?.nodeValue)
+    }
+
+    @Test
+    fun testLoginCountryButtonFocusable() {
+        val file = getLayoutFile("view_login.xml")
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+        val node = findNodeById(doc, "@+id/btn_login_country")
+        assertNotNull("btn_login_country should exist in view_login.xml", node)
+        assertEquals("true", node?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
+        assertEquals("@+id/liv_login_input", node?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
     }
 
     @Test
