@@ -28,6 +28,7 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
@@ -3543,6 +3544,144 @@ class TelegramManager(
         }
     }
 
+    /**
+     * C1 slice 1: current title/description of a group or channel
+     * plus whether Joe holds the change-info right, so the editor
+     * is only offered when a save can actually land.
+     */
+    fun loadGroupInfo(
+        chatId: Long,
+        onResult: (GroupInfoEditPolicy.Info?, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val info = groupInfoState(chatId)
+                withContext(Dispatchers.Main) { onResult(info, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not load group info")
+                }
+            }
+        }
+    }
+
+    private suspend fun groupInfoState(chatId: Long): GroupInfoEditPolicy.Info {
+        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+        val description =
+            when (val type = chat.type) {
+                is TdApi.ChatTypeBasicGroup -> {
+                    val full =
+                        sendQuery(TdApi.GetBasicGroupFullInfo(type.basicGroupId))
+                            as? TdApi.BasicGroupFullInfo
+                    full?.description.orEmpty()
+                }
+                is TdApi.ChatTypeSupergroup -> {
+                    val full =
+                        sendQuery(TdApi.GetSupergroupFullInfo(type.supergroupId))
+                            as? TdApi.SupergroupFullInfo
+                    full?.description.orEmpty()
+                }
+                else -> error("Only groups and channels have editable info")
+            }
+        val me = sendQuery(TdApi.GetMe()) as TdApi.User
+        val self =
+            sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)))
+                as TdApi.ChatMember
+        val status =
+            when (self.status) {
+                is TdApi.ChatMemberStatusCreator -> GroupInfoEditPolicy.SelfStatus.CREATOR
+                is TdApi.ChatMemberStatusAdministrator ->
+                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+                is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
+                else -> GroupInfoEditPolicy.SelfStatus.OTHER
+            }
+        val adminCanChangeInfo =
+            (self.status as? TdApi.ChatMemberStatusAdministrator)
+                ?.rights?.canChangeInfo == true
+        return GroupInfoEditPolicy.Info(
+            title = chat.title.orEmpty(),
+            description = description,
+            canEdit =
+                GroupInfoEditPolicy.canEdit(
+                    status = status,
+                    adminCanChangeInfo = adminCanChangeInfo,
+                    memberCanChangeInfo = chat.permissions?.canChangeInfo == true,
+                ),
+        )
+    }
+
+    fun updateGroupTitle(
+        chatId: Long,
+        rawTitle: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val title = GroupInfoEditPolicy.cleanTitle(rawTitle)
+        if (title == null) {
+            onResult(false, "Title must be 1-${GroupInfoEditPolicy.MAX_TITLE_LENGTH} characters")
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canEdit) {
+                    error("You need the Change info permission to edit this chat")
+                }
+                sendQuery(TdApi.SetChatTitle(chatId, title))
+                applyChatTitle(chatId, title)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change the title")
+                }
+            }
+        }
+    }
+
+    fun updateGroupDescription(
+        chatId: Long,
+        rawDescription: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val description = GroupInfoEditPolicy.cleanDescription(rawDescription)
+        if (description == null) {
+            onResult(
+                false,
+                "Description must be at most " +
+                    "${GroupInfoEditPolicy.MAX_DESCRIPTION_LENGTH} characters",
+            )
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canEdit) {
+                    error("You need the Change info permission to edit this chat")
+                }
+                sendQuery(TdApi.SetChatDescription(chatId, description))
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change the description")
+                }
+            }
+        }
+    }
+
+    private fun applyChatTitle(
+        chatId: Long,
+        title: String,
+    ) {
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(title = title) }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { chatMap[chatId] = it.copy(title = title) }
+        }
+        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+    }
+
     fun openSavedMessages(onResult: (ChatModel?, String?) -> Unit) {
         if (tdClient == null) {
             onResult(null, "TDLib is not initialized")
@@ -7032,6 +7171,12 @@ class TelegramManager(
             TdApi.UpdateChatPosition.CONSTRUCTOR -> {
                 val updatePosition = obj as TdApi.UpdateChatPosition
                 updateChatPosition(updatePosition.chatId, updatePosition.position)
+            }
+            TdApi.UpdateChatTitle.CONSTRUCTOR -> {
+                // C1: a title changed here or on another client
+                // refreshes the chat list without a reload.
+                val update = obj as TdApi.UpdateChatTitle
+                applyChatTitle(update.chatId, update.title)
             }
             TdApi.UpdateChatPhoto.CONSTRUCTOR -> {
                 val updatePhoto = obj as TdApi.UpdateChatPhoto

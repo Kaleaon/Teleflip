@@ -94,6 +94,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -4787,6 +4788,14 @@ class MainActivity : AppCompatActivity() {
                     showGroupMembersMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    GroupInfoEditPolicy.menuLabel(chat.chatType == ChatType.CHANNEL),
+                ) {
+                    showGroupInfoEditMenu(chat)
+                },
+            )
         }
         options.add(
             MenuOption(options.size + 1, "⏱️ Auto-Delete Timer") {
@@ -5253,6 +5262,62 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             OptionsMenuDialog(this, "👥 Members (${members.size})", options).show()
+        }
+    }
+
+    private fun showGroupInfoEditMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadGroupInfo(chat.id) { info, error ->
+            when {
+                info == null -> showToast(error ?: "Could not load group info", true)
+                !info.canEdit ->
+                    showToast(
+                        "You need the Change info permission to edit this chat",
+                        true,
+                    )
+                else -> {
+                    val options =
+                        listOf(
+                            MenuOption(1, "✏️ Edit Title") {
+                                com.teleflip.app.ui.KeypadTextDialog(
+                                    this,
+                                    "Group title",
+                                    initial = info.title,
+                                ) { value ->
+                                    telegramManager.updateGroupTitle(chat.id, value) { ok, err ->
+                                        if (ok) {
+                                            showToast("Title updated")
+                                        } else {
+                                            showToast(err ?: "Could not change the title", true)
+                                        }
+                                    }
+                                }.show()
+                            },
+                            MenuOption(2, "✏️ Edit Description") {
+                                com.teleflip.app.ui.KeypadTextDialog(
+                                    this,
+                                    "Group description (empty clears it)",
+                                    initial = info.description,
+                                ) { value ->
+                                    telegramManager.updateGroupDescription(
+                                        chat.id,
+                                        value,
+                                    ) { ok, err ->
+                                        if (ok) {
+                                            showToast("Description updated")
+                                        } else {
+                                            showToast(
+                                                err ?: "Could not change the description",
+                                                true,
+                                            )
+                                        }
+                                    }
+                                }.show()
+                            },
+                        )
+                    OptionsMenuDialog(this, "Edit Info: ${info.title}", options).show()
+                }
+            }
         }
     }
 
