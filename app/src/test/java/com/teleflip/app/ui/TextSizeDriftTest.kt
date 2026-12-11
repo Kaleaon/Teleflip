@@ -90,6 +90,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_media_picker.xml",
             "app/src/main/res/layout/dialog_option_item.xml",
             "app/src/main/res/layout/dialog_search.xml",
+            "app/src/main/res/layout/dialog_search_in_chat.xml",
             "app/src/main/res/layout/dialog_symbol_item.xml",
             "app/src/main/res/layout/dialog_symbols.xml",
             "app/src/main/res/layout/dialog_update.xml",
@@ -223,6 +224,8 @@ class TextSizeDriftTest {
                 listOf("@+id/btn_close_keypad" to minPrimarySp),
             "app/src/main/res/layout/dialog_new_chat.xml" to
                 listOf("@+id/btn_cancel_new_chat" to minPrimarySp),
+            "app/src/main/res/layout/dialog_search_in_chat.xml" to
+                listOf("@+id/tv_search_in_chat_title" to minPrimarySp),
             "app/src/main/res/layout/view_active_call_overlay.xml" to
                 listOf("@+id/tv_overlay_name" to minPrimarySp),
             "app/src/main/res/layout/view_login.xml" to
