@@ -140,6 +140,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccountSwitchDialogs
+import com.teleflip.app.ui.AddContactDialog
 import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
@@ -6733,72 +6734,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAddContactDialog() {
         commitActiveInputEngines()
-        val container =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 20)
-            }
-        val etFirstName =
-            EditText(this).apply {
-                hint = "First Name"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        val etLastName =
-            EditText(this).apply {
-                hint = "Last Name (Optional)"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        val etPhone =
-            EditText(this).apply {
-                hint = "Phone Number (+15551234567)"
-                inputType = InputType.TYPE_CLASS_PHONE
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        container.addView(etFirstName)
-        container.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 16) })
-        container.addView(etLastName)
-        container.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 16) })
-        container.addView(etPhone)
-
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("➕ Add New Contact")
-            .setView(container)
-            .setPositiveButton("Save Contact") { dialog, _ ->
-                dialog.dismiss()
-                val first = etFirstName.text.toString().trim()
-                val last = etLastName.text.toString().trim()
-                val phone = etPhone.text.toString().trim()
-                if (first.isNotBlank() && phone.isNotBlank()) {
-                    telegramManager.addContact(phone, first, last) { success, err ->
-                        if (success) {
-                            showToast("Contact added: $first")
-                            telegramManager.resolveAndCreateChat(phone) { directChat, _ ->
-                                if (directChat != null) openConversation(directChat)
-                            }
-                        } else {
-                            showToast("Error adding contact: ${err ?: "Unknown"}", isError = true)
-                        }
+        AddContactDialog(this, telegramManager.keypadTimeoutMs) { first, last, phone ->
+            telegramManager.addContact(phone, first, last) { success, err ->
+                if (success) {
+                    showToast("Contact added: $first")
+                    telegramManager.resolveAndCreateChat(phone) { directChat, _ ->
+                        if (directChat != null) openConversation(directChat)
                     }
                 } else {
-                    showToast("First name and phone number required", isError = true)
+                    showToast("Error adding contact: ${err ?: "Unknown"}", isError = true)
                 }
             }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-
-        etFirstName.post { etFirstName.requestFocus() }
+        }.show()
     }
 
     /** C12: set/change or remove the account's own profile photo. */

@@ -95,6 +95,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_update.xml",
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
+            "app/src/main/res/layout/dialog_add_contact.xml",
         )
 
     /**
@@ -229,6 +230,11 @@ class TextSizeDriftTest {
                 listOf("@+id/btn_config_credentials" to minPrimarySp),
             "app/src/main/res/layout/view_passcode_lock.xml" to
                 listOf("@+id/btn_passcode_forgot" to minPrimarySp),
+            "app/src/main/res/layout/dialog_add_contact.xml" to
+                listOf(
+                    "@+id/btn_contact_save" to minPrimarySp,
+                    "@+id/btn_contact_cancel" to minPrimarySp,
+                ),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */
