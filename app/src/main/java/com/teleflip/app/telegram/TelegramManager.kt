@@ -32,6 +32,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
@@ -521,6 +522,17 @@ class TelegramManager(
         java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Boolean>>()
     private val messageEffectPending =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
+
+    // B13 slice 2 (send): text-usable effect ids from
+    // UpdateAvailableMessageEffects, plus whether Joe's own account
+    // is Premium (Premium effects refuse to send otherwise).
+    private val _availableMessageEffectIds = MutableStateFlow<List<Long>>(emptyList())
+    val availableMessageEffectIds: StateFlow<List<Long>> =
+        _availableMessageEffectIds.asStateFlow()
+
+    @Volatile
+    var currentUserIsPremium: Boolean = false
+        private set
     val groupMembersCache = java.util.concurrent.ConcurrentHashMap<Long, List<GroupMember>>()
     val chatNotificationSettingsCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.ChatNotificationSettings>()
     var scopePrivateChatsMuted = false
@@ -1295,6 +1307,8 @@ class TelegramManager(
         forumTopicsCache.clear()
         messageEffectCache.clear()
         messageEffectPending.clear()
+        _availableMessageEffectIds.value = emptyList()
+        currentUserIsPremium = false
         groupMembersCache.clear()
         chatNotificationSettingsCache.clear()
         supergroupToChatIdMap.clear()
@@ -1471,6 +1485,7 @@ class TelegramManager(
     internal fun createSendOptions(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        effectId: Long = 0L,
     ): TdApi.MessageSendOptions {
         val effectiveSchedulingState =
             if (schedulingState is TdApi.MessageSchedulingStateSendAtDate) {
@@ -1482,6 +1497,7 @@ class TelegramManager(
         return TdApi.MessageSendOptions().apply {
             this.disableNotification = disableNotification
             this.schedulingState = effectiveSchedulingState
+            this.effectId = effectId
         }
     }
 
@@ -1489,10 +1505,10 @@ class TelegramManager(
         chatId: Long,
         text: String,
         replyToMessageId: Long = 0L,
-        replyToPreview: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         disableLinkPreview: Boolean = false,
+        effectId: Long = 0L,
     ) {
         if (text.isBlank()) return
 
@@ -1525,7 +1541,8 @@ class TelegramManager(
             TdApi.SendMessage().apply {
                 this.chatId = chatId
                 this.inputMessageContent = content
-                this.options = createSendOptions(disableNotification, schedulingState)
+                this.options =
+                    createSendOptions(disableNotification, schedulingState, effectId)
                 if (replyToMessageId != 0L) {
                     applyReplyToMessageId(this, replyToMessageId)
                 }
@@ -5407,6 +5424,7 @@ class TelegramManager(
         val slotAtRequest = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         client.send(TdApi.GetMe()) { meObj ->
             if (meObj is TdApi.User) {
+                currentUserIsPremium = meObj.isPremium
                 client.send(TdApi.GetUserFullInfo(meObj.id)) { infoObj ->
                     val bioText = if (infoObj is TdApi.UserFullInfo) infoObj.bio?.text.orEmpty() else ""
                     val model =
@@ -7074,6 +7092,14 @@ class TelegramManager(
                 val update = obj as TdApi.UpdateChatBackground
                 recordChatWallpaper(update.chatId, update.background)
             }
+            TdApi.UpdateAvailableMessageEffects.CONSTRUCTOR -> {
+                // B13 slice 2: reaction ids are the text-sendable
+                // effects; sticker ids belong to sticker sends.
+                val update = obj as TdApi.UpdateAvailableMessageEffects
+                _availableMessageEffectIds.value =
+                    MessageEffectPickerPolicy
+                        .usableIds(update.reactionEffectIds)
+            }
             TdApi.UpdatePoll.CONSTRUCTOR -> {
                 val poll = (obj as TdApi.UpdatePoll).poll
                 _messages.update { current ->
@@ -8095,6 +8121,62 @@ class TelegramManager(
                         }
                     }
                 }
+        }
+    }
+
+    /**
+     * Resolve the currently available text-sendable effects (B13
+     * slice 2) to picker entries, order preserved. Cached lookups
+     * answer at once; misses go through GetMessageEffect and an
+     * unresolved effect still lists (sparkles label) rather than
+     * vanishing. [onResult] may run on a TDLib thread.
+     */
+    fun messageEffectChoices(onResult: (List<MessageEffectPickerPolicy.Entry>) -> Unit) {
+        val ids = _availableMessageEffectIds.value
+        if (ids.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val resolved = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Boolean>>()
+        val remaining = java.util.concurrent.atomic.AtomicInteger(ids.size)
+
+        fun finishOne(
+            id: Long,
+            value: Pair<String, Boolean>,
+        ) {
+            resolved[id] = value
+            if (remaining.decrementAndGet() == 0) {
+                onResult(
+                    ids.map { effectId ->
+                        val pair = resolved[effectId] ?: ("" to false)
+                        MessageEffectPickerPolicy.Entry(
+                            effectId,
+                            pair.first,
+                            pair.second,
+                        )
+                    },
+                )
+            }
+        }
+        for (id in ids) {
+            val cached = messageEffectCache[id]
+            val client = tdClient
+            if (cached != null || client == null) {
+                finishOne(id, cached ?: ("" to false))
+            } else {
+                client.send(TdApi.GetMessageEffect(id)) { result ->
+                    val effect = result as? TdApi.MessageEffect
+                    val value =
+                        if (effect == null) {
+                            "" to false
+                        } else {
+                            ((effect.emoji ?: "") to effect.isPremium).also {
+                                messageEffectCache[id] = it
+                            }
+                        }
+                    finishOne(id, value)
+                }
+            }
         }
     }
 

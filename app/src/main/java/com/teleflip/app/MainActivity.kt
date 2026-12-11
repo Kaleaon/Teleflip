@@ -98,6 +98,7 @@ import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProxyItem
@@ -4878,6 +4879,7 @@ class MainActivity : AppCompatActivity() {
         disableNotification: Boolean = false,
         schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState? = null,
         disableLinkPreview: Boolean = false,
+        effectId: Long = 0L,
     ) {
         commitActiveInputEngines()
         draftSyncJob?.cancel()
@@ -4913,15 +4915,14 @@ class MainActivity : AppCompatActivity() {
             clearReplyOrEditMode()
             etComposeInput?.setText("")
         } else if (replying != null) {
-            val preview = "${replying.senderName}: ${replying.text.take(35)}"
             telegramManager.sendMessage(
                 chatId = chat.id,
                 text = text,
                 replyToMessageId = replying.id,
-                replyToPreview = preview,
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
                 disableLinkPreview = disableLinkPreview,
+                effectId = effectId,
             )
             clearReplyOrEditMode()
             etComposeInput?.setText("")
@@ -4932,6 +4933,7 @@ class MainActivity : AppCompatActivity() {
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
                 disableLinkPreview = disableLinkPreview,
+                effectId = effectId,
             )
             etComposeInput?.setText("")
         }
@@ -4942,6 +4944,8 @@ class MainActivity : AppCompatActivity() {
             showToast("Sending message silently…")
         } else if (schedulingState != null) {
             showToast("Message scheduled")
+        } else if (effectId != 0L) {
+            showToast("Sending with message effect ✨")
         }
     }
 
@@ -4972,7 +4976,60 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         }
+        // B13 slice 2: attach a message effect to this text send.
+        // Offered only when TDLib has reported available effects
+        // and the draft is a fresh (non-edit) message.
+        if (MessageEffectPickerPolicy.shouldOffer(
+                telegramManager.availableMessageEffectIds.value,
+                draft,
+                activeEditMessage != null,
+            )
+        ) {
+            options.add(
+                MenuOption(options.size + 1, "✨ Send With Message Effect...") {
+                    showMessageEffectPicker(chat)
+                },
+            )
+        }
         OptionsMenuDialog(this, "Send Options", options).show()
+    }
+
+    /**
+     * B13 slice 2: D-pad list of the effects TDLib says Joe can
+     * attach to a text message. Premium effects are labelled and
+     * refuse with a toast on a non-Premium account instead of
+     * failing the whole send server-side.
+     */
+    private fun showMessageEffectPicker(chat: ChatModel) {
+        telegramManager.messageEffectChoices { entries ->
+            runOnUiThread {
+                if (entries.isEmpty()) {
+                    showToast("No message effects available")
+                    return@runOnUiThread
+                }
+                val userIsPremium = telegramManager.currentUserIsPremium
+                val options =
+                    entries.mapIndexed { index, entry ->
+                        MenuOption(
+                            index + 1,
+                            MessageEffectPickerPolicy.rowLabel(entry, userIsPremium),
+                        ) {
+                            if (MessageEffectPickerPolicy.canSend(entry, userIsPremium)) {
+                                dispatchOutboundMessageWithOptions(
+                                    chat,
+                                    effectId = entry.id,
+                                )
+                            } else {
+                                showToast(
+                                    "That effect needs Telegram Premium",
+                                    isError = true,
+                                )
+                            }
+                        }
+                    }
+                OptionsMenuDialog(this, "Message Effect", options).show()
+            }
+        }
     }
 
     private fun showScheduleTimePickerMenu(chat: ChatModel) {

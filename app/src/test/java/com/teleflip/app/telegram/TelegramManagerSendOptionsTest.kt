@@ -166,7 +166,7 @@ class TelegramManagerSendOptionsTest {
             chatId = 789L,
             text = "Replying with options",
             replyToMessageId = 1001L,
-            replyToPreview = "Alice: Original message",
+            effectId = 42L,
             disableNotification = true,
             schedulingState = schedulingState,
         )
@@ -180,5 +180,6 @@ class TelegramManagerSendOptionsTest {
         assertNotNull(sendReq.options.schedulingState)
         val replySched = sendReq.options.schedulingState as TdApi.MessageSchedulingStateSendAtDate
         assertEquals(futureSec, replySched.sendDate)
+        assertEquals(42L, sendReq.options.effectId)
     }
 }
