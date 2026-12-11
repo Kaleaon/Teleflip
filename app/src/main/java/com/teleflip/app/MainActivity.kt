@@ -101,7 +101,6 @@ import com.teleflip.app.model.GiveawayLaunchPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
-import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MemberBanPolicy
@@ -119,12 +118,9 @@ import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.ChatExportProgress
-import com.teleflip.app.storage.ExportStage
 import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
-import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
@@ -141,8 +137,9 @@ import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.ChatDeletionPolicy
-import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
+import com.teleflip.app.ui.ChatHistoryDialogs
+import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
@@ -176,7 +173,6 @@ import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.ProxySettingsDialog
-import com.teleflip.app.ui.SearchInChatDialog
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
@@ -294,7 +290,7 @@ class MainActivity : AppCompatActivity() {
             this,
             telegramManager,
             { text, error -> showToast(text, error) },
-            { chatId, messageId -> jumpConversationToMessage(chatId, messageId) },
+            { chatId, messageId -> chatHistoryDialogs.jumpConversationToMessage(chatId, messageId) },
         )
     }
 
@@ -502,19 +498,19 @@ class MainActivity : AppCompatActivity() {
 
                     override fun showProfile(chat: ChatModel) = showProfileScreen(chat)
 
-                    override fun showSearchInChat(chat: ChatModel) = showSearchInChatDialog(chat)
+                    override fun showSearchInChat(chat: ChatModel) = chatHistoryDialogs.showSearchInChatDialog(chat)
 
-                    override fun showJumpToDate(chat: ChatModel) = showJumpToDateMenu(chat)
+                    override fun showJumpToDate(chat: ChatModel) = chatHistoryDialogs.showJumpToDateMenu(chat)
 
                     override fun isChatMuted(chatId: Long) = telegramManager.isChatMuted(chatId)
                 },
             historyHost =
                 object : AttachHistoryHost {
-                    override fun showImportCloudHistory(chat: ChatModel) = showImportCloudHistoryDialog(chat)
+                    override fun showImportCloudHistory(chat: ChatModel) = chatHistoryDialogs.showImportCloudHistoryDialog(chat)
 
-                    override fun showExportChatHistory(chat: ChatModel) = showExportChatHistoryDialog(chat)
+                    override fun showExportChatHistory(chat: ChatModel) = chatHistoryDialogs.showExportChatHistoryDialog(chat)
 
-                    override fun showClearChatHistory(chat: ChatModel) = showClearChatHistoryDialog(chat)
+                    override fun showClearChatHistory(chat: ChatModel) = chatHistoryDialogs.showClearChatHistoryDialog(chat)
 
                     override fun showChatExportFormat(
                         chatId: Long,
@@ -537,6 +533,61 @@ class MainActivity : AppCompatActivity() {
                     chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
                     sharedMediaDialogs = sharedMediaDialogs,
                 ),
+        )
+    }
+
+    // CODE-01 slice 7: chat-history flows (jump to date/message,
+    // search in chat, clear/import/export history), extracted
+    // into ui/ChatHistoryDialogs (same lazy-holder pattern).
+    // Conversation-screen state stays here behind the
+    // ChatHistoryHost seam.
+    private val chatHistoryDialogs by lazy {
+        ChatHistoryDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            scope = lifecycleScope,
+            host =
+                object : ChatHistoryHost {
+                    override fun isActiveConversation(chatId: Long): Boolean = activeChat?.id == chatId && currentScreen == Screen.CONVERSATION
+
+                    override fun focusConversationMessage(messageId: Long) {
+                        this@MainActivity.focusConversationMessage(messageId)
+                    }
+
+                    override fun focusSearchResult(messageId: Long): Boolean {
+                        val pos = messageAdapter?.getPositionForMessageId(messageId) ?: -1
+                        if (pos == -1) return false
+                        rvMessages?.scrollToPosition(pos)
+                        rvMessages?.post {
+                            rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                        }
+                        return true
+                    }
+
+                    override fun refreshImportedMessages(chatId: Long) {
+                        val updated = telegramManager.messages.value[chatId] ?: emptyList()
+                        messageAdapter?.submitList(updated)
+                        if (updated.isNotEmpty()) {
+                            rvMessages?.scrollToPosition(updated.size - 1)
+                        }
+                    }
+
+                    override fun scheduleClearChatHistory(
+                        chat: ChatModel,
+                        revoke: Boolean,
+                    ) {
+                        pendingUndoController.schedule(
+                            PendingUndoAction.ClearHistory(
+                                chatId = chat.id,
+                                chatTitle = chat.title,
+                                revoke = revoke,
+                            ),
+                        )
+                        refreshVisibleConversationMessages(chat.id)
+                    }
+                },
         )
     }
 
@@ -6354,74 +6405,6 @@ class MainActivity : AppCompatActivity() {
      * the conversation then scrolls to it through the same
      * pending-target path search results use.
      */
-    private fun showJumpToDateMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        val options = mutableListOf<MenuOption>()
-        for (preset in JumpToDatePolicy.PRESETS) {
-            options.add(
-                MenuOption(options.size + 1, "📅 ${preset.label}") {
-                    val epochSec =
-                        JumpToDatePolicy.presetEpochSec(
-                            preset,
-                            System.currentTimeMillis(),
-                            java.util.TimeZone.getDefault(),
-                        )
-                    jumpConversationToDate(chat, epochSec)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "⌨️ Enter date (YYYYMMDD)...") {
-                com.teleflip.app.ui.KeypadTextDialog(this, "Jump to date (YYYYMMDD)", numeric = true) { value ->
-                    val epochSec =
-                        JumpToDatePolicy.parseDateInput(
-                            value,
-                            System.currentTimeMillis(),
-                            java.util.TimeZone.getDefault(),
-                        )
-                    if (epochSec == null) {
-                        showToast("Enter a real past date as YYYYMMDD, e.g. 20260115", isError = true)
-                    } else {
-                        jumpConversationToDate(chat, epochSec)
-                    }
-                }.show()
-            },
-        )
-        OptionsMenuDialog(this, "📅 Jump to Date — ${chat.title}", options).show()
-    }
-
-    private fun jumpConversationToDate(
-        chat: ChatModel,
-        epochSec: Int,
-    ) {
-        showToast("Jumping to date...")
-        telegramManager.jumpToDate(chat.id, epochSec) { messageId ->
-            if (activeChat?.id != chat.id || currentScreen != Screen.CONVERSATION) return@jumpToDate
-            if (messageId == null) {
-                showToast("No messages at that date", isError = true)
-                return@jumpToDate
-            }
-            focusConversationMessage(messageId)
-        }
-    }
-
-    /** Shared-media selection: merge + scroll to the picked message. */
-    private fun jumpConversationToMessage(
-        chatId: Long,
-        messageId: Long,
-    ) {
-        if (activeChat?.id != chatId || currentScreen != Screen.CONVERSATION) return
-        showToast("Jumping to message...")
-        telegramManager.jumpToMessage(chatId, messageId) { found ->
-            if (activeChat?.id != chatId || currentScreen != Screen.CONVERSATION) return@jumpToMessage
-            if (!found) {
-                showToast("That message is no longer available", isError = true)
-                return@jumpToMessage
-            }
-            focusConversationMessage(messageId)
-        }
-    }
-
     private fun focusConversationMessage(messageId: Long) {
         // If the target is already in the adapter (it was loaded
         // before the jump), the merge emits nothing new, so focus
@@ -6435,57 +6418,6 @@ class MainActivity : AppCompatActivity() {
             pendingTargetMessageId = messageId
             initialConversationScrollDone = true
         }
-    }
-
-    private fun showSearchInChatDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        SearchInChatDialog(
-            context = this,
-            chatTitle = chat.title,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-        ) { query ->
-            telegramManager.searchChatMessages(chat.id, query) { results ->
-                if (results.isEmpty()) {
-                    showToast("No messages found matching \"$query\"")
-                } else {
-                    val options =
-                        results.mapIndexed { idx, res ->
-                            val snippet = if (res.text.length > 50) "${res.text.take(50)}..." else res.text
-                            MenuOption(idx + 1, "[${res.time}] ${res.senderName}: $snippet") {
-                                val pos = messageAdapter?.getPositionForMessageId(res.messageId) ?: -1
-                                if (pos != -1) {
-                                    rvMessages?.scrollToPosition(pos)
-                                    rvMessages?.post {
-                                        rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                                    }
-                                } else {
-                                    showToast("Jumped to message #${res.messageId}")
-                                }
-                            }
-                        }
-                    OptionsMenuDialog(this@MainActivity, "Results for \"$query\" (${results.size})", options).show()
-                }
-            }
-        }.show()
-    }
-
-    private fun showClearChatHistoryDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.CLEAR_HISTORY)
-        DestructiveActionDialog(
-            context = this,
-            spec = spec,
-            onConfirm = { scope ->
-                pendingUndoController.schedule(
-                    PendingUndoAction.ClearHistory(
-                        chatId = chat.id,
-                        chatTitle = chat.title,
-                        revoke = scope.revoke,
-                    ),
-                )
-                refreshVisibleConversationMessages(chat.id)
-            },
-        ).show()
     }
 
     private fun showDeleteChatDialog(chat: ChatModel) {
@@ -6641,99 +6573,6 @@ class MainActivity : AppCompatActivity() {
     private fun performLogout() {
         pendingUndoController.commitPendingImmediately()
         telegramManager.logOut()
-    }
-
-    private fun showImportCloudHistoryDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("📥 Import History from Cloud")
-            .setMessage("Fetch all previous messages and media for \"${chat.title}\" directly from Telegram cloud servers?")
-            .setPositiveButton("Import All") { dialog, _ ->
-                dialog.dismiss()
-                var importJob: Job? = null
-                val progressDialog =
-                    ChatExportProgressDialog(this) {
-                        importJob?.cancel()
-                    }
-                progressDialog.show()
-                importJob =
-                    lifecycleScope.launch {
-                        try {
-                            val result =
-                                telegramManager.importChatHistoryFromCloud(
-                                    chatId = chat.id,
-                                    autoDownloadMedia = true,
-                                    onProgress = { loadedMsgs, queuedMedia ->
-                                        progressDialog.updateProgress(
-                                            ChatExportProgress(
-                                                stage = ExportStage.FETCHING_CLOUD_HISTORY,
-                                                messagesProcessed = loadedMsgs,
-                                                totalMessages = loadedMsgs,
-                                                mediaDownloaded = queuedMedia,
-                                                totalMedia = queuedMedia,
-                                                statusText = "Imported $loadedMsgs messages ($queuedMedia media queued)...",
-                                            ),
-                                        )
-                                    },
-                                )
-                            progressDialog.dismiss()
-                            showToast("✅ Imported ${result.first} messages from cloud (${result.second} media syncing)")
-                            val updated = telegramManager.messages.value[chat.id] ?: emptyList()
-                            messageAdapter?.submitList(updated)
-                            if (updated.isNotEmpty()) {
-                                rvMessages?.scrollToPosition(updated.size - 1)
-                            }
-                        } catch (e: Exception) {
-                            progressDialog.dismiss()
-                            if (e !is kotlinx.coroutines.CancellationException) {
-                                showToast("Failed to import history: ${e.message}")
-                            }
-                        }
-                    }
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-    }
-
-    private fun showExportChatHistoryDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        ChatExportDialog(this, chat.id, chat.title) { options ->
-            var exportJob: Job? = null
-            val progressDialog =
-                ChatExportProgressDialog(this) {
-                    exportJob?.cancel()
-                }
-            progressDialog.show()
-
-            exportJob =
-                lifecycleScope.launch {
-                    val result =
-                        telegramManager.exportChatHistory(
-                            chatId = chat.id,
-                            chatTitle = chat.title,
-                            options = options,
-                            onProgress = { progress ->
-                                progressDialog.updateProgress(progress)
-                            },
-                        )
-                    if (result.isSuccess) {
-                        val exportDir = result.getOrNull()
-                        progressDialog.dismiss()
-                        val targetName = if (options.targetStorageType == StorageLocationType.SD_CARD) "SD Card" else "Internal Storage"
-                        androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                            .setTitle("✅ Chat Downloaded to $targetName")
-                            .setMessage("Chat \"${chat.title}\" was successfully exported to:\n\n${exportDir?.absolutePath}\n\nContains messages.html, messages.txt, messages.json, and downloaded media.")
-                            .setPositiveButton("OK") { d, _ -> d.dismiss() }
-                            .show()
-                    } else {
-                        progressDialog.dismiss()
-                        val err = result.exceptionOrNull()
-                        if (err !is kotlinx.coroutines.CancellationException) {
-                            showToast("Download failed: ${err?.message}")
-                        }
-                    }
-                }
-        }.show()
     }
 
     private fun showContactsMenu() {
