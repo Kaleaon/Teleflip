@@ -80,6 +80,7 @@ class PasscodeLockDialogs(
 ) {
     private var tvPasscodeDots: TextView? = null
     private var tvPasscodeError: TextView? = null
+    private var btnPasscodeForgot: Button? = null
 
     fun showPasscodeUnlockScreen() {
         host.navigateToPasscode {
@@ -98,12 +99,14 @@ class PasscodeLockDialogs(
         tvPasscodeError = view.findViewById(R.id.tv_passcode_error)
 
         val btnForgot = view.findViewById<Button>(R.id.btn_passcode_forgot)
-        btnForgot.isFocusable = false
+        btnPasscodeForgot = btnForgot
         btnForgot.setOnClickListener { showForgotPasscodeDialog() }
+        btnForgot.setOnFocusChangeListener { _, _ -> updateLockScreenSoftkeys() }
 
         val canUseBiometric = PasscodeManager.canAuthenticate(activity)
         bindLockScreenKeypad(view, canUseBiometric)
         updatePasscodeDotsDisplay()
+        focusPasscodeDots()
 
         if (canUseBiometric) {
             triggerBiometricUnlock()
@@ -160,21 +163,40 @@ class PasscodeLockDialogs(
     }
 
     private fun showForgotPasscodeDialog() {
+        var confirmed = false
         PasscodeResetConfirmDialog(
             context = activity,
-            onConfirm = { host.onPasscodeReset() },
-        ).show()
+            onConfirm = {
+                confirmed = true
+                host.onPasscodeReset()
+            },
+        ).apply {
+            setOnDismissListener {
+                if (!confirmed) {
+                    focusPasscodeDots()
+                }
+            }
+            show()
+        }
     }
 
     private fun updateLockScreenSoftkeys() {
-        val centerLabel = if (getPasscodeEntry().length == passcodePinLength) "Unlock" else ""
+        val isForgotFocused = isForgotButtonFocused()
+        val centerLabel =
+            when {
+                isForgotFocused -> "Log Out"
+                getPasscodeEntry().length == passcodePinLength -> "Unlock"
+                else -> ""
+            }
         softkeyManager.update(
             left = "Forgot",
             center = centerLabel,
             right = "Clear",
             onLeft = { showForgotPasscodeDialog() },
             onCenter = {
-                if (getPasscodeEntry().length == passcodePinLength) {
+                if (isForgotButtonFocused()) {
+                    performForgotClick()
+                } else if (getPasscodeEntry().length == passcodePinLength) {
                     attemptPasscodeUnlock()
                 }
             },
@@ -200,6 +222,24 @@ class PasscodeLockDialogs(
             setPasscodeEntry(current.dropLast(1))
             updatePasscodeDotsDisplay()
         }
+    }
+
+    fun focusPasscodeDots() {
+        tvPasscodeDots?.requestFocus()
+        updateLockScreenSoftkeys()
+    }
+
+    fun focusForgotButton() {
+        btnPasscodeForgot?.requestFocus()
+        updateLockScreenSoftkeys()
+    }
+
+    fun isForgotButtonFocused(): Boolean {
+        return btnPasscodeForgot?.hasFocus() == true
+    }
+
+    fun performForgotClick() {
+        btnPasscodeForgot?.performClick()
     }
 
     fun updatePasscodeDotsDisplay() {

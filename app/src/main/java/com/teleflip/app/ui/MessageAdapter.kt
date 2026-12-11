@@ -16,7 +16,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import coil.imageLoader
 import coil.request.Disposable
@@ -909,22 +908,6 @@ class MessageAdapter(
         fun clearImage() {
             clearReactionDisposables()
             ivPhoto.setImageDrawable(null)
-        }
-    }
-
-    class MessageDiffCallback : DiffUtil.ItemCallback<MessageModel>() {
-        override fun areItemsTheSame(
-            oldItem: MessageModel,
-            newItem: MessageModel,
-        ): Boolean {
-            return oldItem.id == newItem.id
-        }
-
-        override fun areContentsTheSame(
-            oldItem: MessageModel,
-            newItem: MessageModel,
-        ): Boolean {
-            return oldItem == newItem
         }
     }
 }

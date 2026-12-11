@@ -48,6 +48,9 @@
             android:textStyle="bold"
             android:letterSpacing="0.2"
             android:accessibilityLiveRegion="polite"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@+id/btn_passcode_forgot"
             android:layout_marginBottom="4dp" />
 
         <TextView
@@ -324,8 +327,9 @@
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"
             android:background="@drawable/bg_item_selector"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@+id/tv_passcode_dots"
             android:clickable="true" />
 
     </LinearLayout>
