@@ -30,6 +30,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -131,6 +132,13 @@ sealed class AuthState {
 
     data class WaitPasswordRecoveryCode(
         val recoveryEmailPattern: String = "",
+        val errorMessage: String? = null,
+    ) : AuthState()
+
+    data class WaitRegistration(
+        val termsOfServiceText: String = "",
+        val minUserAge: Int = 0,
+        val showTermsPopup: Boolean = false,
         val errorMessage: String? = null,
     ) : AuthState()
 
@@ -545,6 +553,12 @@ class TelegramManager(
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, String>()
     val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<ForumTopicModel>>()
 
+    // Slice 5b: chatId -> user may manage topics there. Filled
+    // when forum topics load; absent means unknown, and unknown
+    // never blocks a send into a closed topic.
+    private val forumManageRightsCache =
+        java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
     private val messageEffectCache =
@@ -857,6 +871,68 @@ class TelegramManager(
     companion object {
         const val DEFAULT_CHAT_BATCH_SIZE = 10
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
+        const val PREMIUM_BOT_USERNAME = "PremiumBot"
+        private val INSUFFICIENT_STARS_ERROR_MARKERS =
+            listOf(
+                "BALANCE_TOO_LOW",
+                "INSUFFICIENT_STARS",
+                "INSUFFICIENT_BALANCE",
+                "NOT_ENOUGH_STARS",
+                "BALANCE TOO LOW",
+                "INSUFFICIENT STARS",
+                "INSUFFICIENT BALANCE",
+                "NOT ENOUGH STARS",
+            )
+
+        fun isInsufficientStarsError(errorMessage: String?): Boolean {
+            if (errorMessage.isNullOrBlank()) return false
+            val normalized = errorMessage.uppercase(java.util.Locale.US)
+            return INSUFFICIENT_STARS_ERROR_MARKERS.any { normalized.contains(it) }
+        }
+
+        fun classifyPaidMediaPaymentError(
+            result: TdApi.Object?,
+            requiredStars: Long = 0L,
+        ): PaidMediaPurchaseResult.Failure {
+            val defaultMessage = "Payment was not completed. Check your Stars balance and try again."
+            return when (result) {
+                is TdApi.Error -> {
+                    val message = result.message.orEmpty()
+                    val kind =
+                        if (isInsufficientStarsError(message)) {
+                            PaidMediaPaymentErrorKind.INSUFFICIENT_STARS
+                        } else {
+                            PaidMediaPaymentErrorKind.GENERIC
+                        }
+                    PaidMediaPurchaseResult.Failure(
+                        kind = kind,
+                        message = message.ifBlank { defaultMessage },
+                        requiredStars = requiredStars,
+                        code = result.code,
+                    )
+                }
+                is TdApi.PaymentResult -> {
+                    val kind =
+                        if (result.verificationUrl.isNotBlank()) {
+                            PaidMediaPaymentErrorKind.VERIFICATION_REQUIRED
+                        } else {
+                            PaidMediaPaymentErrorKind.GENERIC
+                        }
+                    PaidMediaPurchaseResult.Failure(
+                        kind = kind,
+                        message = defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+                }
+                else ->
+                    PaidMediaPurchaseResult.Failure(
+                        kind = PaidMediaPaymentErrorKind.GENERIC,
+                        message = defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+            }
+        }
+
         private val DEFAULT_CUSTOM_EMOJIS =
             mapOf(
                 "custom_emoji_1001" to StickerItem(fileId = 1001, emoji = "⭐", filePath = null, setName = "Custom Emoji 1001"),
@@ -910,10 +986,6 @@ class TelegramManager(
         fun getCustomEmojiFilePath(key: String): String? {
             val item = getCustomEmojiSticker(key) ?: return null
             return item.filePath?.ifBlank { null }
-        }
-
-        fun clearCustomEmojiCache() {
-            customEmojiCache.clear()
         }
     }
 
@@ -1336,6 +1408,7 @@ class TelegramManager(
         userPhoneCache.clear()
         subscriberCache.clear()
         forumTopicsCache.clear()
+        forumManageRightsCache.clear()
         messageEffectCache.clear()
         messageEffectPending.clear()
         _availableMessageEffectIds.value = emptyList()
@@ -1374,6 +1447,7 @@ class TelegramManager(
                         is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         else -> _authState.value = AuthState.Error(timeoutMsg)
                     }
                     runAutoProxyFailover()
@@ -1398,6 +1472,7 @@ class TelegramManager(
             is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = msg)
             else -> _authState.value = AuthState.WaitPhoneNumber(errorMessage = msg)
         }
         runAutoProxyFailover()
@@ -1513,6 +1588,34 @@ class TelegramManager(
         tdClient?.send(TdApi.DeleteAccount("Account reset requested from login view", ""), this)
     }
 
+    fun registerUser(
+        firstName: String,
+        lastName: String = "",
+        disableNotification: Boolean = false,
+    ) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "registerUser ignored: authorization query already in flight")
+            return
+        }
+        val validation = com.teleflip.app.model.RegistrationPolicy.validate(firstName, lastName)
+        if (validation is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Invalid) {
+            val curr = _authState.value
+            if (curr is AuthState.WaitRegistration) {
+                _authState.value = curr.copy(errorMessage = validation.message)
+            }
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        val valid = validation as com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting user registration")
+        tdClient?.send(TdApi.RegisterUser(valid.firstName, valid.lastName, disableNotification), this)
+    }
+
     internal fun createSendOptions(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
@@ -1545,6 +1648,12 @@ class TelegramManager(
 
         if (tdClient == null) {
             reportOperationError("Cannot send message: TDLib is not initialized")
+            return
+        }
+        // Slice 5b: refuse a closed-topic send before the draft
+        // is cleared, so the typed text survives the refusal.
+        forumTopicSendRefusal(chatId)?.let {
+            reportOperationError(it)
             return
         }
         saveChatDraft(chatId, "")
@@ -1602,6 +1711,10 @@ class TelegramManager(
         val client = tdClient
         if (client == null) {
             reportOperationError("Cannot send message: TDLib is not initialized")
+            return
+        }
+        forumTopicSendRefusal(request.chatId)?.let {
+            reportOperationError(it)
             return
         }
         val topicId = chatMap[request.chatId]?.activeTopicId ?: 0L
@@ -3263,6 +3376,82 @@ class TelegramManager(
         }
     }
 
+    /** Slice 5b: plain refusal for a closed active topic, or null. */
+    private fun forumTopicSendRefusal(chatId: Long): String? {
+        val topicId = chatMap[chatId]?.activeTopicId ?: 0L
+        if (topicId == 0L) return null
+        val topic = forumTopicsCache[chatId]?.firstOrNull { it.topicId == topicId }
+        return ForumTopicGatePolicy.closedSendRefusal(topic, forumManageRightsCache[chatId])
+    }
+
+    /** Slice 5b: learn whether the user may manage topics here. */
+    private fun refreshForumManageRights(chatId: Long) {
+        scope.launch {
+            try {
+                val me = sendQuery(TdApi.GetMe()) as TdApi.User
+                val self =
+                    sendQuery(
+                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
+                    ) as TdApi.ChatMember
+                forumManageRightsCache[chatId] =
+                    when (val status = self.status) {
+                        is TdApi.ChatMemberStatusCreator -> true
+                        is TdApi.ChatMemberStatusAdministrator ->
+                            status.rights.canManageTopics
+                        else -> false
+                    }
+            } catch (e: Exception) {
+                // Rights stay unknown; unknown never blocks.
+                Log.w(tag, "forum rights lookup failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Slice 5b: hide or show the General topic
+     * (ToggleGeneralForumTopicIsHidden), optimistic in the
+     * cached list with revert on error, like the pin toggle.
+     */
+    fun setGeneralTopicHidden(
+        chatId: Long,
+        hidden: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val existing = forumTopicsCache[chatId].orEmpty()
+        forumTopicsCache[chatId] =
+            existing.map {
+                if (ForumTopicGatePolicy.isGeneral(it)) it.copy(isHidden = hidden) else it
+            }
+        val client = tdClient
+        if (client == null) {
+            forumTopicsCache[chatId] = existing
+            onResult(!hidden, "TDLib is not initialized")
+            return
+        }
+        try {
+            val req =
+                TdApi.ToggleGeneralForumTopicIsHidden().apply {
+                    this.chatId = chatId
+                    this.isHidden = hidden
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult(hidden, null) }
+                } else {
+                    forumTopicsCache[chatId] = existing
+                    val errMsg =
+                        (obj as? TdApi.Error)?.message
+                            ?: "Could not change General topic visibility"
+                    scope.launch(Dispatchers.Main) { onResult(!hidden, errMsg) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "setGeneralTopicHidden failed: ${e.message}")
+            forumTopicsCache[chatId] = existing
+            onResult(!hidden, e.message)
+        }
+    }
+
     fun loadForumTopics(
         chatId: Long,
         onResult: (List<ForumTopicModel>) -> Unit,
@@ -3273,6 +3462,7 @@ class TelegramManager(
             onResult(forumTopicsCache[chatId].orEmpty())
             return
         }
+        refreshForumManageRights(chatId)
         // Page past the first 100 topics: a busy forum can hold
         // more, and the old single request silently hid the
         // rest. Capped at 10 pages so a pathological total
@@ -3313,6 +3503,8 @@ class TelegramManager(
                                 iconEmoji = "💬",
                                 isClosed = topic.info.isClosed,
                                 isPinned = topic.isPinned,
+                                isGeneral = topic.info.isGeneral,
+                                isHidden = topic.info.isHidden,
                             )
                         },
                     )
@@ -4814,6 +5006,70 @@ class TelegramManager(
         }
     }
 
+    fun openSupportChat(
+        timeoutMs: Long = 10_000L,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        if (authState.value !is AuthState.Ready) {
+            onResult(null, "Please log in first to contact Telegram Support.")
+            return
+        }
+        scope.launch {
+            try {
+                val supportUserObj =
+                    withTimeoutOrNull(timeoutMs) {
+                        sendQuery(TdApi.GetSupportUser())
+                    }
+                val supportUser = supportUserObj as? TdApi.User
+                if (supportUser == null) {
+                    val error =
+                        if (supportUserObj == null) {
+                            "Support request timed out. Please check your connection."
+                        } else {
+                            "Could not resolve Telegram Support user."
+                        }
+                    withContext(Dispatchers.Main) { onResult(null, error) }
+                    return@launch
+                }
+
+                val chatObj =
+                    withTimeoutOrNull(timeoutMs) {
+                        sendQuery(TdApi.CreatePrivateChat(supportUser.id, false))
+                    }
+                val chat = chatObj as? TdApi.Chat
+                if (chat == null) {
+                    val error =
+                        if (chatObj == null) {
+                            "Support chat request timed out. Please check your connection."
+                        } else {
+                            "Could not open Telegram Support chat."
+                        }
+                    withContext(Dispatchers.Main) { onResult(null, error) }
+                    return@launch
+                }
+
+                val cached = cacheCreatedChat(chat)
+                val fallbackTitle =
+                    "${supportUser.firstName} ${supportUser.lastName}".trim().ifBlank { "Telegram Support" }
+                val model =
+                    if (chat.title.isBlank()) {
+                        cached.copy(title = fallbackTitle)
+                    } else {
+                        cached
+                    }
+                withContext(Dispatchers.Main) { onResult(model, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not open Telegram Support")
+                }
+            }
+        }
+    }
+
     fun resolveAndCreateChat(
         query: String,
         onResult: (ChatModel?, String?) -> Unit,
@@ -5077,21 +5333,6 @@ class TelegramManager(
                     onResult?.invoke(false, e.message ?: "Speech recognition error")
                 }
             }
-        }
-    }
-
-    fun updateMessageTranscript(
-        chatId: Long,
-        messageId: Long,
-        transcriptText: String,
-    ) {
-        val currentMap = _messages.value.toMutableMap()
-        val list = (currentMap[chatId] ?: return).toMutableList()
-        val idx = list.indexOfFirst { it.id == messageId }
-        if (idx >= 0) {
-            list[idx] = list[idx].copy(transcript = transcriptText)
-            currentMap[chatId] = list
-            _messages.value = currentMap
         }
     }
 
@@ -8915,6 +9156,7 @@ class TelegramManager(
                     is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPasswordRecoveryCode -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = err.message)
                     else -> {
                         if (_authState.value !is AuthState.Ready && _authState.value !is AuthState.Initial && _authState.value !is AuthState.WaitParameters) {
                             _authState.value = AuthState.WaitPhoneNumber(errorMessage = err.message)
@@ -9026,8 +9268,15 @@ class TelegramManager(
                 _authState.value = AuthState.Initial
             }
             TdApi.AuthorizationStateWaitRegistration.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires registration (new user)")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Registration required - please sign up with official Telegram first.")
+                val waitReg = state as TdApi.AuthorizationStateWaitRegistration
+                val tos = waitReg.termsOfService
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires registration (new user)")
+                _authState.value =
+                    AuthState.WaitRegistration(
+                        termsOfServiceText = tos?.text?.text.orEmpty(),
+                        minUserAge = tos?.minUserAge ?: 0,
+                        showTermsPopup = tos?.showPopup ?: false,
+                    )
             }
             TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email address")
@@ -10150,6 +10399,25 @@ class TelegramManager(
         return false
     }
 
+    enum class PaidMediaPaymentErrorKind {
+        INSUFFICIENT_STARS,
+        QUOTE_EXPIRED,
+        VERIFICATION_REQUIRED,
+        NOT_INITIALIZED,
+        GENERIC,
+    }
+
+    sealed class PaidMediaPurchaseResult {
+        object Success : PaidMediaPurchaseResult()
+
+        data class Failure(
+            val kind: PaidMediaPaymentErrorKind,
+            val message: String,
+            val requiredStars: Long = 0L,
+            val code: Int = 0,
+        ) : PaidMediaPurchaseResult()
+    }
+
     data class PaidMediaQuote(val token: String, val chatId: Long, val messageId: Long, val stars: Long, val formId: Long, val createdAt: Long)
 
     private val paidMediaQuotes = java.util.concurrent.ConcurrentHashMap<String, PaidMediaQuote>()
@@ -10183,13 +10451,37 @@ class TelegramManager(
         quote: PaidMediaQuote,
         callback: (Boolean, String?) -> Unit,
     ) {
+        purchasePaidMediaWithResult(quote) { result ->
+            when (result) {
+                is PaidMediaPurchaseResult.Success -> callback(true, null)
+                is PaidMediaPurchaseResult.Failure -> callback(false, result.message)
+            }
+        }
+    }
+
+    fun purchasePaidMediaWithResult(
+        quote: PaidMediaQuote,
+        callback: (PaidMediaPurchaseResult) -> Unit,
+    ) {
         val client =
             tdClient ?: run {
-                callback(false, "TDLib is not initialized")
+                callback(
+                    PaidMediaPurchaseResult.Failure(
+                        kind = PaidMediaPaymentErrorKind.NOT_INITIALIZED,
+                        message = "TDLib is not initialized",
+                        requiredStars = quote.stars,
+                    ),
+                )
                 return
             }
         if (!paidMediaQuotes.remove(quote.token, quote) || SystemClock.elapsedRealtime() - quote.createdAt > 300_000) {
-            callback(false, "Payment confirmation expired. Please check the price again.")
+            callback(
+                PaidMediaPurchaseResult.Failure(
+                    kind = PaidMediaPaymentErrorKind.QUOTE_EXPIRED,
+                    message = "Payment confirmation expired. Please check the price again.",
+                    requiredStars = quote.stars,
+                ),
+            )
             return
         }
         paidMediaQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
@@ -10197,9 +10489,31 @@ class TelegramManager(
         client.send(TdApi.SendPaymentForm(TdApi.InputInvoiceMessage(quote.chatId, quote.messageId), quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
                 unlockPaidMedia(quote.chatId, quote.messageId)
-                callback(true, null)
+                callback(PaidMediaPurchaseResult.Success)
             } else {
-                callback(false, (result as? TdApi.Error)?.message ?: "Payment was not completed. Check your Stars balance and try again.")
+                val failure = classifyPaidMediaPaymentError(result, quote.stars)
+                if (failure.kind == PaidMediaPaymentErrorKind.INSUFFICIENT_STARS &&
+                    SystemClock.elapsedRealtime() - quote.createdAt <= 300_000
+                ) {
+                    // Preserve the active quote when balance is too low so the user can retry after topping up.
+                    paidMediaQuotes[quote.token] = quote
+                }
+                callback(failure)
+            }
+        }
+    }
+
+    fun openPremiumBotChat(onResult: (ChatModel?, String?) -> Unit) {
+        val client =
+            tdClient ?: run {
+                onResult(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.SearchPublicChat(PREMIUM_BOT_USERNAME)) { result ->
+            when (result) {
+                is TdApi.Chat -> onResult(cacheCreatedChat(result), null)
+                is TdApi.Error -> onResult(null, result.message.ifBlank { "Could not open @$PREMIUM_BOT_USERNAME" })
+                else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
             }
         }
     }
@@ -10869,22 +11183,30 @@ class TelegramManager(
             )
 
             var bestProxy: ProxyItem? = null
+            var bestIndex = -1
             var bestPing: Long = Long.MAX_VALUE
 
             for ((index, proxy) in storedProxies.withIndex()) {
                 _failoverStatus.value = "Benchmarking proxy ${index + 1}/${storedProxies.size} (${proxy.server}:${proxy.port})..."
                 val ping = pingProxy(proxy, timeoutMs = 2500L)
                 if (ping != null) {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = ${ping}ms")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = ${ping}ms",
+                    )
                     if (ping < bestPing) {
                         bestPing = ping
                         bestProxy = proxy
+                        bestIndex = index
                     }
                     if (bestPing < 300L) {
                         break
                     }
                 } else {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = Failed")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = Failed",
+                    )
                 }
             }
 
@@ -10893,7 +11215,7 @@ class TelegramManager(
                 _failoverStatus.value = "🟢 Auto-selected Proxy: ${bestProxy.server}:${bestProxy.port} (${pingMs}ms)"
                 com.teleflip.app.report.AdbReporter.reportInfo(
                     tag,
-                    "Selected best proxy: ${bestProxy.server}:${bestProxy.port} with latency ${pingMs}ms",
+                    "Selected best proxy: #${bestIndex + 1} (${bestProxy.type}) with latency ${pingMs}ms",
                 )
 
                 try {

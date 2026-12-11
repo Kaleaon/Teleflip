@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
@@ -17,10 +19,12 @@ import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.MessageSearchResultAdapter
 import com.teleflip.app.ui.SearchDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -596,5 +600,213 @@ class SearchDialogTest {
 
         tvRight.performClick()
         assertFalse("Clicking right softkey view should dismiss dialog", dialog.isShowing)
+    }
+
+    private fun sampleMessageResults(
+        count: Int,
+        startId: Long = 1L,
+    ): List<MessageSearchResult> =
+        (0 until count).map { idx ->
+            MessageSearchResult(
+                messageId = startId + idx,
+                chatId = 10L,
+                chatTitle = "Test Chat",
+                senderName = "Alice",
+                text = "Sample message #${startId + idx}",
+                time = "12:0$idx",
+            )
+        }
+
+    @Test
+    fun testMessageSearchResultAdapterLoadingFooterToggle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val adapter = MessageSearchResultAdapter(onItemClick = {})
+        adapter.submitList(sampleMessageResults(2))
+
+        assertFalse(adapter.isLoadingMore)
+        assertEquals(2, adapter.itemCount)
+        assertEquals(MessageSearchResultAdapter.VIEW_TYPE_ITEM, adapter.getItemViewType(0))
+        assertEquals(MessageSearchResultAdapter.VIEW_TYPE_ITEM, adapter.getItemViewType(1))
+
+        adapter.setLoadingMore(true)
+        assertTrue(adapter.isLoadingMore)
+        assertEquals(3, adapter.itemCount)
+        assertEquals(MessageSearchResultAdapter.VIEW_TYPE_LOADING, adapter.getItemViewType(2))
+        assertNull(adapter.getItemAt(2))
+
+        // Repeated calls must not add duplicate loading footers
+        adapter.setLoadingMore(true)
+        assertEquals(3, adapter.itemCount)
+
+        val parent = FrameLayout(context)
+        val footerHolder = adapter.onCreateViewHolder(parent, MessageSearchResultAdapter.VIEW_TYPE_LOADING)
+        assertTrue(footerHolder is MessageSearchResultAdapter.LoadingViewHolder)
+        assertNotNull(footerHolder.itemView.findViewById<ProgressBar>(R.id.progress_search_loading_more))
+        adapter.onBindViewHolder(footerHolder, 2)
+        adapter.onViewRecycled(footerHolder)
+
+        adapter.setLoadingMore(false)
+        assertFalse(adapter.isLoadingMore)
+        assertEquals(2, adapter.itemCount)
+
+        // submitList resets any active loading footer
+        adapter.setLoadingMore(true)
+        assertTrue(adapter.isLoadingMore)
+        adapter.submitList(sampleMessageResults(1, startId = 100L))
+        assertFalse(adapter.isLoadingMore)
+        assertEquals(1, adapter.itemCount)
+    }
+
+    private fun layoutSearchRecyclerView(dialog: SearchDialog): RecyclerView {
+        val rvResults = dialog.findViewById<RecyclerView>(R.id.rv_search_results)
+        rvResults.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        rvResults.layout(0, 0, 320, 480)
+        return rvResults
+    }
+
+    private fun triggerDpadDown(
+        dialog: SearchDialog,
+        times: Int,
+    ) {
+        val dpadDown = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0)
+        repeat(times) { dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, dpadDown) }
+    }
+
+    @Test
+    fun testMessagePaginationTogglesLoadingFooterOnSuccessAndFailure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+
+        var page2Callback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
+        var page3Callback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
+        var page2CallCount = 0
+
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            val offset = invocation.getArgument(1) as String
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
+            when (offset) {
+                "" -> cb(10, sampleMessageResults(5, startId = 1L), "page2")
+                "page2" -> {
+                    page2CallCount++
+                    page2Callback = cb
+                }
+                "page3" -> page3Callback = cb
+            }
+            null
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val rvResults = layoutSearchRecyclerView(dialog)
+        input.setText("dinner")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        rvResults.layout(0, 0, 320, 480)
+
+        val adapter = rvResults.adapter as MessageSearchResultAdapter
+        assertFalse(adapter.isLoadingMore)
+        assertEquals(5, adapter.itemCount)
+
+        // Navigate down via D-pad (input -> filter bar -> item 0 -> item 1 -> item 2) to trigger pagination
+        triggerDpadDown(dialog, 4)
+
+        assertEquals("Pagination should fire once", 1, page2CallCount)
+        assertNotNull("Page 2 callback should be pending", page2Callback)
+        assertTrue("Footer should be shown while loading page 2", adapter.isLoadingMore)
+        assertEquals(6, adapter.itemCount)
+        assertEquals(MessageSearchResultAdapter.VIEW_TYPE_LOADING, adapter.getItemViewType(5))
+
+        // Rapid D-pad down while loading must not create duplicate footers or duplicate requests
+        triggerDpadDown(dialog, 1)
+        assertEquals("Duplicate pagination request should be suppressed", 1, page2CallCount)
+        assertEquals(6, adapter.itemCount)
+
+        // Deliver page 2 results
+        page2Callback?.invoke(10, sampleMessageResults(2, startId = 6L), "page3")
+        assertFalse("Footer should hide after page 2 arrives", adapter.isLoadingMore)
+        assertEquals(7, adapter.itemCount)
+        assertEquals(MessageSearchResultAdapter.VIEW_TYPE_ITEM, adapter.getItemViewType(6))
+
+        // Trigger page 3 and simulate failure (empty results + empty nextOffset)
+        rvResults.layout(0, 0, 320, 480)
+        triggerDpadDown(dialog, 1)
+        assertNotNull("Page 3 callback should be pending", page3Callback)
+        assertTrue("Footer should be shown while loading page 3", adapter.isLoadingMore)
+        assertEquals(8, adapter.itemCount)
+
+        page3Callback?.invoke(0, emptyList(), "")
+        assertFalse("Footer should hide when pagination fails or returns empty", adapter.isLoadingMore)
+        assertEquals(7, adapter.itemCount)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testChangingSearchTextAndSwitchingTabsClearsLoadingFooter() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+
+        var pendingPaginationCallback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            val offset = invocation.getArgument(1) as String
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
+            if (offset.isEmpty()) cb(10, sampleMessageResults(5, startId = 1L), "page2") else pendingPaginationCallback = cb
+            null
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
+
+        val emptyChatsAnswer: (org.mockito.invocation.InvocationOnMock) -> Unit = { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+        }
+        doAnswer(emptyChatsAnswer).`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer(emptyChatsAnswer).`when`(tm).searchPublicChats(anyString(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val rvResults = layoutSearchRecyclerView(dialog)
+        input.setText("dinner")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        rvResults.layout(0, 0, 320, 480)
+
+        val adapter = rvResults.adapter as MessageSearchResultAdapter
+        triggerDpadDown(dialog, 4)
+        assertTrue("Footer should be active before tab switch", adapter.isLoadingMore)
+
+        // Switching tabs must immediately reset loading footer
+        dialog.selectTab(SearchDialog.SearchTab.CHATS)
+        assertFalse("Switching tabs should reset isLoadingMore", adapter.isLoadingMore)
+        assertEquals(5, adapter.itemCount)
+
+        // Stale pagination response after tab switch must be ignored
+        pendingPaginationCallback?.invoke(10, sampleMessageResults(2, startId = 20L), "")
+        assertFalse(adapter.isLoadingMore)
+        assertEquals(5, adapter.itemCount)
+
+        // Switch back to MESSAGES, trigger pagination again, then change search text
+        dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+        layoutSearchRecyclerView(dialog)
+        input.requestFocus()
+        triggerDpadDown(dialog, 4)
+        assertTrue("Footer should be active before query change", adapter.isLoadingMore)
+
+        input.setText("lunch")
+        assertFalse("Changing search text should immediately reset isLoadingMore", adapter.isLoadingMore)
+
+        dialog.dismiss()
     }
 }

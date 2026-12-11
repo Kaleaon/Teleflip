@@ -28,6 +28,10 @@ package com.teleflip.app.report
  * - `Authorization:` headers (the whole value, including a
  *   `Bearer <token>`), and bare `Bearer <token>` occurrences.
  * - E.164 phone numbers (`+` followed by 7–15 digits).
+ * - Proxy endpoints in the failover log phrasing (`Proxy benchmark:
+ *   host:port`, `Selected best proxy: host:port`) — a user's private
+ *   MTProto/SOCKS5 host is config worth keeping out of reports even
+ *   though the call sites no longer log it (SEC-01/02 residual).
  *
  * What is deliberately NOT stripped: bare numbers (chat/message ids,
  * timestamps, versions), bare hex strings (commit shas in a stack
@@ -105,6 +109,14 @@ object ReportRedactor {
     private val PHONE_REGEX = Regex("""\+\d{7,15}""")
 
     /**
+     * Proxy endpoint after the failover log labels: `host:port` where
+     * host is a hostname or IPv4 literal. Anchored to the label so
+     * ordinary `word:1234` text (times, ratios) passes through.
+     */
+    private val PROXY_ENDPOINT_REGEX =
+        Regex("""(?i)((?:proxy benchmark|selected best proxy):\s*)[A-Za-z0-9._-]+:\d{1,5}""")
+
+    /**
      * True when [key] names a secret: any `-`/`_` segment is a
      * sensitive key (`csrf_token`, `phone_number`), or the joined
      * key ends with a sensitive suffix (`apiId`, `api_hash`,
@@ -143,6 +155,7 @@ object ReportRedactor {
             out = AUTHORIZATION_REGEX.replace(out) { match -> match.groupValues[1] + REDACTED }
             out = BEARER_REGEX.replace(out) { match -> match.groupValues[1] + REDACTED }
             out = PHONE_REGEX.replace(out, "+$REDACTED")
+            out = PROXY_ENDPOINT_REGEX.replace(out) { match -> match.groupValues[1] + REDACTED }
             out
         } catch (_: Exception) {
             text

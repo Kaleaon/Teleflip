@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface"
+    android:padding="12dp">
+
+    <com.teleflip.app.ui.SectionHeaderView
+        android:id="@+id/tv_faq_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Telegram FAQ"
+        android:textColor="?attr/tfFocusGold"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:paddingBottom="4dp" />
+
+    <TextView
+        android:id="@+id/tv_faq_category"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="1/5 • General &amp; Support"
+        android:textColor="?attr/tfAccent"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingBottom="2dp" />
+
+    <TextView
+        android:id="@+id/tv_faq_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="▲/▼ Scroll • ◄/► Category • 1–5 Jump • RSK: Close"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:paddingBottom="6dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider"
+        android:layout_marginBottom="6dp" />
+
+    <ScrollView
+        android:id="@+id/scroll_faq"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:focusable="true"
+        android:focusableInTouchMode="true">
+
+        <TextView
+            android:id="@+id/tv_faq_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Loading FAQ..."
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="14sp"
+            android:padding="4dp" />
+
+    </ScrollView>
+
+    <Button
+        android:id="@+id/btn_close_faq"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:text="Close (or Press Back)"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_button_selector"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

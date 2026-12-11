@@ -363,6 +363,7 @@ class SearchDialog(
 
     private fun triggerImmediateSearch() {
         searchJob?.cancel()
+        resetMessagePaginationState()
         val requestId = ++searchSequence
         performSearch(currentQuery.trim(), requestId)
     }
@@ -383,6 +384,7 @@ class SearchDialog(
 
     private fun onQueryChanged(query: String) {
         searchJob?.cancel()
+        resetMessagePaginationState()
         val requestId = ++searchSequence
         val trimmed = query.trim()
 
@@ -510,27 +512,42 @@ class SearchDialog(
         isMessageLoading = true
         messageNextOffset = ""
         chatNextFromMessageId = 0L
+        messageSearchAdapter?.setLoadingMore(false)
+        dispatchMessageSearch(trimmed, offset = "", fromMessageId = 0L, limit = 20, requestId = requestId) { results ->
+            finishMessageSearch(trimmed, results)
+        }
+    }
 
+    private fun dispatchMessageSearch(
+        trimmed: String,
+        offset: String,
+        fromMessageId: Long,
+        limit: Int,
+        requestId: Long,
+        onResults: (List<MessageSearchResult>) -> Unit,
+    ) {
         val chat = scopedChat
         if (chat != null) {
-            val params = buildChatSearchParams(chat.id, trimmed, fromMessageId = 0L, limit = 20)
+            val params = buildChatSearchParams(chat.id, trimmed, fromMessageId, limit)
             telegramManager.searchChatMessagesFiltered(params) { _, results, nextFromId ->
-                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChatMessagesFiltered
-                chatNextFromMessageId = nextFromId
-                finishMessageSearch(trimmed, results)
+                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
+                    chatNextFromMessageId = nextFromId
+                    onResults(results)
+                }
             }
         } else {
             telegramManager.searchMessages(
                 query = trimmed,
-                offset = "",
-                limit = 20,
+                offset = offset,
+                limit = limit,
                 attachmentFilter = currentAttachmentFilter,
                 minDate = currentDateBounds.minDateSec,
                 maxDate = currentDateBounds.maxDateSec,
             ) { _, results, nextOffset ->
-                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
-                messageNextOffset = nextOffset
-                finishMessageSearch(trimmed, results)
+                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
+                    messageNextOffset = nextOffset
+                    onResults(results)
+                }
             }
         }
     }
@@ -592,6 +609,13 @@ class SearchDialog(
         }
     }
 
+    private fun resetMessagePaginationState() {
+        isMessageLoading = false
+        messageNextOffset = ""
+        chatNextFromMessageId = 0L
+        messageSearchAdapter?.setLoadingMore(false)
+    }
+
     internal fun loadMoreMessageResults() {
         val currentCount = messageSearchAdapter?.itemCount ?: 0
         val trimmed = currentQuery.trim()
@@ -600,35 +624,20 @@ class SearchDialog(
         isMessageLoading = true
         val limitToFetch = (maxResultsLimit - currentCount).coerceAtMost(20)
         val requestId = searchSequence
-        val onPage: (List<MessageSearchResult>) -> Unit = { results ->
-            isMessageLoading = false
-            val remaining = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
-            if (remaining > 0 && results.isNotEmpty()) messageSearchAdapter?.addMoreItems(results.take(remaining))
-        }
-
-        val chat = scopedChat
-        if (chat != null) {
-            val params = buildChatSearchParams(chat.id, trimmed, chatNextFromMessageId, limitToFetch)
-            telegramManager.searchChatMessagesFiltered(params) { _, results, nextFromId ->
-                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
-                    chatNextFromMessageId = nextFromId
-                    onPage(results)
+        if (rvResults.isComputingLayout) {
+            rvResults.post {
+                if (isMessageLoading && requestId == searchSequence) {
+                    messageSearchAdapter?.setLoadingMore(true)
                 }
             }
         } else {
-            telegramManager.searchMessages(
-                query = trimmed,
-                offset = messageNextOffset,
-                limit = limitToFetch,
-                attachmentFilter = currentAttachmentFilter,
-                minDate = currentDateBounds.minDateSec,
-                maxDate = currentDateBounds.maxDateSec,
-            ) { _, results, nextOffset ->
-                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
-                    messageNextOffset = nextOffset
-                    onPage(results)
-                }
-            }
+            messageSearchAdapter?.setLoadingMore(true)
+        }
+        dispatchMessageSearch(trimmed, messageNextOffset, chatNextFromMessageId, limitToFetch, requestId) { results ->
+            isMessageLoading = false
+            messageSearchAdapter?.setLoadingMore(false)
+            val remaining = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
+            if (remaining > 0 && results.isNotEmpty()) messageSearchAdapter?.addMoreItems(results.take(remaining))
         }
     }
 

@@ -14,47 +14,87 @@ class MessageSearchResultAdapter(
     private val onItemClick: (MessageSearchResult) -> Unit,
     private val onSearchResultAccessibilityAction: ((actionId: Int, result: MessageSearchResult) -> Boolean)? = null,
     private val isChatScoped: Boolean = false,
-) : RecyclerView.Adapter<MessageSearchResultAdapter.ViewHolder>() {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    companion object {
+        const val VIEW_TYPE_ITEM = 0
+        const val VIEW_TYPE_LOADING = 1
+    }
+
     private val items = mutableListOf<MessageSearchResult>()
 
+    var isLoadingMore: Boolean = false
+        private set
+
     fun submitList(newItems: List<MessageSearchResult>) {
+        isLoadingMore = false
         items.clear()
         items.addAll(newItems)
         notifyDataSetChanged()
     }
 
     fun addMoreItems(moreItems: List<MessageSearchResult>) {
+        if (moreItems.isEmpty()) return
         val start = items.size
         items.addAll(moreItems)
         notifyItemRangeInserted(start, moreItems.size)
+    }
+
+    fun setLoadingMore(show: Boolean) {
+        if (isLoadingMore == show) return
+        if (show) {
+            isLoadingMore = true
+            notifyItemInserted(items.size)
+        } else {
+            isLoadingMore = false
+            notifyItemRemoved(items.size)
+        }
     }
 
     fun getItemAt(position: Int): MessageSearchResult? {
         return items.getOrNull(position)
     }
 
+    override fun getItemViewType(position: Int): Int {
+        return if (isLoadingMore && position == items.size) {
+            VIEW_TYPE_LOADING
+        } else {
+            VIEW_TYPE_ITEM
+        }
+    }
+
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int,
-    ): ViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.view_search_message_item, parent, false)
-        return ViewHolder(view)
+    ): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == VIEW_TYPE_LOADING) {
+            val view = inflater.inflate(R.layout.item_search_message_loading, parent, false)
+            LoadingViewHolder(view)
+        } else {
+            val view = inflater.inflate(R.layout.view_search_message_item, parent, false)
+            ViewHolder(view)
+        }
     }
 
     override fun onBindViewHolder(
-        holder: ViewHolder,
+        holder: RecyclerView.ViewHolder,
         position: Int,
     ) {
-        val item = items[position]
-        holder.bind(item)
+        if (holder is ViewHolder && position < items.size) {
+            holder.bind(items[position])
+        }
     }
 
-    override fun onViewRecycled(holder: ViewHolder) {
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
-        AccessibilityActionManager.clearActions(holder.itemView)
+        if (holder is ViewHolder) {
+            AccessibilityActionManager.clearActions(holder.itemView)
+        }
     }
 
-    override fun getItemCount(): Int = items.size
+    override fun getItemCount(): Int = items.size + if (isLoadingMore) 1 else 0
+
+    class LoadingViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvTitle: TextView = itemView.findViewById(R.id.tv_search_chat_title)
