@@ -5005,6 +5005,70 @@ class TelegramManager(
         }
     }
 
+    fun openSupportChat(
+        timeoutMs: Long = 10_000L,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        if (authState.value !is AuthState.Ready) {
+            onResult(null, "Please log in first to contact Telegram Support.")
+            return
+        }
+        scope.launch {
+            try {
+                val supportUserObj =
+                    withTimeoutOrNull(timeoutMs) {
+                        sendQuery(TdApi.GetSupportUser())
+                    }
+                val supportUser = supportUserObj as? TdApi.User
+                if (supportUser == null) {
+                    val error =
+                        if (supportUserObj == null) {
+                            "Support request timed out. Please check your connection."
+                        } else {
+                            "Could not resolve Telegram Support user."
+                        }
+                    withContext(Dispatchers.Main) { onResult(null, error) }
+                    return@launch
+                }
+
+                val chatObj =
+                    withTimeoutOrNull(timeoutMs) {
+                        sendQuery(TdApi.CreatePrivateChat(supportUser.id, false))
+                    }
+                val chat = chatObj as? TdApi.Chat
+                if (chat == null) {
+                    val error =
+                        if (chatObj == null) {
+                            "Support chat request timed out. Please check your connection."
+                        } else {
+                            "Could not open Telegram Support chat."
+                        }
+                    withContext(Dispatchers.Main) { onResult(null, error) }
+                    return@launch
+                }
+
+                val cached = cacheCreatedChat(chat)
+                val fallbackTitle =
+                    "${supportUser.firstName} ${supportUser.lastName}".trim().ifBlank { "Telegram Support" }
+                val model =
+                    if (chat.title.isBlank()) {
+                        cached.copy(title = fallbackTitle)
+                    } else {
+                        cached
+                    }
+                withContext(Dispatchers.Main) { onResult(model, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not open Telegram Support")
+                }
+            }
+        }
+    }
+
     fun resolveAndCreateChat(
         query: String,
         onResult: (ChatModel?, String?) -> Unit,

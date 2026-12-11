@@ -495,6 +495,43 @@
             android:nextFocusUp="@id/btn_restore_session"
             android:nextFocusDown="@id/btn_send_bug_reports"
             android:layout_marginBottom="14dp" />
+
+        <!-- Help & Support Section -->
+        <com.teleflip.app.ui.SectionHeaderView
+            android:id="@+id/tv_settings_help_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Help &amp; Support"
+            android:textColor="?attr/tfAccent"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp" />
+
+        <!-- Ask a Question (Official Telegram Volunteer Support) -->
+        <Button
+            android:id="@+id/btn_ask_question"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="💬 Ask a Question"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
+        <!-- In-App Telegram FAQ -->
+        <Button
+            android:id="@+id/btn_telegram_faq"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="❓ Telegram FAQ"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Send Bug Reports Button (queue item 6: mail-composer send) -->
         <Button
             android:id="@+id/btn_send_bug_reports"
