@@ -169,6 +169,7 @@ import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.SearchInChatDialog
 import com.teleflip.app.ui.SessionBackupDialogs
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SoftkeyManager
@@ -6539,57 +6540,34 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSearchInChatDialog(chat: ChatModel) {
         commitActiveInputEngines()
-        val container =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 20)
-            }
-        val etSearch =
-            EditText(this).apply {
-                hint = "Search text in this chat..."
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        container.addView(etSearch)
-
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("🔍 Search in ${chat.title}")
-            .setView(container)
-            .setPositiveButton("Search") { dialog, _ ->
-                dialog.dismiss()
-                val query = etSearch.text.toString().trim()
-                if (query.isNotEmpty()) {
-                    telegramManager.searchChatMessages(chat.id, query) { results ->
-                        if (results.isEmpty()) {
-                            showToast("No messages found matching \"$query\"")
-                        } else {
-                            val options =
-                                results.mapIndexed { idx, res ->
-                                    val snippet = if (res.text.length > 50) "${res.text.take(50)}..." else res.text
-                                    MenuOption(idx + 1, "[${res.time}] ${res.senderName}: $snippet") {
-                                        val pos = messageAdapter?.getPositionForMessageId(res.messageId) ?: -1
-                                        if (pos != -1) {
-                                            rvMessages?.scrollToPosition(pos)
-                                            rvMessages?.post {
-                                                rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                                            }
-                                        } else {
-                                            showToast("Jumped to message #${res.messageId}")
-                                        }
+        SearchInChatDialog(
+            context = this,
+            chatTitle = chat.title,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+        ) { query ->
+            telegramManager.searchChatMessages(chat.id, query) { results ->
+                if (results.isEmpty()) {
+                    showToast("No messages found matching \"$query\"")
+                } else {
+                    val options =
+                        results.mapIndexed { idx, res ->
+                            val snippet = if (res.text.length > 50) "${res.text.take(50)}..." else res.text
+                            MenuOption(idx + 1, "[${res.time}] ${res.senderName}: $snippet") {
+                                val pos = messageAdapter?.getPositionForMessageId(res.messageId) ?: -1
+                                if (pos != -1) {
+                                    rvMessages?.scrollToPosition(pos)
+                                    rvMessages?.post {
+                                        rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
                                     }
+                                } else {
+                                    showToast("Jumped to message #${res.messageId}")
                                 }
-                            OptionsMenuDialog(this@MainActivity, "Results for \"$query\" (${results.size})", options).show()
+                            }
                         }
-                    }
+                    OptionsMenuDialog(this@MainActivity, "Results for \"$query\" (${results.size})", options).show()
                 }
             }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-
-        etSearch.post { etSearch.requestFocus() }
+        }.show()
     }
 
     private fun showClearChatHistoryDialog(chat: ChatModel) {
