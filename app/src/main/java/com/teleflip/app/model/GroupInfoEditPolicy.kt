@@ -1,8 +1,8 @@
 package com.teleflip.app.model
 
 /**
- * Group/channel info editing (parity queue C1, slice 1: title and
- * description; photo and member permissions are later slices).
+ * Group/channel info editing (parity queue C1: slice 1 title and
+ * description, slice 2 chat photo; member permissions later).
  *
  * TDLib `SetChatTitle` / `SetChatDescription` need the change-info
  * right: the creator always has it, an administrator needs
@@ -26,6 +26,7 @@ object GroupInfoEditPolicy {
         val title: String,
         val description: String,
         val canEdit: Boolean,
+        val hasPhoto: Boolean = false,
     )
 
     fun canEdit(
@@ -45,6 +46,9 @@ object GroupInfoEditPolicy {
 
     /** Trimmed description (empty clears it), or null when too long. */
     fun cleanDescription(raw: String): String? = raw.trim().takeIf { it.length <= MAX_DESCRIPTION_LENGTH }
+
+    /** Photo row: setting a first photo reads differently from replacing one. */
+    fun photoMenuLabel(hasPhoto: Boolean): String = if (hasPhoto) "🖼️ Change Photo..." else "🖼️ Set Photo..."
 
     /** Attach-menu row naming the chat kind Joe is looking at. */
     fun menuLabel(isChannel: Boolean): String = if (isChannel) "✏️ Edit Channel Info..." else "✏️ Edit Group Info..."

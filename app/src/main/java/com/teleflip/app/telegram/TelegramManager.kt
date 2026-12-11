@@ -3611,6 +3611,7 @@ class TelegramManager(
                     adminCanChangeInfo = adminCanChangeInfo,
                     memberCanChangeInfo = chat.permissions?.canChangeInfo == true,
                 ),
+            hasPhoto = chat.photo != null,
         )
     }
 
@@ -3664,6 +3665,62 @@ class TelegramManager(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, e.message ?: "Could not change the description")
+                }
+            }
+        }
+    }
+
+    /**
+     * C1 slice 2: set the group/channel photo from a local file
+     * (already copied into the cache by the picker route). The
+     * change-info right is re-checked before sending, same as
+     * title/description; UpdateChatPhoto refreshes the avatar.
+     */
+    fun updateGroupPhoto(
+        chatId: Long,
+        filePath: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val file = java.io.File(filePath)
+        if (!file.isFile || file.length() == 0L) {
+            onResult(false, "That photo file could not be read")
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canEdit) {
+                    error("You need the Change info permission to edit this chat")
+                }
+                sendQuery(
+                    TdApi.SetChatPhoto(
+                        chatId,
+                        TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(filePath)),
+                    ),
+                )
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change the photo")
+                }
+            }
+        }
+    }
+
+    /** C1 slice 2: remove the group/channel photo (null photo deletes it). */
+    fun removeGroupPhoto(
+        chatId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canEdit) {
+                    error("You need the Change info permission to edit this chat")
+                }
+                sendQuery(TdApi.SetChatPhoto(chatId, null))
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not remove the photo")
                 }
             }
         }

@@ -73,6 +73,21 @@ class GroupInfoEditPolicyTest {
     }
 
     @Test
+    fun photoLabelDistinguishesSetFromChange() {
+        assertEquals(
+            "🖼️ Set Photo...",
+            GroupInfoEditPolicy.photoMenuLabel(hasPhoto = false),
+        )
+        assertEquals(
+            "🖼️ Change Photo...",
+            GroupInfoEditPolicy.photoMenuLabel(hasPhoto = true),
+        )
+        assertFalse(
+            GroupInfoEditPolicy.Info("T", "", canEdit = true).hasPhoto,
+        )
+    }
+
+    @Test
     fun menuLabelNamesTheChatKind() {
         assertEquals("✏️ Edit Group Info...", GroupInfoEditPolicy.menuLabel(isChannel = false))
         assertEquals("✏️ Edit Channel Info...", GroupInfoEditPolicy.menuLabel(isChannel = true))

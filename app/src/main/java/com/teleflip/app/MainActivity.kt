@@ -380,6 +380,15 @@ class MainActivity : AppCompatActivity() {
             handleStoryPickerResult(result)
         }
 
+    // C1 slice 2: group/channel photo picker. The target chat is
+    // held here because the edit menu is not the active chat flow.
+    private var pendingGroupPhotoChatId: Long = 0L
+
+    private val groupPhotoPickerLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            handleGroupPhotoPickerResult(result)
+        }
+
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             receivePhotoAlbum(result.resultCode, result.data)
@@ -2350,6 +2359,43 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             showToast("Failed to load story file: ${e.message}", isError = true)
+        }
+    }
+
+    /**
+     * Copy the picked group/channel photo into the cache (same SAF
+     * route as attach/story, no storage permission), then hand the
+     * local file to SetChatPhoto via TelegramManager.
+     */
+    private fun handleGroupPhotoPickerResult(result: ActivityResult) {
+        val chatId = pendingGroupPhotoChatId
+        pendingGroupPhotoChatId = 0L
+        if (result.resultCode != RESULT_OK || result.data?.data == null || chatId == 0L) return
+        val uri = result.data?.data ?: return
+        try {
+            takePickerUriPermission(uri)
+            val tempFile =
+                File(
+                    StorageManager.getCacheDirectory(this),
+                    "group_photo_${System.currentTimeMillis()}.jpg",
+                )
+            contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) {
+                showToast("Changing photo…")
+                telegramManager.updateGroupPhoto(chatId, tempFile.absolutePath) { ok, err ->
+                    if (ok) {
+                        showToast("Photo updated")
+                    } else {
+                        showToast(err ?: "Could not change the photo", true)
+                    }
+                }
+            } else {
+                showToast("Could not read that file", true)
+            }
+        } catch (e: Exception) {
+            showToast("Failed to load photo: ${e.message}", true)
         }
     }
 
@@ -5277,7 +5323,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 else -> {
                     val options =
-                        listOf(
+                        mutableListOf(
                             MenuOption(1, "✏️ Edit Title") {
                                 com.teleflip.app.ui.KeypadTextDialog(
                                     this,
@@ -5314,7 +5360,32 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }.show()
                             },
+                            MenuOption(3, GroupInfoEditPolicy.photoMenuLabel(info.hasPhoto)) {
+                                pendingGroupPhotoChatId = chat.id
+                                try {
+                                    groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
+                                } catch (e: Exception) {
+                                    pendingGroupPhotoChatId = 0L
+                                    showToast(
+                                        "System file picker unavailable on this device",
+                                        true,
+                                    )
+                                }
+                            },
                         )
+                    if (info.hasPhoto) {
+                        options.add(
+                            MenuOption(4, "🗑️ Remove Photo") {
+                                telegramManager.removeGroupPhoto(chat.id) { ok, err ->
+                                    if (ok) {
+                                        showToast("Photo removed")
+                                    } else {
+                                        showToast(err ?: "Could not remove the photo", true)
+                                    }
+                                }
+                            },
+                        )
+                    }
                     OptionsMenuDialog(this, "Edit Info: ${info.title}", options).show()
                 }
             }
