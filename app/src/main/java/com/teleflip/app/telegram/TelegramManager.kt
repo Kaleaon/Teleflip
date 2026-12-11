@@ -466,23 +466,30 @@ class TelegramManager(
         }
     }
 
-    val features =
-        TelegramFeatures { request, done ->
-            val client = tdClient
-            if (client == null) {
-                done(TdApi.Error(-1, "TDLib is not connected"))
-            } else {
-                if (request is TdApi.SendMessage) {
-                    val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                    if (topic != 0L && request.topicId == null) request.topicId = TdApi.MessageTopicForum(topic.toInt())
-                }
-                if (request is TdApi.SendMessageAlbum && request.topicId == null) {
-                    val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                    if (topic != 0L) request.topicId = TdApi.MessageTopicForum(topic.toInt())
-                }
-                client.send(request) { done(it) }
+    val features = TelegramFeatures(::sendFeatureRequest)
+
+    // C10 advanced bot buttons, own holder (TooManyFunctions).
+    val botButtons = BotButtonFeatures(::sendFeatureRequest)
+
+    private fun sendFeatureRequest(
+        request: TdApi.Function<*>,
+        done: (TdApi.Object) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            done(TdApi.Error(-1, "TDLib is not connected"))
+        } else {
+            if (request is TdApi.SendMessage) {
+                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
+                if (topic != 0L && request.topicId == null) request.topicId = TdApi.MessageTopicForum(topic.toInt())
             }
+            if (request is TdApi.SendMessageAlbum && request.topicId == null) {
+                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
+                if (topic != 0L) request.topicId = TdApi.MessageTopicForum(topic.toInt())
+            }
+            client.send(request) { done(it) }
         }
+    }
 
     fun featureChat(chat: TdApi.Chat): ChatModel = cacheCreatedChat(chat)
 

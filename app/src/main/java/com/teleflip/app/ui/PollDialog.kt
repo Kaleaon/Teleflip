@@ -16,6 +16,9 @@ import com.teleflip.app.input.KeypadInputEngine
 class PollDialog(
     context: Context,
     private val timeoutMs: Long = 500L,
+    // C10 request-poll buttons: true forces a quiz, false forces
+    // a regular poll, null lets the user toggle as before.
+    private val forcedQuiz: Boolean? = null,
     private val onCreatePoll: (
         question: String,
         options: List<String>,
@@ -40,7 +43,7 @@ class PollDialog(
 
     private val engines = mutableMapOf<Int, KeypadInputEngine>()
     private var isAnonymous = true
-    private var isQuiz = false
+    private var isQuiz = forcedQuiz ?: false
     private var correctOptionIndex = 0
     private var allowsMultipleAnswers = false
     private var currentStep = 1
@@ -112,7 +115,14 @@ class PollDialog(
             btnAnon.text = if (isAnonymous) "☑ Anonymous Voting: ON" else "☐ Anonymous Voting: OFF"
         }
 
+        if (forcedQuiz != null) {
+            btnModeToggle?.text =
+                if (isQuiz) "Poll Type: 💡 Trivia Quiz (bot request)" else "Poll Type: 📊 Regular Survey (bot request)"
+            btnModeToggle?.isEnabled = false
+            btnModeToggle?.isFocusable = false
+        }
         btnModeToggle?.setOnClickListener {
+            if (forcedQuiz != null) return@setOnClickListener
             isQuiz = !isQuiz
             btnModeToggle.text = if (isQuiz) "Poll Type: 💡 Trivia Quiz" else "Poll Type: 📊 Regular Survey"
             updateStepViews()
@@ -150,7 +160,13 @@ class PollDialog(
             clearDialogError()
             currentStep = 2
             updateStepViews()
-            findViewById<Button>(R.id.btn_poll_mode_toggle)?.requestFocus()
+            if (forcedQuiz == null) {
+                findViewById<Button>(R.id.btn_poll_mode_toggle)?.requestFocus()
+            } else if (isQuiz) {
+                findViewById<Button>(R.id.btn_poll_correct_choice)?.requestFocus()
+            } else {
+                findViewById<Button>(R.id.btn_poll_multiple_answers_toggle)?.requestFocus()
+            }
         }
     }
 
@@ -288,6 +304,13 @@ class PollDialog(
                 layoutRegularSettings?.visibility = View.VISIBLE
                 btnModeToggle?.nextFocusDownId = R.id.btn_poll_multiple_answers_toggle
                 btnSubmit?.nextFocusUpId = R.id.btn_poll_multiple_answers_toggle
+            }
+            if (forcedQuiz != null) {
+                // The mode toggle is disabled; route D-pad focus
+                // around it so no press lands on a dead row.
+                val belowToggle = if (isQuiz) R.id.btn_poll_correct_choice else R.id.btn_poll_multiple_answers_toggle
+                findViewById<Button>(R.id.btn_poll_anonymous_toggle)?.nextFocusDownId = belowToggle
+                findViewById<Button>(belowToggle)?.nextFocusUpId = R.id.btn_poll_anonymous_toggle
             }
         }
         updateSoftkeys()
