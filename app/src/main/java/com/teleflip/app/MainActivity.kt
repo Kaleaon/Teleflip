@@ -147,6 +147,7 @@ import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.EditProfileDialog
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.GifStickerPickerDialog
@@ -6989,81 +6990,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showEditProfileMenu() {
         commitActiveInputEngines()
-        val current = telegramManager.currentUser.value
-        val container =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 20)
-            }
-        val etFirst =
-            EditText(this).apply {
-                hint = "First Name"
-                setText(current?.firstName.orEmpty())
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        val etLast =
-            EditText(this).apply {
-                hint = "Last Name"
-                setText(current?.lastName.orEmpty())
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        val etUsername =
-            EditText(this).apply {
-                hint = "Username (@username)"
-                setText(current?.username.orEmpty())
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        val etBio =
-            EditText(this).apply {
-                hint = "Bio (About you)"
-                setText(current?.bio.orEmpty())
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-                isSingleLine = true
-            }
-        container.addView(etFirst)
-        container.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 12) })
-        container.addView(etLast)
-        container.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 12) })
-        container.addView(etUsername)
-        container.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 12) })
-        container.addView(etBio)
-
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("✏️ Edit Profile")
-            .setView(container)
-            .setPositiveButton("Save Profile") { dialog, _ ->
-                dialog.dismiss()
-                val f = etFirst.text.toString().trim()
-                val l = etLast.text.toString().trim()
-                val u = etUsername.text.toString().trim()
-                val b = etBio.text.toString().trim()
-                telegramManager.updateProfile(f, l, b, u) { success, err ->
-                    if (success) {
-                        showToast("Profile updated!")
-                    } else {
-                        showToast("Profile update error: ${err ?: "Failed"}", isError = true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-
-        etFirst.post { etFirst.requestFocus() }
+        EditProfileDialog(this, telegramManager).show()
     }
 
     private fun showActiveSessionsMenu() {

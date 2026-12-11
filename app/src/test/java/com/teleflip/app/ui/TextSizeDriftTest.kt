@@ -56,6 +56,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_chat_export.xml",
             "app/src/main/res/layout/dialog_chat_export_progress.xml",
             "app/src/main/res/layout/dialog_create_poll.xml",
+            "app/src/main/res/layout/dialog_edit_profile.xml",
             "app/src/main/res/layout/dialog_proxy_settings.xml",
             "app/src/main/res/layout/dialog_mcp_settings.xml",
             "app/src/main/res/layout/dialog_mcp_test.xml",
@@ -195,6 +196,11 @@ class TextSizeDriftTest {
                     "@+id/btn_poll_correct_choice" to minPrimarySp,
                     "@+id/btn_poll_multiple_answers_toggle" to minPrimarySp,
                     "@+id/btn_poll_back" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_edit_profile.xml" to
+                listOf(
+                    "@+id/btn_edit_profile_save" to minPrimarySp,
+                    "@+id/btn_edit_profile_cancel" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_proxy_settings.xml" to
                 listOf(
