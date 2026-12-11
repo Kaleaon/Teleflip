@@ -123,6 +123,12 @@ class ChatNotificationSettingsDialog(
 
         selectedMode = if (isMutedCurrently) MuteDurationMode.FOREVER else MuteDurationMode.UNMUTE
 
+        val focusChangeListener =
+            View.OnFocusChangeListener { _, _ ->
+                updateSoftkeys()
+            }
+
+        etCustomValue?.onFocusChangeListener = focusChangeListener
         if (etCustomValue != null && tvMode != null) {
             engine =
                 KeypadInputEngine(
@@ -135,6 +141,26 @@ class ChatNotificationSettingsDialog(
                 ).apply {
                     setMode(InputMode.NUMERIC)
                 }
+        }
+
+        listOfNotNull(
+            btnUnmute,
+            btn1h,
+            btn8h,
+            btn2d,
+            btnForever,
+            btnCustom,
+            btnMinutes,
+            btnHours,
+            btnDays,
+            btnToggleSound,
+            btnSelectTone,
+            btnSave,
+            btnCancel,
+        ).forEach { it.onFocusChangeListener = focusChangeListener }
+
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
         }
 
         fun updatePresetSelection(mode: MuteDurationMode) {
@@ -157,9 +183,17 @@ class ChatNotificationSettingsDialog(
             }
             if (selectedMode == MuteDurationMode.CUSTOM) {
                 layoutCustom?.visibility = View.VISIBLE
+                btn2d?.nextFocusDownId = R.id.et_custom_duration_value
+                btnForever?.nextFocusDownId = R.id.et_custom_duration_value
+                btnCustom?.nextFocusDownId = R.id.et_custom_duration_value
+                btnToggleSound?.nextFocusUpId = R.id.btn_unit_minutes
                 etCustomValue?.requestFocus()
             } else {
                 layoutCustom?.visibility = View.GONE
+                btn2d?.nextFocusDownId = R.id.btn_toggle_sound_mute
+                btnForever?.nextFocusDownId = R.id.btn_toggle_sound_mute
+                btnCustom?.nextFocusDownId = R.id.btn_toggle_sound_mute
+                btnToggleSound?.nextFocusUpId = R.id.btn_mute_preset_2d
             }
         }
 
@@ -243,6 +277,60 @@ class ChatNotificationSettingsDialog(
             engine?.commitCurrentChar()
             dismiss()
         }
+
+        (if (isMutedCurrently) btnForever else btnUnmute)?.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun updateSoftkeys() {
+        val focused = currentFocus
+        if (focused is EditText) {
+            setupSoftkeys(
+                left = "Clear",
+                center = "Save",
+                right = "Cancel",
+                onLeft = {
+                    engine?.commitCurrentChar()
+                    focused.setText("")
+                },
+                onCenter = {
+                    engine?.commitCurrentChar()
+                    findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
+                },
+                onRight = {
+                    engine?.commitCurrentChar()
+                    dismiss()
+                },
+            )
+        } else {
+            setupSoftkeys(
+                left = "Save",
+                center = "Select",
+                right = "Cancel",
+                onLeft = {
+                    engine?.commitCurrentChar()
+                    findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
+                },
+                onCenter = {
+                    engine?.commitCurrentChar()
+                    val current = currentFocus
+                    if (current is Button) {
+                        current.performClick()
+                    } else {
+                        findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
+                    }
+                },
+                onRight = {
+                    engine?.commitCurrentChar()
+                    dismiss()
+                },
+            )
+        }
+    }
+
+    override fun dismiss() {
+        engine?.commitCurrentChar()
+        super.dismiss()
     }
 
     override fun onBackPressed() {
@@ -254,10 +342,18 @@ class ChatNotificationSettingsDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
+            return true
+        }
+
         if (isBackOrRightSoftKey(keyCode)) {
             engine?.commitCurrentChar()
             dismiss()
             return true
+        }
+
+        if (isDpadNavigationKey(keyCode)) {
+            engine?.commitCurrentChar()
         }
 
         val focusedEdit = currentFocus as? EditText
@@ -279,4 +375,10 @@ class ChatNotificationSettingsDialog(
 
         return super.onKeyDown(keyCode, event)
     }
+
+    private fun isDpadNavigationKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 }

@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito
 import org.mockito.Mockito.atLeastOnce
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -33,6 +34,8 @@ import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceRecorderPlayerTest {
@@ -168,6 +171,90 @@ class VoiceRecorderPlayerTest {
     }
 
     @Test
+    fun testVoiceRecorderStartRecordingInvokesOnErrorForInitExceptions() {
+        val cases =
+            listOf(
+                SecurityException("Missing RECORD_AUDIO") to VoiceRecorderError.PERMISSION_DENIED,
+                IOException("Disk full") to VoiceRecorderError.STORAGE_ERROR,
+                IllegalStateException("Mic busy") to VoiceRecorderError.HARDWARE_UNAVAILABLE,
+                IllegalArgumentException("Unsupported AAC profile") to VoiceRecorderError.ENCODER_FAILURE,
+                RuntimeException("Native start failed") to VoiceRecorderError.RUNTIME_ERROR,
+            )
+
+        for ((exception, expectedError) in cases) {
+            val tempDir = Files.createTempDirectory("voice_init_err").toFile()
+            try {
+                val recorder = VoiceRecorder(dummyContext())
+                val mockMediaRecorder = mock(MediaRecorder::class.java)
+                doThrow(exception).`when`(mockMediaRecorder).prepare()
+
+                recorder.mediaRecorderFactory = { mockMediaRecorder }
+                recorder.outputDirProvider = { tempDir }
+
+                var capturedError: VoiceRecorderError? = null
+                var capturedMessage: String? = null
+                val started =
+                    recorder.startRecording(
+                        onTick = {},
+                        onError = { error, message ->
+                            capturedError = error
+                            capturedMessage = message
+                        },
+                    )
+
+                assertFalse("startRecording should return false on $expectedError", started)
+                assertEquals("Expected $expectedError for ${exception.javaClass.simpleName}", expectedError, capturedError)
+                assertEquals(exception.message, capturedMessage)
+                assertFalse("VoiceRecorder should not be recording after init failure", recorder.isRecording())
+                assertNull("VoiceRecorder recorder should be null after init failure", recorder.recorder)
+                assertNull("VoiceRecorder currentFile should be null after init failure", recorder.currentFile)
+                verify(mockMediaRecorder).release()
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun testVoiceRecorderRuntimeErrorListenerTriggersCleanupAndCallback() {
+        val tempDir = Files.createTempDirectory("voice_runtime_err").toFile()
+        try {
+            val recorder = VoiceRecorder(dummyContext())
+            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { mockMediaRecorder }
+            recorder.outputDirProvider = { tempDir }
+
+            var capturedError: VoiceRecorderError? = null
+            val started =
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { error, _ -> capturedError = error },
+                )
+            assertTrue("startRecording should succeed", started)
+            assertTrue("VoiceRecorder should be recording", recorder.isRecording())
+
+            val activeFile = recorder.currentFile!!
+            activeFile.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue("Recording file should exist before error", activeFile.exists())
+
+            val errorCaptor = ArgumentCaptor.forClass(MediaRecorder.OnErrorListener::class.java)
+            verify(mockMediaRecorder).setOnErrorListener(errorCaptor.capture())
+
+            errorCaptor.value.onError(mockMediaRecorder, MediaRecorder.MEDIA_ERROR_SERVER_DIED, 0)
+
+            assertEquals(VoiceRecorderError.HARDWARE_UNAVAILABLE, capturedError)
+            assertFalse("VoiceRecorder should stop recording on runtime error", recorder.isRecording())
+            assertNull("VoiceRecorder recorder should be null after runtime error", recorder.recorder)
+            assertNull("VoiceRecorder currentFile should be null after runtime error", recorder.currentFile)
+            assertFalse("Partial recording file should be deleted on runtime error", activeFile.exists())
+            verify(mockMediaRecorder).stop()
+            verify(mockMediaRecorder).release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun testStopVoiceRecordingEntersReviewModeWithoutSending() {
         val (activity, mockClient, chat) = createConversationActivity()
         val tempFile = createNonEmptyAudioFile("review_enter")
@@ -292,6 +379,35 @@ class VoiceRecorderPlayerTest {
     }
 
     @Test
+    fun testVoiceRecorderRuntimeUnknownErrorMapsToRuntimeError() {
+        val tempDir = Files.createTempDirectory("voice_unknown_err").toFile()
+        try {
+            val recorder = VoiceRecorder(dummyContext())
+            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { mockMediaRecorder }
+            recorder.outputDirProvider = { tempDir }
+
+            var capturedError: VoiceRecorderError? = null
+            assertTrue(
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { error, _ -> capturedError = error },
+                ),
+            )
+
+            val errorCaptor = ArgumentCaptor.forClass(MediaRecorder.OnErrorListener::class.java)
+            verify(mockMediaRecorder).setOnErrorListener(errorCaptor.capture())
+
+            errorCaptor.value.onError(mockMediaRecorder, MediaRecorder.MEDIA_RECORDER_ERROR_UNKNOWN, -1)
+
+            assertEquals(VoiceRecorderError.RUNTIME_ERROR, capturedError)
+            assertFalse(recorder.isRecording())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun testPreviewDiscardBackPressAndStopCleanupDeletePendingFile() {
         val (activity, _, chat) = createConversationActivity()
         val mockPlayer = mock(VoicePlayer::class.java)
@@ -323,6 +439,88 @@ class VoiceRecorderPlayerTest {
         assertNull(activity.pendingVoiceRecording)
         assertFalse("Lifecycle cleanup should delete pending recording file", stopFile.exists())
         verify(mockPlayer, atLeastOnce()).stop()
+    }
+
+    @Test
+    fun testVoiceRecorderInfoListenerHandlesStorageLimitAndIgnoresNonFatalInfo() {
+        val tempDir = Files.createTempDirectory("voice_info_err").toFile()
+        try {
+            val recorder = VoiceRecorder(dummyContext())
+            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { mockMediaRecorder }
+            recorder.outputDirProvider = { tempDir }
+
+            var capturedError: VoiceRecorderError? = null
+            assertTrue(
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { error, _ -> capturedError = error },
+                ),
+            )
+
+            val infoCaptor = ArgumentCaptor.forClass(MediaRecorder.OnInfoListener::class.java)
+            verify(mockMediaRecorder).setOnInfoListener(infoCaptor.capture())
+
+            // Non-fatal info should not cancel recording or fire onError
+            infoCaptor.value.onInfo(mockMediaRecorder, MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING, 0)
+            assertNull("Non-fatal info should not trigger onError", capturedError)
+            assertTrue("Recording should stay active after non-fatal info", recorder.isRecording())
+
+            // Fatal storage limit info should trigger STORAGE_ERROR and cleanup
+            infoCaptor.value.onInfo(mockMediaRecorder, MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED, 0)
+            assertEquals(VoiceRecorderError.STORAGE_ERROR, capturedError)
+            assertFalse("Recording should stop on max file size reached", recorder.isRecording())
+            verify(mockMediaRecorder).release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceRecorderStaleErrorCallbackAfterStopOrRestartIsIgnored() {
+        val tempDir = Files.createTempDirectory("voice_stale_err").toFile()
+        try {
+            val recorder = VoiceRecorder(dummyContext())
+            val firstMock = mock(MediaRecorder::class.java)
+            val secondMock = mock(MediaRecorder::class.java)
+            var callCount = 0
+            recorder.mediaRecorderFactory = {
+                callCount++
+                if (callCount == 1) firstMock else secondMock
+            }
+            recorder.outputDirProvider = { tempDir }
+
+            var firstErrorCount = 0
+            assertTrue(
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { _, _ -> firstErrorCount++ },
+                ),
+            )
+            val firstErrorCaptor = ArgumentCaptor.forClass(MediaRecorder.OnErrorListener::class.java)
+            verify(firstMock).setOnErrorListener(firstErrorCaptor.capture())
+
+            // Stop first session and immediately start a second session
+            recorder.stopRecording()
+            var secondErrorCount = 0
+            assertTrue(
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { _, _ -> secondErrorCount++ },
+                ),
+            )
+
+            // Late media server disconnect from the first session must not disrupt the second session
+            firstErrorCaptor.value.onError(firstMock, MediaRecorder.MEDIA_ERROR_SERVER_DIED, 0)
+
+            assertEquals("Stale callback must not invoke first onError", 0, firstErrorCount)
+            assertEquals("Stale callback must not invoke second onError", 0, secondErrorCount)
+            assertTrue("Second recording session should remain active", recorder.isRecording())
+
+            recorder.cancelRecording()
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     private fun createConversationActivity(): Triple<MainActivity, Client, ChatModel> {
