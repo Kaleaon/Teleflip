@@ -72,7 +72,7 @@ class ChatCacheSizeControlTest {
         cacheDir.deleteRecursively()
     }
 
-    private fun manager() = TelegramManager(mockContext, chatCacheStoreFactory = { ChatCacheStore(cacheDir) })
+    private fun manager() = TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> ChatCacheStore(cacheDir) })
 
     private fun store() = ChatCacheStore(cacheDir)
 

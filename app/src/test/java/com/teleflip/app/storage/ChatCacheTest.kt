@@ -303,14 +303,34 @@ class ChatCacheTest {
     }
 
     @Test
-    fun clearRemovesEverything() {
+    fun clearRemovesCacheButKeepsForeignEntries() {
+        // B12 slice 3: the primary slot's root is the whole app
+        // cache dir, so clear() must remove only the cache's own
+        // entries — media files and other accounts' cache
+        // subdirectories in the same root survive.
         store.saveChats(listOf(sampleChat(1L)))
         store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
         store.setMaxBytes(512L * 1024L * 1024L)
-        assertTrue(store.totalBytes() > 0L)
+        val media = File(root, "voice_recordings/note.ogg")
+        media.parentFile?.mkdirs()
+        media.writeBytes(ByteArray(64))
+        val otherAccount = File(root, "chatcache-acct2/chats.jsonl")
+        otherAccount.parentFile?.mkdirs()
+        otherAccount.writeText("{}\n")
+        // Foreign bytes are not charged against this slot's cap:
+        // the total is exactly the cache's own three entries.
+        val ownBytes =
+            File(root, "chats.jsonl").length() +
+                File(root, "meta.json").length() +
+                File(root, "messages/1.jsonl").length()
+        assertTrue(ownBytes > 0L)
+        assertEquals(ownBytes, store.totalBytes())
         store.clear()
-        assertFalse(root.exists())
+        assertTrue(root.exists())
+        assertTrue(media.isFile)
+        assertTrue(otherAccount.isFile)
         assertEquals(0L, store.totalBytes())
         assertEquals(emptyList<CachedChat>(), store.loadChats())
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
     }
 }

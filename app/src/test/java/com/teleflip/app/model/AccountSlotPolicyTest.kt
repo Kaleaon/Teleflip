@@ -122,9 +122,14 @@ class AccountSlotPolicyTest {
     }
 
     @Test
-    fun sharedChatCacheIsPrimaryOnly() {
-        assertEquals(true, AccountSlotPolicy.usesSharedChatCache(1))
-        assertEquals(false, AccountSlotPolicy.usesSharedChatCache(2))
-        assertEquals(false, AccountSlotPolicy.usesSharedChatCache(3))
+    fun chatCacheDirPrimaryStaysInCacheRootLaterSlotsGetSubdirs() {
+        // Primary: null = the cache dir itself, where the
+        // pre-multi-account cache already lives (no migration).
+        assertEquals(null, AccountSlotPolicy.chatCacheDirName(1))
+        assertEquals("chatcache-acct2", AccountSlotPolicy.chatCacheDirName(2))
+        assertEquals("chatcache-acct3", AccountSlotPolicy.chatCacheDirName(3))
+        // Junk slots normalize to primary, like every other name.
+        assertEquals(null, AccountSlotPolicy.chatCacheDirName(0))
+        assertEquals(null, AccountSlotPolicy.chatCacheDirName(99))
     }
 }

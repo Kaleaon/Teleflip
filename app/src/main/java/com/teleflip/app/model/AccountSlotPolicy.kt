@@ -129,12 +129,19 @@ object AccountSlotPolicy {
         }
 
     /**
-     * The persistent chat cache predates multi-account and holds
-     * the primary account's chats. Until it is per-slot (slice 3),
-     * only the primary slot may restore from or snapshot into it —
-     * a later slot must never see, or overwrite, account 1's cache.
+     * Chat-cache subdirectory under the app cache dir (B12 slice
+     * 3). The primary slot's cache predates multi-account and sits
+     * directly in the cache dir (`chats.jsonl`, `messages/`,
+     * `meta.json`), so it returns null — no migration, the files
+     * stay where they are. Later slots get their own subdirectory
+     * so no account ever restores or overwrites another's chats.
      */
-    fun usesSharedChatCache(slot: Int): Boolean = normalizeSlot(slot) == PRIMARY_SLOT
+    fun chatCacheDirName(slot: Int): String? =
+        if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            null
+        } else {
+            "chatcache-acct${normalizeSlot(slot)}"
+        }
 }
 
 /*

@@ -63,7 +63,7 @@ class ChatCacheWiringTest {
         cacheDir.deleteRecursively()
     }
 
-    private fun manager() = TelegramManager(mockContext, chatCacheStoreFactory = { ChatCacheStore(cacheDir) })
+    private fun manager() = TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> ChatCacheStore(cacheDir) })
 
     private fun store() = ChatCacheStore(cacheDir)
 
@@ -199,6 +199,8 @@ class ChatCacheWiringTest {
         assertTrue(ChatCacheStore.ownsEntry("chats.jsonl"))
         assertTrue(ChatCacheStore.ownsEntry("messages"))
         assertTrue(ChatCacheStore.ownsEntry("meta.json"))
+        assertTrue(ChatCacheStore.ownsEntry("chatcache-acct2"))
+        assertTrue(ChatCacheStore.ownsEntry("chatcache-acct3"))
         assertFalse(ChatCacheStore.ownsEntry("voice_recordings"))
         assertFalse(ChatCacheStore.ownsEntry("123.jsonl"))
     }

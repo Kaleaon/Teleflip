@@ -131,7 +131,11 @@ class TelegramManager(
     private val audioFactory: (Context) -> CallAudioSession = { AndroidCallAudioSession(it) },
     private val callTaskDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
     private val tonePlayerFactory: (Context) -> CallTonePlayer = { AndroidCallTonePlayer(it) },
-    private val chatCacheStoreFactory: (Context) -> ChatCacheStore = { ctx -> ChatCacheStore(StorageManager.getCacheDirectory(ctx)) },
+    private val chatCacheStoreFactory: (Context, Int) -> ChatCacheStore = { ctx, slot ->
+        val base = StorageManager.getCacheDirectory(ctx)
+        val subdir = com.teleflip.app.model.AccountSlotPolicy.chatCacheDirName(slot)
+        ChatCacheStore(if (subdir == null) base else java.io.File(base, subdir))
+    },
 ) : Client.ResultHandler {
     private val context: Context = paramContext.applicationContext ?: paramContext
     private val tag = "TelegramManager"
@@ -622,7 +626,19 @@ class TelegramManager(
     /** Debounce between the last _chats/_messages emission and its snapshot write. */
     var chatCacheSnapshotDelayMs: Long = 2_000L
 
-    private val chatCacheStore: ChatCacheStore by lazy { chatCacheStoreFactory(context) }
+    // B12 slice 3: one store per account slot, resolved by the
+    // active slot at call time. The primary slot keeps the cache
+    // dir itself; later slots use their own subdirectory
+    // (AccountSlotPolicy.chatCacheDirName), so switching accounts
+    // can never restore or overwrite another account's chats.
+    private val chatCacheStores = mutableMapOf<Int, ChatCacheStore>()
+
+    private fun chatCacheStore(slot: Int): ChatCacheStore =
+        synchronized(chatCacheStores) {
+            chatCacheStores.getOrPut(slot) { chatCacheStoreFactory(context, slot) }
+        }
+
+    private fun activeChatCacheStore(): ChatCacheStore = chatCacheStore(com.teleflip.app.storage.AccountSlots.activeSlot(context))
 
     /**
      * Chat-cache size control (Joe-reported 1.0.7 bug (b), step 3):
@@ -636,15 +652,16 @@ class TelegramManager(
      * dialog. The getter reads one tiny file; the setters run the
      * file walk off the main thread.
      */
-    fun getChatCacheMaxBytes(): Long = chatCacheStore.getMaxBytes()
+    fun getChatCacheMaxBytes(): Long = activeChatCacheStore().getMaxBytes()
 
     fun setChatCacheMaxBytes(
         bytes: Long,
         onResult: (Long) -> Unit,
     ) {
         scope.launch(Dispatchers.IO) {
-            chatCacheStore.setMaxBytes(ChatCacheLimits.clamp(bytes))
-            val freed = chatCacheStore.enforceLimit()
+            val store = activeChatCacheStore()
+            store.setMaxBytes(ChatCacheLimits.clamp(bytes))
+            val freed = store.enforceLimit()
             withContext(Dispatchers.Main) {
                 onResult(freed)
             }
@@ -656,7 +673,7 @@ class TelegramManager(
         scope.launch(Dispatchers.IO) {
             val used =
                 try {
-                    chatCacheStore.totalBytes()
+                    activeChatCacheStore().totalBytes()
                 } catch (_: Exception) {
                     0L
                 }
@@ -674,19 +691,17 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
         if (chatCacheRestored) return
-        // B12 slice 2: the shared cache is account 1's. A later
-        // slot must not restore it (wrong account's chats), and
-        // the restored flag stays unset so switching back to the
-        // primary slot restores then.
-        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
-                com.teleflip.app.storage.AccountSlots.activeSlot(context),
-            )
-        ) {
-            return
-        }
+        // B12 slice 3: restore the active slot's own cache. The
+        // slot is captured up front and re-checked before anything
+        // is applied, so a switch mid-load cannot land the old
+        // account's chats under the new one.
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val store = chatCacheStore(slot)
         if (chatMap.isEmpty() && _chats.value.isEmpty()) {
-            val cachedChats = chatCacheStore.loadChats()
-            if (cachedChats.isNotEmpty()) {
+            val cachedChats = store.loadChats()
+            if (cachedChats.isNotEmpty() &&
+                com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot
+            ) {
                 val models = cachedChats.map { it.toModel() }
                 synchronized(chatMap) {
                     models.forEach { chatMap[it.id] = it }
@@ -694,7 +709,7 @@ class TelegramManager(
                 _chats.value = synchronized(chatMap) { chatMap.values.toList() }
                 val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
                 for (chat in models) {
-                    val cached = chatCacheStore.loadMessages(chat.id)
+                    val cached = store.loadMessages(chat.id)
                     if (cached.isNotEmpty()) {
                         restoredMessages[chat.id] = cached.map { it.toModel() }
                     }
@@ -707,8 +722,12 @@ class TelegramManager(
             }
         }
         // Live data already present (reconnect, or a test seeded it):
-        // the cache must never overwrite it.
-        chatCacheRestored = true
+        // the cache must never overwrite it. A switch during the
+        // load reset the flag for the new slot; do not set it here
+        // or the new slot would never restore its own cache.
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+            chatCacheRestored = true
+        }
     }
 
     @androidx.annotation.VisibleForTesting
@@ -730,20 +749,21 @@ class TelegramManager(
     }
 
     private fun snapshotChats() {
-        // B12 slice 2: never snapshot a later slot's chats into
-        // account 1's shared cache.
-        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
-                com.teleflip.app.storage.AccountSlots.activeSlot(context),
-            )
-        ) {
-            return
-        }
+        // B12 slice 3: snapshot into the active slot's own cache.
+        // Slot and chats are captured together and the slot is
+        // re-checked before writing, so a switch in between cannot
+        // persist the old account's list as the new account's.
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         val chats = _chats.value
         if (chats.isEmpty() || chats == lastSavedChats) return
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
         try {
-            chatCacheStore.saveChats(chats.map { CachedChat.fromModel(it) })
-            chatCacheStore.enforceLimit()
-            lastSavedChats = chats
+            val store = chatCacheStore(slot)
+            store.saveChats(chats.map { CachedChat.fromModel(it) })
+            store.enforceLimit()
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedChats = chats
+            }
         } catch (e: OutOfMemoryError) {
             // Dec 9 OOM pair: this snapshot OOM'd in CachedChat.fromModel
             // on the Schok's 48 MiB heap and, OutOfMemoryError not being
@@ -751,30 +771,34 @@ class TelegramManager(
             // convenience — skip this snapshot, drop it (no retry until
             // the list changes again), and do not report: building a
             // report allocates too.
-            lastSavedChats = chats
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedChats = chats
+            }
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
         }
     }
 
     private fun snapshotMessages() {
-        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
-                com.teleflip.app.storage.AccountSlots.activeSlot(context),
-            )
-        ) {
-            return
-        }
+        // Same slot-capture guard as snapshotChats (B12 slice 3).
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         val current = _messages.value
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
         try {
+            val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
                 if (messages == lastSavedMessages[chatId]) continue
-                chatCacheStore.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
-                if (messages.isNotEmpty()) chatCacheStore.touchChat(chatId)
+                store.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
+                if (messages.isNotEmpty()) store.touchChat(chatId)
             }
-            lastSavedMessages = current
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedMessages = current
+            }
         } catch (e: OutOfMemoryError) {
             // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
-            lastSavedMessages = current
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedMessages = current
+            }
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
         }

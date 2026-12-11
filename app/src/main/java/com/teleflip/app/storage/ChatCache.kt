@@ -877,12 +877,24 @@ class ChatCacheStore(
         }
     }
 
-    /** Total bytes the cache currently occupies on disk (all files under the root). */
+    /**
+     * Total bytes this cache occupies on disk. Only the entries
+     * the cache owns are counted: the primary slot's root is the
+     * whole app cache dir (B12 slice 3), which also holds media
+     * files and the later slots' cache subdirectories — counting
+     * those would charge another account's chats (and media)
+     * against this slot's cap and evict its messages for them.
+     */
     fun totalBytes(): Long =
         try {
             var total = 0L
-            rootDir.walkTopDown().forEach { file ->
+            listOf(chatsFile, metaFile).forEach { file ->
                 if (file.isFile) total += file.length()
+            }
+            if (messagesDir.isDirectory) {
+                messagesDir.walkTopDown().forEach { file ->
+                    if (file.isFile) total += file.length()
+                }
             }
             total
         } catch (_: Exception) {
@@ -965,10 +977,17 @@ class ChatCacheStore(
         return freed
     }
 
-    /** Remove every cached file (chat list, messages, meta). */
+    /**
+     * Remove every cached file (chat list, messages, meta). Only
+     * the owned entries go: the primary slot's root is the whole
+     * app cache dir, so deleting the root recursively would wipe
+     * media and the other accounts' caches with it (B12 slice 3).
+     */
     fun clear() {
         try {
-            rootDir.deleteRecursively()
+            chatsFile.delete()
+            metaFile.delete()
+            messagesDir.deleteRecursively()
         } catch (ignored: Exception) {
         }
     }
@@ -1007,6 +1026,14 @@ class ChatCacheStore(
          * it, but only the size cap (or a future explicit clear)
          * should drop it.
          */
-        internal fun ownsEntry(name: String): Boolean = name == CHATS_FILE || name == MESSAGES_DIR || name == META_FILE
+        internal fun ownsEntry(name: String): Boolean =
+            name == CHATS_FILE ||
+                name == MESSAGES_DIR ||
+                name == META_FILE ||
+                // B12 slice 3: later accounts' cache subdirectories
+                // (AccountSlotPolicy.chatCacheDirName) survive the
+                // media-cache clear like the primary cache does.
+                name == "chatcache-acct2" ||
+                name == "chatcache-acct3"
     }
 }
