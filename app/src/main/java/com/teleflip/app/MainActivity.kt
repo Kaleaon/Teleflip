@@ -8948,6 +8948,7 @@ class MainActivity : AppCompatActivity() {
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
+        view.findViewById<Button>(R.id.btn_star_subscriptions)?.setOnClickListener { featureMenus.starSubscriptions.openSubscriptions() }
         view.findViewById<Button>(R.id.btn_telegram_privacy)?.setOnClickListener { featureMenus.privacy() }
         view.findViewById<Button>(R.id.btn_two_step)?.setOnClickListener { featureMenus.twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)

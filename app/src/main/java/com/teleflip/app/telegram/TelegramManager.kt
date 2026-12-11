@@ -10093,6 +10093,98 @@ class TelegramManager(
         }
     }
 
+    data class SubscriptionInviteQuote(
+        val token: String,
+        val inviteLink: String,
+        val stars: Long,
+        val periodSeconds: Int,
+        val formId: Long,
+        val createdAt: Long,
+    )
+
+    private val subscriptionInviteQuotes = java.util.concurrent.ConcurrentHashMap<String, SubscriptionInviteQuote>()
+
+    internal var subscriptionQuoteClock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    fun quoteSubscriptionInvite(
+        inviteLink: String,
+        callback: (SubscriptionInviteQuote?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        val normalizedLink = inviteLink.trim()
+        if (normalizedLink.isEmpty()) {
+            callback(null, "Invalid invite link")
+            return
+        }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(normalizedLink))
+        client.send(TdApi.GetPaymentForm(invoice, null)) { result ->
+            val form = result as? TdApi.PaymentForm
+            val starSubscription = form?.type as? TdApi.PaymentFormTypeStarSubscription
+            val starPayment = form?.type as? TdApi.PaymentFormTypeStars
+            val stars = starSubscription?.pricing?.starCount ?: starPayment?.starCount
+            val period =
+                starSubscription?.pricing?.period?.takeIf { it > 0 }
+                    ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
+            if (form != null && stars != null && stars > 0) {
+                val now = subscriptionQuoteClock()
+                val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+                subscriptionInviteQuotes.entries.removeAll { now - it.value.createdAt > expiry }
+                val quote =
+                    SubscriptionInviteQuote(
+                        token = java.util.UUID.randomUUID().toString(),
+                        inviteLink = normalizedLink,
+                        stars = stars,
+                        periodSeconds = period,
+                        formId = form.id,
+                        createdAt = now,
+                    )
+                subscriptionInviteQuotes[quote.token] = quote
+                callback(quote, null)
+            } else {
+                callback(
+                    null,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(
+                        (result as? TdApi.Error)?.message
+                            ?: "This invite has no supported Stars subscription payment form",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun purchaseSubscriptionInvite(
+        quote: SubscriptionInviteQuote,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(false, "TDLib is not initialized")
+                return
+            }
+        val now = subscriptionQuoteClock()
+        val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+        if (!subscriptionInviteQuotes.remove(quote.token, quote) || now - quote.createdAt > expiry) {
+            callback(false, "Payment confirmation expired. Please check the price again.")
+            return
+        }
+        subscriptionInviteQuotes.entries.removeAll { it.value.inviteLink == quote.inviteLink }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(quote.inviteLink))
+        client.send(TdApi.SendPaymentForm(invoice, quote.formId, "", "", null, 0L)) { result ->
+            if (result is TdApi.PaymentResult && result.success) {
+                callback(true, null)
+            } else {
+                callback(
+                    false,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError((result as? TdApi.Error)?.message),
+                )
+            }
+        }
+    }
+
     fun unlockPaidMedia(
         chatId: Long,
         messageId: Long,

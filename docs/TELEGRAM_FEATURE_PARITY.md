@@ -12,7 +12,7 @@ TeleFlip targets operation with a D-pad, number keys, and softkeys. Full Telegra
 | Contacts | Share a contact with a real phone number after confirmation; inspect received cards, copy a number, add a contact, or open the user's private chat. |
 | Message actions | Multi-select up to 100 loaded messages for forwarding/deletion; keep forward attribution; save to Saved Messages; request message links and translations. Telegram enforces permissions. |
 | Discussions | Retrieve the actual discussion chat and thread from Telegram; read earlier replies and send a reply into that thread. |
-| Links | Inspect invite links and confirm joining; resolve public message links to actual server message IDs. Paid subscription invites remain unsupported. |
+| Links | Inspect invite links and confirm joining; preview paid subscription invites, rejoin active reusable subscriptions for free, complete one-time-confirmed Star subscription checkouts, manage Star subscriptions in Settings, and resolve public message links to actual server message IDs. |
 | Formatting | Send a whole draft with bold, italic, underline, strike, monospace, or spoiler formatting. Render supported received entities using UTF-16 offsets and mask spoilers until revealed. |
 | Bots | Load published private/group bot commands; handle text, ordinary/password callbacks, URLs, copy-text, user links, and phone/location request buttons with consent for personal data. |
 | Privacy | Update seven privacy audiences while retaining existing user/chat exceptions. |
