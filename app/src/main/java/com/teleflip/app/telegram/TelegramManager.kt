@@ -514,6 +514,13 @@ class TelegramManager(
     val userCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.User>()
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, String>()
     val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<ForumTopicModel>>()
+
+    // Message effects (B13): effectId -> (emoji, isPremium), resolved
+    // via GetMessageEffect; pending guards duplicate lookups.
+    private val messageEffectCache =
+        java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Boolean>>()
+    private val messageEffectPending =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
     val groupMembersCache = java.util.concurrent.ConcurrentHashMap<Long, List<GroupMember>>()
     val chatNotificationSettingsCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.ChatNotificationSettings>()
     var scopePrivateChatsMuted = false
@@ -1286,6 +1293,8 @@ class TelegramManager(
         userPhoneCache.clear()
         subscriberCache.clear()
         forumTopicsCache.clear()
+        messageEffectCache.clear()
+        messageEffectPending.clear()
         groupMembersCache.clear()
         chatNotificationSettingsCache.clear()
         supergroupToChatIdMap.clear()
@@ -8042,9 +8051,51 @@ class TelegramManager(
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isEdited = msg.editDate > 0,
                 isPinned = msg.isPinned,
+                effectId = msg.effectId,
+                effectEmoji = messageEffectCache[msg.effectId]?.first ?: "",
+                effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
             )
+        if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
+            resolveMessageEffect(msg.effectId)
+        }
 
         return model
+    }
+
+    /**
+     * Resolve a message effect's emoji/Premium flag (B13) and patch
+     * any already-rendered messages carrying it. Failure leaves the
+     * sparkles-only label; the pending guard is released so a later
+     * load can retry.
+     */
+    private fun resolveMessageEffect(effectId: Long) {
+        if (!messageEffectPending.add(effectId)) return
+        val client = tdClient
+        if (client == null) {
+            messageEffectPending.remove(effectId)
+            return
+        }
+        client.send(TdApi.GetMessageEffect(effectId)) { result ->
+            messageEffectPending.remove(effectId)
+            val effect = result as? TdApi.MessageEffect ?: return@send
+            val resolved = (effect.emoji ?: "") to effect.isPremium
+            messageEffectCache[effectId] = resolved
+            _messages.value =
+                _messages.value.mapValues { (_, messages) ->
+                    messages.map { message ->
+                        if (message.effectId == effectId &&
+                            message.effectEmoji != resolved.first
+                        ) {
+                            message.copy(
+                                effectEmoji = resolved.first,
+                                effectIsPremium = resolved.second,
+                            )
+                        } else {
+                            message
+                        }
+                    }
+                }
+        }
     }
 
     private fun handleIncomingMessage(msg: TdApi.Message) {

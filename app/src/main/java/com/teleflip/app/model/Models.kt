@@ -150,6 +150,11 @@ data class MessageModel(
     val hasBotButtons: Boolean = false,
     val formatting: List<MessageFormatting> = emptyList(),
     val linkPreview: LinkPreviewSummary? = null,
+    // Message effect (B13): TDLib effectId plus the emoji/Premium
+    // flag resolved via GetMessageEffect (blank until resolved).
+    val effectId: Long = 0L,
+    val effectEmoji: String = "",
+    val effectIsPremium: Boolean = false,
 )
 
 data class MessageSearchResult(

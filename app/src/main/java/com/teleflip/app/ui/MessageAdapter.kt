@@ -26,6 +26,7 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.DownloadProgress
@@ -832,10 +833,18 @@ class MessageAdapter(
             val metaPrefix =
                 buildString {
                     if (message.selfDestructSeconds > 0) append("⏱️${message.selfDestructSeconds}s ")
+                    MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)
+                        ?.let { append(it) }
                     if (message.isPinned) append("📌 ")
                     if (message.isEdited) append("edited ")
                 }
             tvTime.text = "$metaPrefix${message.time}"
+            tvTime.contentDescription =
+                MessageEffectLabel.contentDescription(
+                    message.effectId,
+                    message.effectEmoji,
+                    message.effectIsPremium,
+                )
 
             if (message.isOutbound) {
                 tvStatus.visibility = View.VISIBLE

@@ -193,6 +193,9 @@ data class CachedMessage(
     val stickerFormat: String,
     val hasBotButtons: Boolean,
     val mediaFilePath: String? = null,
+    val effectId: Long = 0L,
+    val effectEmoji: String = "",
+    val effectIsPremium: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -235,6 +238,9 @@ data class CachedMessage(
             stickerFormat = stickerFormat,
             hasBotButtons = hasBotButtons,
             mediaFilePath = mediaFilePath,
+            effectId = effectId,
+            effectEmoji = effectEmoji,
+            effectIsPremium = effectIsPremium,
         )
 
     companion object {
@@ -279,6 +285,9 @@ data class CachedMessage(
                 stickerFormat = model.stickerFormat,
                 hasBotButtons = model.hasBotButtons,
                 mediaFilePath = model.mediaFilePath,
+                effectId = model.effectId,
+                effectEmoji = model.effectEmoji,
+                effectIsPremium = model.effectIsPremium,
             )
     }
 }
@@ -738,6 +747,9 @@ object ChatCacheCodec {
         w.stringField("stickerFormat", message.stickerFormat)
         w.booleanField("hasBotButtons", message.hasBotButtons)
         w.stringField("mediaFilePath", message.mediaFilePath ?: "")
+        w.longField("effectId", message.effectId)
+        w.stringField("effectEmoji", message.effectEmoji)
+        w.booleanField("effectIsPremium", message.effectIsPremium)
         return w.build()
     }
 
@@ -795,6 +807,9 @@ object ChatCacheCodec {
             stickerFormat = fieldString(fields, "stickerFormat", ""),
             hasBotButtons = fieldBoolean(fields, "hasBotButtons", false),
             mediaFilePath = fieldString(fields, "mediaFilePath", "").ifBlank { null },
+            effectId = fieldLong(fields, "effectId", 0L),
+            effectEmoji = fieldString(fields, "effectEmoji", ""),
+            effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
         )
     }
 }
