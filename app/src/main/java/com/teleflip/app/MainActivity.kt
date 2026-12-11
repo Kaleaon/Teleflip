@@ -5434,6 +5434,11 @@ class MainActivity : AppCompatActivity() {
                     showChatStatisticsMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(6, "🚀 Boosts & Giveaways") {
+                    showChatBoostMenu(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -5442,7 +5447,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 6, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 7, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -5974,6 +5979,30 @@ class MainActivity : AppCompatActivity() {
             OptionsMenuDialog(
                 this,
                 "📊 Statistics: ${chat.title}",
+                options,
+            ).show()
+        }
+    }
+
+    /** C13: boost level and prepaid giveaways as D-pad rows. */
+    private fun showChatBoostMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadChatBoostStatus(chat.id) { lines, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadChatBoostStatus
+            }
+            if (lines.isEmpty()) {
+                showToast("No boost info for ${chat.title} yet")
+                return@loadChatBoostStatus
+            }
+            val options =
+                lines.mapIndexed { idx, line ->
+                    MenuOption(idx + 1, line) {}
+                }
+            OptionsMenuDialog(
+                this,
+                "🚀 Boosts & Giveaways: ${chat.title}",
                 options,
             ).show()
         }

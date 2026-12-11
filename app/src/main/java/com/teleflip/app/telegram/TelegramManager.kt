@@ -30,6 +30,7 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.InviteLinkPolicy
@@ -4008,6 +4009,72 @@ class TelegramManager(
                             )
                         else -> error("No statistics for this chat")
                     }
+                withContext(Dispatchers.Main) { onResult(lines, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(emptyList(), e.message)
+                }
+            }
+        }
+    }
+
+    /**
+     * C13: a chat's boost level, boost count and prepaid
+     * giveaways as D-pad menu rows. Display only — boosting
+     * and giveaway creation are later steps.
+     */
+    fun loadChatBoostStatus(
+        chatId: Long,
+        onResult: (List<String>, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(emptyList(), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val status =
+                    sendQuery(TdApi.GetChatBoostStatus(chatId))
+                        as TdApi.ChatBoostStatus
+                val lines =
+                    GiveawayBoostPolicy.boostStatusLines(
+                        GiveawayBoostPolicy.BoostStatus(
+                            level = status.level,
+                            boostCount = status.boostCount,
+                            currentLevelBoostCount =
+                                status.currentLevelBoostCount,
+                            nextLevelBoostCount =
+                                status.nextLevelBoostCount,
+                            giftCodeBoostCount =
+                                status.giftCodeBoostCount,
+                            appliedSlotCount =
+                                status.appliedSlotIds?.size ?: 0,
+                            premiumMemberCount =
+                                status.premiumMemberCount,
+                            premiumMemberPercentage =
+                                status.premiumMemberPercentage,
+                            boostUrl = status.boostUrl.orEmpty(),
+                            prepaidGiveaways =
+                                status.prepaidGiveaways.orEmpty().map {
+                                    GiveawayBoostPolicy.Prepaid(
+                                        winnerCount = it.winnerCount,
+                                        monthCount =
+                                            (
+                                                it.prize as?
+                                                    TdApi.GiveawayPrizePremium
+                                            )
+                                                ?.monthCount ?: 0,
+                                        starCount =
+                                            (
+                                                it.prize as?
+                                                    TdApi.GiveawayPrizeStars
+                                            )
+                                                ?.starCount ?: 0,
+                                        boostCount = it.boostCount,
+                                    )
+                                },
+                        ),
+                    )
                 withContext(Dispatchers.Main) { onResult(lines, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -10009,8 +10076,122 @@ class TelegramManager(
         }
     }
 
+    /**
+     * C13: giveaway, gift-code, gifted-Premium/Stars and
+     * chat-boost message rows; null for other content.
+     */
+    private fun giveawayBoostText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageGiveaway.CONSTRUCTOR -> {
+                val giveaway = content as TdApi.MessageGiveaway
+                GiveawayBoostPolicy.giveawayLabel(
+                    GiveawayBoostPolicy.Giveaway(
+                        winnerCount = giveaway.winnerCount,
+                        monthCount =
+                            (
+                                giveaway.prize as?
+                                    TdApi.GiveawayPrizePremium
+                            )
+                                ?.monthCount ?: 0,
+                        starCount =
+                            (
+                                giveaway.prize as?
+                                    TdApi.GiveawayPrizeStars
+                            )
+                                ?.starCount ?: 0,
+                        winnersSelectionDate =
+                            giveaway.parameters?.winnersSelectionDate ?: 0,
+                        prizeDescription =
+                            giveaway.parameters?.prizeDescription.orEmpty(),
+                        onlyNewMembers =
+                            giveaway.parameters?.onlyNewMembers ?: false,
+                    ),
+                )
+            }
+            TdApi.MessageGiveawayWinners.CONSTRUCTOR -> {
+                val winners = content as TdApi.MessageGiveawayWinners
+                GiveawayBoostPolicy.winnersLabel(
+                    GiveawayBoostPolicy.Winners(
+                        winnerCount = winners.winnerCount,
+                        monthCount =
+                            (
+                                winners.prize as?
+                                    TdApi.GiveawayPrizePremium
+                            )
+                                ?.monthCount ?: 0,
+                        starCount =
+                            (
+                                winners.prize as?
+                                    TdApi.GiveawayPrizeStars
+                            )
+                                ?.starCount ?: 0,
+                        unclaimedPrizeCount = winners.unclaimedPrizeCount,
+                        wasRefunded = winners.wasRefunded,
+                        prizeDescription = winners.prizeDescription.orEmpty(),
+                    ),
+                )
+            }
+            TdApi.MessageGiveawayCompleted.CONSTRUCTOR -> {
+                val done = content as TdApi.MessageGiveawayCompleted
+                GiveawayBoostPolicy.completedLabel(
+                    done.winnerCount,
+                    done.isStarGiveaway,
+                    done.unclaimedPrizeCount,
+                )
+            }
+            TdApi.MessageGiveawayCreated.CONSTRUCTOR -> {
+                val created = content as TdApi.MessageGiveawayCreated
+                if (created.starCount > 0) {
+                    "🎁 [Stars giveaway created: ${created.starCount} Stars]"
+                } else {
+                    "🎁 [Giveaway created]"
+                }
+            }
+            TdApi.MessageGiveawayPrizeStars.CONSTRUCTOR -> {
+                val prize = content as TdApi.MessageGiveawayPrizeStars
+                GiveawayBoostPolicy.starsLabel(
+                    prize.starCount,
+                    wonInGiveaway = true,
+                    isUnclaimed = prize.isUnclaimed,
+                )
+            }
+            else -> null
+        }
+
+    private fun giftBoostText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessagePremiumGiftCode.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessagePremiumGiftCode
+                GiveawayBoostPolicy.giftCodeLabel(
+                    gift.monthCount,
+                    gift.dayCount,
+                    gift.isFromGiveaway,
+                    gift.isUnclaimed,
+                )
+            }
+            TdApi.MessageGiftedPremium.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessageGiftedPremium
+                GiveawayBoostPolicy.giftedPremiumLabel(
+                    gift.monthCount,
+                    gift.dayCount,
+                )
+            }
+            TdApi.MessageGiftedStars.CONSTRUCTOR ->
+                GiveawayBoostPolicy.starsLabel(
+                    (content as TdApi.MessageGiftedStars).starCount,
+                    wonInGiveaway = false,
+                )
+            TdApi.MessageChatBoost.CONSTRUCTOR ->
+                GiveawayBoostPolicy.boostLabel(
+                    (content as TdApi.MessageChatBoost).boostCount,
+                )
+            else -> null
+        }
+
     private fun extractMessageText(content: TdApi.MessageContent?): String {
         if (content == null) return ""
+        giveawayBoostText(content)?.let { return it }
+        giftBoostText(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
