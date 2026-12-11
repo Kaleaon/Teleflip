@@ -90,6 +90,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -3745,8 +3746,27 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val config = McpStorage.getConfig(this)
-        if (!McpConfig.isConfigured(config)) {
-            showToast(getString(R.string.mcp_not_configured), true)
+        // B10: engine choice lives in DictationEnginePolicy — MCP server
+        // when configured, on-device Vosk once its model + recognizer
+        // land, otherwise explain and open settings as before.
+        val modelDir =
+            java.io.File(
+                filesDir,
+                "${DictationEnginePolicy.MODEL_DIR}/${DictationEnginePolicy.MODEL_NAME}",
+            )
+        val modelReady =
+            DictationEnginePolicy.modelReady(
+                DictationEnginePolicy.MODEL_MARKERS
+                    .filter { java.io.File(modelDir, it).isFile }
+                    .toSet(),
+            )
+        val unavailable =
+            DictationEnginePolicy.unavailableMessage(
+                mcpConfigured = McpConfig.isConfigured(config),
+                onDeviceModelReady = modelReady,
+            )
+        if (unavailable != null) {
+            showToast(unavailable, true)
             McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
             return
         }
