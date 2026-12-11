@@ -7,8 +7,9 @@ package com.teleflip.app.model
  * Stars and chat-boost messages render as plain-words rows
  * instead of "[Message]", and a chat's boost status (level,
  * boosts, prepaid giveaways) reads as D-pad menu lines.
- * Creating a giveaway is queue D3; boosting a chat and
- * redeeming a gift code are later steps. The gift code itself
+ * Launching a prepaid giveaway is queue D3
+ * (GiveawayLaunchPolicy); boosting a chat and redeeming a
+ * gift code are later steps. The gift code itself
  * is never put in the row text — message text is cached and
  * can surface in notifications, and the code is redeemable.
  */
@@ -35,6 +36,7 @@ object GiveawayBoostPolicy {
 
     /** One prepaid giveaway waiting on a chat. */
     data class Prepaid(
+        val id: Long = 0,
         val winnerCount: Int = 0,
         val monthCount: Int = 0,
         val starCount: Long = 0,

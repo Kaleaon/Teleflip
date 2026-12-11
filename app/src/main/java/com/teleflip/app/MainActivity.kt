@@ -98,6 +98,8 @@ import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
+import com.teleflip.app.model.GiveawayBoostPolicy
+import com.teleflip.app.model.GiveawayLaunchPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -6124,10 +6126,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** C13: boost level and prepaid giveaways as D-pad rows. */
+    /**
+     * C13/D3: boost level and prepaid giveaways as D-pad
+     * rows, with a launch row for each prepaid giveaway.
+     */
     private fun showChatBoostMenu(chat: ChatModel) {
         commitActiveInputEngines()
-        telegramManager.loadChatBoostStatus(chat.id) { lines, error ->
+        telegramManager.loadChatBoostStatus(chat.id) { lines, prepaid, error ->
             if (error != null) {
                 showToast(error, isError = true)
                 return@loadChatBoostStatus
@@ -6136,16 +6141,86 @@ class MainActivity : AppCompatActivity() {
                 showToast("No boost info for ${chat.title} yet")
                 return@loadChatBoostStatus
             }
-            val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
-                }
+            val options = mutableListOf<MenuOption>()
+            lines.forEach { line ->
+                options.add(MenuOption(options.size + 1, line) {})
+            }
+            prepaid.filter { it.id != 0L }.forEach { giveaway ->
+                options.add(
+                    MenuOption(
+                        options.size + 1,
+                        GiveawayLaunchPolicy.launchLabel(giveaway),
+                    ) {
+                        showGiveawayLaunchMenu(chat, giveaway)
+                    },
+                )
+            }
             OptionsMenuDialog(
                 this,
                 "🚀 Boosts & Giveaways: ${chat.title}",
                 options,
             ).show()
         }
+    }
+
+    /** D3: pick how long the giveaway runs before winners. */
+    private fun showGiveawayLaunchMenu(
+        chat: ChatModel,
+        prepaid: GiveawayBoostPolicy.Prepaid,
+    ) {
+        val options =
+            GiveawayLaunchPolicy.durationDays.mapIndexed { idx, days ->
+                MenuOption(
+                    idx + 1,
+                    GiveawayLaunchPolicy.durationLabel(days),
+                ) {
+                    showGiveawayLaunchConfirm(chat, prepaid, days)
+                }
+            }
+        OptionsMenuDialog(
+            this,
+            GiveawayLaunchPolicy.launchLabel(prepaid),
+            options,
+        ).show()
+    }
+
+    /** D3: plain-words confirm before anything launches. */
+    private fun showGiveawayLaunchConfirm(
+        chat: ChatModel,
+        prepaid: GiveawayBoostPolicy.Prepaid,
+        days: Int,
+    ) {
+        val options =
+            listOf(
+                MenuOption(
+                    1,
+                    GiveawayLaunchPolicy.confirmLabel(prepaid, days),
+                ) {},
+                MenuOption(2, "✅ Launch giveaway") {
+                    val date =
+                        GiveawayLaunchPolicy.selectionDate(
+                            System.currentTimeMillis() / 1000,
+                            days,
+                        )
+                    telegramManager.launchPrepaidGiveaway(
+                        chat.id,
+                        prepaid,
+                        date,
+                    ) { ok, error ->
+                        if (ok) {
+                            showToast("Giveaway launched in ${chat.title}")
+                            showChatBoostMenu(chat)
+                        } else {
+                            showToast(
+                                error ?: "Could not launch giveaway",
+                                isError = true,
+                            )
+                        }
+                    }
+                },
+                MenuOption(3, "✖ Cancel") {},
+            )
+        OptionsMenuDialog(this, "🎁 Launch giveaway?", options).show()
     }
 
     /** C11: Premium, Stars balance and gifts as D-pad rows. */

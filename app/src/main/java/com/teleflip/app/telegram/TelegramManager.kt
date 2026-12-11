@@ -4076,16 +4076,21 @@ class TelegramManager(
     }
 
     /**
-     * C13: a chat's boost level, boost count and prepaid
-     * giveaways as D-pad menu rows. Display only — boosting
-     * and giveaway creation are later steps.
+     * C13/D3: a chat's boost level, boost count and prepaid
+     * giveaways as D-pad menu rows, plus the prepaid list
+     * itself so the menu can offer launching one. Boosting a
+     * chat is a later step.
      */
     fun loadChatBoostStatus(
         chatId: Long,
-        onResult: (List<String>, String?) -> Unit,
+        onResult: (
+            List<String>,
+            List<GiveawayBoostPolicy.Prepaid>,
+            String?,
+        ) -> Unit,
     ) {
         if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), emptyList(), "TDLib is not initialized")
             return
         }
         scope.launch {
@@ -4093,6 +4098,26 @@ class TelegramManager(
                 val status =
                     sendQuery(TdApi.GetChatBoostStatus(chatId))
                         as TdApi.ChatBoostStatus
+                val prepaid =
+                    status.prepaidGiveaways.orEmpty().map {
+                        GiveawayBoostPolicy.Prepaid(
+                            id = it.id,
+                            winnerCount = it.winnerCount,
+                            monthCount =
+                                (
+                                    it.prize as?
+                                        TdApi.GiveawayPrizePremium
+                                )
+                                    ?.monthCount ?: 0,
+                            starCount =
+                                (
+                                    it.prize as?
+                                        TdApi.GiveawayPrizeStars
+                                )
+                                    ?.starCount ?: 0,
+                            boostCount = it.boostCount,
+                        )
+                    }
                 val lines =
                     GiveawayBoostPolicy.boostStatusLines(
                         GiveawayBoostPolicy.BoostStatus(
@@ -4111,31 +4136,62 @@ class TelegramManager(
                             premiumMemberPercentage =
                                 status.premiumMemberPercentage,
                             boostUrl = status.boostUrl.orEmpty(),
-                            prepaidGiveaways =
-                                status.prepaidGiveaways.orEmpty().map {
-                                    GiveawayBoostPolicy.Prepaid(
-                                        winnerCount = it.winnerCount,
-                                        monthCount =
-                                            (
-                                                it.prize as?
-                                                    TdApi.GiveawayPrizePremium
-                                            )
-                                                ?.monthCount ?: 0,
-                                        starCount =
-                                            (
-                                                it.prize as?
-                                                    TdApi.GiveawayPrizeStars
-                                            )
-                                                ?.starCount ?: 0,
-                                        boostCount = it.boostCount,
-                                    )
-                                },
+                            prepaidGiveaways = prepaid,
                         ),
                     )
-                withContext(Dispatchers.Main) { onResult(lines, null) }
+                withContext(Dispatchers.Main) {
+                    onResult(lines, prepaid, null)
+                }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    onResult(emptyList(), e.message)
+                    onResult(emptyList(), emptyList(), e.message)
+                }
+            }
+        }
+    }
+
+    /**
+     * D3: launch a prepaid giveaway already paid for and
+     * waiting on [chatId]. All members eligible, winners
+     * list public — the confirm menu says both before this
+     * runs. Buying a new giveaway is not done here.
+     */
+    fun launchPrepaidGiveaway(
+        chatId: Long,
+        prepaid: GiveawayBoostPolicy.Prepaid,
+        winnersSelectionDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        if (prepaid.id == 0L) {
+            onResult(false, "That giveaway cannot be launched")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(
+                    TdApi.LaunchPrepaidGiveaway(
+                        prepaid.id,
+                        TdApi.GiveawayParameters(
+                            chatId,
+                            longArrayOf(),
+                            winnersSelectionDate,
+                            false,
+                            true,
+                            emptyArray(),
+                            "",
+                        ),
+                        prepaid.winnerCount,
+                        prepaid.starCount,
+                    ),
+                )
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message)
                 }
             }
         }
