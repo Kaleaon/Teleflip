@@ -8205,15 +8205,6 @@ class MainActivity : AppCompatActivity() {
                 btnForgotPassword?.visibility = View.VISIBLE
                 btnResetAccount?.visibility = View.VISIBLE
 
-                btnSubmit.nextFocusDownId = R.id.btn_forgot_password
-                btnForgotPassword?.nextFocusUpId = R.id.btn_login_submit
-                btnForgotPassword?.nextFocusDownId = R.id.btn_reset_account
-                btnResetAccount?.nextFocusUpId = R.id.btn_forgot_password
-                btnResetAccount?.nextFocusDownId = R.id.btn_login_proxy
-                btnLoginProxy?.nextFocusUpId = R.id.btn_reset_account
-                btnLoginProxy?.nextFocusDownId = R.id.btn_config_credentials
-                btnConfig.nextFocusUpId = R.id.btn_login_proxy
-
                 btnForgotPassword?.setOnClickListener {
                     telegramManager.requestPasswordRecovery()
                 }
@@ -8258,11 +8249,6 @@ class MainActivity : AppCompatActivity() {
                 btnForgotPassword?.visibility = View.GONE
                 btnResetAccount?.visibility = View.GONE
 
-                btnSubmit.nextFocusDownId = R.id.btn_login_proxy
-                btnLoginProxy?.nextFocusUpId = R.id.btn_login_submit
-                btnLoginProxy?.nextFocusDownId = R.id.btn_config_credentials
-                btnConfig.nextFocusUpId = R.id.btn_login_proxy
-
                 etLoginInput?.hint = "123456"
                 etLoginInput?.setText("")
                 btnSubmit.text = "Submit Recovery Code"
@@ -8286,10 +8272,6 @@ class MainActivity : AppCompatActivity() {
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
-                btnSubmit.nextFocusDownId = R.id.btn_login_proxy
-                btnLoginProxy?.nextFocusUpId = R.id.btn_login_submit
-                btnLoginProxy?.nextFocusDownId = R.id.btn_config_credentials
-                btnConfig.nextFocusUpId = R.id.btn_login_proxy
                 val errorMessage = "⚠️ Error: ${state.message}"
                 tvStatus.text = errorMessage
                 tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
@@ -8383,45 +8365,49 @@ class MainActivity : AppCompatActivity() {
         updateLoginProgressState(telegramManager.isAuthQueryInProgress)
 
         val isPasswordScreen = state is AuthState.WaitPassword
-        softkeyManager.update(
-            left = if (isPasswordScreen) "Symbols" else "Settings",
-            center =
-                when (state) {
-                    is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
-                    is AuthState.WaitPassword -> "Submit"
-                    is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
-                    else -> "Send"
-                },
-            right = "Exit",
-            onLeft = {
-                if (isPasswordScreen) {
-                    showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
-                } else {
-                    showSettingsScreen()
-                }
-            },
-            onCenter = {
-                if (currentFocus?.id == R.id.btn_retry_connection) {
-                    telegramManager.retryConnection()
-                } else if (state is AuthState.WaitOtherDeviceConfirmation) {
-                    telegramManager.showPhoneNumberLogin()
-                } else {
-                    doSubmit()
-                }
-            },
-            onRight = { finish() },
-        )
-
-        if (livLoginInput?.visibility == View.VISIBLE) {
-            etLoginInput?.requestFocus()
-        } else if (state is AuthState.WaitOtherDeviceConfirmation) {
-            btnPhoneLogin?.requestFocus()
+        val onLeftSoftkey: () -> Unit = {
+            if (isPasswordScreen) {
+                showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
+            } else {
+                showSettingsScreen()
+            }
         }
+        val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
+            val (centerLabel, centerAction) = loginCenterSoftkeyForView(focusedView, state, doSubmit)
+            softkeyManager.update(
+                left = if (isPasswordScreen) "Symbols" else "Settings",
+                center = centerLabel,
+                right = "Exit",
+                onLeft = onLeftSoftkey,
+                onCenter = centerAction,
+                onRight = { finish() },
+            )
+        }
+
+        collectLoginFocusControls().forEach { control ->
+            val existingListener = control.onFocusChangeListener
+            control.setOnFocusChangeListener { v, hasFocus ->
+                existingListener?.onFocusChange(v, hasFocus)
+                if (hasFocus) {
+                    updateLoginSoftkeysForView(v)
+                }
+            }
+        }
+
+        val initialFocus: View? =
+            when {
+                livLoginInput?.visibility == View.VISIBLE -> etLoginInput
+                state is AuthState.WaitOtherDeviceConfirmation -> btnPhoneLogin
+                else -> collectLoginFocusControls().firstOrNull { isLoginControlVisible(it) }
+            }
+        updateLoginSoftkeysForView(initialFocus)
+        initialFocus?.requestFocus()
     }
 
     private fun updateLoginConnectionState(status: String) {
         val btnRetry = findViewById<Button>(R.id.btn_retry_connection) ?: return
         val tvStatus = findViewById<TextView>(R.id.tv_login_status) ?: return
+        val retryHadFocus = btnRetry.hasFocus()
 
         if (status == "Init error") {
             btnRetry.visibility = View.VISIBLE
@@ -8442,6 +8428,9 @@ class MainActivity : AppCompatActivity() {
             btnRetry.visibility = View.GONE
         }
         updateLoginFocusChain()
+        if (retryHadFocus && btnRetry.visibility != View.VISIBLE) {
+            collectLoginFocusControls().firstOrNull { isLoginControlVisible(it) }?.requestFocus()
+        }
     }
 
     private fun updateLoginProgressState(inProgress: Boolean) {
@@ -8466,40 +8455,93 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isLoginControlVisible(view: View): Boolean {
+        var visible = true
+        var current: View? = view
+        while (current != null && visible) {
+            if (current.visibility != View.VISIBLE) {
+                visible = false
+            } else {
+                current = current.parent as? View
+            }
+        }
+        return visible
+    }
+
+    private fun collectLoginFocusControls(): List<View> =
+        listOfNotNull(
+            etLoginInput,
+            findViewById<Button>(R.id.btn_paste_login),
+            findViewById<Button>(R.id.btn_phone_login),
+            findViewById<Button>(R.id.btn_login_submit),
+            findViewById<Button>(R.id.btn_retry_connection),
+            findViewById<Button>(R.id.btn_forgot_password),
+            findViewById<Button>(R.id.btn_reset_account),
+            findViewById<Button>(R.id.btn_use_sim_number),
+            findViewById<Button>(R.id.btn_qr_login),
+            findViewById<Button>(R.id.btn_login_proxy),
+            findViewById<Button>(R.id.btn_config_credentials),
+        )
+
+    private fun loginSubmitSoftkeyLabel(state: AuthState): String =
+        when (state) {
+            is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
+            is AuthState.WaitPassword -> "Submit"
+            is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
+            else -> "Send"
+        }
+
+    private fun loginCenterSoftkeyForView(
+        focusedView: View?,
+        state: AuthState,
+        doSubmit: () -> Unit,
+    ): Pair<String, () -> Unit> {
+        val defaultLabel = loginSubmitSoftkeyLabel(state)
+        val defaultAction: () -> Unit =
+            if (state is AuthState.WaitOtherDeviceConfirmation) {
+                {
+                    findViewById<Button>(R.id.btn_phone_login)?.performClick()
+                    Unit
+                }
+            } else {
+                doSubmit
+            }
+        val clickFocused: () -> Unit = {
+            focusedView?.performClick()
+        }
+        return when (focusedView?.id) {
+            R.id.btn_paste_login -> "Paste" to clickFocused
+            R.id.btn_phone_login -> "Phone Login" to clickFocused
+            R.id.btn_login_submit -> defaultLabel to clickFocused
+            R.id.btn_retry_connection -> "Retry" to clickFocused
+            R.id.btn_forgot_password -> "Forgot" to clickFocused
+            R.id.btn_reset_account -> "Reset" to clickFocused
+            R.id.btn_use_sim_number -> "Use SIM" to clickFocused
+            R.id.btn_qr_login -> "QR Login" to clickFocused
+            R.id.btn_login_proxy -> "Proxy" to clickFocused
+            R.id.btn_config_credentials -> "Settings" to clickFocused
+            else -> defaultLabel to defaultAction
+        }
+    }
+
     private fun updateLoginFocusChain() {
-        val etInput = etLoginInput ?: return
-        val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
-        val btnRetry = findViewById<Button>(R.id.btn_retry_connection) ?: return
-        val btnSim = findViewById<Button>(R.id.btn_use_sim_number) ?: return
-        val btnConfig = findViewById<Button>(R.id.btn_config_credentials) ?: return
-
-        val btnPaste = findViewById<Button>(R.id.btn_paste_login)
-        if (btnPaste != null && btnPaste.visibility == View.VISIBLE) {
-            etInput.nextFocusDownId = R.id.btn_paste_login
-            btnPaste.nextFocusUpId = R.id.liv_login_input
-            btnPaste.nextFocusDownId = R.id.btn_login_submit
-            btnSubmit.nextFocusUpId = R.id.btn_paste_login
-        } else {
-            etInput.nextFocusDownId = R.id.btn_login_submit
-            btnSubmit.nextFocusUpId = R.id.liv_login_input
+        val allControls = collectLoginFocusControls()
+        val visibleControls = mutableListOf<View>()
+        for (control in allControls) {
+            if (isLoginControlVisible(control)) {
+                visibleControls.add(control)
+            } else {
+                control.nextFocusUpId = View.NO_ID
+                control.nextFocusDownId = View.NO_ID
+            }
         }
-
-        var prevId = R.id.btn_login_submit
-
-        if (btnRetry.visibility == View.VISIBLE) {
-            findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_retry_connection
-            btnRetry.nextFocusUpId = prevId
-            prevId = R.id.btn_retry_connection
+        for (i in visibleControls.indices) {
+            val curr = visibleControls[i]
+            val prev = visibleControls.getOrNull(i - 1)
+            val next = visibleControls.getOrNull(i + 1)
+            curr.nextFocusUpId = prev?.id ?: curr.id
+            curr.nextFocusDownId = next?.id ?: curr.id
         }
-
-        if (btnSim.visibility == View.VISIBLE) {
-            findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_use_sim_number
-            btnSim.nextFocusUpId = prevId
-            prevId = R.id.btn_use_sim_number
-        }
-
-        findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_config_credentials
-        btnConfig.nextFocusUpId = prevId
     }
 
     private fun showAccountResetConfirmationDialog() {
@@ -10121,6 +10163,8 @@ class MainActivity : AppCompatActivity() {
                         startVoiceRecordingFlow(chat)
                     }
                 }
+                return true
+            } else if (currentScreen == Screen.LOGIN && softkeyManager.handleKeyEvent(keyCode, event)) {
                 return true
             }
         }

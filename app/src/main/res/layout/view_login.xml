@@ -78,8 +78,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="gone"
-            android:nextFocusUp="@+id/liv_login_input"
-            android:nextFocusDown="@+id/btn_login_submit"
             android:layout_marginBottom="12dp" />
 
         <!-- QR Code Container -->
@@ -137,8 +135,6 @@
             android:textStyle="bold"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
-            android:nextFocusUp="@+id/liv_login_input"
-            android:nextFocusDown="@+id/btn_retry_connection"
             android:layout_marginBottom="12dp" />
 
         <!-- Retry Connection Button -->
@@ -153,8 +149,6 @@
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:visibility="gone"
-            android:nextFocusUp="@+id/btn_login_submit"
-            android:nextFocusDown="@+id/btn_forgot_password"
             android:layout_marginBottom="12dp" />
 
         <!-- Forgot Password Button -->
@@ -169,8 +163,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="gone"
-            android:nextFocusUp="@+id/btn_retry_connection"
-            android:nextFocusDown="@+id/btn_reset_account"
             android:layout_marginBottom="12dp" />
 
         <!-- Reset Account Button -->
@@ -185,8 +177,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="gone"
-            android:nextFocusUp="@+id/btn_forgot_password"
-            android:nextFocusDown="@+id/btn_use_sim_number"
             android:layout_marginBottom="12dp" />
 
         <!-- Detected SIM Number Button -->
@@ -201,8 +191,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="gone"
-            android:nextFocusUp="@+id/btn_login_submit"
-            android:nextFocusDown="@+id/btn_qr_login"
             android:layout_marginBottom="12dp" />
 
         <!-- Switch to QR Login Button -->
@@ -217,8 +205,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="visible"
-            android:nextFocusUp="@+id/btn_use_sim_number"
-            android:nextFocusDown="@+id/btn_login_proxy"
             android:layout_marginBottom="12dp" />
 
         <!-- Proxy Settings Button -->
@@ -233,8 +219,6 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:visibility="visible"
-            android:nextFocusUp="@+id/btn_qr_login"
-            android:nextFocusDown="@+id/btn_config_credentials"
             android:layout_marginBottom="12dp" />
 
         <!-- Configure API Credentials Button -->
@@ -247,7 +231,6 @@
             android:textSize="14sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@+id/btn_login_proxy"
             android:layout_marginBottom="16dp" />
 
         <!-- Progress Spinner -->
