@@ -499,4 +499,49 @@ class NewChatDialogTest {
         assertFalse("Shortcut for saved messages must not be triggered when input has focus", openSavedCalled)
         assertTrue("Input should contain text from multi-tap engine", etInput.text.isNotEmpty())
     }
+
+    @Test
+    fun testModeBadgeVisibleUpdatesOnPoundAndFocusLossCommitsInput() {
+        val dialog =
+            NewChatDialog(
+                context = context,
+                timeoutMs = 5000L,
+                onStartChatByQuery = {},
+                onOpenSavedMessages = {},
+                onCreateGroup = {},
+                onCreateChannel = {},
+            )
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input)
+        val btnDirect = dialog.findViewById<Button>(R.id.btn_start_direct_chat)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertEquals(View.VISIBLE, livInput.modeView.visibility)
+        assertEquals("[#] Abc", livInput.modeView.text.toString())
+
+        livInput.requestFocus()
+        assertTrue(livInput.editText.hasFocus())
+        assertEquals("Start", tvCenter.text.toString())
+
+        // Press # to switch from Abc -> abc
+        val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
+        assertEquals("[#] abc", livInput.modeView.text.toString())
+
+        // Type key 2 ('a', pending), lose focus to btnDirect, then refocus and press key 2 again.
+        // Because focus loss committed 'a', the next key 2 must append 'a' -> "aa" instead of cycling to 'b'.
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("a", livInput.editText.text.toString())
+
+        btnDirect.requestFocus()
+        assertTrue(btnDirect.hasFocus())
+        assertEquals("Select", tvCenter.text.toString())
+
+        livInput.requestFocus()
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("aa", livInput.editText.text.toString())
+
+        dialog.dismiss()
+    }
 }

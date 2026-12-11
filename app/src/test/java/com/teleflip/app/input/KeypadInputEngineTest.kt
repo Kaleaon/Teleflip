@@ -464,4 +464,47 @@ class KeypadInputEngineTest {
         assertEquals("A!", editable.toString())
         assertEquals(2, selectionStart)
     }
+
+    @Test
+    fun testModeIndicatorVisibilityTracksIsModeSwitchingEnabled() {
+        val modeIndicator = mock(android.widget.TextView::class.java)
+        val engine = KeypadInputEngine(editText, modeIndicator = modeIndicator)
+
+        org.mockito.Mockito.verify(modeIndicator).visibility = View.VISIBLE
+        org.mockito.Mockito.verify(modeIndicator).text = "[#] Abc"
+
+        engine.isModeSwitchingEnabled = false
+        org.mockito.Mockito.verify(modeIndicator).visibility = View.GONE
+
+        engine.setMode(InputMode.NUMERIC)
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.atLeast(2)).visibility = View.GONE
+
+        engine.isModeSwitchingEnabled = true
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.atLeast(2)).visibility = View.VISIBLE
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, createDownEvent(KeyEvent.KEYCODE_POUND))
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.atLeast(2)).text = "[#] Abc"
+    }
+
+    @Test
+    fun testCompositeFocusListenersPreserveCommitOnFocusLoss() {
+        val engine = KeypadInputEngine(editText)
+        val events = mutableListOf<Boolean>()
+        val listener = View.OnFocusChangeListener { _, hasFocus -> events.add(hasFocus) }
+        engine.addOnFocusChangeListener(listener)
+
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A", editable.toString())
+
+        focusChangeListener?.onFocusChange(editText, false)
+        assertEquals(listOf(false), events)
+
+        // Pending char must have been committed despite external composite listener
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("Aa", editable.toString())
+
+        engine.removeOnFocusChangeListener(listener)
+        focusChangeListener?.onFocusChange(editText, true)
+        assertEquals(listOf(false), events)
+    }
 }

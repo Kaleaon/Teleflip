@@ -118,7 +118,7 @@ class NewChatDialog(
         }
 
         val focusListener = View.OnFocusChangeListener { _, _ -> updateSoftkeys() }
-        input?.onFocusChangeListener = focusListener
+        livInput?.addOnFocusChangeListener(focusListener)
         btnDirect?.onFocusChangeListener = focusListener
         btnSaved?.onFocusChangeListener = focusListener
         btnGroup?.onFocusChangeListener = focusListener
