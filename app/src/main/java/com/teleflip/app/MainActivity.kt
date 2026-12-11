@@ -1004,6 +1004,43 @@ class MainActivity : AppCompatActivity() {
          */
         internal const val EXTRA_REOPEN_SETTINGS: String = "com.teleflip.app.extra.REOPEN_SETTINGS"
 
+        internal val SETTINGS_CENTER_LABELS: Map<Int, String> =
+            mapOf(
+                R.id.layout_settings_profile_card to "Edit",
+                R.id.sp_keypad_timeout to "Select",
+                R.id.btn_toggle_bg_notifications to "Toggle",
+                R.id.btn_sync_contacts to "Toggle",
+                R.id.btn_edit_profile to "Edit",
+                R.id.btn_profile_photo to "Edit",
+                R.id.btn_change_phone to "Change",
+                R.id.btn_accounts to "Open",
+                R.id.btn_telegram_privacy to "Open",
+                R.id.btn_two_step to "Open",
+                R.id.btn_active_sessions to "Open",
+                R.id.btn_blocked_users to "Open",
+                R.id.btn_passcode_lock to "Open",
+                R.id.btn_proxy_settings to "Open",
+                R.id.btn_mcp_settings to "Open",
+                R.id.btn_voice_model to "Open",
+                R.id.btn_storage_location to "Select",
+                R.id.btn_theme to "Switch",
+                R.id.btn_font_size to "Switch",
+                R.id.btn_keypad to "Open",
+                R.id.btn_auto_download to "Select",
+                R.id.btn_downloads to "Open",
+                R.id.btn_keep_media to "Select",
+                R.id.btn_chat_cache_size to "Select",
+                R.id.btn_save_to_gallery to "Toggle",
+                R.id.btn_clear_cache to "Clear",
+                R.id.btn_backup_session to "Back Up",
+                R.id.btn_restore_session to "Restore",
+                R.id.btn_check_updates to "Check",
+                R.id.btn_send_bug_reports to "Send",
+                R.id.btn_save_config to "Save",
+                R.id.btn_logout to "Log Out",
+                R.id.btn_back_to_chats to "Back",
+            )
+
         internal fun cleanAndFormatPhoneNumber(raw: String?): String? = PhoneNumberFormat.cleanAndFormat(raw)
     }
 
@@ -9234,6 +9271,7 @@ class MainActivity : AppCompatActivity() {
 
         val view = LayoutInflater.from(this).inflate(R.layout.view_settings, mainContainer, true)
 
+        val layoutProfileCard = view.findViewById<View>(R.id.layout_settings_profile_card)
         val livId = view.findViewById<LabeledInputView>(R.id.liv_api_id)
         val livHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)
         val etId = livId?.editText
@@ -9245,8 +9283,10 @@ class MainActivity : AppCompatActivity() {
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
-        view.findViewById<Button>(R.id.btn_telegram_privacy)?.setOnClickListener { featureMenus.privacy() }
-        view.findViewById<Button>(R.id.btn_two_step)?.setOnClickListener { featureMenus.twoStep() }
+        val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
+        val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
+        btnTelegramPrivacy?.setOnClickListener { featureMenus.privacy() }
+        btnTwoStep?.setOnClickListener { featureMenus.twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
         val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = view.findViewById<Button>(R.id.btn_passcode_lock)
@@ -9314,6 +9354,7 @@ class MainActivity : AppCompatActivity() {
         }
         updateStorageLabels()
 
+        layoutProfileCard?.setOnClickListener { showEditProfileMenu() }
         btnEditProfile?.setOnClickListener { showEditProfileMenu() }
         btnProfilePhoto?.setOnClickListener { showProfilePhotoMenu() }
         btnChangePhone?.setOnClickListener { showChangePhoneFlow() }
@@ -9596,12 +9637,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnSave.setOnClickListener { doSave() }
-        btnLogout.setOnClickListener {
-            telegramManager.logOut()
-            showLoginScreen(AuthState.WaitPhoneNumber())
-        }
-        btnBack.setOnClickListener {
+        val onBack: () -> Unit = {
             if (telegramManager.authState.value is AuthState.Ready) {
                 showChatListScreen()
             } else {
@@ -9609,20 +9645,90 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        softkeyManager.update(
-            left = "Save",
-            center = "Save",
-            right = "Back",
-            onLeft = { doSave() },
-            onCenter = { doSave() },
-            onRight = {
-                if (telegramManager.authState.value is AuthState.Ready) {
-                    showChatListScreen()
+        btnSave.setOnClickListener { doSave() }
+        btnLogout.setOnClickListener {
+            telegramManager.logOut()
+            showLoginScreen(AuthState.WaitPhoneNumber())
+        }
+        btnBack.setOnClickListener { onBack() }
+
+        fun updateSettingsSoftkeysForView(focusedView: View?) {
+            val isCredentialInput = focusedView == null || focusedView == etId || focusedView == etHash
+            val centerLabel =
+                if (isCredentialInput) {
+                    "Save"
                 } else {
-                    showLoginScreen(telegramManager.authState.value)
+                    SETTINGS_CENTER_LABELS[focusedView?.id] ?: "Select"
                 }
-            },
-        )
+            val onCenterAction: () -> Unit =
+                if (isCredentialInput) {
+                    { doSave() }
+                } else {
+                    { focusedView?.performClick() }
+                }
+            softkeyManager.update(
+                left = "Save",
+                center = centerLabel,
+                right = "Back",
+                onLeft = { doSave() },
+                onCenter = onCenterAction,
+                onRight = onBack,
+            )
+            updateActiveCallOverlay()
+        }
+
+        val focusableControls =
+            listOfNotNull(
+                layoutProfileCard,
+                etId,
+                etHash,
+                spTimeout,
+                btnBgPush,
+                btnSyncContacts,
+                btnEditProfile,
+                btnProfilePhoto,
+                btnChangePhone,
+                btnAccounts,
+                btnTelegramPrivacy,
+                btnTwoStep,
+                btnActiveSessions,
+                btnBlockedUsers,
+                btnPasscodeLock,
+                btnProxySettings,
+                btnMcpSettings,
+                btnVoiceModel,
+                btnStorageLocation,
+                btnTheme,
+                btnFontSize,
+                btnKeypad,
+                btnAutoDownload,
+                btnDownloads,
+                btnKeepMedia,
+                btnChatCacheSize,
+                btnSaveToGallery,
+                btnClearCache,
+                btnBackupSession,
+                btnRestoreSession,
+                btnCheckUpdates,
+                btnSendBugReports,
+                btnSave,
+                btnLogout,
+                btnBack,
+            )
+
+        rebuildProfileFocusChain(focusableControls)
+
+        focusableControls.forEach { control ->
+            val previousListener = control.onFocusChangeListener
+            control.setOnFocusChangeListener { v, hasFocus ->
+                previousListener?.onFocusChange(v, hasFocus)
+                if (hasFocus) {
+                    updateSettingsSoftkeysForView(v)
+                }
+            }
+        }
+
+        updateSettingsSoftkeysForView(etId ?: btnEditProfile)
 
         if (livId?.requestFocus() != true) {
             btnEditProfile?.requestFocus() ?: view.requestFocus()
@@ -10388,7 +10494,7 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
             val focused = currentFocus ?: window.decorView.findFocus()
-            if (focused is Button) {
+            if (focused is Button || focused is Spinner) {
                 focused.performClick()
                 return true
             }
