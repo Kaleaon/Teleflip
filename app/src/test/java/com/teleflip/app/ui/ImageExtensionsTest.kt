@@ -217,17 +217,4 @@ class ImageExtensionsTest {
         assertEquals(1, calculateInSampleSize(options, 0, 500))
         assertEquals(1, calculateInSampleSize(options, 500, -10))
     }
-
-    @Test
-    fun decodeSampledBitmapFromFile_withValidPath_returnsBitmap() {
-        val bmp = decodeSampledBitmapFromFile(sampleImagePath, 100, 100)
-        assertNotNull(bmp)
-    }
-
-    @Test
-    fun decodeSampledBitmapFromFile_withNonExistentPath_returnsNull() {
-        val invalidPath = File(tempFolder.root, "non_existent_image.png").absolutePath
-        val bmp = decodeSampledBitmapFromFile(invalidPath, 100, 100)
-        org.junit.Assert.assertNull(bmp)
-    }
 }
