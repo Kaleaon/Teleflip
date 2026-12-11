@@ -256,7 +256,7 @@ class ChatFoldersDialog(
         val editBtn =
             Button(context).apply {
                 text = "📁 ${folder.title}\n$summary"
-                textSize = 13f
+                textSize = 14f
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(pad, pad, pad, pad)
                 setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
@@ -468,7 +468,7 @@ class ChatFoldersDialog(
             val btn =
                 Button(context).apply {
                     text = toggleLabel(chat.id in targetSet, chat.title)
-                    textSize = 13f
+                    textSize = 14f
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
                     setBackgroundResource(R.drawable.bg_item_selector)
