@@ -98,12 +98,10 @@ import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GiveawayLaunchPolicy
-import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
-import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
@@ -127,10 +125,8 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
-import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccountSwitchDialogs
-import com.teleflip.app.ui.AddContactDialog
 import com.teleflip.app.ui.AttachChatHost
 import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
@@ -143,16 +139,19 @@ import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
+import com.teleflip.app.ui.ContactsProfileDialogs
+import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.DeletionActionType
 import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
-import com.teleflip.app.ui.EditProfileDialog
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.ForumTopicDialogs
 import com.teleflip.app.ui.ForumTopicHost
 import com.teleflip.app.ui.GifStickerPickerDialog
+import com.teleflip.app.ui.GroupAdminDialogs
+import com.teleflip.app.ui.GroupAdminHost
 import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
@@ -490,9 +489,9 @@ class MainActivity : AppCompatActivity() {
 
                     override fun showQuickReplies(chat: ChatModel) = showQuickRepliesMenu(chat)
 
-                    override fun showGroupMembers(chat: ChatModel) = showGroupMembersMenu(chat)
+                    override fun showGroupMembers(chat: ChatModel) = groupAdminDialogs.showGroupMembersMenu(chat)
 
-                    override fun showGroupInfoEdit(chat: ChatModel) = showGroupInfoEditMenu(chat)
+                    override fun showGroupInfoEdit(chat: ChatModel) = groupAdminDialogs.showGroupInfoEditMenu(chat)
 
                     override fun showSelfDestructTimer(chat: ChatModel) = showSelfDestructTimerMenu(chat)
 
@@ -586,6 +585,77 @@ class MainActivity : AppCompatActivity() {
                             ),
                         )
                         refreshVisibleConversationMessages(chat.id)
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 8: group-admin menus (members, info edit,
+    // permissions, member admin, ban/unban), extracted into
+    // ui/GroupAdminDialogs (same lazy-holder pattern). The photo
+    // picker's pending id + launcher stay here behind the seam.
+    private val groupAdminDialogs by lazy {
+        GroupAdminDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : GroupAdminHost {
+                    override fun showAddMember(chat: ChatModel) = showAddMemberToGroupMenu(chat)
+
+                    override fun showInviteLinks(chat: ChatModel) = showInviteLinksMenu(chat)
+
+                    override fun showJoinRequests(chat: ChatModel) = showJoinRequestsMenu(chat)
+
+                    override fun showChatStatistics(chat: ChatModel) = showChatStatisticsMenu(chat)
+
+                    override fun showChatBoost(chat: ChatModel) = showChatBoostMenu(chat)
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun launchGroupPhotoPicker(chatId: Long): Boolean {
+                        pendingGroupPhotoChatId = chatId
+                        return try {
+                            groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
+                            true
+                        } catch (e: Exception) {
+                            pendingGroupPhotoChatId = 0L
+                            false
+                        }
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 9: contacts / own-profile / active-sessions
+    // menus, extracted into ui/ContactsProfileDialogs (same
+    // lazy-holder pattern). The profile-photo launcher stays here
+    // behind the seam.
+    private val contactsProfileDialogs by lazy {
+        ContactsProfileDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : ContactsProfileHost {
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun launchProfilePhotoPicker(): Boolean =
+                        try {
+                            profilePhotoPickerLauncher.launch(pickerIntent("image/*"))
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+
+                    override fun refreshSettingsScreenIfShowing() {
+                        if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
                     }
                 },
         )
@@ -2667,7 +2737,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "👥 Telegram Contacts") {
-                showContactsMenu()
+                contactsProfileDialogs.showContactsMenu()
             },
         )
     }
@@ -5574,320 +5644,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showGroupMembersMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadGroupMembers(chat.id) { members, error ->
-            if (error != null) showToast(error, isError = true)
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add Member to Group") {
-                    showAddMemberToGroupMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(2, "🚫 Banned Members") {
-                    showBannedMembersMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(3, "🔗 Invite Links") {
-                    showInviteLinksMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(4, "🙋 Join Requests") {
-                    showJoinRequestsMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(5, "📊 Statistics") {
-                    showChatStatisticsMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(6, "🚀 Boosts & Giveaways") {
-                    showChatBoostMenu(chat)
-                },
-            )
-            members.forEachIndexed { idx, member ->
-                val badge =
-                    when {
-                        member.isCreator -> "👑 Owner"
-                        member.isAdmin -> "🛡️ Admin"
-                        else -> "👤 Member"
-                    }
-                options.add(
-                    MenuOption(idx + 7, "${member.name} ($badge • ${member.status})") {
-                        showMemberAdminActionsMenu(chat, member)
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "👥 Members (${members.size})", options).show()
-        }
-    }
-
-    private fun showGroupInfoEditMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadGroupInfo(chat.id) { info, error ->
-            when {
-                info == null -> showToast(error ?: "Could not load group info", true)
-                !info.canEdit && !info.canManagePermissions ->
-                    showToast(
-                        "You need the Change info permission to edit this chat",
-                        true,
-                    )
-                else -> {
-                    val options =
-                        if (info.canEdit) {
-                            groupInfoEditOptions(chat, info)
-                        } else {
-                            mutableListOf()
-                        }
-                    if (info.canManagePermissions && info.permissions != null) {
-                        options.add(
-                            MenuOption(options.size + 1, "🔐 Member Permissions...") {
-                                showGroupPermissionsMenu(chat, info)
-                            },
-                        )
-                    }
-                    OptionsMenuDialog(this, "Edit Info: ${info.title}", options).show()
-                }
-            }
-        }
-    }
-
-    /** Title/description/photo rows, offered only with the change-info right. */
-    private fun groupInfoEditOptions(
-        chat: ChatModel,
-        info: GroupInfoEditPolicy.Info,
-    ): MutableList<MenuOption> {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(options.size + 1, "✏️ Edit Title") {
-                com.teleflip.app.ui.KeypadTextDialog(
-                    this,
-                    "Group title",
-                    initial = info.title,
-                ) { value ->
-                    telegramManager.updateGroupTitle(chat.id, value) { ok, err ->
-                        if (ok) {
-                            showToast("Title updated")
-                        } else {
-                            showToast(err ?: "Could not change the title", true)
-                        }
-                    }
-                }.show()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "✏️ Edit Description") {
-                com.teleflip.app.ui.KeypadTextDialog(
-                    this,
-                    "Group description (empty clears it)",
-                    initial = info.description,
-                ) { value ->
-                    telegramManager.updateGroupDescription(
-                        chat.id,
-                        value,
-                    ) { ok, err ->
-                        if (ok) {
-                            showToast("Description updated")
-                        } else {
-                            showToast(
-                                err ?: "Could not change the description",
-                                true,
-                            )
-                        }
-                    }
-                }.show()
-            },
-        )
-        options.add(
-            MenuOption(
-                options.size + 1,
-                GroupInfoEditPolicy.photoMenuLabel(info.hasPhoto),
-            ) {
-                pendingGroupPhotoChatId = chat.id
-                try {
-                    groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
-                } catch (e: Exception) {
-                    pendingGroupPhotoChatId = 0L
-                    showToast(
-                        "System file picker unavailable on this device",
-                        true,
-                    )
-                }
-            },
-        )
-        if (info.hasPhoto) {
-            options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Photo") {
-                    telegramManager.removeGroupPhoto(chat.id) { ok, err ->
-                        if (ok) {
-                            showToast("Photo removed")
-                        } else {
-                            showToast(err ?: "Could not remove the photo", true)
-                        }
-                    }
-                },
-            )
-        }
-        return options
-    }
-
-    /**
-     * C1 slice 3: one toggle row per member permission. Picking a
-     * row flips it, then the menu reloads from TDLib so what Joe
-     * sees is the state that actually landed.
-     */
-    private fun showGroupPermissionsMenu(
-        chat: ChatModel,
-        info: GroupInfoEditPolicy.Info,
-        page: Int = 0,
-    ) {
-        val permissions = info.permissions
-        if (permissions == null) {
-            showToast("Member permissions are unavailable", true)
-            return
-        }
-        val options =
-            GroupInfoEditPolicy.PermissionKey.values().mapIndexed { index, key ->
-                val allowed = permissions.isAllowed(key)
-                MenuOption(
-                    index + 1,
-                    GroupInfoEditPolicy.permissionMenuLabel(key, allowed),
-                ) {
-                    telegramManager.updateGroupPermission(chat.id, key, !allowed) { ok, err ->
-                        if (ok) {
-                            showToast(
-                                "${key.label}: ${if (!allowed) "allowed" else "not allowed"}",
-                            )
-                            telegramManager.loadGroupInfo(chat.id) { fresh, _ ->
-                                if (fresh != null && fresh.canManagePermissions) {
-                                    showGroupPermissionsMenu(chat, fresh, key.ordinal / 9)
-                                }
-                            }
-                        } else {
-                            showToast(
-                                err ?: "Could not change member permissions",
-                                true,
-                            )
-                        }
-                    }
-                }
-            }
-        OptionsMenuDialog(this, "Member Permissions: ${info.title}", options, page).show()
-    }
-
-    private fun showMemberAdminActionsMenu(
-        chat: ChatModel,
-        member: com.teleflip.app.model.GroupMember,
-    ) {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, "💬 Message ${member.name}") {
-                telegramManager.resolveAndCreateChat(member.name) { directChat, _ ->
-                    if (directChat != null) openConversation(directChat)
-                }
-            },
-        )
-        if (!member.isCreator) {
-            val adminActionLabel = if (member.isAdmin) "🛡️ Demote from Admin" else "🛡️ Promote to Admin"
-            options.add(
-                MenuOption(options.size + 1, adminActionLabel) {
-                    telegramManager.setChatMemberAdminRole(chat.id, member.userId, !member.isAdmin) { success ->
-                        showToast(if (success) "Member role updated" else "Could not change member role", isError = !success)
-                    }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
-                    telegramManager.removeChatMember(chat.id, member.userId) { success ->
-                        showToast(if (success) "Removed ${member.name}" else "Could not remove member", isError = !success)
-                    }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
-                    showBanConfirmMenu(chat, member)
-                },
-            )
-        }
-        OptionsMenuDialog(this, member.name, options).show()
-    }
-
-    /** C2: D-pad confirm before a ban, since it blocks rejoining. */
-    private fun showBanConfirmMenu(
-        chat: ChatModel,
-        member: com.teleflip.app.model.GroupMember,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "⛔ Ban ${member.name} permanently") {
-                    telegramManager.banChatMember(chat.id, member.userId) { ok, err ->
-                        showToast(
-                            if (ok) "Banned ${member.name}" else err ?: "Could not ban member",
-                            isError = !ok,
-                        )
-                    }
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            MemberBanPolicy.banConfirmTitle(member.name, chat.title),
-            options,
-        ).show()
-    }
-
-    /** C2: banned list with per-person unban; basic groups explain. */
-    private fun showBannedMembersMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadBannedMembers(chat.id) { members, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadBannedMembers
-            }
-            if (members.isEmpty()) {
-                showToast("No banned members in ${chat.title}")
-                return@loadBannedMembers
-            }
-            val options =
-                members.mapIndexed { idx, member ->
-                    MenuOption(
-                        idx + 1,
-                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
-                    ) {
-                        showUnbanConfirmMenu(chat, member)
-                    }
-                }
-            OptionsMenuDialog(this, "🚫 Banned (${members.size})", options).show()
-        }
-    }
-
-    private fun showUnbanConfirmMenu(
-        chat: ChatModel,
-        member: com.teleflip.app.model.GroupMember,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "✅ Unban ${member.name}") {
-                    telegramManager.unbanChatMember(chat.id, member.userId) { ok, err ->
-                        showToast(
-                            if (ok) "Unbanned ${member.name}" else err ?: "Could not unban member",
-                            isError = !ok,
-                        )
-                    }
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            MemberBanPolicy.unbanConfirmTitle(member.name, chat.title),
-            options,
-        ).show()
-    }
-
     /** C3: own invite links, create, copy, revoke — D-pad menus. */
     private fun showInviteLinksMenu(chat: ChatModel) {
         commitActiveInputEngines()
@@ -6575,277 +6331,10 @@ class MainActivity : AppCompatActivity() {
         telegramManager.logOut()
     }
 
-    private fun showContactsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add New Contact") {
-                    showAddContactDialog()
-                },
-            )
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                val statusIcon = if (contact.isOnline) "🟢" else "👤"
-                val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
-                val lastSeenSuffix =
-                    if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(this))}"
-                    } else {
-                        ""
-                    }
-                options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
-                        val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
-                        telegramManager.resolveAndCreateChat(query) { directChat, _ ->
-                            if (directChat != null) openConversation(directChat)
-                        }
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "👥 Contacts (${contacts.size})", options).show()
-        }
-    }
-
-    private fun showAddContactDialog() {
-        commitActiveInputEngines()
-        AddContactDialog(this, telegramManager.keypadTimeoutMs) { first, last, phone ->
-            telegramManager.addContact(phone, first, last) { success, err ->
-                if (success) {
-                    showToast("Contact added: $first")
-                    telegramManager.resolveAndCreateChat(phone) { directChat, _ ->
-                        if (directChat != null) openConversation(directChat)
-                    }
-                } else {
-                    showToast("Error adding contact: ${err ?: "Unknown"}", isError = true)
-                }
-            }
-        }.show()
-    }
-
-    /** C12: set/change or remove the account's own profile photo. */
-    private fun showProfilePhotoMenu() {
-        commitActiveInputEngines()
-        val photoId = telegramManager.currentUser.value?.profilePhotoId ?: 0L
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(options.size + 1, ProfilePhotoPolicy.pickLabel(photoId)) {
-                try {
-                    profilePhotoPickerLauncher.launch(pickerIntent("image/*"))
-                } catch (e: Exception) {
-                    showToast(
-                        "System file picker unavailable on this device",
-                        true,
-                    )
-                }
-            },
-        )
-        if (ProfilePhotoPolicy.canRemove(photoId)) {
-            options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
-                    AlertDialog.Builder(this)
-                        .setTitle("Remove profile photo?")
-                        .setMessage(ProfilePhotoPolicy.removeConfirmMessage())
-                        .setPositiveButton("Remove") { dialog, _ ->
-                            dialog.dismiss()
-                            telegramManager.deleteProfilePhoto { ok, err ->
-                                if (ok) {
-                                    showToast("Profile photo removed")
-                                } else {
-                                    showToast(
-                                        err ?: "Could not remove the profile photo",
-                                        true,
-                                    )
-                                }
-                            }
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
-                },
-            )
-        }
-        OptionsMenuDialog(this, "🖼️ Profile Photo", options).show()
-    }
-
-    /**
-     * D1: move the account to a new phone number. Warning
-     * first, then the new number on the numeric keypad, a
-     * plain-words confirm, the code Telegram sends to the NEW
-     * number, and a retry/resend path on a wrong code. Back
-     * cancels at every step; the full number is never shown.
-     */
-    private fun showChangePhoneFlow() {
-        commitActiveInputEngines()
-        if (telegramManager.authState.value !is AuthState.Ready) {
-            showToast("Log in first, then change the number.", true)
-            return
-        }
-        val current = telegramManager.currentUser.value?.phoneNumber.orEmpty()
-        val warning =
-            if (current.isBlank()) {
-                "This moves your Telegram account to a new phone number."
-            } else {
-                "This account now uses the number ending " +
-                    "${ChangePhonePolicy.maskedLabel(current)}. " +
-                    "Changing it moves the account to the new number."
-            }
-        AlertDialog.Builder(this)
-            .setTitle("📞 Change Phone Number")
-            .setMessage(
-                "$warning\n\nYou will need the new phone nearby: " +
-                    "Telegram sends it a code to enter here.",
-            )
-            .setPositiveButton("Continue") { dialog, _ ->
-                dialog.dismiss()
-                promptNewPhoneNumber(current)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptNewPhoneNumber(current: String) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            "New number with country code (US starts with 1)",
-            numeric = true,
-            submitLabel = "Next",
-        ) { typed ->
-            val error = ChangePhonePolicy.newNumberError(typed, current)
-            if (error != null) {
-                showToast(error, true)
-                promptNewPhoneNumber(current)
-            } else {
-                confirmChangePhone(ChangePhonePolicy.normalize(typed))
-            }
-        }.show()
-    }
-
-    private fun confirmChangePhone(newNumber: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Send the code?")
-            .setMessage(ChangePhonePolicy.confirmMessage(newNumber))
-            .setPositiveButton("Send Code") { dialog, _ ->
-                dialog.dismiss()
-                showToast("Asking Telegram to send the code...")
-                telegramManager.startChangePhoneNumber(newNumber) { ok, err ->
-                    if (ok) {
-                        promptChangePhoneCode(newNumber)
-                    } else {
-                        showToast(err ?: "Telegram could not send a code.", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptChangePhoneCode(newNumber: String) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
-            numeric = true,
-            submitLabel = "Finish",
-        ) { typed ->
-            val error = ChangePhonePolicy.codeError(typed)
-            if (error != null) {
-                showToast(error, true)
-                promptChangePhoneCode(newNumber)
-            } else {
-                telegramManager.checkChangePhoneNumberCode(typed.trim()) { ok, err ->
-                    if (ok) {
-                        showToast(ChangePhonePolicy.successMessage(newNumber))
-                        if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
-                    } else {
-                        showChangePhoneCodeRetry(newNumber, err)
-                    }
-                }
-            }
-        }.show()
-    }
-
-    private fun showChangePhoneCodeRetry(
-        newNumber: String,
-        error: String?,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "⌨️ Try the Code Again") {
-                    promptChangePhoneCode(newNumber)
-                },
-                MenuOption(2, "✉️ Send a New Code") {
-                    telegramManager.resendChangePhoneNumberCode { ok, err ->
-                        if (ok) {
-                            showToast("A new code is on its way to the new number.")
-                            promptChangePhoneCode(newNumber)
-                        } else {
-                            showToast(err ?: "Telegram could not send a new code.", true)
-                        }
-                    }
-                },
-                MenuOption(3, "✖️ Stop for Now") {},
-            )
-        OptionsMenuDialog(
-            this,
-            error ?: "That code did not work.",
-            options,
-        ).show()
-    }
-
-    private fun showEditProfileMenu() {
-        commitActiveInputEngines()
-        EditProfileDialog(this, telegramManager).show()
-    }
-
+    // MainActivitySessionsTest reaches this by reflection; the menu
+    // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadActiveSessions { sessions ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "🚫 Terminate All Other Sessions") {
-                    telegramManager.terminateAllOtherSessions { ok, err ->
-                        if (ok) {
-                            showToast("All other sessions terminated")
-                            showActiveSessionsMenu()
-                        } else {
-                            showToast("Error: ${err ?: "Failed"}", isError = true)
-                        }
-                    }
-                },
-            )
-            sessions.forEachIndexed { idx, session ->
-                val currentBadge = if (session.isCurrent) " [This Device]" else ""
-                val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
-                options.add(
-                    MenuOption(idx + 2, "📱 $info") {
-                        if (session.isCurrent) {
-                            showToast("Current device session cannot be removed")
-                        } else {
-                            AlertDialog.Builder(this)
-                                .setTitle("Stop Session?")
-                                .setMessage(
-                                    "${session.deviceModel} (${session.platform})\n" +
-                                        "${session.appName} ${session.appVersion}\n" +
-                                        "IP: ${session.ip}\n" +
-                                        "Last active: ${session.activeDate}",
-                                )
-                                .setPositiveButton("Stop Session") { _, _ ->
-                                    telegramManager.terminateSession(session.id) { ok, err ->
-                                        if (ok) {
-                                            showToast("Session terminated")
-                                            showActiveSessionsMenu()
-                                        } else {
-                                            showToast("Error: ${err ?: "Failed"}", isError = true)
-                                        }
-                                    }
-                                }
-                                .setNegativeButton("Cancel", null)
-                                .show()
-                        }
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "📱 Active Sessions (${sessions.size})", options).show()
-        }
+        contactsProfileDialogs.showActiveSessionsMenu()
     }
 
     // =========================================================================
@@ -9084,10 +8573,10 @@ class MainActivity : AppCompatActivity() {
         }
         updateStorageLabels()
 
-        layoutProfileCard?.setOnClickListener { showEditProfileMenu() }
-        btnEditProfile?.setOnClickListener { showEditProfileMenu() }
-        btnProfilePhoto?.setOnClickListener { showProfilePhotoMenu() }
-        btnChangePhone?.setOnClickListener { showChangePhoneFlow() }
+        layoutProfileCard?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
+        btnEditProfile?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
+        btnProfilePhoto?.setOnClickListener { contactsProfileDialogs.showProfilePhotoMenu() }
+        btnChangePhone?.setOnClickListener { contactsProfileDialogs.showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
         // slot and the count against the 3-account cap; selecting
@@ -10045,7 +9534,7 @@ class MainActivity : AppCompatActivity() {
             showSelfDestructTimerMenu(chat)
         }
         btnMembers?.setOnClickListener {
-            showGroupMembersMenu(chat)
+            groupAdminDialogs.showGroupMembersMenu(chat)
         }
         btnForumTopics?.setOnClickListener {
             forumTopicDialogs.showForumTopicsMenu(chat)
