@@ -2,17 +2,24 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -84,6 +91,122 @@ class KeypadFeatureUiTest {
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK))
         assertFalse(submitted)
         assertFalse(dialog.isShowing)
+    }
+
+    @Test fun keypadTextDialogPopulatesSoftkeysAndCopyLabel() {
+        val dialog = KeypadTextDialog(context(), "Translation", initial = "Hola", submitLabel = "Copy") {}
+        dialog.show()
+
+        assertNotNull(dialog.softkeyManager)
+        val btnSubmit = dialog.findViewById<Button>(R.id.btn_keypad_text_submit)
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertEquals("Copy", btnSubmit.text.toString())
+        assertEquals("Copy", tvLeft.text.toString())
+        assertEquals("Copy", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+        assertEquals("Copy softkey", tvLeft.contentDescription.toString())
+        assertEquals("Copy softkey", tvCenter.contentDescription.toString())
+        assertEquals("Cancel softkey", tvRight.contentDescription.toString())
+        dialog.dismiss()
+    }
+
+    @Test fun focusingCancelClearsLeftSoftkeyAndBlocksLeftSubmit() {
+        var submittedCount = 0
+        val dialog = KeypadTextDialog(context(), "Caption", initial = "Draft", submitLabel = "Save") { submittedCount++ }
+        dialog.show()
+
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_keypad_text_cancel)
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnCancel.requestFocus())
+        assertEquals("", tvLeft.text.toString())
+        assertEquals("", tvLeft.contentDescription.toString())
+        assertEquals("Cancel", tvCenter.text.toString())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals(0, submittedCount)
+        assertTrue(dialog.isShowing)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(0, submittedCount)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test fun softLeftCommitsPendingMultitapAndSubmitsOnce() {
+        val submissions = mutableListOf<String>()
+        val dialog = KeypadTextDialog(context(), "Reply") { submissions.add(it) }
+        dialog.show()
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        // Repeated LSK event should be ignored
+        dialog.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 1))
+        assertTrue(submissions.isEmpty())
+        assertTrue(dialog.isShowing)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals(listOf("b"), submissions)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test fun numericPromptHidesModeAndHintsAndDisablesSymbolPicker() {
+        var submitted: String? = null
+        val dialog = KeypadTextDialog(context(), "Schedule delay", numeric = true) { submitted = it }
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        val tvHint = dialog.findViewById<TextView>(R.id.tv_keypad_text_hint)
+        val engine = dialog.engine
+
+        assertNotNull(engine)
+        assertFalse(engine!!.isSymbolPickerEnabled)
+        assertFalse(engine.isModeSwitchingEnabled)
+        assertEquals(View.GONE, livInput.modeView.visibility)
+        assertEquals(View.GONE, tvHint.visibility)
+
+        val dialogsBefore = ShadowDialog.getShownDialogs().size
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_POUND))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND))
+        assertEquals(dialogsBefore, ShadowDialog.getShownDialogs().size)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_4))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals("42", submitted)
+    }
+
+    @Test fun multilinePromptExpandsAndPinsSoftkeysOutsideScrollView() {
+        val dialog = KeypadTextDialog(context(), "Note", initial = "Line 1\nLine 2") {}
+        dialog.show()
+
+        val scroll = dialog.findViewById<ScrollView>(R.id.scroll_keypad_text_body)
+        val softkeyBar = dialog.findViewById<View>(R.id.softkey_bar)
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        val btnSubmit = dialog.findViewById<Button>(R.id.btn_keypad_text_submit)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_keypad_text_cancel)
+
+        assertNotNull(scroll)
+        assertNotNull(softkeyBar)
+        assertEquals(null, scroll.findViewById<View>(R.id.softkey_bar))
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, livInput.editText.layoutParams.height)
+        assertEquals(5, livInput.editText.maxLines)
+        assertEquals(View.VISIBLE, livInput.modeView.visibility)
+
+        assertEquals(btnSubmit.id, livInput.editText.nextFocusDownId)
+        assertEquals(btnCancel.id, livInput.editText.nextFocusUpId)
+        assertEquals(livInput.editText.id, btnSubmit.nextFocusUpId)
+        assertEquals(btnCancel.id, btnSubmit.nextFocusDownId)
+        assertEquals(btnSubmit.id, btnCancel.nextFocusUpId)
+        assertEquals(livInput.editText.id, btnCancel.nextFocusDownId)
+        dialog.dismiss()
     }
 
     @Test fun spoilersStayMaskedWithUtf16OffsetsAndMalformedEntitiesAreIgnored() {

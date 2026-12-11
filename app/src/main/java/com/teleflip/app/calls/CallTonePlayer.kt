@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 
 interface CallTonePlayer {
@@ -24,16 +25,37 @@ interface CallTonePlayer {
 class AndroidCallTonePlayer(
     private val context: Context? = null,
 ) : CallTonePlayer {
-    private var toneGenerator: ToneGenerator? = null
-    private var ringtone: Ringtone? = null
-    private var vibrator: Vibrator? = null
+    @VisibleForTesting
+    internal var toneGenerator: ToneGenerator? = null
+        private set
+
+    @VisibleForTesting
+    internal var ringtone: Ringtone? = null
+        private set
+
+    @VisibleForTesting
+    internal var vibrator: Vibrator? = null
+        private set
 
     @Volatile
-    private var isPlaying = false
+    @VisibleForTesting
+    internal var isPlaying = false
+        private set
+
+    @VisibleForTesting
+    internal fun getRingerMode(): Int {
+        val ctx = context ?: return AudioManager.RINGER_MODE_NORMAL
+        val audioManager = ContextCompat.getSystemService(ctx, AudioManager::class.java)
+        return audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+    }
 
     @Synchronized
     override fun startDialTone() {
         if (isPlaying) return
+        val ringerMode = getRingerMode()
+        if (ringerMode == AudioManager.RINGER_MODE_SILENT || ringerMode == AudioManager.RINGER_MODE_VIBRATE) {
+            return
+        }
         try {
             val generator = ToneGenerator(AudioManager.STREAM_VOICE_CALL, TONE_VOLUME)
             toneGenerator = generator
@@ -48,28 +70,14 @@ class AndroidCallTonePlayer(
     @Synchronized
     override fun startRingtone() {
         if (isPlaying) return
+        val ringerMode = getRingerMode()
+        if (ringerMode == AudioManager.RINGER_MODE_SILENT) return
         try {
             context?.let { ctx ->
-                val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                val rt = RingtoneManager.getRingtone(ctx, ringtoneUri)
-                if (rt != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        rt.isLooping = true
-                    }
-                    rt.play()
-                    ringtone = rt
+                if (ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                    startRingtoneAudio(ctx)
                 }
-                val vib = ContextCompat.getSystemService(ctx, Vibrator::class.java)
-                if (vib != null && vib.hasVibrator()) {
-                    vibrator = vib
-                    val pattern = longArrayOf(0, 1000, 1000)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
-                    } else {
-                        @Suppress("DEPRECATION")
-                        vib.vibrate(pattern, 0)
-                    }
-                }
+                startVibration(ctx)
             }
             isPlaying = true
         } catch (error: Throwable) {
@@ -78,9 +86,37 @@ class AndroidCallTonePlayer(
         }
     }
 
+    private fun startRingtoneAudio(ctx: Context) {
+        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val rt = RingtoneManager.getRingtone(ctx, ringtoneUri) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            rt.isLooping = true
+        }
+        rt.play()
+        ringtone = rt
+    }
+
+    private fun startVibration(ctx: Context) {
+        val vib = ContextCompat.getSystemService(ctx, Vibrator::class.java)
+        if (vib != null && vib.hasVibrator()) {
+            vibrator = vib
+            val pattern = longArrayOf(0, 1000, 1000)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(pattern, 0)
+            }
+        }
+    }
+
     @Synchronized
     override fun playBusyTone() {
         stop()
+        val ringerMode = getRingerMode()
+        if (ringerMode == AudioManager.RINGER_MODE_SILENT || ringerMode == AudioManager.RINGER_MODE_VIBRATE) {
+            return
+        }
         try {
             val generator = ToneGenerator(AudioManager.STREAM_VOICE_CALL, TONE_VOLUME)
             toneGenerator = generator
