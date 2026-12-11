@@ -106,6 +106,7 @@ import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.notifications.NotificationHelper
@@ -392,6 +393,14 @@ class MainActivity : AppCompatActivity() {
     private val groupPhotoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handleGroupPhotoPickerResult(result)
+        }
+
+    // C12: own profile photo picker, same SAF route as the
+    // group photo above; no target state needed, it is always
+    // the signed-in account.
+    private val profilePhotoPickerLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            handleProfilePhotoPickerResult(result)
         }
 
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
@@ -2399,6 +2408,41 @@ class MainActivity : AppCompatActivity() {
                         showToast("Photo updated")
                     } else {
                         showToast(err ?: "Could not change the photo", true)
+                    }
+                }
+            } else {
+                showToast("Could not read that file", true)
+            }
+        } catch (e: Exception) {
+            showToast("Failed to load photo: ${e.message}", true)
+        }
+    }
+
+    /**
+     * C12: copy the picked profile photo into the cache (same
+     * SAF route as the group photo), then hand the local file
+     * to SetProfilePhoto via TelegramManager.
+     */
+    private fun handleProfilePhotoPickerResult(result: ActivityResult) {
+        if (result.resultCode != RESULT_OK || result.data?.data == null) return
+        val uri = result.data?.data ?: return
+        try {
+            takePickerUriPermission(uri)
+            val tempFile =
+                File(
+                    StorageManager.getCacheDirectory(this),
+                    "profile_photo_${System.currentTimeMillis()}.jpg",
+                )
+            contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) {
+                showToast("Setting profile photo…")
+                telegramManager.setProfilePhoto(tempFile.absolutePath) { ok, err ->
+                    if (ok) {
+                        showToast("Profile photo updated")
+                    } else {
+                        showToast(err ?: "Could not set the profile photo", true)
                     }
                 }
             } else {
@@ -6437,6 +6481,50 @@ class MainActivity : AppCompatActivity() {
         etFirstName.post { etFirstName.requestFocus() }
     }
 
+    /** C12: set/change or remove the account's own profile photo. */
+    private fun showProfilePhotoMenu() {
+        commitActiveInputEngines()
+        val photoId = telegramManager.currentUser.value?.profilePhotoId ?: 0L
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, ProfilePhotoPolicy.pickLabel(photoId)) {
+                try {
+                    profilePhotoPickerLauncher.launch(pickerIntent("image/*"))
+                } catch (e: Exception) {
+                    showToast(
+                        "System file picker unavailable on this device",
+                        true,
+                    )
+                }
+            },
+        )
+        if (ProfilePhotoPolicy.canRemove(photoId)) {
+            options.add(
+                MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
+                    AlertDialog.Builder(this)
+                        .setTitle("Remove profile photo?")
+                        .setMessage(ProfilePhotoPolicy.removeConfirmMessage())
+                        .setPositiveButton("Remove") { dialog, _ ->
+                            dialog.dismiss()
+                            telegramManager.deleteProfilePhoto { ok, err ->
+                                if (ok) {
+                                    showToast("Profile photo removed")
+                                } else {
+                                    showToast(
+                                        err ?: "Could not remove the profile photo",
+                                        true,
+                                    )
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                },
+            )
+        }
+        OptionsMenuDialog(this, "🖼️ Profile Photo", options).show()
+    }
+
     private fun showEditProfileMenu() {
         commitActiveInputEngines()
         val current = telegramManager.currentUser.value
@@ -8454,6 +8542,7 @@ class MainActivity : AppCompatActivity() {
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
+        val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
         view.findViewById<Button>(R.id.btn_telegram_privacy)?.setOnClickListener { featureMenus.privacy() }
         view.findViewById<Button>(R.id.btn_two_step)?.setOnClickListener { featureMenus.twoStep() }
@@ -8493,6 +8582,8 @@ class MainActivity : AppCompatActivity() {
                     tvUser?.text = "Account: $name$phone"
                     val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
                     tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                    btnProfilePhoto?.text =
+                        ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
                 }
             }
         }
@@ -8521,6 +8612,7 @@ class MainActivity : AppCompatActivity() {
         updateStorageLabels()
 
         btnEditProfile?.setOnClickListener { showEditProfileMenu() }
+        btnProfilePhoto?.setOnClickListener { showProfilePhotoMenu() }
 
         // Accounts (parity B12 slice 2): label names the active
         // slot and the count against the 3-account cap; selecting

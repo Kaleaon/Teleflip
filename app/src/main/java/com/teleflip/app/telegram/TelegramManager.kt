@@ -6549,6 +6549,7 @@ class TelegramManager(
                             phoneNumber = meObj.phoneNumber,
                             username = meObj.usernames?.activeUsernames?.firstOrNull() ?: "",
                             bio = bioText,
+                            profilePhotoId = meObj.profilePhoto?.id ?: 0L,
                         )
                     if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slotAtRequest) {
                         _currentUser.value = model
@@ -6616,6 +6617,63 @@ class TelegramManager(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, e.message)
+                }
+            }
+        }
+    }
+
+    /**
+     * C12: set the account's own profile photo from a local
+     * file (already copied into the cache by the picker route).
+     * isPublic = false sets the main photo, so the existing
+     * profile-photo privacy setting still decides who sees it.
+     */
+    fun setProfilePhoto(
+        filePath: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val file = java.io.File(filePath)
+        if (!file.isFile || file.length() == 0L) {
+            onResult(false, "That photo file could not be read")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(
+                    TdApi.SetProfilePhoto(
+                        TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(filePath)),
+                        false,
+                    ),
+                )
+                loadCurrentUser()
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not set the profile photo")
+                }
+            }
+        }
+    }
+
+    /**
+     * C12: delete the current profile photo by the id TDLib
+     * last reported for the account. Refuses when no photo id
+     * is known, so it can never delete the wrong thing.
+     */
+    fun deleteProfilePhoto(onResult: (Boolean, String?) -> Unit) {
+        val photoId = _currentUser.value?.profilePhotoId ?: 0L
+        if (photoId == 0L) {
+            onResult(false, "No profile photo to remove")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(TdApi.DeleteProfilePhoto(photoId))
+                loadCurrentUser()
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not remove the profile photo")
                 }
             }
         }

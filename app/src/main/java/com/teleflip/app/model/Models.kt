@@ -281,6 +281,8 @@ data class UserProfileModel(
     val phoneNumber: String,
     val username: String = "",
     val bio: String = "",
+    /** TDLib id of the current profile photo, 0 when none (C12). */
+    val profilePhotoId: Long = 0L,
 )
 
 data class SessionModel(
