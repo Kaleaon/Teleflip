@@ -39,12 +39,16 @@
 
         <!-- Profile Section -->
         <LinearLayout
+            android:id="@+id/layout_settings_profile_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:background="@drawable/bg_item_selector"
             android:padding="12dp"
             android:focusable="true"
+            android:clickable="true"
+            android:nextFocusUp="@id/layout_settings_profile_card"
+            android:nextFocusDown="@id/liv_api_id"
             android:layout_marginBottom="12dp">
 
             <TextView
@@ -74,6 +78,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
+            android:nextFocusUp="@id/layout_settings_profile_card"
+            android:nextFocusDown="@id/liv_api_hash"
             app:inputLabel="Telegram API ID:"
             app:inputHint="e.g. 21724"
             app:inputType="number"
@@ -86,6 +92,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
+            android:nextFocusUp="@id/liv_api_id"
+            android:nextFocusDown="@id/sp_keypad_timeout"
             app:inputLabel="Telegram API Hash:"
             app:inputHint="e.g. 3e0cb5da..."
             app:inputType="text"
@@ -108,6 +116,8 @@
             android:background="@drawable/bg_edittext_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/liv_api_hash"
+            android:nextFocusDown="@id/btn_toggle_bg_notifications"
             android:layout_marginBottom="12dp" />
 
         <!-- Closed Flip-Phone Background Push / Polling Toggle -->
@@ -120,6 +130,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/sp_keypad_timeout"
+            android:nextFocusDown="@id/btn_sync_contacts"
             android:layout_marginBottom="12dp" />
 
         <!-- Sync Contacts Toggle -->
@@ -132,6 +144,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_toggle_bg_notifications"
+            android:nextFocusDown="@id/btn_edit_profile"
             android:layout_marginBottom="12dp" />
 
         <!-- Edit Profile Button -->
@@ -144,6 +158,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_sync_contacts"
+            android:nextFocusDown="@id/btn_profile_photo"
             android:layout_marginBottom="12dp" />
 
         <!-- Profile Photo Button (parity C12) -->
@@ -156,6 +172,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_edit_profile"
+            android:nextFocusDown="@id/btn_change_phone"
             android:layout_marginBottom="12dp" />
 
         <!-- Change Phone Number Button (parity D1) -->
@@ -168,6 +186,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_profile_photo"
+            android:nextFocusDown="@id/btn_accounts"
             android:layout_marginBottom="12dp" />
 
         <!-- Accounts (parity B12): switch / add up to 3 accounts -->
@@ -180,10 +200,36 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_change_phone"
+            android:nextFocusDown="@id/btn_telegram_privacy"
             android:layout_marginBottom="12dp" />
 
-        <Button android:id="@+id/btn_telegram_privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="42dp" android:text="Telegram privacy" android:textColor="?attr/tfTextPrimary" android:background="@drawable/bg_item_selector" android:focusable="true" android:layout_marginBottom="12dp" />
-        <Button android:id="@+id/btn_two_step" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="42dp" android:text="Two-step verification" android:textColor="?attr/tfTextPrimary" android:background="@drawable/bg_item_selector" android:focusable="true" android:layout_marginBottom="12dp" />
+        <Button
+            android:id="@+id/btn_telegram_privacy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp"
+            android:text="Telegram privacy"
+            android:textColor="?attr/tfTextPrimary"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_accounts"
+            android:nextFocusDown="@id/btn_two_step"
+            android:layout_marginBottom="12dp" />
+
+        <Button
+            android:id="@+id/btn_two_step"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp"
+            android:text="Two-step verification"
+            android:textColor="?attr/tfTextPrimary"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_telegram_privacy"
+            android:nextFocusDown="@id/btn_active_sessions"
+            android:layout_marginBottom="12dp" />
+
         <!-- Active Sessions & Security Button -->
         <Button
             android:id="@+id/btn_active_sessions"
@@ -194,6 +240,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_two_step"
+            android:nextFocusDown="@id/btn_blocked_users"
             android:layout_marginBottom="12dp" />
 
         <!-- Blocked Users Button -->
@@ -206,6 +254,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_active_sessions"
+            android:nextFocusDown="@id/btn_passcode_lock"
             android:layout_marginBottom="12dp" />
 
         <!-- App Passcode Lock Button -->
@@ -218,6 +268,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_blocked_users"
+            android:nextFocusDown="@id/btn_proxy_settings"
             android:layout_marginBottom="12dp" />
 
         <!-- Proxy Server Settings Button -->
@@ -230,6 +282,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_passcode_lock"
+            android:nextFocusDown="@id/btn_mcp_settings"
             android:layout_marginBottom="12dp" />
 
         <!-- MCP Speech Server Settings Button -->
@@ -242,6 +296,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_proxy_settings"
+            android:nextFocusDown="@id/btn_voice_model"
             android:layout_marginBottom="12dp" />
 
         <!-- On-Device Voice Model (parity B10): download state button -->
@@ -254,6 +310,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_mcp_settings"
+            android:nextFocusDown="@id/btn_storage_location"
             android:layout_marginBottom="12dp" />
 
         <!-- Storage Location (Internal vs SD Card) -->
@@ -266,6 +324,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_voice_model"
+            android:nextFocusDown="@id/btn_theme"
             android:layout_marginBottom="12dp" />
 
         <!-- Theme Picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)) -->
@@ -278,6 +338,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_storage_location"
+            android:nextFocusDown="@id/btn_font_size"
             android:layout_marginBottom="12dp" />
 
         <!-- Font Size (parity B6): cycles Small/Normal/Large/Extra Large -->
@@ -290,6 +352,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_theme"
+            android:nextFocusDown="@id/btn_keypad"
             android:layout_marginBottom="12dp" />
 
         <!-- Keypad Reference (standards gap A11Y-02) -->
@@ -302,6 +366,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_font_size"
+            android:nextFocusDown="@id/btn_auto_download"
             android:layout_marginBottom="12dp" />
 
         <!-- Auto-Download Media Setting -->
@@ -314,6 +380,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_keypad"
+            android:nextFocusDown="@id/btn_downloads"
             android:layout_marginBottom="12dp" />
 
         <!-- Download Manager (parity B8): active downloads, pause/cancel -->
@@ -326,6 +394,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_auto_download"
+            android:nextFocusDown="@id/btn_keep_media"
             android:layout_marginBottom="12dp" />
 
         <!-- Keep Media Duration Setting -->
@@ -338,6 +408,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_downloads"
+            android:nextFocusDown="@id/btn_chat_cache_size"
             android:layout_marginBottom="12dp" />
 
         <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
@@ -350,6 +422,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_keep_media"
+            android:nextFocusDown="@id/btn_save_to_gallery"
             android:layout_marginBottom="12dp" />
 
         <!-- Save Media to Public Downloads Setting -->
@@ -362,6 +436,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_chat_cache_size"
+            android:nextFocusDown="@id/btn_clear_cache"
             android:layout_marginBottom="12dp" />
 
         <!-- Clear Media Cache Button -->
@@ -374,6 +450,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_save_to_gallery"
+            android:nextFocusDown="@id/btn_backup_session"
             android:layout_marginBottom="14dp" />
 
         <!-- Session Backup / Restore Buttons (parity A1: SD-card
@@ -387,6 +465,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_clear_cache"
+            android:nextFocusDown="@id/btn_restore_session"
             android:layout_marginBottom="14dp" />
 
         <Button
@@ -398,6 +478,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_backup_session"
+            android:nextFocusDown="@id/btn_check_updates"
             android:layout_marginBottom="14dp" />
 
         <!-- Check for Updates Button (1.0.7 self-update) -->
@@ -410,6 +492,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_restore_session"
+            android:nextFocusDown="@id/btn_send_bug_reports"
             android:layout_marginBottom="14dp" />
         <!-- Send Bug Reports Button (queue item 6: mail-composer send) -->
         <Button
@@ -421,6 +505,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_check_updates"
+            android:nextFocusDown="@id/btn_save_config"
             android:layout_marginBottom="14dp" />
 
         <!-- Save Button -->
@@ -434,6 +520,8 @@
             android:textStyle="bold"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_send_bug_reports"
+            android:nextFocusDown="@id/btn_logout"
             android:layout_marginBottom="12dp" />
 
         <!-- Log Out Button -->
@@ -446,6 +534,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_save_config"
+            android:nextFocusDown="@id/btn_back_to_chats"
             android:layout_marginBottom="12dp" />
 
         <!-- Back to Chats Button -->
@@ -458,6 +548,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_logout"
+            android:nextFocusDown="@id/btn_back_to_chats"
             android:layout_marginBottom="20dp" />
 
     </LinearLayout>
