@@ -127,7 +127,8 @@ object DatabaseKeyStore {
     }
 
     /**
-     * The raw database key for an SD-card session backup (parity A1),
+     * The raw database key for an SD-card session backup (parity A1;
+     * per account slot since B12 slice 3b),
      * or null when there is no exportable key: legacy unencrypted
      * database (no stored blob), an undecryptable blob, or the
      * Keystore being unavailable. Never generates a key — a backup
@@ -137,8 +138,11 @@ object DatabaseKeyStore {
      * writes them only into the user-confirmed backup folder (see
      * [DatabaseKeyBackup]) and never logs them.
      */
-    fun exportRawKeyForBackup(context: Context): ByteArray? {
-        val storedBlob = getPrefs(context).getString(PREF_ENCRYPTED_DB_KEY, null) ?: return null
+    fun exportRawKeyForBackup(
+        context: Context,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
+    ): ByteArray? {
+        val storedBlob = getPrefs(context).getString(AccountSlotPolicy.dbKeyPrefName(slot), null) ?: return null
         val wrappingKey = getOrCreateWrappingKey() ?: return null
         return TdlibDatabaseKey.decryptFromStorage(storedBlob, wrappingKey)
     }
@@ -160,6 +164,7 @@ object DatabaseKeyStore {
     fun importRawKeyFromBackup(
         context: Context,
         key: ByteArray,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): Boolean {
         if (key.size != TdlibDatabaseKey.KEY_BYTES) return false
         val wrappingKey = getOrCreateWrappingKey() ?: return false
@@ -177,8 +182,8 @@ object DatabaseKeyStore {
             val current = if (prefsFile.isFile) prefsFile.readText() else "<map/>"
             val edited =
                 PrefsXmlEditor.remove(
-                    PrefsXmlEditor.setString(current, PREF_ENCRYPTED_DB_KEY, blob),
-                    PREF_DB_LEGACY_UNENCRYPTED,
+                    PrefsXmlEditor.setString(current, AccountSlotPolicy.dbKeyPrefName(slot), blob),
+                    AccountSlotPolicy.legacyUnencryptedPrefName(slot),
                 )
             prefsFile.parentFile?.mkdirs()
             val tmp = File(prefsFile.parentFile, prefsFile.name + ".tmp")

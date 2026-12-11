@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.security.DatabaseKeyBackup
 import java.io.File
 
@@ -40,7 +41,24 @@ object SessionBackupCoordinator {
     const val SECTION_SETTINGS = "settings"
     const val TDLIB_DIR_FILE = "tdlib-dir.txt"
 
-    private val TDLIB_DIR_NAME = Regex("tdlib_[0-9]+")
+    // Slot 1 is `tdlib_<apiId>`; later account slots suffix
+    // `_acctN` (AccountSlotPolicy.databaseDirName, B12 slice 3b).
+    private val TDLIB_DIR_NAME = Regex("tdlib_[0-9]+(?:_acct([0-9]+))?")
+
+    /**
+     * The account slot a TDLib database directory name belongs
+     * to, or null when the name is not one this app creates:
+     * no suffix is the primary slot, `_acct2`/`_acct3` are the
+     * later slots, and anything else (`_acct1`, `_acct4`, junk)
+     * is refused rather than guessed.
+     */
+    fun slotOfTdlibDirName(name: String): Int? {
+        val match = TDLIB_DIR_NAME.matchEntire(name) ?: return null
+        val suffix = match.groupValues[1]
+        if (suffix.isEmpty()) return AccountSlotPolicy.PRIMARY_SLOT
+        val slot = suffix.toIntOrNull() ?: return null
+        return slot.takeIf { it in (AccountSlotPolicy.PRIMARY_SLOT + 1)..AccountSlotPolicy.MAX_ACCOUNTS }
+    }
 
     /**
      * Write a session backup to [backupDir]. [exportRawKey] must
@@ -60,7 +78,7 @@ object SessionBackupCoordinator {
         createdAtMillis: Long,
         appVersion: String,
     ): SessionBackup.Outcome {
-        if (!TDLIB_DIR_NAME.matches(tdlibDir.name)) {
+        if (slotOfTdlibDirName(tdlibDir.name) == null) {
             return SessionBackup.Outcome(false, "Not a TDLib database folder: ${tdlibDir.name}")
         }
         val keyText =
@@ -96,17 +114,21 @@ object SessionBackupCoordinator {
      * [filesDir] (name from the backup), preferences into
      * [sharedPrefsDir], then [importRawKey] adopts the backed-up
      * key. Refuses before touching anything when the backup does
-     * not verify, the key file does not decode, or the recorded
-     * directory name is not a `tdlib_<apiId>` name.
+     * not verify, the key file does not decode, the recorded
+     * directory name is not a `tdlib_<apiId>` name, or the backup
+     * belongs to a different account slot than [expectedSlot] —
+     * restoring account 2's session (and importing its key) over
+     * account 1 would destroy the wrong account.
      */
     fun restore(
         backupDir: File,
         filesDir: File,
         sharedPrefsDir: File,
+        expectedSlot: Int = AccountSlotPolicy.PRIMARY_SLOT,
         importRawKey: (ByteArray) -> Boolean,
     ): SessionBackup.Outcome {
         val plan =
-            readPlan(backupDir)
+            readPlan(backupDir, expectedSlot)
                 ?: return SessionBackup.Outcome(false, "No restorable session backup in $backupDir")
         val restored =
             SessionBackup.restore(
@@ -143,8 +165,11 @@ object SessionBackupCoordinator {
     }
 
     /** True when [backupDir] holds a backup [restore] would accept. */
-    fun hasRestorableBackup(backupDir: File): Boolean {
-        val plan = readPlan(backupDir) ?: return false
+    fun hasRestorableBackup(
+        backupDir: File,
+        expectedSlot: Int = AccountSlotPolicy.PRIMARY_SLOT,
+    ): Boolean {
+        val plan = readPlan(backupDir, expectedSlot) ?: return false
         plan.key.fill(0)
         return true
     }
@@ -155,7 +180,10 @@ object SessionBackupCoordinator {
     )
 
     /** Verify + decode everything restore needs; null = refuse. */
-    private fun readPlan(backupDir: File): Plan? {
+    private fun readPlan(
+        backupDir: File,
+        expectedSlot: Int,
+    ): Plan? {
         if (!SessionBackup.verify(backupDir).ok) return null
         val settings = File(backupDir, SECTION_SETTINGS)
         val keyFile = File(settings, DatabaseKeyBackup.FILE_NAME)
@@ -163,7 +191,7 @@ object SessionBackupCoordinator {
         if (!keyFile.isFile || !dirFile.isFile) return null
         val key = DatabaseKeyBackup.decode(keyFile.readText()) ?: return null
         val dirName = dirFile.readText().trim()
-        if (!TDLIB_DIR_NAME.matches(dirName)) {
+        if (slotOfTdlibDirName(dirName) != AccountSlotPolicy.normalizeSlot(expectedSlot)) {
             key.fill(0)
             return null
         }

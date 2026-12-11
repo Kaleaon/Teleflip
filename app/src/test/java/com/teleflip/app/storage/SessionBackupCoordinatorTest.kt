@@ -6,6 +6,7 @@ import com.teleflip.app.security.DatabaseKeyBackup
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -172,6 +173,64 @@ class SessionBackupCoordinatorTest {
         assertFalse(restored.ok)
         assertTrue(restored.message.contains("could not be imported"))
         assertEquals("session", File(filesDir, "tdlib_4242/td.binlog").readText())
+    }
+
+    @Test
+    fun slotOfTdlibDirNameParsesOnlyRealSlots() {
+        assertEquals(1, SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242"))
+        assertEquals(2, SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242_acct2"))
+        assertEquals(3, SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242_acct3"))
+        assertNull(SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242_acct1"))
+        assertNull(SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242_acct4"))
+        assertNull(SessionBackupCoordinator.slotOfTdlibDirName("tdlib_4242_acct"))
+        assertNull(SessionBackupCoordinator.slotOfTdlibDirName("tdlib_"))
+        assertNull(SessionBackupCoordinator.slotOfTdlibDirName("databases"))
+    }
+
+    @Test
+    fun laterSlotBackupRoundTripsOnlyIntoItsOwnSlot() {
+        val tdlib = folder("src/tdlib_4242_acct2", mapOf("td.binlog" to "acct2-session"))
+        val prefs = folder("src/shared_prefs", mapOf("teleflip_prefs.xml" to "<map/>"))
+        val made =
+            SessionBackupCoordinator.backup(
+                backupDir(),
+                tdlib,
+                prefs,
+                exportRawKey = { rawKey.copyOf() },
+                quiesceTdlib = { true },
+                createdAtMillis = 7L,
+                appVersion = "1.1.5",
+            )
+        assertTrue(made.message, made.ok)
+        assertTrue(SessionBackupCoordinator.hasRestorableBackup(backupDir(), expectedSlot = 2))
+        assertFalse(
+            "account 2's backup is not restorable into account 1",
+            SessionBackupCoordinator.hasRestorableBackup(backupDir(), expectedSlot = 1),
+        )
+
+        val filesDir = folder("restored/files/tdlib_4242", mapOf("td.binlog" to "keep-me"))
+        val prefsDir = File(tmp.root, "restored/shared_prefs")
+        var importCalled = false
+        val wrongSlot =
+            SessionBackupCoordinator.restore(backupDir(), filesDir.parentFile!!, prefsDir, expectedSlot = 1) {
+                importCalled = true
+                true
+            }
+        assertFalse(wrongSlot.ok)
+        assertFalse(importCalled)
+        assertEquals("keep-me", File(filesDir, "td.binlog").readText())
+        assertFalse(prefsDir.exists())
+
+        var imported: ByteArray? = null
+        val restored =
+            SessionBackupCoordinator.restore(backupDir(), filesDir.parentFile!!, prefsDir, expectedSlot = 2) { key ->
+                imported = key.copyOf()
+                true
+            }
+        assertTrue(restored.message, restored.ok)
+        assertEquals("acct2-session", File(filesDir.parentFile, "tdlib_4242_acct2/td.binlog").readText())
+        assertEquals("keep-me", File(filesDir, "td.binlog").readText())
+        assertArrayEquals(rawKey, imported)
     }
 
     @Test

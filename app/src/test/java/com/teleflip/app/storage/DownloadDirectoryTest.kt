@@ -110,6 +110,33 @@ class DownloadDirectoryTest {
     }
 
     @Test
+    fun sessionBackupFolderNamePerSlot() {
+        assertEquals("TeleFlipBackup", DownloadDirectory.sessionBackupFolderName(1))
+        assertEquals("TeleFlipBackup-acct2", DownloadDirectory.sessionBackupFolderName(2))
+        assertEquals("TeleFlipBackup-acct3", DownloadDirectory.sessionBackupFolderName(3))
+        assertEquals(
+            File("/storage/emulated/0/Download/TeleFlipBackup-acct2"),
+            DownloadDirectory.sessionBackupDirectory(
+                false,
+                File("/storage/emulated/0/Download"),
+                null,
+                slot = 2,
+            ),
+        )
+        assertEquals(
+            listOf(
+                File("/storage/emulated/0/Download/TeleFlipBackup-acct3"),
+                File("/storage/ABCD-1234/Download/TeleFlipBackup-acct3"),
+            ),
+            DownloadDirectory.sessionBackupCandidates(
+                File("/storage/emulated/0/Download"),
+                File("/storage/ABCD-1234"),
+                slot = 3,
+            ),
+        )
+    }
+
+    @Test
     fun resolveUsesPublicDirWhenWritable() {
         val tmp = Files.createTempDirectory("dlpublic").toFile()
         try {

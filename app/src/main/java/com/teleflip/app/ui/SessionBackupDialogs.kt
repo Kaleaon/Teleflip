@@ -51,23 +51,13 @@ class SessionBackupDialogs(
     // session may offer again.
     private var firstRunOffered = false
 
-    /**
-     * B12 slice 2: backup/restore still operate on account 1's
-     * database directory and key. On a later slot they would copy
-     * or overwrite the wrong account, so refuse plainly until the
-     * per-slot backup slice lands.
-     */
-    private fun refuseOnLaterSlot(): Boolean {
-        if (AccountSlots.activeSlot(activity) == AccountSlotPolicy.PRIMARY_SLOT) return false
-        notify(
-            "Session backup covers Account 1 only for now — switch to Account 1 first (Settings > Accounts).",
-            true,
-        )
-        return true
-    }
-
     fun showBackupConfirm() {
-        if (refuseOnLaterSlot()) return
+        // B12 slice 3b: backup covers the ACTIVE account slot —
+        // its own database directory, key, and backup folder — so
+        // accounts never overwrite each other's backups. The slot
+        // is captured here and threaded through, so a switch while
+        // the confirm dialog is up cannot redirect the backup.
+        val slot = AccountSlots.activeSlot(activity)
         if (running) {
             notify(SessionBackupMessages.ALREADY_RUNNING, true)
             return
@@ -77,7 +67,7 @@ class SessionBackupDialogs(
             notify(SessionBackupMessages.NEED_STORAGE_PERMISSION, true)
             return
         }
-        val backupDir = StorageManager.getSessionBackupDirectory(activity)
+        val backupDir = StorageManager.getSessionBackupDirectory(activity, slot)
         if (backupDir == null) {
             notify(SessionBackupMessages.NO_BACKUP_FOLDER, true)
             return
@@ -85,13 +75,13 @@ class SessionBackupDialogs(
         AlertDialog.Builder(activity)
             .setTitle("💾 Back Up Session")
             .setMessage(SessionBackupMessages.backupWarning(backupDir.absolutePath))
-            .setPositiveButton("Back Up") { _, _ -> runBackup(backupDir) }
+            .setPositiveButton("Back Up") { _, _ -> runBackup(backupDir, slot) }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     fun showRestoreConfirm() {
-        if (refuseOnLaterSlot()) return
+        val slot = AccountSlots.activeSlot(activity)
         if (running) {
             notify(SessionBackupMessages.ALREADY_RUNNING, true)
             return
@@ -101,7 +91,7 @@ class SessionBackupDialogs(
             notify(SessionBackupMessages.NEED_STORAGE_PERMISSION, true)
             return
         }
-        val backupDir = firstRestorableCandidate()
+        val backupDir = firstRestorableCandidate(slot)
         if (backupDir == null) {
             notify(SessionBackupMessages.NO_RESTORABLE_BACKUP, true)
             return
@@ -109,7 +99,7 @@ class SessionBackupDialogs(
         AlertDialog.Builder(activity)
             .setTitle("💾 Restore Session")
             .setMessage(SessionBackupMessages.restoreWarning(backupDir.absolutePath))
-            .setPositiveButton("Restore") { _, _ -> restoreFrom(backupDir) }
+            .setPositiveButton("Restore") { _, _ -> restoreFrom(backupDir, slot) }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -126,8 +116,9 @@ class SessionBackupDialogs(
      */
     fun maybeOfferFirstRunRestore() {
         if (running || activity.isFinishing || activity.isDestroyed) return
-        // B12 slice 2: adding a later account also waits for a
-        // phone number — never offer account 1's backup into it.
+        // Adding a later account also waits for a phone number —
+        // the first-run offer is the primary slot's backup only,
+        // never offered into a later slot.
         if (AccountSlots.activeSlot(activity) != AccountSlotPolicy.PRIMARY_SLOT) return
         var backupDir: File? = null
         val offer =
@@ -136,7 +127,7 @@ class SessionBackupDialogs(
                 alreadyOffered = firstRunOffered,
                 hasStoragePermission = hasStoragePermission(),
             ) {
-                backupDir = firstRestorableCandidate()
+                backupDir = firstRestorableCandidate(AccountSlotPolicy.PRIMARY_SLOT)
                 backupDir != null
             }
         val dir = backupDir
@@ -145,18 +136,21 @@ class SessionBackupDialogs(
         AlertDialog.Builder(activity)
             .setTitle("💾 Session Backup Found")
             .setMessage(SessionBackupMessages.firstRunOffer(dir.absolutePath))
-            .setPositiveButton("Restore") { _, _ -> restoreFrom(dir) }
+            .setPositiveButton("Restore") { _, _ -> restoreFrom(dir, AccountSlotPolicy.PRIMARY_SLOT) }
             .setNegativeButton("Sign In Instead", null)
             .show()
     }
 
     // The stored storage choice dies with an erased app, so both
     // the phone and the SD card are checked, phone first.
-    private fun firstRestorableCandidate(): File? =
-        StorageManager.getSessionBackupCandidates(activity)
-            .firstOrNull { SessionBackupCoordinator.hasRestorableBackup(it) }
+    private fun firstRestorableCandidate(slot: Int): File? =
+        StorageManager.getSessionBackupCandidates(activity, slot)
+            .firstOrNull { SessionBackupCoordinator.hasRestorableBackup(it, slot) }
 
-    private fun runBackup(backupDir: File) {
+    private fun runBackup(
+        backupDir: File,
+        slot: Int,
+    ) {
         running = true
         notify(SessionBackupMessages.BACKING_UP, false)
         Thread {
@@ -164,9 +158,13 @@ class SessionBackupDialogs(
                 try {
                     SessionBackupCoordinator.backup(
                         backupDir = backupDir,
-                        tdlibDir = File(activity.filesDir, "tdlib_${telegramManager.apiId}"),
+                        tdlibDir =
+                            File(
+                                activity.filesDir,
+                                AccountSlotPolicy.databaseDirName(telegramManager.apiId, slot),
+                            ),
                         sharedPrefsDir = sharedPrefsDir(),
-                        exportRawKey = { DatabaseKeyStore.exportRawKeyForBackup(activity) },
+                        exportRawKey = { DatabaseKeyStore.exportRawKeyForBackup(activity, slot) },
                         quiesceTdlib = {
                             telegramManager.quiesceForSessionBackupBlocking(QUIESCE_TIMEOUT_MS)
                         },
@@ -192,7 +190,10 @@ class SessionBackupDialogs(
     }
 
     /** Shared restore path for Settings and the first-run offer. */
-    private fun restoreFrom(backupDir: File) {
+    private fun restoreFrom(
+        backupDir: File,
+        slot: Int,
+    ) {
         running = true
         notify(SessionBackupMessages.RESTORING, false)
         Thread {
@@ -212,8 +213,9 @@ class SessionBackupDialogs(
                     backupDir = backupDir,
                     filesDir = activity.filesDir,
                     sharedPrefsDir = sharedPrefsDir(),
+                    expectedSlot = slot,
                     importRawKey = { key ->
-                        DatabaseKeyStore.importRawKeyFromBackup(activity, key)
+                        DatabaseKeyStore.importRawKeyFromBackup(activity, key, slot)
                     },
                 )
             when {

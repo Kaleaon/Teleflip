@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.AccountSlotPolicy
 import java.io.File
 
 /**
@@ -67,6 +68,20 @@ object DownloadDirectory {
         }
 
     /**
+     * Session-backup folder name for an account slot (B12 slice
+     * 3b): the primary slot keeps `TeleFlipBackup` (existing
+     * backups stay findable, no migration); later slots get their
+     * own folder so backing up one account never overwrites
+     * another account's backup.
+     */
+    fun sessionBackupFolderName(slot: Int): String =
+        if (AccountSlotPolicy.normalizeSlot(slot) == AccountSlotPolicy.PRIMARY_SLOT) {
+            SESSION_BACKUP_FOLDER_NAME
+        } else {
+            "$SESSION_BACKUP_FOLDER_NAME-acct${AccountSlotPolicy.normalizeSlot(slot)}"
+        }
+
+    /**
      * The public session-backup folder for the selected storage:
      * `TeleFlipBackup` beside the downloads folder — the phone's
      * public Downloads folder, or the SD card's public `Download`
@@ -78,11 +93,12 @@ object DownloadDirectory {
         useSdCard: Boolean,
         phoneDownloadsDir: File,
         sdVolumeRoot: File?,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): File? =
         if (useSdCard) {
-            sdVolumeRoot?.let { File(it, "Download/$SESSION_BACKUP_FOLDER_NAME") }
+            sdVolumeRoot?.let { File(it, "Download/${sessionBackupFolderName(slot)}") }
         } else {
-            File(phoneDownloadsDir, SESSION_BACKUP_FOLDER_NAME)
+            File(phoneDownloadsDir, sessionBackupFolderName(slot))
         }
 
     /**
@@ -95,10 +111,11 @@ object DownloadDirectory {
     fun sessionBackupCandidates(
         phoneDownloadsDir: File,
         sdVolumeRoot: File?,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): List<File> =
         listOfNotNull(
-            sessionBackupDirectory(false, phoneDownloadsDir, sdVolumeRoot),
-            sessionBackupDirectory(true, phoneDownloadsDir, sdVolumeRoot),
+            sessionBackupDirectory(false, phoneDownloadsDir, sdVolumeRoot, slot),
+            sessionBackupDirectory(true, phoneDownloadsDir, sdVolumeRoot, slot),
         ).distinct()
 
     /**

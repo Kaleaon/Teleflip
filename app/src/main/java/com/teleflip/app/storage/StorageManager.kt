@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Environment
 import androidx.core.content.ContextCompat
+import com.teleflip.app.model.AccountSlotPolicy
 import java.io.File
 import java.util.Locale
 
@@ -322,10 +323,13 @@ object StorageManager {
      * caller refuses the backup and says why. The folder is not
      * created here; the backup engine creates it on write.
      */
-    fun getSessionBackupDirectory(context: Context): File? {
+    fun getSessionBackupDirectory(
+        context: Context,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
+    ): File? {
         val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
-        return DownloadDirectory.sessionBackupDirectory(useSdCard, phonePublic, sdRoot)
+        return DownloadDirectory.sessionBackupDirectory(useSdCard, phonePublic, sdRoot, slot)
     }
 
     /**
@@ -334,9 +338,12 @@ object StorageManager {
      * an erased app, so both the phone and the SD card are checked
      * regardless of the current selection.
      */
-    fun getSessionBackupCandidates(context: Context): List<File> {
+    fun getSessionBackupCandidates(
+        context: Context,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
+    ): List<File> {
         val (phonePublic, sdRoot) = publicStorageRoots(context, needSdRoot = true) ?: return emptyList()
-        return DownloadDirectory.sessionBackupCandidates(phonePublic, sdRoot)
+        return DownloadDirectory.sessionBackupCandidates(phonePublic, sdRoot, slot)
     }
 
     /**

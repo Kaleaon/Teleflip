@@ -50,9 +50,8 @@ object AccountSlotPolicy {
     /**
      * TDLib database directory name under filesDir. Slot 1 keeps
      * `tdlib_<apiId>`; later slots suffix the account number.
-     * Note the session-backup coordinator only recognises the
-     * slot-1 shape, so backup of slots 2..3 stays refused until
-     * that slice lands — fail-closed, never a wrong-account backup.
+     * The session-backup coordinator parses this shape back to a
+     * slot and refuses a backup whose slot is not the active one.
      */
     fun databaseDirName(
         apiId: Int,
