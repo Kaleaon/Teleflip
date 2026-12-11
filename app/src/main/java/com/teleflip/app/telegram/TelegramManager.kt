@@ -31,6 +31,7 @@ import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.InviteLinkPolicy
+import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
@@ -3810,6 +3811,125 @@ class TelegramManager(
                 (self.status as? TdApi.ChatMemberStatusAdministrator)
                     ?.rights?.canInviteUsers == true,
             memberCanInviteUsers = chat.permissions?.canInviteUsers == true,
+            isGroupOrChannel =
+                chat.type is TdApi.ChatTypeBasicGroup ||
+                    chat.type is TdApi.ChatTypeSupergroup,
+        )
+    }
+
+    /**
+     * C4: pending join requests for this group/channel. The
+     * invite-users administrator right is checked first so the
+     * refusal is plain instead of a raw TDLib error.
+     */
+    fun loadJoinRequests(
+        chatId: Long,
+        onResult: (List<JoinRequestPolicy.RequestInfo>, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(emptyList(), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                joinRequestRefusal(chatId)?.let { error(it) }
+                val result =
+                    sendQuery(
+                        TdApi.GetChatJoinRequests(chatId, "", "", null, 100),
+                    ) as TdApi.ChatJoinRequests
+                val requests =
+                    result.requests.map { request ->
+                        val user =
+                            userCache[request.userId]
+                                ?: (sendQuery(TdApi.GetUser(request.userId)) as TdApi.User)
+                                    .also { userCache[request.userId] = it }
+                        JoinRequestPolicy.RequestInfo(
+                            userId = request.userId,
+                            name = "${user.firstName} ${user.lastName}".trim(),
+                            username =
+                                user.usernames?.activeUsernames
+                                    ?.firstOrNull().orEmpty(),
+                            bio = request.bio.orEmpty(),
+                            date = request.date,
+                        )
+                    }
+                withContext(Dispatchers.Main) { onResult(requests, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
+            }
+        }
+    }
+
+    /** C4: approve or decline one pending join request. */
+    fun processJoinRequest(
+        chatId: Long,
+        userId: Long,
+        approve: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                joinRequestRefusal(chatId)?.let { error(it) }
+                sendQuery(TdApi.ProcessChatJoinRequest(chatId, userId, approve))
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not handle join request")
+                }
+            }
+        }
+    }
+
+    /** C4: approve or decline every pending join request at once. */
+    fun processAllJoinRequests(
+        chatId: Long,
+        approve: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                joinRequestRefusal(chatId)?.let { error(it) }
+                sendQuery(TdApi.ProcessChatJoinRequests(chatId, "", approve))
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not handle join requests")
+                }
+            }
+        }
+    }
+
+    /** C4 gate: creator or invite-users administrator only. */
+    private suspend fun joinRequestRefusal(chatId: Long): String? {
+        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+        val me = sendQuery(TdApi.GetMe()) as TdApi.User
+        val self =
+            sendQuery(
+                TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
+            ) as TdApi.ChatMember
+        val status =
+            when (self.status) {
+                is TdApi.ChatMemberStatusCreator ->
+                    GroupInfoEditPolicy.SelfStatus.CREATOR
+                is TdApi.ChatMemberStatusAdministrator ->
+                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+                is TdApi.ChatMemberStatusMember ->
+                    GroupInfoEditPolicy.SelfStatus.MEMBER
+                else -> GroupInfoEditPolicy.SelfStatus.OTHER
+            }
+        return JoinRequestPolicy.refusalReason(
+            selfStatus = status,
+            adminCanInviteUsers =
+                (self.status as? TdApi.ChatMemberStatusAdministrator)
+                    ?.rights?.canInviteUsers == true,
             isGroupOrChannel =
                 chat.type is TdApi.ChatTypeBasicGroup ||
                     chat.type is TdApi.ChatTypeSupergroup,

@@ -96,6 +96,7 @@ import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
+import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -5306,6 +5307,11 @@ class MainActivity : AppCompatActivity() {
                     showInviteLinksMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(4, "🙋 Join Requests") {
+                    showJoinRequestsMenu(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -5314,7 +5320,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 4, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 5, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -5677,6 +5683,138 @@ class MainActivity : AppCompatActivity() {
         OptionsMenuDialog(
             this,
             InviteLinkPolicy.revokeConfirmTitle(info),
+            options,
+        ).show()
+    }
+
+    /** C4: pending join requests, approve/decline — D-pad menus. */
+    private fun showJoinRequestsMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadJoinRequests(chat.id) { requests, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadJoinRequests
+            }
+            if (requests.isEmpty()) {
+                showToast("No join requests waiting for ${chat.title}")
+                return@loadJoinRequests
+            }
+            val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(1, "✅ Approve All (${requests.size})...") {
+                    showProcessAllJoinRequestsMenu(chat, requests.size, true)
+                },
+            )
+            options.add(
+                MenuOption(2, "⛔ Decline All (${requests.size})...") {
+                    showProcessAllJoinRequestsMenu(chat, requests.size, false)
+                },
+            )
+            requests.forEachIndexed { idx, info ->
+                options.add(
+                    MenuOption(
+                        idx + 3,
+                        "🙋 ${JoinRequestPolicy.requestLabel(info)}",
+                    ) {
+                        showJoinRequestActionsMenu(chat, info)
+                    },
+                )
+            }
+            OptionsMenuDialog(
+                this,
+                "🙋 Join Requests (${requests.size})",
+                options,
+            ).show()
+        }
+    }
+
+    private fun showJoinRequestActionsMenu(
+        chat: ChatModel,
+        info: JoinRequestPolicy.RequestInfo,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "✅ Approve...") {
+                    showProcessJoinRequestMenu(chat, info, true)
+                },
+                MenuOption(2, "⛔ Decline...") {
+                    showProcessJoinRequestMenu(chat, info, false)
+                },
+                MenuOption(3, "Back to Join Requests") {
+                    showJoinRequestsMenu(chat)
+                },
+            )
+        OptionsMenuDialog(
+            this,
+            JoinRequestPolicy.requestLabel(info),
+            options,
+        ).show()
+    }
+
+    private fun showProcessJoinRequestMenu(
+        chat: ChatModel,
+        info: JoinRequestPolicy.RequestInfo,
+        approve: Boolean,
+    ) {
+        val title =
+            if (approve) {
+                JoinRequestPolicy.approveConfirmTitle(info, chat.title)
+            } else {
+                JoinRequestPolicy.declineConfirmTitle(info, chat.title)
+            }
+        val action = if (approve) "✅ Approve" else "⛔ Decline"
+        val options =
+            listOf(
+                MenuOption(1, action) {
+                    telegramManager.processJoinRequest(
+                        chat.id,
+                        info.userId,
+                        approve,
+                    ) { ok, err ->
+                        val name = JoinRequestPolicy.displayName(info)
+                        val message =
+                            when {
+                                ok && approve -> "$name approved"
+                                ok -> "$name declined"
+                                else -> err ?: "Could not handle join request"
+                            }
+                        showToast(message, isError = !ok)
+                        if (ok) showJoinRequestsMenu(chat)
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(this, title, options).show()
+    }
+
+    private fun showProcessAllJoinRequestsMenu(
+        chat: ChatModel,
+        count: Int,
+        approve: Boolean,
+    ) {
+        val action = if (approve) "✅ Approve all" else "⛔ Decline all"
+        val options =
+            listOf(
+                MenuOption(1, action) {
+                    telegramManager.processAllJoinRequests(
+                        chat.id,
+                        approve,
+                    ) { ok, err ->
+                        val message =
+                            when {
+                                ok && approve -> "All join requests approved"
+                                ok -> "All join requests declined"
+                                else -> err ?: "Could not handle join requests"
+                            }
+                        showToast(message, isError = !ok)
+                        if (ok) showJoinRequestsMenu(chat)
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            JoinRequestPolicy.processAllConfirmTitle(count, approve, chat.title),
             options,
         ).show()
     }
