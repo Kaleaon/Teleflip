@@ -24,6 +24,8 @@ import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatStatisticsPolicy
+import com.teleflip.app.model.ChatThemeOption
+import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
@@ -204,6 +206,15 @@ class TelegramManager(
     // entry (or a null background) paints the palette colour.
     private val _chatWallpapers = MutableStateFlow<Map<Long, WallpaperOption>>(emptyMap())
     val chatWallpapers: StateFlow<Map<Long, WallpaperOption>> = _chatWallpapers.asStateFlow()
+
+    // D2 per-chat emoji themes: the themes TDLib offers
+    // (UpdateEmojiChatThemes) and each chat's current pick by emoji
+    // name (TdApi.Chat.theme and UpdateChatTheme; a gift theme is
+    // recorded as ChatThemePolicy.GIFT_THEME_MARKER).
+    private val _emojiChatThemes = MutableStateFlow<List<ChatThemeOption>>(emptyList())
+    val emojiChatThemes: StateFlow<List<ChatThemeOption>> = _emojiChatThemes.asStateFlow()
+    private val _chatThemes = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val chatThemes: StateFlow<Map<Long, String>> = _chatThemes.asStateFlow()
 
     private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
 
@@ -1316,6 +1327,8 @@ class TelegramManager(
         _storyPosters.value = emptyList()
         _activeLiveShares.value = emptyList()
         _chatWallpapers.value = emptyMap()
+        _emojiChatThemes.value = emptyList()
+        _chatThemes.value = emptyMap()
         _slowModeStates.value = emptyMap()
         _downloadProgress.value = emptyMap()
         userCache.clear()
@@ -2676,6 +2689,50 @@ class TelegramManager(
             val ok = obj is TdApi.Ok
             if (ok) {
                 _chatWallpapers.update { it - chatId }
+            }
+            scope.launch(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
+    /** Record a chat's theme (null clears back to no theme). */
+    private fun recordChatTheme(
+        chatId: Long,
+        theme: TdApi.ChatTheme?,
+    ) {
+        val name =
+            when (theme) {
+                is TdApi.ChatThemeEmoji -> theme.name
+                is TdApi.ChatThemeGift -> ChatThemePolicy.GIFT_THEME_MARKER
+                else -> null
+            }
+        _chatThemes.update { current ->
+            if (name.isNullOrBlank()) current - chatId else current + (chatId to name)
+        }
+    }
+
+    /**
+     * Set the chat's emoji theme by name, or clear it with null
+     * (parity D2). TDLib syncs the pick to Joe's other clients and
+     * answers with UpdateChatTheme/UpdateChatBackground; the map is
+     * also updated here so the picker check moves immediately.
+     */
+    fun setChatTheme(
+        chatId: Long,
+        themeName: String?,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(false)
+            return
+        }
+        val theme = themeName?.let { TdApi.InputChatThemeEmoji(it) }
+        client.send(TdApi.SetChatTheme(chatId, theme)) { obj ->
+            val ok = obj is TdApi.Ok
+            if (ok) {
+                _chatThemes.update { current ->
+                    if (themeName.isNullOrBlank()) current - chatId else current + (chatId to themeName)
+                }
             }
             scope.launch(Dispatchers.Main) { onResult(ok) }
         }
@@ -8439,6 +8496,23 @@ class TelegramManager(
                 val update = obj as TdApi.UpdateChatBackground
                 recordChatWallpaper(update.chatId, update.background)
             }
+            TdApi.UpdateChatTheme.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatTheme
+                recordChatTheme(update.chatId, update.theme)
+            }
+            TdApi.UpdateEmojiChatThemes.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateEmojiChatThemes
+                _emojiChatThemes.value =
+                    ChatThemePolicy.pickerOptions(
+                        update.chatThemes.orEmpty().map { theme ->
+                            ChatThemeOption(
+                                name = theme.name.orEmpty(),
+                                lightAccent = theme.lightSettings?.accentColor ?: 0,
+                                darkAccent = theme.darkSettings?.accentColor ?: 0,
+                            )
+                        },
+                    )
+            }
             TdApi.UpdateAvailableMessageEffects.CONSTRUCTOR -> {
                 // B13 slice 2: reaction ids are the text-sendable
                 // effects; sticker ids belong to sticker sends.
@@ -8923,6 +8997,7 @@ class TelegramManager(
         }
         lastReadOutboxIds[chat.id] = chat.lastReadOutboxMessageId
         recordChatWallpaper(chat.id, chat.background)
+        recordChatTheme(chat.id, chat.theme)
         val title = chat.title.ifBlank { "Chat #${chat.id}" }
         val lastMsg = chat.lastMessage
         val lastMsgText = extractMessageText(lastMsg?.content)

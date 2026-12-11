@@ -91,6 +91,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
+import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DiceGamePolicy
@@ -1459,6 +1460,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
+            // D2: repaint when the open chat's emoji theme changes
+            // (picked here, or set on another client).
+            telegramManager.chatThemes.collectLatest {
+                if (currentScreen == Screen.CONVERSATION && activeChat != null) {
+                    applyChatWallpaper(activeChat!!.id)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
             telegramManager.chats.collectLatest { chats ->
                 if (currentScreen == Screen.CONVERSATION && activeChat != null) {
                     val updatedActive = chats.find { it.id == activeChat?.id }
@@ -2716,6 +2727,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
+            MenuOption(options.size + 1, "💬 Chat Theme...") {
+                showChatThemePicker(focusedChat)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "📥 Export Chat History") {
                 showChatExportFormatDialog(focusedChat.id, focusedChat.title)
             },
@@ -2768,6 +2784,52 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * D2 emoji-theme picker: the themes TDLib offered, current pick
+     * checked, plus clearing back to no theme. A gift theme set on
+     * another client shows as current and can be cleared, but is
+     * not itself a choice here.
+     */
+    private fun showChatThemePicker(chat: ChatModel) {
+        commitActiveInputEngines()
+        val themes = telegramManager.emojiChatThemes.value
+        val current = telegramManager.chatThemes.value[chat.id]
+        if (themes.isEmpty() && current == null) {
+            showToast("No chat themes loaded yet — try again in a moment", isError = true)
+            return
+        }
+        val options = mutableListOf<MenuOption>()
+        for (theme in themes) {
+            options.add(
+                MenuOption(options.size + 1, ChatThemePolicy.menuLabel(theme, current)) {
+                    telegramManager.setChatTheme(chat.id, theme.name) { ok ->
+                        showToast(
+                            if (ok) {
+                                "${ChatThemePolicy.currentLabel(theme.name)} set for ${chat.title}"
+                            } else {
+                                "Could not set chat theme"
+                            },
+                            isError = !ok,
+                        )
+                    }
+                },
+            )
+        }
+        if (current != null) {
+            options.add(
+                MenuOption(options.size + 1, "🚫 No theme (${ChatThemePolicy.currentLabel(current)})") {
+                    telegramManager.setChatTheme(chat.id, null) { ok ->
+                        showToast(
+                            if (ok) "Chat theme removed" else "Could not remove chat theme",
+                            isError = !ok,
+                        )
+                    }
+                },
+            )
+        }
+        OptionsMenuDialog(this, "💬 Theme — ${chat.title}", options).show()
+    }
+
+    /**
      * Paint the open conversation's message list with the chat's
      * wallpaper: the downloaded image when there is one, else the
      * fill/gradient colours, else nothing (the palette background
@@ -2777,7 +2839,18 @@ class MainActivity : AppCompatActivity() {
         val rv = rvMessages ?: return
         val option = telegramManager.chatWallpapers.value[chatId]
         if (option == null) {
-            rv.background = null
+            // D2: no explicit wallpaper, but an emoji theme still
+            // tints the conversation with its washed accent.
+            val themeName = telegramManager.chatThemes.value[chatId]
+            val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
+            val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
+            val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
+            rv.background =
+                if (themeColors.isEmpty()) {
+                    null
+                } else {
+                    android.graphics.drawable.ColorDrawable(themeColors[0])
+                }
             return
         }
         val path = option.documentPath
