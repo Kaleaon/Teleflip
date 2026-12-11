@@ -2,18 +2,20 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageSearchResult
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,9 @@ class SearchDialog(
     private val telegramManager: TelegramManager,
     private val onChatSelected: (ChatModel) -> Unit,
     private val onMessageSelected: (chatId: Long, messageId: Long) -> Unit,
+    private val scopedChat: ChatModel? = null,
+    initialAttachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
+    private val onJumpToDate: ((epochSec: Int) -> Unit)? = null,
 ) : BaseDialog(context) {
     enum class SearchTab {
         CHATS,
@@ -37,24 +42,39 @@ class SearchDialog(
     }
 
     internal var currentTab: SearchTab = SearchTab.CHATS
+    internal var currentAttachmentFilter: SearchFilterPolicy.AttachmentFilter = initialAttachmentFilter
+    internal var currentDateBounds: SearchFilterPolicy.DateBounds = SearchFilterPolicy.DateBounds()
+    internal var currentSenderUserId: Long? = null
+    internal var currentSenderName: String? = null
 
-    private lateinit var etSearchInput: EditText
+    internal val isChatScoped: Boolean
+        get() = scopedChat != null
+
+    private lateinit var tvSearchTitle: TextView
+    internal lateinit var etSearchInput: EditText
     private lateinit var tvInputMode: TextView
+    private lateinit var layoutTabs: View
     private lateinit var tabChats: TextView
     private lateinit var tabContacts: TextView
     private lateinit var tabMessages: TextView
-    private lateinit var rvResults: RecyclerView
+    private lateinit var layoutFilters: View
+    private lateinit var btnFilterType: TextView
+    private lateinit var btnFilterDate: TextView
+    private lateinit var btnFilterSender: TextView
+    internal lateinit var rvResults: RecyclerView
     private lateinit var layoutEmpty: View
     private lateinit var tvEmptyTitle: TextView
     private lateinit var progressBar: ProgressBar
 
-    private var keypadEngine: KeypadInputEngine? = null
+    internal var keypadEngine: KeypadInputEngine? = null
+    private lateinit var keyRouter: SearchDialogKeyRouter
 
     private var chatAdapter: ChatListAdapter? = null
     private var messageSearchAdapter: MessageSearchResultAdapter? = null
 
     private var currentQuery: String = ""
     private var messageNextOffset: String = ""
+    private var chatNextFromMessageId: Long = 0L
     private var isMessageLoading: Boolean = false
     private val maxResultsLimit = 50
 
@@ -79,29 +99,13 @@ class SearchDialog(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
         )
 
-        val livSearchInput = findViewById<LabeledInputView>(R.id.liv_search_input)
-        etSearchInput = livSearchInput.editText
-        tvInputMode = livSearchInput.modeView
-        tabChats = findViewById(R.id.tab_search_chats)
-        tabContacts = findViewById(R.id.tab_search_contacts)
-        tabMessages = findViewById(R.id.tab_search_messages)
-        rvResults = findViewById(R.id.rv_search_results)
-        layoutEmpty = findViewById(R.id.layout_search_empty)
-        tvEmptyTitle = findViewById(R.id.tv_search_empty_title)
-        progressBar = findViewById(R.id.progress_search)
-
+        bindViewsAndHeader()
         setupSoftkeys(
             left = "Clear",
             center = "Select",
             right = "Back",
-            onLeft = {
-                keypadEngine?.commitCurrentChar()
-                etSearchInput.setText("")
-                etSearchInput.requestFocus()
-            },
-            onCenter = {
-                handleCenterPress()
-            },
+            onLeft = { handleClearPress() },
+            onCenter = { handleCenterPress() },
             onRight = {
                 keypadEngine?.commitCurrentChar()
                 dismiss()
@@ -117,6 +121,61 @@ class SearchDialog(
                 },
             )
 
+        setupAdapters()
+        tabChats.setOnClickListener { selectTab(SearchTab.CHATS) }
+        tabContacts.setOnClickListener { selectTab(SearchTab.CONTACTS) }
+        tabMessages.setOnClickListener { selectTab(SearchTab.MESSAGES) }
+        setupFilters()
+        etSearchInput.doOnTextChanged { s, _, _, _ ->
+            val text = s?.toString() ?: ""
+            if (text != currentQuery) {
+                currentQuery = text
+                onQueryChanged(text)
+            }
+        }
+        setupPagination()
+        keyRouter = SearchDialogKeyRouter(this)
+
+        val initialTab =
+            if (isChatScoped || currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL) {
+                SearchTab.MESSAGES
+            } else {
+                SearchTab.CHATS
+            }
+        selectTab(initialTab)
+        etSearchInput.requestFocus()
+    }
+
+    private fun bindViewsAndHeader() {
+        tvSearchTitle = findViewById(R.id.tv_search_title)
+        val livSearchInput = findViewById<LabeledInputView>(R.id.liv_search_input)
+        etSearchInput = livSearchInput.editText
+        tvInputMode = livSearchInput.modeView
+        layoutTabs = findViewById(R.id.layout_search_tabs)
+        tabChats = findViewById(R.id.tab_search_chats)
+        tabContacts = findViewById(R.id.tab_search_contacts)
+        tabMessages = findViewById(R.id.tab_search_messages)
+        layoutFilters = findViewById(R.id.layout_search_filters)
+        btnFilterType = findViewById(R.id.btn_search_filter_type)
+        btnFilterDate = findViewById(R.id.btn_search_filter_date)
+        btnFilterSender = findViewById(R.id.btn_search_filter_sender)
+        rvResults = findViewById(R.id.rv_search_results)
+        layoutEmpty = findViewById(R.id.layout_search_empty)
+        tvEmptyTitle = findViewById(R.id.tv_search_empty_title)
+        progressBar = findViewById(R.id.progress_search)
+        val chat = scopedChat
+        if (chat != null) {
+            tvSearchTitle.text = "🔍 Search in ${chat.title}"
+            layoutTabs.visibility = View.GONE
+            layoutFilters.visibility = View.VISIBLE
+            btnFilterSender.visibility = if (chat.chatType != ChatType.DIRECT) View.VISIBLE else View.GONE
+        } else {
+            layoutTabs.visibility = View.VISIBLE
+            btnFilterSender.visibility = View.GONE
+        }
+    }
+
+    private fun setupAdapters() {
         rvResults.layoutManager = LinearLayoutManager(context)
         rvResults.itemAnimator = null
 
@@ -127,7 +186,7 @@ class SearchDialog(
                     onChatSelected(chat)
                 },
                 onChatAction = { actionId, chat ->
-                    if (actionId == com.teleflip.app.R.id.action_chat_open) {
+                    if (actionId == R.id.action_chat_open) {
                         dismiss()
                         onChatSelected(chat)
                         true
@@ -144,7 +203,7 @@ class SearchDialog(
                     onMessageSelected(result.chatId, result.messageId)
                 },
                 onSearchResultAccessibilityAction = { actionId, result ->
-                    if (actionId == com.teleflip.app.R.id.action_search_jump) {
+                    if (actionId == R.id.action_search_jump) {
                         dismiss()
                         onMessageSelected(result.chatId, result.messageId)
                         true
@@ -152,31 +211,131 @@ class SearchDialog(
                         false
                     }
                 },
+                isChatScoped = isChatScoped,
             )
+    }
 
-        setupTabs()
-        setupSearchInput()
-        setupPagination()
+    private fun setupFilters() {
+        btnFilterType.setOnClickListener {
+            keypadEngine?.commitCurrentChar()
+            SearchFilterMenus.showAttachmentFilterMenu(context, currentAttachmentFilter) { filter ->
+                setAttachmentFilter(filter)
+            }
+        }
+        btnFilterDate.setOnClickListener {
+            keypadEngine?.commitCurrentChar()
+            val jumpCallback: ((Int) -> Unit)? =
+                onJumpToDate?.let { cb ->
+                    { epochSec ->
+                        dismiss()
+                        cb(epochSec)
+                    }
+                }
+            SearchFilterMenus.showDateFilterMenu(
+                context = context,
+                current = currentDateBounds,
+                onDateFilterSelected = { bounds -> setDateBounds(bounds) },
+                onJumpToDate = jumpCallback,
+            )
+        }
+        btnFilterSender.setOnClickListener {
+            val chat = scopedChat ?: return@setOnClickListener
+            keypadEngine?.commitCurrentChar()
+            SearchFilterMenus.showSenderFilterMenu(
+                context = context,
+                chatId = chat.id,
+                telegramManager = telegramManager,
+                currentSenderId = currentSenderUserId,
+            ) { userId, displayName ->
+                setSenderFilter(userId, displayName)
+            }
+        }
+        updateFilterChips()
+    }
 
-        selectTab(SearchTab.CHATS)
+    internal fun setAttachmentFilter(filter: SearchFilterPolicy.AttachmentFilter) {
+        currentAttachmentFilter = filter
+        applyFilterChange()
+    }
 
+    internal fun setDateBounds(bounds: SearchFilterPolicy.DateBounds) {
+        currentDateBounds = bounds
+        applyFilterChange()
+    }
+
+    internal fun setSenderFilter(
+        userId: Long?,
+        displayName: String?,
+    ) {
+        currentSenderUserId = userId
+        currentSenderName = displayName
+        applyFilterChange()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyFilterChange() {
+        updateFilterChips()
+        val text = SearchFilterPolicy.buildFilterAnnouncement(currentAttachmentFilter, currentDateBounds, currentSenderName)
+        layoutFilters.announceForAccessibility(text)
+        triggerImmediateSearch()
+    }
+
+    private fun updateFilterChips() {
+        btnFilterType.text = "Type: ${currentAttachmentFilter.chipLabel}"
+        btnFilterType.isSelected = currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
+        btnFilterType.contentDescription = "Attachment filter: ${currentAttachmentFilter.spokenLabel}"
+
+        btnFilterDate.text = "Date: ${currentDateBounds.chipLabel}"
+        btnFilterDate.isSelected = currentDateBounds.isActive
+        btnFilterDate.contentDescription = "Date filter: ${currentDateBounds.spokenLabel}"
+
+        val senderLabel = currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
+        btnFilterSender.text = "Sender: $senderLabel"
+        btnFilterSender.isSelected = currentSenderUserId != null
+        btnFilterSender.contentDescription = "Sender filter: $senderLabel"
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun handleClearPress() {
+        keypadEngine?.commitCurrentChar()
+        val hasFilters =
+            currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL ||
+                currentDateBounds.isActive ||
+                currentSenderUserId != null
+        if (etSearchInput.text?.isNotEmpty() == true) {
+            etSearchInput.setText("")
+        } else if (hasFilters) {
+            currentAttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL
+            currentDateBounds = SearchFilterPolicy.DateBounds()
+            currentSenderUserId = null
+            currentSenderName = null
+            updateFilterChips()
+            layoutFilters.announceForAccessibility("Filters cleared")
+            triggerImmediateSearch()
+        }
         etSearchInput.requestFocus()
     }
 
-    private fun setupTabs() {
-        tabChats.setOnClickListener { selectTab(SearchTab.CHATS) }
-        tabContacts.setOnClickListener { selectTab(SearchTab.CONTACTS) }
-        tabMessages.setOnClickListener { selectTab(SearchTab.MESSAGES) }
+    internal fun visibleFilterViews(): List<View> {
+        if (layoutFilters.visibility != View.VISIBLE) return emptyList()
+        return listOf(btnFilterType, btnFilterDate, btnFilterSender).filter { it.visibility == View.VISIBLE }
     }
+
+    internal fun isTabView(view: View?): Boolean = view == tabChats || view == tabContacts || view == tabMessages
+
+    internal fun isFilterView(view: View?): Boolean = view == btnFilterType || view == btnFilterDate || view == btnFilterSender
 
     fun selectTab(tab: SearchTab) {
         val prevFocused = currentFocus
-        currentTab = tab
-        tabChats.isSelected = (tab == SearchTab.CHATS)
-        tabContacts.isSelected = (tab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (tab == SearchTab.MESSAGES)
+        val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
+        currentTab = effectiveTab
+        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
+        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
+        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
 
-        when (tab) {
+        layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
+
+        when (effectiveTab) {
             SearchTab.CHATS, SearchTab.CONTACTS -> {
                 rvResults.adapter = chatAdapter
             }
@@ -187,45 +346,39 @@ class SearchDialog(
 
         if (prevFocused == etSearchInput) {
             etSearchInput.requestFocus()
-        } else if (prevFocused == tabChats || prevFocused == tabContacts || prevFocused == tabMessages) {
-            when (tab) {
-                SearchTab.CHATS -> tabChats.requestFocus()
-                SearchTab.CONTACTS -> tabContacts.requestFocus()
-                SearchTab.MESSAGES -> tabMessages.requestFocus()
-            }
+        } else if (isTabView(prevFocused)) {
+            focusActiveTab()
         }
 
+        triggerImmediateSearch()
+    }
+
+    internal fun focusActiveTab() {
+        when (currentTab) {
+            SearchTab.CHATS -> tabChats.requestFocus()
+            SearchTab.CONTACTS -> tabContacts.requestFocus()
+            SearchTab.MESSAGES -> tabMessages.requestFocus()
+        }
+    }
+
+    private fun triggerImmediateSearch() {
         searchJob?.cancel()
         val requestId = ++searchSequence
         performSearch(currentQuery.trim(), requestId)
     }
 
-    private fun setupSearchInput() {
-        etSearchInput.addTextChangedListener(
-            object : TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {}
-
-                override fun onTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    before: Int,
-                    count: Int,
-                ) {
-                    val text = s?.toString() ?: ""
-                    if (text != currentQuery) {
-                        currentQuery = text
-                        onQueryChanged(text)
-                    }
-                }
-
-                override fun afterTextChanged(s: Editable?) {}
-            },
-        )
+    private fun canRunCurrentSearch(trimmed: String): Boolean {
+        return if (currentTab == SearchTab.MESSAGES) {
+            SearchFilterPolicy.canExecuteSearch(
+                query = trimmed,
+                attachmentFilter = currentAttachmentFilter,
+                senderUserId = currentSenderUserId,
+                minDateSec = currentDateBounds.minDateSec,
+                maxDateSec = currentDateBounds.maxDateSec,
+            )
+        } else {
+            trimmed.isNotEmpty()
+        }
     }
 
     private fun onQueryChanged(query: String) {
@@ -233,12 +386,8 @@ class SearchDialog(
         val requestId = ++searchSequence
         val trimmed = query.trim()
 
-        if (trimmed.isEmpty()) {
-            progressBar.visibility = View.GONE
-            layoutEmpty.visibility = View.VISIBLE
-            tvEmptyTitle.text = "Type a keyword to search"
-            chatAdapter?.submitList(emptyList())
-            messageSearchAdapter?.submitList(emptyList())
+        if (!canRunCurrentSearch(trimmed)) {
+            showPromptEmptyState()
             return
         }
 
@@ -247,6 +396,19 @@ class SearchDialog(
                 delay(DEBOUNCE_DELAY_MS)
                 performSearch(trimmed, requestId)
             }
+    }
+
+    private fun showPromptEmptyState() {
+        progressBar.visibility = View.GONE
+        layoutEmpty.visibility = View.VISIBLE
+        tvEmptyTitle.text =
+            if (currentTab == SearchTab.MESSAGES) {
+                "Type a keyword or choose a filter"
+            } else {
+                "Type a keyword to search"
+            }
+        chatAdapter?.submitList(emptyList())
+        messageSearchAdapter?.submitList(emptyList())
     }
 
     private fun setupPagination() {
@@ -263,10 +425,8 @@ class SearchDialog(
                         val totalItemCount = lm.itemCount
                         val firstVisibleItem = lm.findFirstVisibleItemPosition()
 
-                        if (!isMessageLoading && messageNextOffset.isNotEmpty() && totalItemCount < maxResultsLimit) {
-                            if (visibleItemCount + firstVisibleItem >= totalItemCount - 2) {
-                                loadMoreMessageResults()
-                            }
+                        if (canLoadMoreMessages(totalItemCount) && visibleItemCount + firstVisibleItem >= totalItemCount - 2) {
+                            loadMoreMessageResults()
                         }
                     }
                 }
@@ -274,17 +434,16 @@ class SearchDialog(
         )
     }
 
-    private fun performSearch(query: String) {
-        searchJob?.cancel()
-        val requestId = ++searchSequence
-        performSearch(query.trim(), requestId)
+    private fun canLoadMoreMessages(totalItemCount: Int): Boolean {
+        if (isMessageLoading || totalItemCount >= maxResultsLimit) return false
+        return if (isChatScoped) chatNextFromMessageId != 0L else messageNextOffset.isNotEmpty()
     }
 
     private fun restoreFocusIfNeeded(focusedBefore: View?) {
         if (focusedBefore == etSearchInput) {
             etSearchInput.requestFocus()
-        } else if (focusedBefore == tabChats || focusedBefore == tabContacts || focusedBefore == tabMessages) {
-            focusedBefore.requestFocus()
+        } else if (isTabView(focusedBefore) || isFilterView(focusedBefore)) {
+            focusedBefore?.requestFocus()
         }
     }
 
@@ -292,64 +451,124 @@ class SearchDialog(
         trimmed: String,
         requestId: Long,
     ) {
-        if (trimmed.isEmpty()) {
-            progressBar.visibility = View.GONE
-            layoutEmpty.visibility = View.VISIBLE
-            tvEmptyTitle.text = "Type a keyword to search"
-            chatAdapter?.submitList(emptyList())
-            messageSearchAdapter?.submitList(emptyList())
+        if (!canRunCurrentSearch(trimmed)) {
+            showPromptEmptyState()
             return
         }
 
         progressBar.visibility = View.VISIBLE
         layoutEmpty.visibility = View.GONE
+        @Suppress("DEPRECATION")
+        progressBar.announceForAccessibility("Searching")
 
         when (currentTab) {
             SearchTab.CHATS -> performChatSearch(trimmed, requestId)
-            SearchTab.CONTACTS -> {
-                telegramManager.searchContacts(trimmed) { results ->
-                    if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchContacts
-                    val focusedBefore = currentFocus
-                    progressBar.visibility = View.GONE
-                    chatAdapter?.submitList(results)
-                    if (results.isEmpty()) {
-                        layoutEmpty.visibility = View.VISIBLE
-                        tvEmptyTitle.text = "No contacts found for \"$trimmed\""
-                    } else {
-                        layoutEmpty.visibility = View.GONE
-                    }
-                    restoreFocusIfNeeded(focusedBefore)
-                }
+            SearchTab.CONTACTS -> performContactSearch(trimmed, requestId)
+            SearchTab.MESSAGES -> performMessageSearch(trimmed, requestId)
+        }
+    }
+
+    private fun performContactSearch(
+        trimmed: String,
+        requestId: Long,
+    ) {
+        telegramManager.searchContacts(trimmed) { results ->
+            if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchContacts
+            val focusedBefore = currentFocus
+            progressBar.visibility = View.GONE
+            chatAdapter?.submitList(results)
+            if (results.isEmpty()) {
+                showEmptyMessage("No contacts found for \"$trimmed\"")
+            } else {
+                layoutEmpty.visibility = View.GONE
             }
-            SearchTab.MESSAGES -> {
-                isMessageLoading = true
-                messageNextOffset = ""
-                telegramManager.searchMessages(trimmed, offset = "", limit = 20) { _, results, nextOffset ->
-                    if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
-                    val focusedBefore = currentFocus
-                    isMessageLoading = false
-                    messageNextOffset = nextOffset
-                    progressBar.visibility = View.GONE
-                    val truncated = results.take(maxResultsLimit)
-                    messageSearchAdapter?.submitList(truncated)
-                    if (truncated.isEmpty()) {
-                        layoutEmpty.visibility = View.VISIBLE
-                        tvEmptyTitle.text = "No messages found for \"$trimmed\""
-                    } else {
-                        layoutEmpty.visibility = View.GONE
-                    }
-                    restoreFocusIfNeeded(focusedBefore)
-                }
+            restoreFocusIfNeeded(focusedBefore)
+        }
+    }
+
+    private fun buildChatSearchParams(
+        chatId: Long,
+        query: String,
+        fromMessageId: Long,
+        limit: Int,
+    ) = TelegramManager.ChatMessageSearchParams(
+        chatId = chatId,
+        query = query,
+        attachmentFilter = currentAttachmentFilter,
+        senderUserId = currentSenderUserId,
+        senderNameFilter = currentSenderName,
+        minDate = currentDateBounds.minDateSec,
+        maxDate = currentDateBounds.maxDateSec,
+        fromMessageId = fromMessageId,
+        limit = limit,
+    )
+
+    private fun performMessageSearch(
+        trimmed: String,
+        requestId: Long,
+    ) {
+        isMessageLoading = true
+        messageNextOffset = ""
+        chatNextFromMessageId = 0L
+
+        val chat = scopedChat
+        if (chat != null) {
+            val params = buildChatSearchParams(chat.id, trimmed, fromMessageId = 0L, limit = 20)
+            telegramManager.searchChatMessagesFiltered(params) { _, results, nextFromId ->
+                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChatMessagesFiltered
+                chatNextFromMessageId = nextFromId
+                finishMessageSearch(trimmed, results)
+            }
+        } else {
+            telegramManager.searchMessages(
+                query = trimmed,
+                offset = "",
+                limit = 20,
+                attachmentFilter = currentAttachmentFilter,
+                minDate = currentDateBounds.minDateSec,
+                maxDate = currentDateBounds.maxDateSec,
+            ) { _, results, nextOffset ->
+                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
+                messageNextOffset = nextOffset
+                finishMessageSearch(trimmed, results)
             }
         }
     }
 
+    private fun finishMessageSearch(
+        trimmed: String,
+        results: List<MessageSearchResult>,
+    ) {
+        val focusedBefore = currentFocus
+        isMessageLoading = false
+        progressBar.visibility = View.GONE
+        val truncated = results.take(maxResultsLimit)
+        messageSearchAdapter?.submitList(truncated)
+        if (truncated.isEmpty()) {
+            showEmptyMessage(
+                SearchFilterPolicy.buildEmptyResultsMessage(
+                    trimmed,
+                    currentAttachmentFilter,
+                    currentDateBounds,
+                    currentSenderName,
+                ),
+            )
+        } else {
+            layoutEmpty.visibility = View.GONE
+        }
+        restoreFocusIfNeeded(focusedBefore)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showEmptyMessage(message: String) {
+        layoutEmpty.visibility = View.VISIBLE
+        tvEmptyTitle.text = message
+        tvEmptyTitle.announceForAccessibility(message)
+    }
+
     /**
      * Chats tab: own chats first, then public groups/channels the user
-     * is not in yet (Joe-requested Dec 9 2026: group search must work
-     * fully, not just load the chats already in the list). Same list,
-     * deduped, so tapping any row opens the chat. Split out of
-     * [performSearch] to keep that function under the complexity limit.
+     * is not in yet.
      */
     private fun performChatSearch(
         trimmed: String,
@@ -364,8 +583,7 @@ class SearchDialog(
                 progressBar.visibility = View.GONE
                 chatAdapter?.submitList(merged)
                 if (merged.isEmpty()) {
-                    layoutEmpty.visibility = View.VISIBLE
-                    tvEmptyTitle.text = "No chats found for \"$trimmed\""
+                    showEmptyMessage("No chats found for \"$trimmed\"")
                 } else {
                     layoutEmpty.visibility = View.GONE
                 }
@@ -374,39 +592,42 @@ class SearchDialog(
         }
     }
 
-    private fun loadMoreMessageResults() {
-        if (isMessageLoading || messageNextOffset.isEmpty() || currentQuery.isBlank()) return
+    internal fun loadMoreMessageResults() {
         val currentCount = messageSearchAdapter?.itemCount ?: 0
-        if (currentCount >= maxResultsLimit) return
+        val trimmed = currentQuery.trim()
+        if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) return
 
         isMessageLoading = true
         val limitToFetch = (maxResultsLimit - currentCount).coerceAtMost(20)
         val requestId = searchSequence
-        val trimmed = currentQuery.trim()
-
-        telegramManager.searchMessages(trimmed, offset = messageNextOffset, limit = limitToFetch) { _, results, nextOffset ->
-            if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
+        val onPage: (List<MessageSearchResult>) -> Unit = { results ->
             isMessageLoading = false
-            messageNextOffset = nextOffset
-            val remainingSpace = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
-            if (remainingSpace > 0 && results.isNotEmpty()) {
-                val itemsToAdd = results.take(remainingSpace)
-                messageSearchAdapter?.addMoreItems(itemsToAdd)
-            }
+            val remaining = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
+            if (remaining > 0 && results.isNotEmpty()) messageSearchAdapter?.addMoreItems(results.take(remaining))
         }
-    }
 
-    private fun focusResultAt(position: Int) {
-        val total = rvResults.adapter?.itemCount ?: 0
-        if (position !in 0 until total) return
-        val existing = rvResults.findViewHolderForAdapterPosition(position)
-        if (existing != null) {
-            rvResults.scrollToPosition(position)
-            existing.itemView.requestFocus()
+        val chat = scopedChat
+        if (chat != null) {
+            val params = buildChatSearchParams(chat.id, trimmed, chatNextFromMessageId, limitToFetch)
+            telegramManager.searchChatMessagesFiltered(params) { _, results, nextFromId ->
+                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
+                    chatNextFromMessageId = nextFromId
+                    onPage(results)
+                }
+            }
         } else {
-            rvResults.scrollToPosition(position)
-            rvResults.post {
-                rvResults.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+            telegramManager.searchMessages(
+                query = trimmed,
+                offset = messageNextOffset,
+                limit = limitToFetch,
+                attachmentFilter = currentAttachmentFilter,
+                minDate = currentDateBounds.minDateSec,
+                maxDate = currentDateBounds.maxDateSec,
+            ) { _, results, nextOffset ->
+                if (requestId == searchSequence && trimmed == currentQuery.trim()) {
+                    messageNextOffset = nextOffset
+                    onPage(results)
+                }
             }
         }
     }
@@ -440,219 +661,41 @@ class SearchDialog(
         return super.findViewById(mappedId)
     }
 
-    private fun handleCenterPress(): Boolean {
+    internal fun handleCenterPress(): Boolean {
         val focused = currentFocus
-        if (focused != null && focused !== etSearchInput && focused !== tabChats && focused !== tabContacts && focused !== tabMessages) {
-            val itemView = rvResults.findContainingItemView(focused)
-            if (itemView != null) {
-                val pos = rvResults.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    if (currentTab == SearchTab.MESSAGES) {
-                        val msgItem = messageSearchAdapter?.getItemAt(pos)
-                        if (msgItem != null) {
-                            dismiss()
-                            onMessageSelected(msgItem.chatId, msgItem.messageId)
-                            return true
-                        }
-                    } else {
-                        val chatItem = chatAdapter?.getItemAt(pos)
-                        if (chatItem != null) {
-                            dismiss()
-                            onChatSelected(chatItem)
-                            return true
-                        }
-                    }
-                }
-            }
+        if (isFilterView(focused)) {
+            focused?.performClick()
+            return true
+        }
+        val isResultCandidate = focused != null && focused !== etSearchInput && !isTabView(focused)
+        if (isResultCandidate && activateFocusedResult(focused!!)) {
+            return true
         }
         if ((rvResults.adapter?.itemCount ?: 0) > 0) {
-            focusResultAt(0)
+            keyRouter.focusResultAt(0)
             return true
         }
         return false
     }
 
+    private fun activateFocusedResult(focused: View): Boolean {
+        val itemView = rvResults.findContainingItemView(focused) ?: return false
+        val pos = rvResults.getChildAdapterPosition(itemView)
+        if (pos == RecyclerView.NO_POSITION) return false
+        if (currentTab == SearchTab.MESSAGES) {
+            val msgItem = messageSearchAdapter?.getItemAt(pos) ?: return false
+            dismiss()
+            onMessageSelected(msgItem.chatId, msgItem.messageId)
+            return true
+        }
+        val chatItem = chatAdapter?.getItemAt(pos) ?: return false
+        dismiss()
+        onChatSelected(chatItem)
+        return true
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (SoftkeyUtils.isBackOrSoftRightKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
-            dismiss()
-            return true
-        }
-
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
-            etSearchInput.setText("")
-            etSearchInput.requestFocus()
-            return true
-        }
-        if (etSearchInput.hasFocus()) {
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL
-            if (isInputKey && keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                if (keypadEngine?.hasPendingInput == true) {
-                    keypadEngine?.handleKeyEvent(keyCode, event)
-                    return true
-                }
-                // Let the EditText move the cursor when there is text to move
-                // through; Left/Right only cycle tabs at the edges of the text,
-                // so the search box cursor is never trapped one-way.
-                val selStart = etSearchInput.selectionStart
-                val selEnd = etSearchInput.selectionEnd
-                val textLen = etSearchInput.text?.length ?: 0
-                val canMove =
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                        selStart > 0 || selEnd > 0
-                    } else {
-                        selStart < textLen || selEnd < textLen
-                    }
-                if (canMove) {
-                    return super.onKeyDown(keyCode, event)
-                }
-                keypadEngine?.commitCurrentChar()
-                val tabs = SearchTab.values()
-                val index =
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                        (currentTab.ordinal + 1) % tabs.size
-                    } else {
-                        (currentTab.ordinal - 1 + tabs.size) % tabs.size
-                    }
-                selectTab(tabs[index])
-                return true
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                val count = rvResults.adapter?.itemCount ?: 0
-                if (count > 0) {
-                    focusResultAt(0)
-                } else {
-                    when (currentTab) {
-                        SearchTab.CHATS -> tabChats.requestFocus()
-                        SearchTab.CONTACTS -> tabContacts.requestFocus()
-                        SearchTab.MESSAGES -> tabMessages.requestFocus()
-                    }
-                }
-                return true
-            }
-
-            if (SoftkeyUtils.isCenterKey(keyCode)) {
-                if ((rvResults.adapter?.itemCount ?: 0) > 0) {
-                    focusResultAt(0)
-                    return true
-                }
-            }
-            return super.onKeyDown(keyCode, event)
-        } else {
-            val isKeypadCharKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL
-            if (isKeypadCharKey) {
-                etSearchInput.requestFocus()
-                if (keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                val tabs = SearchTab.values()
-                val prevIndex = (currentTab.ordinal - 1 + tabs.size) % tabs.size
-                selectTab(tabs[prevIndex])
-                if (currentFocus == tabChats || currentFocus == tabContacts || currentFocus == tabMessages) {
-                    when (tabs[prevIndex]) {
-                        SearchTab.CHATS -> tabChats.requestFocus()
-                        SearchTab.CONTACTS -> tabContacts.requestFocus()
-                        SearchTab.MESSAGES -> tabMessages.requestFocus()
-                    }
-                }
-                return true
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                val tabs = SearchTab.values()
-                val nextIndex = (currentTab.ordinal + 1) % tabs.size
-                selectTab(tabs[nextIndex])
-                if (currentFocus == tabChats || currentFocus == tabContacts || currentFocus == tabMessages) {
-                    when (tabs[nextIndex]) {
-                        SearchTab.CHATS -> tabChats.requestFocus()
-                        SearchTab.CONTACTS -> tabContacts.requestFocus()
-                        SearchTab.MESSAGES -> tabMessages.requestFocus()
-                    }
-                }
-                return true
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                val focused = currentFocus
-                if (focused == tabChats || focused == tabContacts || focused == tabMessages) {
-                    val count = rvResults.adapter?.itemCount ?: 0
-                    if (count > 0) {
-                        focusResultAt(0)
-                    }
-                    return true
-                }
-
-                val vh = focused?.let { rvResults.findContainingViewHolder(it) }
-                val total = rvResults.adapter?.itemCount ?: 0
-                if (vh != null) {
-                    val pos = vh.adapterPosition
-                    if (pos in 0 until (total - 1)) {
-                        val nextPos = pos + 1
-                        if (currentTab == SearchTab.MESSAGES && nextPos >= total - 3) {
-                            loadMoreMessageResults()
-                        }
-                        focusResultAt(nextPos)
-                    }
-                    return true
-                } else if (total > 0) {
-                    focusResultAt(0)
-                    return true
-                }
-                return true
-            }
-
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                val focused = currentFocus
-                if (focused == tabChats || focused == tabContacts || focused == tabMessages) {
-                    etSearchInput.requestFocus()
-                    return true
-                }
-
-                val vh = focused?.let { rvResults.findContainingViewHolder(it) }
-                if (vh != null) {
-                    val pos = vh.adapterPosition
-                    if (pos > 0) {
-                        focusResultAt(pos - 1)
-                    } else {
-                        when (currentTab) {
-                            SearchTab.CHATS -> tabChats.requestFocus()
-                            SearchTab.CONTACTS -> tabContacts.requestFocus()
-                            SearchTab.MESSAGES -> tabMessages.requestFocus()
-                        }
-                    }
-                    return true
-                } else {
-                    etSearchInput.requestFocus()
-                    return true
-                }
-            }
-
-            if (SoftkeyUtils.isCenterKey(keyCode)) {
-                if (handleCenterPress()) {
-                    return true
-                }
-            }
-            return super.onKeyDown(keyCode, event)
-        }
-    }
+    ): Boolean = keyRouter.handleKeyDown(keyCode, event) { super.onKeyDown(keyCode, event) }
 }

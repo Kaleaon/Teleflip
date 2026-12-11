@@ -8,10 +8,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.MessageSearchResult
+import com.teleflip.app.model.SearchFilterPolicy
 
 class MessageSearchResultAdapter(
     private val onItemClick: (MessageSearchResult) -> Unit,
     private val onSearchResultAccessibilityAction: ((actionId: Int, result: MessageSearchResult) -> Boolean)? = null,
+    private val isChatScoped: Boolean = false,
 ) : RecyclerView.Adapter<MessageSearchResultAdapter.ViewHolder>() {
     private val items = mutableListOf<MessageSearchResult>()
 
@@ -57,18 +59,57 @@ class MessageSearchResultAdapter(
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvTitle: TextView = itemView.findViewById(R.id.tv_search_chat_title)
         private val tvTime: TextView = itemView.findViewById(R.id.tv_search_message_time)
+        private val tvAttachment: TextView = itemView.findViewById(R.id.tv_search_message_attachment)
         private val tvSnippet: TextView = itemView.findViewById(R.id.tv_search_message_snippet)
 
         fun bind(item: MessageSearchResult) {
+            val sender = item.senderName.trim()
             val titleText =
-                if (item.senderName.isNotBlank() && item.senderName != "You" && item.senderName != "Contact") {
-                    "${item.chatTitle} (${item.senderName})"
+                if (isChatScoped) {
+                    sender.ifBlank { item.chatTitle }
+                } else if (sender.isNotBlank() && sender != item.chatTitle) {
+                    "${item.chatTitle} · $sender"
                 } else {
                     item.chatTitle
                 }
+            val calendarDate =
+                item.dateLabel.ifBlank {
+                    SearchFilterPolicy.formatCalendarDate(item.dateMillis)
+                }
+            val timestampText =
+                listOf(calendarDate, item.time.trim())
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" ")
+
             tvTitle.text = titleText
-            tvTime.text = item.time
-            tvSnippet.text = item.text
+            tvTime.text = timestampText
+
+            val summary = item.attachmentSummary.trim()
+            if (summary.isNotEmpty()) {
+                tvAttachment.visibility = View.VISIBLE
+                tvAttachment.text = summary
+            } else {
+                tvAttachment.visibility = View.GONE
+                tvAttachment.text = ""
+            }
+
+            val snippetText = item.text.trim()
+            if (snippetText.isNotEmpty() && snippetText != summary) {
+                tvSnippet.visibility = View.VISIBLE
+                tvSnippet.text = snippetText
+            } else if (summary.isEmpty()) {
+                tvSnippet.visibility = View.VISIBLE
+                tvSnippet.text = snippetText
+            } else {
+                tvSnippet.visibility = View.GONE
+                tvSnippet.text = ""
+            }
+
+            itemView.contentDescription =
+                listOf(titleText, timestampText, summary, snippetText)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString(", ")
 
             itemView.setOnClickListener {
                 onItemClick(item)

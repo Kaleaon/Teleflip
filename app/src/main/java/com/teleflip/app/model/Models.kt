@@ -175,6 +175,8 @@ data class MessageSearchResult(
     val text: String,
     val time: String,
     val dateMillis: Long = 0L,
+    val dateLabel: String = "",
+    val attachmentSummary: String = "",
 )
 
 enum class CallState {
