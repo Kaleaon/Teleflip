@@ -11,6 +11,7 @@
     <item name="action_chat_unarchive" type="id" />
 
     <item name="action_message_reply" type="id" />
+    <item name="action_message_jump_to_quoted" type="id" />
     <item name="action_message_react" type="id" />
     <item name="action_message_copy" type="id" />
     <item name="action_message_delete" type="id" />

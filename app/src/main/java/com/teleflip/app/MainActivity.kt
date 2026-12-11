@@ -921,6 +921,9 @@ class MainActivity : AppCompatActivity() {
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
+    private var btnCancelReplyEdit: Button? = null
+    private var btnJumpToBottom: Button? = null
+    private var btnSendMessage: Button? = null
     private var focusedMessageId: Long? = null
     private var initialConversationScrollDone: Boolean = false
     private var lastAutoLoadedOldestMsgId: Long = 0L
@@ -1264,7 +1267,7 @@ class MainActivity : AppCompatActivity() {
         } else if (currentScreen == Screen.CONVERSATION) {
             val rv = rvMessages
             val hasMsgFocus = currentFocus?.let { rv?.findContainingViewHolder(it) } != null
-            if (!hasMsgFocus && etComposeInput?.hasFocus() != true) {
+            if (!hasMsgFocus && !isConversationControlFocused() && etComposeInput?.hasFocus() != true) {
                 val msgId = focusedMessageId
                 val pos = msgId?.let { messageAdapter?.getPositionForMessageId(it) } ?: -1
                 if (pos >= 0) {
@@ -3209,10 +3212,11 @@ class MainActivity : AppCompatActivity() {
         layoutSlowModeBanner = view.findViewById(R.id.layout_slow_mode_banner)
         tvSlowModeBannerText = view.findViewById(R.id.tv_slow_mode_banner_text)
         startSlowModeTicker(chat.id)
-        view.findViewById<View>(R.id.btn_cancel_reply_edit)?.setOnClickListener {
+        btnCancelReplyEdit = view.findViewById(R.id.btn_cancel_reply_edit)
+        btnCancelReplyEdit?.setOnClickListener {
             clearReplyOrEditMode()
         }
-        val btnJumpToBottom = view.findViewById<Button>(R.id.btn_jump_to_bottom)
+        btnJumpToBottom = view.findViewById(R.id.btn_jump_to_bottom)
         btnJumpToBottom?.setOnClickListener {
             val count = messageAdapter?.itemCount ?: 0
             if (count > 0) {
@@ -3242,25 +3246,10 @@ class MainActivity : AppCompatActivity() {
                     handleMessageAccessibilityAction(actionId, msg)
                 },
                 onQuoteClick = { quotedMessageId ->
-                    val pos = messageAdapter?.getPositionForMessageId(quotedMessageId) ?: -1
-                    if (pos >= 0) {
-                        rvMessages?.smoothScrollToPosition(pos)
-                        focusMessageAt(pos)
-                    } else {
-                        showToast("Quoted message not found")
-                    }
+                    jumpToQuotedMessage(quotedMessageId)
                 },
                 onReplyQuoteClick = { quoteMsg ->
-                    val targetId = quoteMsg.replyToMessageId
-                    if (targetId != 0L) {
-                        val pos = messageAdapter?.getPositionForMessageId(targetId) ?: -1
-                        if (pos >= 0) {
-                            rvMessages?.smoothScrollToPosition(pos)
-                            focusMessageAt(pos)
-                        } else {
-                            showToast("Quoted message not found")
-                        }
-                    }
+                    jumpToQuotedMessage(quoteMsg.replyToMessageId)
                 },
                 onReactionsClick = { rxnMsg ->
                     showReactionPickerDialog(rxnMsg)
@@ -3312,7 +3301,11 @@ class MainActivity : AppCompatActivity() {
                     if (totalCount > 0 && lastVisible < totalCount - 2) {
                         btnJumpToBottom?.visibility = View.VISIBLE
                     } else {
+                        val hadFocus = btnJumpToBottom?.hasFocus() == true
                         btnJumpToBottom?.visibility = View.GONE
+                        if (hadFocus) {
+                            restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+                        }
                     }
 
                     if (dy < 0) {
@@ -3334,7 +3327,7 @@ class MainActivity : AppCompatActivity() {
 
         etComposeInput = view.findViewById(R.id.et_message_input)
         val tvMode = view.findViewById<TextView>(R.id.tv_input_mode)
-        val btnSend = view.findViewById<Button>(R.id.btn_send)
+        btnSendMessage = view.findViewById(R.id.btn_send)
 
         composeInputEngine =
             KeypadInputEngine(
@@ -3354,7 +3347,7 @@ class MainActivity : AppCompatActivity() {
             dispatchOutboundMessageWithOptions(chat)
         }
 
-        btnSend.setOnClickListener { doSend() }
+        btnSendMessage?.setOnClickListener { doSend() }
 
         etComposeInput?.addTextChangedListener(
             object : android.text.TextWatcher {
@@ -3393,24 +3386,19 @@ class MainActivity : AppCompatActivity() {
                 focusedMessageId = null
             }
             if (hasFocus && !voiceRecorder.isRecording()) {
-                softkeyManager.update(
-                    left = "Attach",
-                    center = "Send",
-                    right = "Back",
-                    onLeft = { showAttachMenu(chat) },
-                    onCenter = { doSend() },
-                    onRight = { showChatListScreen() },
-                )
+                updateComposeSoftkeys(chat)
             } else if (!hasFocus) {
                 composeInputEngine?.commitCurrentChar()
             }
         }
 
+        bindConversationControlFocusListeners(chat)
+
         // Default softkeys
         softkeyManager.update(
             left = "Attach",
             center = "Send",
-            right = "Back",
+            right = conversationRightSoftkeyLabel(),
             onLeft = { showAttachMenu(chat) },
             onCenter = {
                 if (etComposeInput?.hasFocus() == true) {
@@ -3419,7 +3407,7 @@ class MainActivity : AppCompatActivity() {
                     etComposeInput?.requestFocus()
                 }
             },
-            onRight = { showChatListScreen() },
+            onRight = { handleConversationRightSoftkey() },
         )
 
         etComposeInput?.requestFocus()
@@ -3489,14 +3477,15 @@ class MainActivity : AppCompatActivity() {
         chat: ChatModel,
         msg: MessageModel,
     ) {
+        val rightLabel = conversationRightSoftkeyLabel()
         if (msg.isOutbound && msg.status == MessageStatus.FAILED) {
             softkeyManager.update(
                 left = "Options",
                 center = "Retry",
-                right = "Back",
+                right = rightLabel,
                 onLeft = { showMessageOptionsMenu(msg) },
                 onCenter = { handleResendMessage(msg) },
-                onRight = { showChatListScreen() },
+                onRight = { handleConversationRightSoftkey() },
             )
             return
         }
@@ -3506,10 +3495,10 @@ class MainActivity : AppCompatActivity() {
                 softkeyManager.update(
                     left = "Options",
                     center = "Contact",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { featureMenus.contact(msg) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.VOICE, MediaType.AUDIO -> {
@@ -3520,23 +3509,23 @@ class MainActivity : AppCompatActivity() {
                     softkeyManager.update(
                         left = speedText,
                         center = if (isPlaying) "Pause" else "Resume",
-                        right = "Back",
+                        right = rightLabel,
                         onLeft = {
                             voicePlayer.cyclePlaybackSpeed()
                             messageAdapter?.setPlaybackSpeed(voicePlayer.currentSpeed)
                             updateSoftkeysForFocusedMessage(chat, msg)
                         },
                         onCenter = { handlePlayVoiceMessage(msg) },
-                        onRight = { showChatListScreen() },
+                        onRight = { handleConversationRightSoftkey() },
                     )
                 } else {
                     softkeyManager.update(
                         left = "Options",
                         center = "Play",
-                        right = "Back",
+                        right = rightLabel,
                         onLeft = { showMessageOptionsMenu(msg) },
                         onCenter = { handlePlayVoiceMessage(msg) },
-                        onRight = { showChatListScreen() },
+                        onRight = { handleConversationRightSoftkey() },
                     )
                 }
             }
@@ -3544,10 +3533,10 @@ class MainActivity : AppCompatActivity() {
                 softkeyManager.update(
                     left = "Copy Link",
                     center = "Organic Maps",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { LocationHelper.copyGoogleMapsLink(this, msg.latitude, msg.longitude) },
                     onCenter = { LocationHelper.openInOrganicMaps(this, msg.latitude, msg.longitude) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.PHOTO, MediaType.STICKER -> {
@@ -3555,10 +3544,10 @@ class MainActivity : AppCompatActivity() {
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Zoom/View",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.VIDEO, MediaType.ANIMATION -> {
@@ -3566,30 +3555,30 @@ class MainActivity : AppCompatActivity() {
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Play",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.DOCUMENT -> {
                 softkeyManager.update(
                     left = "Options",
                     center = "Open",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { openDocument(msg) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.POLL -> {
                 softkeyManager.update(
                     left = "Options",
                     center = "Vote",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { showPollVoteMenu(msg) },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.PAID_MEDIA -> {
@@ -3597,19 +3586,19 @@ class MainActivity : AppCompatActivity() {
                     softkeyManager.update(
                         left = "Options",
                         center = "Refresh",
-                        right = "Back",
+                        right = rightLabel,
                         onLeft = { showMessageOptionsMenu(msg) },
                         onCenter = { handlePaidMediaAction(msg) },
-                        onRight = { showChatListScreen() },
+                        onRight = { handleConversationRightSoftkey() },
                     )
                 } else {
                     softkeyManager.update(
                         left = "Options",
                         center = "View",
-                        right = "Back",
+                        right = rightLabel,
                         onLeft = { showMessageOptionsMenu(msg) },
                         onCenter = { openMediaViewer(msg) },
-                        onRight = { showChatListScreen() },
+                        onRight = { handleConversationRightSoftkey() },
                     )
                 }
             }
@@ -3618,10 +3607,10 @@ class MainActivity : AppCompatActivity() {
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Compose",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
                     onCenter = { if (isReadingAloud) stopTts(msg) else etComposeInput?.requestFocus() },
-                    onRight = { showChatListScreen() },
+                    onRight = { handleConversationRightSoftkey() },
                 )
             }
         }
@@ -4644,14 +4633,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
-        softkeyManager.update(
-            left = "Attach",
-            center = "Send",
-            right = "Back",
-            onLeft = { showAttachMenu(chat) },
-            onCenter = { dispatchOutboundMessageWithOptions(chat) },
-            onRight = { showChatListScreen() },
-        )
+        updateComposeSoftkeys(chat)
         etComposeInput?.requestFocus()
     }
 
@@ -4828,6 +4810,7 @@ class MainActivity : AppCompatActivity() {
         val snippet = msg.text.ifBlank { msg.mediaCaption }.take(35)
         tvReplyEditPreview?.text = "↩ Reply to ${msg.senderName}: $snippet"
         etComposeInput?.requestFocus()
+        activeChat?.let { updateComposeSoftkeys(it) }
     }
 
     private fun isCaptionableMedia(msg: MessageModel?): Boolean {
@@ -4854,6 +4837,7 @@ class MainActivity : AppCompatActivity() {
             etComposeInput?.setSelection(msg.text.length)
         }
         etComposeInput?.requestFocus()
+        activeChat?.let { updateComposeSoftkeys(it) }
     }
 
     private fun clearReplyOrEditMode() {
@@ -4865,6 +4849,7 @@ class MainActivity : AppCompatActivity() {
             etComposeInput?.setText("")
         }
         etComposeInput?.requestFocus()
+        activeChat?.let { updateComposeSoftkeys(it) }
     }
 
     private fun updatePinnedMessageBanner(
@@ -4873,7 +4858,11 @@ class MainActivity : AppCompatActivity() {
     ) {
         val pinnedIds = chat.getEffectivePinnedMessageIds()
         if (pinnedIds.isEmpty()) {
+            val hadFocus = layoutPinnedBanner?.hasFocus() == true
             layoutPinnedBanner?.visibility = View.GONE
+            if (hadFocus) {
+                restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+            }
             return
         }
 
@@ -7660,6 +7649,13 @@ class MainActivity : AppCompatActivity() {
                 startReplyToMessage(msg)
             },
         )
+        if (msg.replyToMessageId != 0L) {
+            options.add(
+                MenuOption(options.size + 1, "⤴ Jump to Quoted Message") {
+                    jumpToQuotedMessage(msg.replyToMessageId)
+                },
+            )
+        }
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
@@ -7952,6 +7948,14 @@ class MainActivity : AppCompatActivity() {
             R.id.action_message_reply -> {
                 startReplyToMessage(msg)
                 true
+            }
+            R.id.action_message_jump_to_quoted -> {
+                if (msg.replyToMessageId != 0L) {
+                    jumpToQuotedMessage(msg.replyToMessageId)
+                    true
+                } else {
+                    false
+                }
             }
             R.id.action_message_react -> {
                 showReactionPickerDialog(msg)
@@ -10146,7 +10150,7 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
             val focused = currentFocus ?: window.decorView.findFocus()
-            if (focused is Button) {
+            if (focused != null && (focused is Button || isConversationBannerView(focused))) {
                 focused.performClick()
                 return true
             }
@@ -10155,90 +10159,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // In Conversation: D-Pad navigation between message list and compose input
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN) {
-            val count = messageAdapter?.itemCount ?: 0
-            val focused = currentFocus
-            val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
-
-            if (etComposeInput?.hasFocus() == true) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    val cursor = etComposeInput?.selectionStart ?: 0
-                    val isAtTopLine = (etComposeInput?.layout?.getLineForOffset(cursor) ?: 0) == 0
-                    if (isAtTopLine && count > 0) {
-                        focusMessageAt(count - 1, fromDirection = -1)
-                        return true
-                    }
-                } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    val cursor = etComposeInput?.selectionStart ?: 0
-                    val layout = etComposeInput?.layout
-                    val line = layout?.getLineForOffset(cursor) ?: 0
-                    val lastLine = ((layout?.lineCount ?: 1) - 1).coerceAtLeast(0)
-                    if (line >= lastLine) {
-                        // Already on the last line: keep focus in compose input instead of falling out
-                        return true
-                    }
-                    // Not on the last line: fall through so the EditText moves the cursor down a line
-                }
-            } else if (vh != null) {
-                val rv = rvMessages!!
-                val pos = vh.adapterPosition
-                val portTop = rv.paddingTop
-                val portBottom = rv.height - rv.paddingBottom
-                val portHeight = (portBottom - portTop).coerceAtLeast(1)
-
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (vh.itemView.top < portTop) {
-                        val delta = maxOf(vh.itemView.top - portTop, -(portHeight * 2 / 3))
-                        rv.scrollBy(0, delta)
-                        return true
-                    }
-                    if (pos > 0) {
-                        if (pos - 1 <= 3) {
-                            activeChat?.let { c ->
-                                val msgs =
-                                    visibleTopicMessages(
-                                        c,
-                                        telegramManager.messages.value[c.id] ?: emptyList(),
-                                    )
-                                if (msgs.isNotEmpty()) {
-                                    telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
-                                }
-                            }
-                        }
-                        focusMessageAt(pos - 1, fromDirection = -1)
-                        return true
-                    } else {
-                        // Already at top-most loaded message; trigger history load and keep focus inside list
-                        activeChat?.let { c ->
-                            val msgs =
-                                visibleTopicMessages(
-                                    c,
-                                    telegramManager.messages.value[c.id] ?: emptyList(),
-                                )
-                            if (msgs.isNotEmpty()) {
-                                telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
-                            }
-                        }
-                        vh.itemView.requestFocus()
-                        return true
-                    }
-                } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    if (vh.itemView.bottom > portBottom) {
-                        val delta = minOf(vh.itemView.bottom - portBottom, portHeight * 2 / 3)
-                        rv.scrollBy(0, delta)
-                        return true
-                    }
-                    if (pos in 0 until (count - 1)) {
-                        focusMessageAt(pos + 1, fromDirection = 1)
-                        return true
-                    } else {
-                        focusedMessageId = null
-                        etComposeInput?.requestFocus()
-                        return true
-                    }
-                }
-            }
+        // In Conversation: D-Pad navigation across banners, message list, and compose controls
+        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && handleConversationDpadKey(keyCode)) {
+            return true
         }
 
         // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
@@ -10382,6 +10305,442 @@ class MainActivity : AppCompatActivity() {
         }
 
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
+
+    private fun conversationRightSoftkeyLabel(): String = if (isReplyOrEditModeActive()) "Cancel" else "Back"
+
+    private fun handleConversationRightSoftkey() {
+        onBackPressedDispatcher.onBackPressed()
+    }
+
+    private fun updateComposeSoftkeys(chat: ChatModel) {
+        if (voiceRecorder.isRecording()) return
+        softkeyManager.update(
+            left = "Attach",
+            center = "Send",
+            right = conversationRightSoftkeyLabel(),
+            onLeft = { showAttachMenu(chat) },
+            onCenter = { dispatchOutboundMessageWithOptions(chat) },
+            onRight = { handleConversationRightSoftkey() },
+        )
+    }
+
+    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+
+    private fun isConversationControlFocused(view: View? = currentFocus): Boolean =
+        when (view?.id) {
+            R.id.layout_pinned_banner,
+            R.id.btn_jump_to_bottom,
+            R.id.layout_reply_edit_bar,
+            R.id.btn_cancel_reply_edit,
+            R.id.btn_send,
+            -> true
+            else -> false
+        }
+
+    private fun bindConversationControlFocusListeners(chat: ChatModel) {
+        layoutPinnedBanner?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !voiceRecorder.isRecording()) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = "",
+                    center = "Jump",
+                    right = conversationRightSoftkeyLabel(),
+                    onCenter = {
+                        layoutPinnedBanner?.performClick()
+                        Unit
+                    },
+                    onRight = { handleConversationRightSoftkey() },
+                )
+            }
+        }
+        btnJumpToBottom?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !voiceRecorder.isRecording()) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = "",
+                    center = "Bottom",
+                    right = conversationRightSoftkeyLabel(),
+                    onCenter = {
+                        btnJumpToBottom?.performClick()
+                        Unit
+                    },
+                    onRight = { handleConversationRightSoftkey() },
+                )
+            }
+        }
+        layoutReplyEditBar?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !voiceRecorder.isRecording()) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = "",
+                    center = "Jump",
+                    right = conversationRightSoftkeyLabel(),
+                    onCenter = {
+                        layoutReplyEditBar?.performClick()
+                        Unit
+                    },
+                    onRight = { handleConversationRightSoftkey() },
+                )
+            }
+        }
+        btnCancelReplyEdit?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !voiceRecorder.isRecording()) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = "",
+                    center = "Cancel",
+                    right = conversationRightSoftkeyLabel(),
+                    onCenter = {
+                        btnCancelReplyEdit?.performClick()
+                        Unit
+                    },
+                    onRight = { handleConversationRightSoftkey() },
+                )
+            }
+        }
+        btnSendMessage?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !voiceRecorder.isRecording()) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = "Attach",
+                    center = "Send",
+                    right = conversationRightSoftkeyLabel(),
+                    onLeft = { showAttachMenu(chat) },
+                    onCenter = {
+                        btnSendMessage?.performClick()
+                        Unit
+                    },
+                    onRight = { handleConversationRightSoftkey() },
+                )
+            }
+        }
+    }
+
+    private fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
+        val count = messageAdapter?.itemCount ?: 0
+        if (count > 0) {
+            if (preferTopMessage) {
+                focusMessageAt(0, fromDirection = 1)
+            } else {
+                focusLastVisibleOrBottomMessage(count)
+            }
+        } else {
+            etComposeInput?.requestFocus()
+        }
+    }
+
+    private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {
+        if (quotedMessageId == 0L) return false
+        val pos = messageAdapter?.getPositionForMessageId(quotedMessageId) ?: -1
+        return if (pos >= 0) {
+            rvMessages?.smoothScrollToPosition(pos)
+            focusMessageAt(pos)
+            true
+        } else {
+            showToast("Quoted message not found")
+            false
+        }
+    }
+
+    private fun isViewVisible(view: View?): Boolean = view != null && view.visibility == View.VISIBLE
+
+    private fun requestOlderMessagesFromTop() {
+        activeChat?.let { c ->
+            val msgs = visibleTopicMessages(c, telegramManager.messages.value[c.id] ?: emptyList())
+            if (msgs.isNotEmpty()) {
+                telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
+            }
+        }
+    }
+
+    private fun focusLastVisibleOrBottomMessage(count: Int): Boolean {
+        if (count <= 0) return false
+        val lm = rvMessages?.layoutManager as? LinearLayoutManager
+        val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
+        val targetPos = if (lastVisible in 0 until count) lastVisible else count - 1
+        focusMessageAt(targetPos, fromDirection = -1)
+        return true
+    }
+
+    private fun focusConversationZoneBelowMessages(): Boolean {
+        focusedMessageId = null
+        return when {
+            isViewVisible(btnJumpToBottom) -> {
+                btnJumpToBottom?.requestFocus()
+                true
+            }
+            isViewVisible(layoutReplyEditBar) -> {
+                layoutReplyEditBar?.requestFocus()
+                true
+            }
+            else -> {
+                etComposeInput?.requestFocus()
+                true
+            }
+        }
+    }
+
+    private fun focusConversationZoneAboveCompose(
+        count: Int,
+        includeReplyEditBar: Boolean,
+        includeJumpToBottom: Boolean,
+    ): Boolean {
+        return when {
+            includeReplyEditBar && isViewVisible(layoutReplyEditBar) -> {
+                focusedMessageId = null
+                layoutReplyEditBar?.requestFocus()
+                true
+            }
+            includeJumpToBottom && isViewVisible(btnJumpToBottom) -> {
+                focusedMessageId = null
+                btnJumpToBottom?.requestFocus()
+                true
+            }
+            count > 0 -> {
+                focusLastVisibleOrBottomMessage(count)
+            }
+            isViewVisible(layoutPinnedBanner) -> {
+                focusedMessageId = null
+                layoutPinnedBanner?.requestFocus()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationDpadKey(keyCode: Int): Boolean {
+        val count = messageAdapter?.itemCount ?: 0
+        val focused = currentFocus ?: window.decorView.findFocus()
+        val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
+        return when {
+            focused?.id == R.id.et_message_input -> handleConversationComposeDpad(keyCode, count)
+            focused?.id == R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
+            focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
+            focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
+            focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
+            focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
+            vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
+            else -> false
+        }
+    }
+
+    private fun handleConversationPinnedBannerDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> true
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (count > 0) {
+                    focusMessageAt(0, fromDirection = 1)
+                    true
+                } else {
+                    focusConversationZoneBelowMessages()
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationJumpToBottomDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                focusConversationZoneAboveCompose(
+                    count = count,
+                    includeReplyEditBar = false,
+                    includeJumpToBottom = false,
+                )
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (isViewVisible(layoutReplyEditBar)) {
+                    layoutReplyEditBar?.requestFocus()
+                } else {
+                    etComposeInput?.requestFocus()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationReplyBarDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                focusConversationZoneAboveCompose(
+                    count = count,
+                    includeReplyEditBar = false,
+                    includeJumpToBottom = true,
+                )
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                etComposeInput?.requestFocus()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (isViewVisible(btnCancelReplyEdit)) {
+                    btnCancelReplyEdit?.requestFocus()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationCancelReplyDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                layoutReplyEditBar?.requestFocus()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                focusConversationZoneAboveCompose(
+                    count = count,
+                    includeReplyEditBar = false,
+                    includeJumpToBottom = true,
+                )
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                etComposeInput?.requestFocus()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun isComposeCursorOnTopLine(editText: EditText): Boolean {
+        val cursor = editText.selectionStart.coerceAtLeast(0)
+        return (editText.layout?.getLineForOffset(cursor) ?: 0) == 0
+    }
+
+    private fun isComposeCursorOnLastLine(editText: EditText): Boolean {
+        val cursor = editText.selectionStart.coerceAtLeast(0)
+        val layout = editText.layout
+        val line = layout?.getLineForOffset(cursor) ?: 0
+        val lastLine = ((layout?.lineCount ?: 1) - 1).coerceAtLeast(0)
+        return line >= lastLine
+    }
+
+    private fun canStepRightFromComposeToSend(editText: EditText): Boolean {
+        val textLen = editText.text?.length ?: 0
+        val atEnd = editText.selectionStart == editText.selectionEnd && (textLen == 0 || editText.selectionEnd >= textLen)
+        return composeInputEngine?.hasPendingInput != true && atEnd && isViewVisible(btnSendMessage)
+    }
+
+    private fun handleConversationComposeDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        val editText = etComposeInput ?: return false
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (isComposeCursorOnTopLine(editText)) {
+                    focusConversationZoneAboveCompose(
+                        count = count,
+                        includeReplyEditBar = true,
+                        includeJumpToBottom = true,
+                    )
+                } else {
+                    false
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> isComposeCursorOnLastLine(editText)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (canStepRightFromComposeToSend(editText)) {
+                    btnSendMessage?.requestFocus()
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationSendButtonDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                etComposeInput?.requestFocus()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                focusConversationZoneAboveCompose(
+                    count = count,
+                    includeReplyEditBar = true,
+                    includeJumpToBottom = true,
+                )
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> true
+            else -> false
+        }
+    }
+
+    private fun handleConversationMessageListDpad(
+        keyCode: Int,
+        vh: RecyclerView.ViewHolder,
+        count: Int,
+    ): Boolean {
+        val rv = rvMessages ?: return false
+        val pos = vh.adapterPosition
+        val portTop = rv.paddingTop
+        val portBottom = rv.height - rv.paddingBottom
+        val portHeight = (portBottom - portTop).coerceAtLeast(1)
+
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            if (vh.itemView.top < portTop) {
+                val delta = maxOf(vh.itemView.top - portTop, -(portHeight * 2 / 3))
+                rv.scrollBy(0, delta)
+                return true
+            }
+            if (pos > 0) {
+                if (pos - 1 <= 3) {
+                    requestOlderMessagesFromTop()
+                }
+                focusMessageAt(pos - 1, fromDirection = -1)
+                return true
+            }
+            requestOlderMessagesFromTop()
+            if (isViewVisible(layoutPinnedBanner)) {
+                focusedMessageId = null
+                layoutPinnedBanner?.requestFocus()
+            } else {
+                vh.itemView.requestFocus()
+            }
+            return true
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (vh.itemView.bottom > portBottom) {
+                val delta = minOf(vh.itemView.bottom - portBottom, portHeight * 2 / 3)
+                rv.scrollBy(0, delta)
+                return true
+            }
+            if (pos in 0 until (count - 1)) {
+                focusMessageAt(pos + 1, fromDirection = 1)
+                return true
+            }
+            return focusConversationZoneBelowMessages()
+        }
+
+        return false
     }
 
     private fun focusSelectedTabView() {
