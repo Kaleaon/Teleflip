@@ -106,7 +106,7 @@ class DestructiveActionDialog(
                         id = View.generateViewId()
                         text = option.label
                         setTextColor(textColor)
-                        textSize = 13f
+                        textSize = 14f
                         isFocusable = true
                         isFocusableInTouchMode = true
                         contentDescription = "${option.label}. ${option.description}"
