@@ -93,6 +93,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_symbol_item.xml",
             "app/src/main/res/layout/dialog_symbols.xml",
             "app/src/main/res/layout/dialog_update.xml",
+            "app/src/main/res/layout/item_search_message_loading.xml",
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
         )
