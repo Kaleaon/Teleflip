@@ -21,6 +21,9 @@ data class GroupMember(
     val status: String = "offline",
     val isAdmin: Boolean = false,
     val isCreator: Boolean = false,
+    // C2: set only for rows from the banned-members list.
+    val isBanned: Boolean = false,
+    val bannedUntilDate: Int = 0,
 )
 
 data class ForumTopicModel(

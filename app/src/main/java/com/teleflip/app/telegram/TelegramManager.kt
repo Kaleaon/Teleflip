@@ -33,6 +33,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
@@ -3540,6 +3541,145 @@ class TelegramManager(
             } catch (e: Exception) {
                 reportOperationError(e.message ?: "Could not remove member")
                 withContext(Dispatchers.Main) { onResult?.invoke(false) }
+            }
+        }
+    }
+
+    /**
+     * C2: banned members of a supergroup/channel, for the unban
+     * list. Basic groups have no banned list and report why.
+     */
+    fun loadBannedMembers(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(emptyList(), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+                val type =
+                    chat.type as? TdApi.ChatTypeSupergroup
+                        ?: error("Bans only work in supergroups and channels, not basic groups")
+                val result =
+                    sendQuery(
+                        TdApi.GetSupergroupMembers().apply {
+                            supergroupId = type.supergroupId
+                            filter = TdApi.SupergroupMembersFilterBanned("")
+                            limit = 200
+                        },
+                    ) as TdApi.ChatMembers
+                val models =
+                    result.members.mapNotNull { member ->
+                        val userId =
+                            (member.memberId as? TdApi.MessageSenderUser)?.userId
+                                ?: return@mapNotNull null
+                        val user =
+                            userCache[userId]
+                                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
+                                    .also { userCache[userId] = it }
+                        GroupMember(
+                            userId = userId,
+                            name = "${user.firstName} ${user.lastName}".trim(),
+                            role = "Banned",
+                            status =
+                                if (user.status is TdApi.UserStatusOnline) {
+                                    "online"
+                                } else {
+                                    "offline"
+                                },
+                            isBanned = true,
+                            bannedUntilDate =
+                                (member.status as? TdApi.ChatMemberStatusBanned)
+                                    ?.bannedUntilDate ?: 0,
+                        )
+                    }
+                withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
+            }
+        }
+    }
+
+    /** C2: ban forever (bannedUntilDate 0); the right is re-checked. */
+    fun banChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        setBanStatus(chatId, userId, banned = true, onResult)
+    }
+
+    /** C2: unban to left, so they may rejoin but are not re-added. */
+    fun unbanChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        setBanStatus(chatId, userId, banned = false, onResult)
+    }
+
+    private fun setBanStatus(
+        chatId: Long,
+        userId: Long,
+        banned: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        scope.launch {
+            try {
+                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+                val me = sendQuery(TdApi.GetMe()) as TdApi.User
+                val self =
+                    sendQuery(
+                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
+                    ) as TdApi.ChatMember
+                val target =
+                    sendQuery(
+                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId)),
+                    ) as TdApi.ChatMember
+                val selfStatus =
+                    when (self.status) {
+                        is TdApi.ChatMemberStatusCreator ->
+                            GroupInfoEditPolicy.SelfStatus.CREATOR
+                        is TdApi.ChatMemberStatusAdministrator ->
+                            GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+                        is TdApi.ChatMemberStatusMember ->
+                            GroupInfoEditPolicy.SelfStatus.MEMBER
+                        else -> GroupInfoEditPolicy.SelfStatus.OTHER
+                    }
+                val refusal =
+                    MemberBanPolicy.refusalReason(
+                        selfStatus = selfStatus,
+                        adminCanRestrictMembers =
+                            (self.status as? TdApi.ChatMemberStatusAdministrator)
+                                ?.rights?.canRestrictMembers == true,
+                        isSupergroup = chat.type is TdApi.ChatTypeSupergroup,
+                        targetIsCreator =
+                            target.status is TdApi.ChatMemberStatusCreator,
+                        targetIsSelf = userId == me.id,
+                    )
+                if (refusal != null) error(refusal)
+                val status: TdApi.ChatMemberStatus =
+                    if (banned) {
+                        TdApi.ChatMemberStatusBanned(0)
+                    } else {
+                        TdApi.ChatMemberStatusLeft()
+                    }
+                sendQuery(
+                    TdApi.SetChatMemberStatus(
+                        chatId,
+                        TdApi.MessageSenderUser(userId),
+                        status,
+                    ),
+                )
+                groupMembersCache.remove(chatId)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change ban status")
+                }
             }
         }
     }

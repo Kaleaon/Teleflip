@@ -99,6 +99,7 @@ import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -5294,6 +5295,11 @@ class MainActivity : AppCompatActivity() {
                     showAddMemberToGroupMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(2, "🚫 Banned Members") {
+                    showBannedMembersMenu(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -5302,7 +5308,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 2, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 3, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -5492,8 +5498,85 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
             )
+            options.add(
+                MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
+                    showBanConfirmMenu(chat, member)
+                },
+            )
         }
         OptionsMenuDialog(this, member.name, options).show()
+    }
+
+    /** C2: D-pad confirm before a ban, since it blocks rejoining. */
+    private fun showBanConfirmMenu(
+        chat: ChatModel,
+        member: com.teleflip.app.model.GroupMember,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "⛔ Ban ${member.name} permanently") {
+                    telegramManager.banChatMember(chat.id, member.userId) { ok, err ->
+                        showToast(
+                            if (ok) "Banned ${member.name}" else err ?: "Could not ban member",
+                            isError = !ok,
+                        )
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            MemberBanPolicy.banConfirmTitle(member.name, chat.title),
+            options,
+        ).show()
+    }
+
+    /** C2: banned list with per-person unban; basic groups explain. */
+    private fun showBannedMembersMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadBannedMembers(chat.id) { members, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadBannedMembers
+            }
+            if (members.isEmpty()) {
+                showToast("No banned members in ${chat.title}")
+                return@loadBannedMembers
+            }
+            val options =
+                members.mapIndexed { idx, member ->
+                    MenuOption(
+                        idx + 1,
+                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
+                    ) {
+                        showUnbanConfirmMenu(chat, member)
+                    }
+                }
+            OptionsMenuDialog(this, "🚫 Banned (${members.size})", options).show()
+        }
+    }
+
+    private fun showUnbanConfirmMenu(
+        chat: ChatModel,
+        member: com.teleflip.app.model.GroupMember,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "✅ Unban ${member.name}") {
+                    telegramManager.unbanChatMember(chat.id, member.userId) { ok, err ->
+                        showToast(
+                            if (ok) "Unbanned ${member.name}" else err ?: "Could not unban member",
+                            isError = !ok,
+                        )
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            MemberBanPolicy.unbanConfirmTitle(member.name, chat.title),
+            options,
+        ).show()
     }
 
     private fun showAddMemberToGroupMenu(chat: ChatModel) {
