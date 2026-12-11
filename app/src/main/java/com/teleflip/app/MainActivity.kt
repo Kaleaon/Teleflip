@@ -941,6 +941,10 @@ class MainActivity : AppCompatActivity() {
     private var etLoginInput: EditText? = null
     private var loginInputEngine: KeypadInputEngine? = null
     private var qrGenerationJob: Job? = null
+    private var resendCountdownJob: Job? = null
+
+    @VisibleForTesting
+    internal var loginClockMs: () -> Long = { System.currentTimeMillis() }
 
     // Settings State
     private val settingsInputEngines = mutableMapOf<Int, KeypadInputEngine>()
@@ -1102,7 +1106,16 @@ class MainActivity : AppCompatActivity() {
                                 showLoginScreen(telegramManager.authState.value)
                             }
                         }
-                        Screen.LOGIN, Screen.CHAT_LIST -> finish()
+                        Screen.LOGIN -> {
+                            if (telegramManager.authState.value is AuthState.WaitCode) {
+                                if (!telegramManager.isAuthQueryInProgress) {
+                                    telegramManager.showPhoneNumberLogin()
+                                }
+                            } else {
+                                finish()
+                            }
+                        }
+                        Screen.CHAT_LIST -> finish()
                     }
                 }
             },
@@ -1299,6 +1312,10 @@ class MainActivity : AppCompatActivity() {
         translateJob = null
         summarizeJob?.cancel()
         summarizeJob = null
+        qrGenerationJob?.cancel()
+        qrGenerationJob = null
+        resendCountdownJob?.cancel()
+        resendCountdownJob = null
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
         pcmRecorder?.cancelRecording()
@@ -8040,6 +8057,8 @@ class MainActivity : AppCompatActivity() {
         val tvMode = livLoginInput?.modeView
         etLoginInput = livLoginInput?.editText
         val btnSubmit = view.findViewById<Button>(R.id.btn_login_submit)
+        val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
 
         val layoutQrContainer = view.findViewById<View>(R.id.layout_qr_container)
         val ivQrCode = view.findViewById<ImageView>(R.id.iv_login_qr)
@@ -8078,10 +8097,13 @@ class MainActivity : AppCompatActivity() {
         btnRetry?.setOnClickListener {
             telegramManager.retryConnection()
         }
+        btnResendCode?.visibility = View.GONE
+        btnEditPhone?.visibility = View.GONE
         btnForgotPassword?.visibility = View.GONE
         btnResetAccount?.visibility = View.GONE
 
         qrGenerationJob?.cancel()
+        resendCountdownJob?.cancel()
 
         when (state) {
             is AuthState.WaitPhoneNumber -> {
@@ -8101,6 +8123,11 @@ class MainActivity : AppCompatActivity() {
                 loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
                 etLoginInput?.hint = "+1 555 123 4567"
                 btnSubmit.text = "Send Code"
+
+                if (state.initialPhoneNumber.isNotBlank()) {
+                    etLoginInput?.setText(state.initialPhoneNumber)
+                    etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+                }
 
                 val detected = getDevicePhoneNumber()
                 if (!detected.isNullOrBlank()) {
@@ -8159,32 +8186,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             is AuthState.WaitCode -> {
-                livLoginInput?.let { liv ->
-                    liv.visibility = View.VISIBLE
-                    liv.labelText = "Verification Code (numbers only):"
-                    liv.modeView.visibility = View.GONE
-                }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
-                val tf = etLoginInput?.typeface
-                etLoginInput?.inputType = InputType.TYPE_CLASS_NUMBER
-                etLoginInput?.typeface = tf
-                loginInputEngine?.isModeSwitchingEnabled = false
-                loginInputEngine?.isSymbolPickerEnabled = false
-                loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
                 btnUseSim?.visibility = View.GONE
-                etLoginInput?.hint = "12345"
-                btnSubmit.text = "Verify Code"
-                if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                    tvStatus.announceForAccessibility(errorMessage)
-                } else {
-                    tvStatus.text = "Enter code sent via Telegram or SMS"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
+                renderWaitCodeState(state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone)
             }
             is AuthState.WaitPassword -> {
                 livLoginInput?.let { liv ->
@@ -8364,8 +8370,9 @@ class MainActivity : AppCompatActivity() {
         btnPaste?.visibility = if (inputVisible && clipboardText.isNotBlank()) View.VISIBLE else View.GONE
         btnPaste?.setOnClickListener {
             val (digitsOnly, allowLeadingPlus) =
-                when (telegramManager.authState.value) {
-                    is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> true to false
+                when (val currentAuth = telegramManager.authState.value) {
+                    is AuthState.WaitCode -> (!currentAuth.isAlphanumeric) to false
+                    is AuthState.WaitPasswordRecoveryCode -> true to false
                     is AuthState.WaitPhoneNumber -> true to true
                     else -> false to false
                 }
@@ -8392,7 +8399,7 @@ class MainActivity : AppCompatActivity() {
                     is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
                     else -> "Send"
                 },
-            right = "Exit",
+            right = if (state is AuthState.WaitCode) "Back" else "Exit",
             onLeft = {
                 if (isPasswordScreen) {
                     showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
@@ -8401,15 +8408,24 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onCenter = {
-                if (currentFocus?.id == R.id.btn_retry_connection) {
-                    telegramManager.retryConnection()
+                val focused = currentFocus ?: window?.decorView?.findFocus()
+                if (focused is Button && focused.id != R.id.btn_login_submit && focused.isEnabled) {
+                    focused.performClick()
                 } else if (state is AuthState.WaitOtherDeviceConfirmation) {
                     telegramManager.showPhoneNumberLogin()
                 } else {
                     doSubmit()
                 }
             },
-            onRight = { finish() },
+            onRight = {
+                if (state is AuthState.WaitCode) {
+                    if (!telegramManager.isAuthQueryInProgress) {
+                        telegramManager.showPhoneNumberLogin()
+                    }
+                } else {
+                    finish()
+                }
+            },
         )
 
         if (livLoginInput?.visibility == View.VISIBLE) {
@@ -8417,6 +8433,136 @@ class MainActivity : AppCompatActivity() {
         } else if (state is AuthState.WaitOtherDeviceConfirmation) {
             btnPhoneLogin?.requestFocus()
         }
+    }
+
+    private fun renderWaitCodeState(
+        state: AuthState.WaitCode,
+        livLoginInput: LabeledInputView?,
+        tvStatus: TextView,
+        btnSubmit: Button,
+        btnResendCode: Button?,
+        btnEditPhone: Button?,
+    ) {
+        val tf = etLoginInput?.typeface
+        if (state.isAlphanumeric) {
+            livLoginInput?.let { liv ->
+                liv.visibility = View.VISIBLE
+                liv.labelText = "Verification Code:"
+                liv.modeView.visibility = View.VISIBLE
+            }
+            etLoginInput?.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            loginInputEngine?.isModeSwitchingEnabled = true
+            loginInputEngine?.isSymbolPickerEnabled = true
+            loginInputEngine?.setMode(com.teleflip.app.input.InputMode.LOWER)
+            etLoginInput?.hint = "Enter code word/phrase"
+        } else {
+            livLoginInput?.let { liv ->
+                liv.visibility = View.VISIBLE
+                liv.labelText = "Verification Code (numbers only):"
+                liv.modeView.visibility = View.GONE
+            }
+            etLoginInput?.inputType = InputType.TYPE_CLASS_NUMBER
+            loginInputEngine?.isModeSwitchingEnabled = false
+            loginInputEngine?.isSymbolPickerEnabled = false
+            loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
+            etLoginInput?.hint = "12345"
+        }
+        etLoginInput?.typeface = tf
+        btnSubmit.text = "Verify Code"
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else {
+            tvStatus.text = formatWaitCodeStatus(state)
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+
+        btnEditPhone?.visibility = View.VISIBLE
+        btnEditPhone?.setOnClickListener {
+            if (!telegramManager.isAuthQueryInProgress) {
+                telegramManager.showPhoneNumberLogin()
+            }
+        }
+
+        val nextMethod = state.nextDeliveryMethod
+        if (nextMethod != null && btnResendCode != null) {
+            btnResendCode.visibility = View.VISIBLE
+            updateResendButtonState(btnResendCode, state, nextMethod)
+            btnResendCode.setOnClickListener {
+                handleResendCodeClick(state, nextMethod)
+            }
+            startResendCountdown(btnResendCode, state, nextMethod)
+        } else {
+            btnResendCode?.visibility = View.GONE
+        }
+    }
+
+    private fun formatWaitCodeStatus(state: AuthState.WaitCode): String {
+        val method = state.deliveryMethod
+        val phone = state.phoneNumber
+        return when {
+            method.isNotBlank() && phone.isNotBlank() -> "Code sent via $method ($phone)"
+            method.isNotBlank() -> "Code sent via $method"
+            phone.isNotBlank() -> "Enter code sent to $phone"
+            else -> "Enter code sent via Telegram or SMS"
+        }
+    }
+
+    private fun remainingResendSeconds(state: AuthState.WaitCode): Long {
+        if (state.resendAvailableAtMs <= 0L) return 0L
+        val remainingMs = state.resendAvailableAtMs - loginClockMs()
+        if (remainingMs <= 0L) return 0L
+        return (remainingMs + 999L) / 1000L
+    }
+
+    private fun updateResendButtonState(
+        btnResendCode: Button,
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        val remaining = remainingResendSeconds(state)
+        if (remaining > 0L) {
+            btnResendCode.text = "Resend via $nextMethod (${remaining}s)"
+            btnResendCode.isEnabled = false
+        } else {
+            btnResendCode.text = "Resend via $nextMethod"
+            btnResendCode.isEnabled = !telegramManager.isAuthQueryInProgress
+        }
+    }
+
+    private fun startResendCountdown(
+        btnResendCode: Button,
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        resendCountdownJob?.cancel()
+        if (remainingResendSeconds(state) <= 0L) return
+        resendCountdownJob =
+            lifecycleScope.launch {
+                while (currentScreen == Screen.LOGIN && isActive) {
+                    updateResendButtonState(btnResendCode, state, nextMethod)
+                    if (remainingResendSeconds(state) <= 0L) break
+                    delay(1000L)
+                }
+            }
+    }
+
+    private fun handleResendCodeClick(
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        if (telegramManager.isAuthQueryInProgress) return
+        val remaining = remainingResendSeconds(state)
+        if (remaining > 0L) {
+            showToast("Resend via $nextMethod available in ${remaining}s")
+            return
+        }
+        showToast("Requesting code via $nextMethod...")
+        updateLoginProgressState(true)
+        telegramManager.resendAuthenticationCode()
     }
 
     private fun updateLoginConnectionState(status: String) {
@@ -8447,16 +8593,25 @@ class MainActivity : AppCompatActivity() {
     private fun updateLoginProgressState(inProgress: Boolean) {
         val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
         val progressLogin = findViewById<View>(R.id.progress_login) ?: return
+        val btnResendCode = findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = findViewById<Button>(R.id.btn_edit_phone)
 
         if (inProgress) {
             btnSubmit.isEnabled = false
             btnSubmit.text = "Sending..."
+            btnResendCode?.isEnabled = false
+            btnEditPhone?.isEnabled = false
             progressLogin.visibility = View.VISIBLE
         } else {
             btnSubmit.isEnabled = true
+            btnEditPhone?.isEnabled = true
             progressLogin.visibility = View.GONE
+            val currentAuth = telegramManager.authState.value
+            if (currentAuth is AuthState.WaitCode && btnResendCode != null && currentAuth.nextDeliveryMethod != null) {
+                updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
+            }
             val defaultText =
-                when (telegramManager.authState.value) {
+                when (currentAuth) {
                     is AuthState.WaitCode -> "Verify Code"
                     is AuthState.WaitPassword -> "Submit Password"
                     is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
@@ -8469,8 +8624,6 @@ class MainActivity : AppCompatActivity() {
     private fun updateLoginFocusChain() {
         val etInput = etLoginInput ?: return
         val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
-        val btnRetry = findViewById<Button>(R.id.btn_retry_connection) ?: return
-        val btnSim = findViewById<Button>(R.id.btn_use_sim_number) ?: return
         val btnConfig = findViewById<Button>(R.id.btn_config_credentials) ?: return
 
         val btnPaste = findViewById<Button>(R.id.btn_paste_login)
@@ -8485,17 +8638,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         var prevId = R.id.btn_login_submit
-
-        if (btnRetry.visibility == View.VISIBLE) {
-            findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_retry_connection
-            btnRetry.nextFocusUpId = prevId
-            prevId = R.id.btn_retry_connection
-        }
-
-        if (btnSim.visibility == View.VISIBLE) {
-            findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_use_sim_number
-            btnSim.nextFocusUpId = prevId
-            prevId = R.id.btn_use_sim_number
+        val optionalButtons =
+            listOf(
+                R.id.btn_resend_code,
+                R.id.btn_edit_phone,
+                R.id.btn_retry_connection,
+                R.id.btn_forgot_password,
+                R.id.btn_reset_account,
+                R.id.btn_use_sim_number,
+                R.id.btn_qr_login,
+                R.id.btn_login_proxy,
+            )
+        for (buttonId in optionalButtons) {
+            val button = findViewById<View>(buttonId)
+            if (button != null && button.visibility == View.VISIBLE) {
+                findViewById<View>(prevId)?.nextFocusDownId = buttonId
+                button.nextFocusUpId = prevId
+                prevId = buttonId
+            }
         }
 
         findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_config_credentials

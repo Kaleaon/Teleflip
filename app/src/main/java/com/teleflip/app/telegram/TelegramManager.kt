@@ -115,11 +115,23 @@ sealed class AuthState {
 
     object WaitParameters : AuthState()
 
-    data class WaitPhoneNumber(val errorMessage: String? = null) : AuthState()
+    data class WaitPhoneNumber(
+        val errorMessage: String? = null,
+        val initialPhoneNumber: String = "",
+    ) : AuthState()
 
     data class WaitOtherDeviceConfirmation(val link: String = "", val errorMessage: String? = null) : AuthState()
 
-    data class WaitCode(val info: String = "", val errorMessage: String? = null) : AuthState()
+    data class WaitCode(
+        val info: String = "",
+        val errorMessage: String? = null,
+        val phoneNumber: String = "",
+        val deliveryMethod: String = "",
+        val nextDeliveryMethod: String? = null,
+        val timeoutSeconds: Int = 0,
+        val resendAvailableAtMs: Long = 0L,
+        val isAlphanumeric: Boolean = false,
+    ) : AuthState()
 
     data class WaitPassword(
         val hint: String = "",
@@ -1402,6 +1414,13 @@ class TelegramManager(
         runAutoProxyFailover()
     }
 
+    private var lastPhoneNumber: String = ""
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setAuthQueryInProgressForTesting(inProgress: Boolean) {
+        isAuthQueryInProgress = inProgress
+    }
+
     fun sendPhoneNumber(phone: String) {
         if (isAuthQueryInProgress) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "sendPhoneNumber ignored: authorization query already in flight")
@@ -1415,6 +1434,7 @@ class TelegramManager(
         startAuthTimeoutSafeguard()
         val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phone, true) ?: phone
         val normalized = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
+        lastPhoneNumber = normalized
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number ending in ${normalized.takeLast(2)}")
         val settings =
             TdApi.PhoneNumberAuthenticationSettings().apply {
@@ -1442,7 +1462,17 @@ class TelegramManager(
     }
 
     fun showPhoneNumberLogin() {
-        _authState.value = AuthState.WaitPhoneNumber()
+        val currentState = _authState.value
+        if (isAuthQueryInProgress && currentState is AuthState.WaitCode) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "showPhoneNumberLogin ignored: authorization query already in flight")
+            return
+        }
+        val phoneToEdit =
+            when (currentState) {
+                is AuthState.WaitCode -> currentState.phoneNumber.ifBlank { lastPhoneNumber }
+                else -> lastPhoneNumber
+            }
+        _authState.value = AuthState.WaitPhoneNumber(initialPhoneNumber = phoneToEdit)
     }
 
     fun checkCode(code: String) {
@@ -1457,6 +1487,21 @@ class TelegramManager(
         isAuthQueryInProgress = true
         startAuthTimeoutSafeguard()
         tdClient?.send(TdApi.CheckAuthenticationCode(code), this)
+    }
+
+    fun resendAuthenticationCode() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "resendAuthenticationCode ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting authentication code resend")
+        tdClient?.send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()), this)
     }
 
     fun checkPassword(password: String) {
@@ -8814,6 +8859,48 @@ class TelegramManager(
         }
     }
 
+    internal fun mapWaitCodeState(
+        codeInfo: TdApi.AuthenticationCodeInfo?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): AuthState.WaitCode {
+        val phone = codeInfo?.phoneNumber?.trim().orEmpty().ifBlank { lastPhoneNumber }
+        if (phone.isNotBlank()) {
+            lastPhoneNumber = phone
+        }
+        val delivery = describeCodeDeliveryType(codeInfo?.type)
+        val nextDelivery = codeInfo?.nextType?.let { describeCodeDeliveryType(it).ifBlank { null } }
+        val timeout = (codeInfo?.timeout ?: 0).coerceAtLeast(0)
+        val resendAvailableAtMs = if (nextDelivery != null && timeout > 0) nowMs + (timeout * 1000L) else 0L
+        val isAlphanumeric =
+            codeInfo?.type is TdApi.AuthenticationCodeTypeSmsWord ||
+                codeInfo?.type is TdApi.AuthenticationCodeTypeSmsPhrase
+        return AuthState.WaitCode(
+            info = delivery,
+            phoneNumber = phone,
+            deliveryMethod = delivery,
+            nextDeliveryMethod = nextDelivery,
+            timeoutSeconds = timeout,
+            resendAvailableAtMs = resendAvailableAtMs,
+            isAlphanumeric = isAlphanumeric,
+        )
+    }
+
+    private fun describeCodeDeliveryType(type: TdApi.AuthenticationCodeType?): String =
+        when (type) {
+            is TdApi.AuthenticationCodeTypeTelegramMessage -> "Telegram"
+            is TdApi.AuthenticationCodeTypeSms,
+            is TdApi.AuthenticationCodeTypeSmsWord,
+            is TdApi.AuthenticationCodeTypeSmsPhrase,
+            is TdApi.AuthenticationCodeTypeFirebaseAndroid,
+            is TdApi.AuthenticationCodeTypeFirebaseIos,
+            -> "SMS"
+            is TdApi.AuthenticationCodeTypeCall -> "Phone Call"
+            is TdApi.AuthenticationCodeTypeFlashCall -> "Flash Call"
+            is TdApi.AuthenticationCodeTypeMissedCall -> "Missed Call"
+            is TdApi.AuthenticationCodeTypeFragment -> "Fragment"
+            else -> ""
+        }
+
     private fun handleAuthState(state: TdApi.AuthorizationState) {
         clearAuthTimeoutSafeguard()
         isAuthQueryInProgress = false
@@ -8883,7 +8970,8 @@ class TelegramManager(
                 _authState.value = AuthState.WaitOtherDeviceConfirmation(link = waitOther.link ?: "")
             }
             TdApi.AuthorizationStateWaitCode.CONSTRUCTOR -> {
-                _authState.value = AuthState.WaitCode()
+                val waitCode = state as TdApi.AuthorizationStateWaitCode
+                _authState.value = mapWaitCodeState(waitCode.codeInfo)
             }
             TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> {
                 val waitPass = state as TdApi.AuthorizationStateWaitPassword
