@@ -8969,6 +8969,8 @@ class MainActivity : AppCompatActivity() {
         val btnBackupSession = view.findViewById<Button>(R.id.btn_backup_session)
         val btnRestoreSession = view.findViewById<Button>(R.id.btn_restore_session)
         val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
+        val btnAskQuestion = view.findViewById<Button>(R.id.btn_ask_question)
+        val btnTelegramFaq = view.findViewById<Button>(R.id.btn_telegram_faq)
         val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
@@ -9168,6 +9170,9 @@ class MainActivity : AppCompatActivity() {
         btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
         btnCheckUpdates?.setOnClickListener { runManualUpdateCheck() }
 
+        btnAskQuestion?.setOnClickListener { showAskQuestionDialog() }
+        btnTelegramFaq?.setOnClickListener { com.teleflip.app.ui.TelegramFaqDialog(this).show() }
+
         // Bug reports (queue item 6): manual send from Settings — the
         // manual mail-composer fallback. Reports now flush
         // automatically (launch / after capture / on reconnect); this
@@ -9331,6 +9336,33 @@ class MainActivity : AppCompatActivity() {
             btnEditProfile?.requestFocus() ?: view.requestFocus()
         }
         updateActiveCallOverlay()
+    }
+
+    private fun showAskQuestionDialog() {
+        commitActiveInputEngines()
+        if (telegramManager.authState.value !is AuthState.Ready) {
+            showToast("Please log in first to contact Telegram Support.", isError = true)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("💬 Ask a Question")
+            .setMessage(
+                "Telegram Support is staffed by volunteers. Please check the Telegram FAQ first for quick answers.\n\n" +
+                    "Continue to open a direct chat with Telegram Support?",
+            )
+            .setPositiveButton("Continue") { dialog, _ ->
+                dialog.dismiss()
+                showToast("Connecting to Telegram Support...")
+                telegramManager.openSupportChat { chat, err ->
+                    if (chat != null) {
+                        openConversation(chat)
+                    } else {
+                        showToast(err ?: "Could not open Telegram Support", isError = true)
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     // =========================================================================
