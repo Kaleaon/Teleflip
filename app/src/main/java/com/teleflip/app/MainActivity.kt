@@ -96,8 +96,6 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
-import com.teleflip.app.model.GiveawayBoostPolicy
-import com.teleflip.app.model.GiveawayLaunchPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -165,6 +163,7 @@ import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
@@ -502,7 +501,9 @@ class MainActivity : AppCompatActivity() {
 
                     override fun sendFormattedDraft(chat: ChatModel) = this@MainActivity.sendFormattedDraft(chat)
 
-                    override fun showReportChat(chat: ChatModel) = showReportChatMenu(chat, longArrayOf())
+                    override fun showReportChat(chat: ChatModel) {
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf())
+                    }
                 },
             menus =
                 AttachMenuMenus(
@@ -580,9 +581,13 @@ class MainActivity : AppCompatActivity() {
                         inviteJoinDialogs.showJoinRequestsMenu(chat)
                     }
 
-                    override fun showChatStatistics(chat: ChatModel) = showChatStatisticsMenu(chat)
+                    override fun showChatStatistics(chat: ChatModel) {
+                        reportStatsDialogs.showChatStatisticsMenu(chat)
+                    }
 
-                    override fun showChatBoost(chat: ChatModel) = showChatBoostMenu(chat)
+                    override fun showChatBoost(chat: ChatModel) {
+                        reportStatsDialogs.showChatBoostMenu(chat)
+                    }
 
                     override fun openConversation(chat: ChatModel) {
                         this@MainActivity.openConversation(chat)
@@ -638,6 +643,18 @@ class MainActivity : AppCompatActivity() {
     // pattern).
     private val inviteJoinDialogs by lazy {
         InviteJoinDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+        )
+    }
+
+    // CODE-01 slice 11: report / statistics / boost-giveaway /
+    // premium-stars menus, extracted into ui/ReportStatsDialogs
+    // (same lazy-holder pattern).
+    private val reportStatsDialogs by lazy {
+        ReportStatsDialogs(
             activity = this,
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
@@ -2693,7 +2710,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
-                showPremiumStarsMenu()
+                reportStatsDialogs.showPremiumStarsMenu()
             },
         )
         options.add(
@@ -5602,256 +5619,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** C5: walk Telegram's report steps with D-pad menus. */
-    private fun showReportChatMenu(
-        chat: ChatModel,
-        messageIds: LongArray,
-    ) {
-        commitActiveInputEngines()
-        val options =
-            listOf(
-                MenuOption(1, "🚩 Start report") {
-                    submitReportStep(chat, ByteArray(0), messageIds, "", 0)
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            ReportChatPolicy.startTitle(chat.title, messageIds.isNotEmpty()),
-            options,
-        ).show()
-    }
-
-    private fun submitReportStep(
-        chat: ChatModel,
-        optionId: ByteArray,
-        messageIds: LongArray,
-        text: String,
-        stepCount: Int,
-    ) {
-        if (stepCount > ReportChatPolicy.MAX_STEPS) {
-            showToast(ReportChatPolicy.TOO_MANY_STEPS_MESSAGE, isError = true)
-            return
-        }
-        telegramManager.reportChat(chat.id, optionId, messageIds, text) { step, error ->
-            when {
-                error != null -> showToast(error, isError = true)
-                step == null ->
-                    showToast("Could not report this chat", isError = true)
-                step is ReportChatPolicy.Step.Done ->
-                    showToast(ReportChatPolicy.doneMessage(chat.title))
-                step is ReportChatPolicy.Step.ChooseOption ->
-                    showReportOptionsMenu(chat, step, messageIds, stepCount)
-                step is ReportChatPolicy.Step.EnterText ->
-                    showReportTextDialog(chat, step, messageIds, stepCount)
-                step is ReportChatPolicy.Step.MessagesRequired ->
-                    showToast(
-                        ReportChatPolicy.MESSAGES_REQUIRED_MESSAGE,
-                        isError = true,
-                    )
-            }
-        }
-    }
-
-    private fun showReportOptionsMenu(
-        chat: ChatModel,
-        step: ReportChatPolicy.Step.ChooseOption,
-        messageIds: LongArray,
-        stepCount: Int,
-    ) {
-        if (step.options.isEmpty()) {
-            showToast("Telegram offered no report options", isError = true)
-            return
-        }
-        val options =
-            step.options.mapIndexed { idx, option ->
-                MenuOption(idx + 1, ReportChatPolicy.optionLabel(option)) {
-                    submitReportStep(
-                        chat,
-                        option.id,
-                        messageIds,
-                        "",
-                        stepCount + 1,
-                    )
-                }
-            }
-        OptionsMenuDialog(
-            this,
-            ReportChatPolicy.optionTitle(step.title),
-            options,
-        ).show()
-    }
-
-    private fun showReportTextDialog(
-        chat: ChatModel,
-        step: ReportChatPolicy.Step.EnterText,
-        messageIds: LongArray,
-        stepCount: Int,
-    ) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            ReportChatPolicy.textPrompt(step.isOptional),
-        ) { value ->
-            val refusal = ReportChatPolicy.textRefusal(value, step.isOptional)
-            if (refusal != null) {
-                showToast(refusal, isError = true)
-            } else {
-                submitReportStep(
-                    chat,
-                    step.optionId,
-                    messageIds,
-                    value.trim(),
-                    stepCount + 1,
-                )
-            }
-        }
-    }
-
-    /** C6: group/channel statistics as D-pad menu rows. */
-    private fun showChatStatisticsMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadChatStatistics(chat.id) { lines, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadChatStatistics
-            }
-            if (lines.isEmpty()) {
-                showToast("No statistics for ${chat.title} yet")
-                return@loadChatStatistics
-            }
-            val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
-                }
-            OptionsMenuDialog(
-                this,
-                "📊 Statistics: ${chat.title}",
-                options,
-            ).show()
-        }
-    }
-
-    /**
-     * C13/D3: boost level and prepaid giveaways as D-pad
-     * rows, with a launch row for each prepaid giveaway.
-     */
-    private fun showChatBoostMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadChatBoostStatus(chat.id) { lines, prepaid, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadChatBoostStatus
-            }
-            if (lines.isEmpty()) {
-                showToast("No boost info for ${chat.title} yet")
-                return@loadChatBoostStatus
-            }
-            val options = mutableListOf<MenuOption>()
-            lines.forEach { line ->
-                options.add(MenuOption(options.size + 1, line) {})
-            }
-            prepaid.filter { it.id != 0L }.forEach { giveaway ->
-                options.add(
-                    MenuOption(
-                        options.size + 1,
-                        GiveawayLaunchPolicy.launchLabel(giveaway),
-                    ) {
-                        showGiveawayLaunchMenu(chat, giveaway)
-                    },
-                )
-            }
-            OptionsMenuDialog(
-                this,
-                "🚀 Boosts & Giveaways: ${chat.title}",
-                options,
-            ).show()
-        }
-    }
-
-    /** D3: pick how long the giveaway runs before winners. */
-    private fun showGiveawayLaunchMenu(
-        chat: ChatModel,
-        prepaid: GiveawayBoostPolicy.Prepaid,
-    ) {
-        val options =
-            GiveawayLaunchPolicy.durationDays.mapIndexed { idx, days ->
-                MenuOption(
-                    idx + 1,
-                    GiveawayLaunchPolicy.durationLabel(days),
-                ) {
-                    showGiveawayLaunchConfirm(chat, prepaid, days)
-                }
-            }
-        OptionsMenuDialog(
-            this,
-            GiveawayLaunchPolicy.launchLabel(prepaid),
-            options,
-        ).show()
-    }
-
-    /** D3: plain-words confirm before anything launches. */
-    private fun showGiveawayLaunchConfirm(
-        chat: ChatModel,
-        prepaid: GiveawayBoostPolicy.Prepaid,
-        days: Int,
-    ) {
-        val options =
-            listOf(
-                MenuOption(
-                    1,
-                    GiveawayLaunchPolicy.confirmLabel(prepaid, days),
-                ) {},
-                MenuOption(2, "✅ Launch giveaway") {
-                    val date =
-                        GiveawayLaunchPolicy.selectionDate(
-                            System.currentTimeMillis() / 1000,
-                            days,
-                        )
-                    telegramManager.launchPrepaidGiveaway(
-                        chat.id,
-                        prepaid,
-                        date,
-                    ) { ok, error ->
-                        if (ok) {
-                            showToast("Giveaway launched in ${chat.title}")
-                            showChatBoostMenu(chat)
-                        } else {
-                            showToast(
-                                error ?: "Could not launch giveaway",
-                                isError = true,
-                            )
-                        }
-                    }
-                },
-                MenuOption(3, "✖ Cancel") {},
-            )
-        OptionsMenuDialog(this, "🎁 Launch giveaway?", options).show()
-    }
-
-    /** C11: Premium, Stars balance and gifts as D-pad rows. */
-    private fun showPremiumStarsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadPremiumStars { lines, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadPremiumStars
-            }
-            if (lines.isEmpty()) {
-                showToast("Nothing to show yet")
-                return@loadPremiumStars
-            }
-            val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
-                }
-            OptionsMenuDialog(
-                this,
-                "💎 Premium, Stars & Gifts",
-                options,
-            ).show()
-        }
-    }
-
     /**
      * Jump-to-date (parity queue B7): preset rows plus a numeric
      * YYYYMMDD entry, all D-pad driven. The manager resolves the
@@ -6746,7 +6513,7 @@ class MainActivity : AppCompatActivity() {
                 MenuOption(options.size + 1, ReportChatPolicy.messageMenuLabel()) {
                     val chat = activeChat
                     if (chat != null && chat.id == msg.chatId) {
-                        showReportChatMenu(chat, longArrayOf(msg.id))
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf(msg.id))
                     }
                 },
             )
