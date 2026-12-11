@@ -93,7 +93,6 @@ import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
-import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicGatePolicy
@@ -105,11 +104,9 @@ import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.JumpToDatePolicy
-import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MemberBanPolicy
-import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
@@ -167,9 +164,10 @@ import com.teleflip.app.ui.NewChatDialog
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
-import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.SearchInChatDialog
+import com.teleflip.app.ui.SendOptionsDialogs
+import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SoftkeyManager
@@ -357,6 +355,50 @@ class MainActivity : AppCompatActivity() {
             getPasscodeEntry = { passcodeEntry },
             setPasscodeEntry = { passcodeEntry = it },
             passcodePinLength = PASSCODE_PIN_LENGTH,
+        )
+    }
+
+    // CODE-01 slice 4: send-options menus (silent / schedule /
+    // effect / dice / poll / video-GIF picker), extracted into
+    // ui/SendOptionsDialogs (same lazy-holder pattern). Dispatch,
+    // draft/edit state, and the system video picker stay here
+    // behind the SendOptionsHost seams.
+    private val sendOptionsDialogs by lazy {
+        SendOptionsDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : SendOptionsHost {
+                    override fun dispatchOutbound(
+                        chat: ChatModel,
+                        disableNotification: Boolean,
+                        schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
+                        disableLinkPreview: Boolean,
+                        effectId: Long,
+                    ) {
+                        dispatchOutboundMessageWithOptions(
+                            chat,
+                            disableNotification,
+                            schedulingState,
+                            disableLinkPreview,
+                            effectId,
+                        )
+                    }
+
+                    override fun draftText(): String = etComposeInput?.text?.toString().orEmpty()
+
+                    override fun isEditing(): Boolean = activeEditMessage != null
+
+                    override fun clearDraft() {
+                        etComposeInput?.setText("")
+                    }
+
+                    override fun launchVideoPicker() {
+                        videoPickerLauncher.launch(pickerIntent("video/*"))
+                    }
+                },
         )
     }
 
@@ -5384,7 +5426,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "📹 Send Video or GIF") {
-                showSendVideoOrGifPicker(chat)
+                sendOptionsDialogs.showSendVideoOrGifPicker(chat)
             },
         )
         options.add(
@@ -5394,12 +5436,12 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "📊 Create Telegram Poll") {
-                showCreatePollDialog(chat)
+                sendOptionsDialogs.showCreatePollDialog(chat)
             },
         )
         options.add(
             MenuOption(options.size + 1, "🎲 Send Dice / Game...") {
-                showDiceGameMenu(chat)
+                sendOptionsDialogs.showDiceGameMenu(chat)
             },
         )
         options.add(
@@ -5480,7 +5522,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "📤 Send Options (Silent / Schedule)") {
-                showSendOptionsMenu(chat)
+                sendOptionsDialogs.showSendOptionsMenu(chat)
             },
         )
         options.add(
@@ -5627,231 +5669,6 @@ class MainActivity : AppCompatActivity() {
         } else if (effectId != 0L) {
             showToast("Sending with message effect ✨")
         }
-    }
-
-    private fun showSendOptionsMenu(chat: ChatModel) {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, "🔕 Send Silently") {
-                dispatchOutboundMessageWithOptions(chat, disableNotification = true)
-            },
-        )
-        options.add(
-            MenuOption(2, "📅 Schedule Message") {
-                showScheduleTimePickerMenu(chat)
-            },
-        )
-        options.add(
-            MenuOption(3, "✉️ Send Normally") {
-                dispatchOutboundMessageWithOptions(chat, disableNotification = false)
-            },
-        )
-        // B2 step 2: offer the bare-link send only when the draft
-        // holds a link TDLib would preview (never while editing).
-        val draft = etComposeInput?.text?.toString().orEmpty()
-        if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, activeEditMessage != null)) {
-            options.add(
-                MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
-                    dispatchOutboundMessageWithOptions(chat, disableLinkPreview = true)
-                },
-            )
-        }
-        // B13 slice 2: attach a message effect to this text send.
-        // Offered only when TDLib has reported available effects
-        // and the draft is a fresh (non-edit) message.
-        if (MessageEffectPickerPolicy.shouldOffer(
-                telegramManager.availableMessageEffectIds.value,
-                draft,
-                activeEditMessage != null,
-            )
-        ) {
-            options.add(
-                MenuOption(options.size + 1, "✨ Send With Message Effect...") {
-                    showMessageEffectPicker(chat)
-                },
-            )
-        }
-        OptionsMenuDialog(this, "Send Options", options).show()
-    }
-
-    /**
-     * B13 slice 2: D-pad list of the effects TDLib says Joe can
-     * attach to a text message. Premium effects are labelled and
-     * refuse with a toast on a non-Premium account instead of
-     * failing the whole send server-side.
-     */
-    private fun showMessageEffectPicker(chat: ChatModel) {
-        telegramManager.messageEffectChoices { entries ->
-            runOnUiThread {
-                if (entries.isEmpty()) {
-                    showToast("No message effects available")
-                    return@runOnUiThread
-                }
-                val userIsPremium = telegramManager.currentUserIsPremium
-                val options =
-                    entries.mapIndexed { index, entry ->
-                        MenuOption(
-                            index + 1,
-                            MessageEffectPickerPolicy.rowLabel(entry, userIsPremium),
-                        ) {
-                            if (MessageEffectPickerPolicy.canSend(entry, userIsPremium)) {
-                                dispatchOutboundMessageWithOptions(
-                                    chat,
-                                    effectId = entry.id,
-                                )
-                            } else {
-                                showToast(
-                                    "That effect needs Telegram Premium",
-                                    isError = true,
-                                )
-                            }
-                        }
-                    }
-                OptionsMenuDialog(this, "Message Effect", options).show()
-            }
-        }
-    }
-
-    private fun showScheduleTimePickerMenu(chat: ChatModel) {
-        val options = mutableListOf<MenuOption>()
-        val nowSec = (System.currentTimeMillis() / 1000).toInt()
-
-        options.add(
-            MenuOption(1, "In 10 minutes") {
-                val sendAtDate = nowSec + 10 * 60
-                val schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0)
-                dispatchOutboundMessageWithOptions(chat, schedulingState = schedulingState)
-            },
-        )
-        options.add(
-            MenuOption(2, "In 30 minutes") {
-                val sendAtDate = nowSec + 30 * 60
-                val schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0)
-                dispatchOutboundMessageWithOptions(chat, schedulingState = schedulingState)
-            },
-        )
-        options.add(
-            MenuOption(3, "In 1 hour") {
-                val sendAtDate = nowSec + 60 * 60
-                val schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0)
-                dispatchOutboundMessageWithOptions(chat, schedulingState = schedulingState)
-            },
-        )
-        options.add(
-            MenuOption(4, "Tomorrow morning (09:00 AM)") {
-                val calendar = java.util.Calendar.getInstance()
-                calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
-                calendar.set(java.util.Calendar.MINUTE, 0)
-                calendar.set(java.util.Calendar.SECOND, 0)
-                val sendAtDate = (calendar.timeInMillis / 1000).toInt()
-                val schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0)
-                dispatchOutboundMessageWithOptions(chat, schedulingState = schedulingState)
-            },
-        )
-        options.add(
-            MenuOption(5, "Custom delay (minutes)") {
-                showCustomScheduleDelayDialog(chat)
-            },
-        )
-        OptionsMenuDialog(this, "Schedule Message", options).show()
-    }
-
-    private fun showCustomScheduleDelayDialog(chat: ChatModel) {
-        com.teleflip.app.ui.KeypadTextDialog(this, "Schedule delay in minutes", numeric = true) { value ->
-            val minutes = value.trim().toLongOrNull()
-            val now = System.currentTimeMillis() / 1000
-            if (minutes == null || minutes !in 1..525600 || now + minutes * 60 > Int.MAX_VALUE) {
-                showToast("Choose 1–525600 minutes")
-            } else {
-                dispatchOutboundMessageWithOptions(chat, schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
-            }
-        }.show()
-    }
-
-    /** Dice games (parity queue C8): pick a game, Telegram rolls it. */
-    private fun showDiceGameMenu(chat: ChatModel) {
-        val options =
-            DiceGamePolicy.games.mapIndexed { index, game ->
-                MenuOption(index + 1, DiceGamePolicy.menuLabel(game)) {
-                    telegramManager.sendDice(chat.id, game.emoji)
-                    showToast("${game.emoji} ${game.name} sent — rolling!")
-                }
-            }
-        OptionsMenuDialog(this, "Dice / Games", options).show()
-    }
-
-    private fun showCreatePollDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        PollDialog(
-            context = this,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-            onCreatePoll = { question, pollOptions, isAnonymous, isQuiz, correctIndex, explanation, allowsMultipleAnswers ->
-                telegramManager.sendPoll(
-                    chatId = chat.id,
-                    question = question,
-                    options = pollOptions,
-                    isAnonymous = isAnonymous,
-                    isQuiz = isQuiz,
-                    correctOptionIndex = correctIndex,
-                    explanation = explanation,
-                    allowsMultipleAnswers = allowsMultipleAnswers,
-                )
-                showToast(if (isQuiz) "Quiz published!" else "Poll published!")
-            },
-        ).show()
-    }
-
-    private fun showSendVideoOrGifPicker(chat: ChatModel) {
-        val searchDirs =
-            listOf(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            )
-        val allowedExts = setOf("mp4", "mkv", "webm", "3gp", "gif")
-        val recentFiles =
-            searchDirs
-                .filterNotNull()
-                .filter { it.exists() && it.isDirectory }
-                .flatMap { dir ->
-                    dir.walkTopDown().maxDepth(2).filter { f ->
-                        f.isFile && f.extension.lowercase() in allowedExts
-                    }.toList()
-                }
-                .sortedByDescending { it.lastModified() }
-                .take(7)
-
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, "📂 Browse System Videos / GIFs...") {
-                try {
-                    videoPickerLauncher.launch(pickerIntent("video/*"))
-                } catch (e: Exception) {
-                    showToast("System video picker unavailable", isError = true)
-                }
-            },
-        )
-        val caption = etComposeInput?.text?.toString()?.trim().orEmpty()
-        recentFiles.forEach { file ->
-            val isGif = file.extension.equals("gif", ignoreCase = true)
-            val icon = if (isGif) "🎞️" else "📹"
-            options.add(
-                MenuOption(options.size + 1, "$icon ${file.name}") {
-                    if (isGif) {
-                        telegramManager.sendAnimation(chat.id, file.absolutePath, caption)
-                        showToast("Sending GIF: ${file.name}")
-                    } else {
-                        telegramManager.sendVideo(chat.id, file.absolutePath, 0, caption)
-                        showToast("Sending video: ${file.name}")
-                    }
-                    if (caption.isNotEmpty()) {
-                        etComposeInput?.setText("")
-                    }
-                },
-            )
-        }
-        OptionsMenuDialog(this, "Send Video or GIF", options).show()
     }
 
     private fun showForumTopicsMenu(chat: ChatModel) {
