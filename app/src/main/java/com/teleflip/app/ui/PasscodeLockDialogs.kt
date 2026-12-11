@@ -57,6 +57,7 @@ class PasscodeLockDialogs(
 ) {
     private var tvPasscodeDots: TextView? = null
     private var tvPasscodeError: TextView? = null
+    private var btnPasscodeForgot: Button? = null
 
     fun showPasscodeUnlockScreen() {
         host.navigateToPasscode {
@@ -76,35 +77,15 @@ class PasscodeLockDialogs(
         updatePasscodeDotsDisplay()
 
         val btnForgot = view.findViewById<Button>(R.id.btn_passcode_forgot)
-        btnForgot.isFocusable = false
+        btnPasscodeForgot = btnForgot
         btnForgot.setOnClickListener {
-            AlertDialog.Builder(activity)
-                .setTitle("Forgot Passcode?")
-                .setMessage("To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared.")
-                .setPositiveButton("Log Out & Reset") { _, _ ->
-                    host.onPasscodeReset()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            showForgotPasscodeDialog()
+        }
+        btnForgot.setOnFocusChangeListener { _, _ ->
+            updateUnlockSoftkeys()
         }
 
-        softkeyManager.update(
-            left = "",
-            center = "Refresh",
-            right = "Clear",
-            onLeft = {},
-            onCenter = {
-                if (getPasscodeEntry().length == passcodePinLength) {
-                    attemptPasscodeUnlock()
-                }
-            },
-            onRight = {
-                if (getPasscodeEntry().isNotEmpty()) {
-                    setPasscodeEntry(getPasscodeEntry().dropLast(1))
-                    updatePasscodeDotsDisplay()
-                }
-            },
-        )
+        focusPasscodeDots()
 
         if (PasscodeManager.canAuthenticate(activity)) {
             PasscodeManager.promptBiometricUnlock(
@@ -120,6 +101,67 @@ class PasscodeLockDialogs(
                 },
             )
         }
+    }
+
+    fun focusPasscodeDots() {
+        tvPasscodeDots?.requestFocus()
+        updateUnlockSoftkeys()
+    }
+
+    fun focusForgotButton() {
+        btnPasscodeForgot?.requestFocus()
+        updateUnlockSoftkeys()
+    }
+
+    fun isForgotButtonFocused(): Boolean {
+        return btnPasscodeForgot?.hasFocus() == true
+    }
+
+    fun performForgotClick() {
+        btnPasscodeForgot?.performClick()
+    }
+
+    private fun updateUnlockSoftkeys() {
+        val isForgotFocused = isForgotButtonFocused()
+        softkeyManager.update(
+            left = "Forgot",
+            center = if (isForgotFocused) "Log Out" else "Refresh",
+            right = "Clear",
+            onLeft = {
+                showForgotPasscodeDialog()
+            },
+            onCenter = {
+                if (isForgotButtonFocused()) {
+                    performForgotClick()
+                } else if (getPasscodeEntry().length == passcodePinLength) {
+                    attemptPasscodeUnlock()
+                }
+            },
+            onRight = {
+                if (getPasscodeEntry().isNotEmpty()) {
+                    setPasscodeEntry(getPasscodeEntry().dropLast(1))
+                    updatePasscodeDotsDisplay()
+                }
+            },
+        )
+    }
+
+    private fun showForgotPasscodeDialog() {
+        var confirmed = false
+        AlertDialog.Builder(activity)
+            .setTitle("Forgot Passcode?")
+            .setMessage("To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared.")
+            .setPositiveButton("Log Out & Reset") { _, _ ->
+                confirmed = true
+                host.onPasscodeReset()
+            }
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener {
+                if (!confirmed) {
+                    focusPasscodeDots()
+                }
+            }
+            .show()
     }
 
     fun updatePasscodeDotsDisplay() {

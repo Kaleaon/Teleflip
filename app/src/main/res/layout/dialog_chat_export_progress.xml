@@ -50,5 +50,10 @@
         android:text="Cancel"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
-        android:background="@drawable/bg_button_selector" />
+        android:background="@drawable/bg_button_selector"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:layout_marginBottom="8dp" />
+
+    <include layout="@layout/layout_softkeys" />
 </LinearLayout>

@@ -64,9 +64,19 @@ class TelegramFeatureMenus(
         initial: String = "",
         secret: Boolean = false,
         numeric: Boolean = false,
+        submitLabel: String = "OK",
         action: (String) -> Unit,
     ) {
-        KeypadTextDialog(activity, title, initial, secret, manager.keypadTimeoutMs, numeric = numeric, onSubmit = action).show()
+        KeypadTextDialog(
+            activity,
+            title,
+            initial,
+            secret,
+            manager.keypadTimeoutMs,
+            submitLabel = submitLabel,
+            numeric = numeric,
+            onSubmit = action,
+        ).show()
     }
 
     private fun confirm(
@@ -449,7 +459,7 @@ class TelegramFeatureMenus(
         input("Translate to language code (en, es, fr…)", Locale.getDefault().language) { language ->
             api.translate(message.chatId, message.id, language.trim()) {
                 display(it) { text ->
-                    input("Translation • LSK copies text", text.text) { copy(it) }
+                    input("Translation • LSK copies text", text.text, submitLabel = "Copy") { copy(it) }
                 }
             }
         }
@@ -471,7 +481,7 @@ class TelegramFeatureMenus(
     }
 
     fun reveal(message: MessageModel) {
-        input("Message with spoilers revealed", message.text) { copy(it) }
+        input("Message with spoilers revealed", message.text, submitLabel = "Copy") { copy(it) }
     }
 
     fun save(message: MessageModel) {

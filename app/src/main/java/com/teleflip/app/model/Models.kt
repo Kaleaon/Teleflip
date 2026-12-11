@@ -33,6 +33,8 @@ data class ForumTopicModel(
     val iconEmoji: String = "💬",
     val isClosed: Boolean = false,
     val isPinned: Boolean = false,
+    val isGeneral: Boolean = false,
+    val isHidden: Boolean = false,
 )
 
 data class ChatFolderModel(

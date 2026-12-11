@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.StickerItem
-import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -25,7 +24,6 @@ class StickerEffectDecoratorTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        TelegramManager.clearCustomEmojiCache()
     }
 
     @Test
