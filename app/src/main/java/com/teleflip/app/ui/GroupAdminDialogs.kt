@@ -1,0 +1,365 @@
+package com.teleflip.app.ui
+
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.MemberBanPolicy
+import com.teleflip.app.telegram.TelegramManager
+
+/**
+ * Host seam for [GroupAdminDialogs]: the neighbouring menus the
+ * members list links out to, conversation opening, and the group
+ * photo picker (its pending-chat id and activity-result launcher
+ * stay in `MainActivity`) arrive through here.
+ */
+interface GroupAdminHost {
+    fun showAddMember(chat: ChatModel)
+
+    fun showInviteLinks(chat: ChatModel)
+
+    fun showJoinRequests(chat: ChatModel)
+
+    fun showChatStatistics(chat: ChatModel)
+
+    fun showChatBoost(chat: ChatModel)
+
+    fun openConversation(chat: ChatModel)
+
+    /** False when the system file picker is unavailable. */
+    fun launchGroupPhotoPicker(chatId: Long): Boolean
+}
+
+/**
+ * Group-admin menus: members list, group info editing, member
+ * permissions, per-member admin actions, ban / banned list /
+ * unban.
+ *
+ * CODE-01 slice 8 (standards gap list §5): extracted verbatim
+ * from `MainActivity`. Neighbouring flows arrive through
+ * [GroupAdminHost]; toasts go through [notify]. Behaviour
+ * unchanged: the same menus, the same `TelegramManager` calls.
+ */
+class GroupAdminDialogs(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val commitInputEngines: () -> Unit,
+    private val host: GroupAdminHost,
+) {
+    fun showGroupMembersMenu(chat: ChatModel) {
+        commitInputEngines()
+        telegramManager.loadGroupMembers(chat.id) { members, error ->
+            if (error != null) notify(error, true)
+            val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(1, "➕ Add Member to Group") {
+                    host.showAddMember(chat)
+                },
+            )
+            options.add(
+                MenuOption(2, "🚫 Banned Members") {
+                    showBannedMembersMenu(chat)
+                },
+            )
+            options.add(
+                MenuOption(3, "🔗 Invite Links") {
+                    host.showInviteLinks(chat)
+                },
+            )
+            options.add(
+                MenuOption(4, "🙋 Join Requests") {
+                    host.showJoinRequests(chat)
+                },
+            )
+            options.add(
+                MenuOption(5, "📊 Statistics") {
+                    host.showChatStatistics(chat)
+                },
+            )
+            options.add(
+                MenuOption(6, "🚀 Boosts & Giveaways") {
+                    host.showChatBoost(chat)
+                },
+            )
+            members.forEachIndexed { idx, member ->
+                val badge =
+                    when {
+                        member.isCreator -> "👑 Owner"
+                        member.isAdmin -> "🛡️ Admin"
+                        else -> "👤 Member"
+                    }
+                options.add(
+                    MenuOption(idx + 7, "${member.name} ($badge • ${member.status})") {
+                        showMemberAdminActionsMenu(chat, member)
+                    },
+                )
+            }
+            OptionsMenuDialog(activity, "👥 Members (${members.size})", options).show()
+        }
+    }
+
+    fun showGroupInfoEditMenu(chat: ChatModel) {
+        commitInputEngines()
+        telegramManager.loadGroupInfo(chat.id) { info, error ->
+            when {
+                info == null -> notify(error ?: "Could not load group info", true)
+                !info.canEdit && !info.canManagePermissions ->
+                    notify(
+                        "You need the Change info permission to edit this chat",
+                        true,
+                    )
+                else -> {
+                    val options =
+                        if (info.canEdit) {
+                            groupInfoEditOptions(chat, info)
+                        } else {
+                            mutableListOf()
+                        }
+                    if (info.canManagePermissions && info.permissions != null) {
+                        options.add(
+                            MenuOption(options.size + 1, "🔐 Member Permissions...") {
+                                showGroupPermissionsMenu(chat, info)
+                            },
+                        )
+                    }
+                    OptionsMenuDialog(activity, "Edit Info: ${info.title}", options).show()
+                }
+            }
+        }
+    }
+
+    /** Title/description/photo rows, offered only with the change-info right. */
+    private fun groupInfoEditOptions(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+    ): MutableList<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit Title") {
+                KeypadTextDialog(
+                    activity,
+                    "Group title",
+                    initial = info.title,
+                ) { value ->
+                    telegramManager.updateGroupTitle(chat.id, value) { ok, err ->
+                        if (ok) {
+                            notify("Title updated", false)
+                        } else {
+                            notify(err ?: "Could not change the title", true)
+                        }
+                    }
+                }.show()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit Description") {
+                KeypadTextDialog(
+                    activity,
+                    "Group description (empty clears it)",
+                    initial = info.description,
+                ) { value ->
+                    telegramManager.updateGroupDescription(
+                        chat.id,
+                        value,
+                    ) { ok, err ->
+                        if (ok) {
+                            notify("Description updated", false)
+                        } else {
+                            notify(
+                                err ?: "Could not change the description",
+                                true,
+                            )
+                        }
+                    }
+                }.show()
+            },
+        )
+        options.add(
+            MenuOption(
+                options.size + 1,
+                GroupInfoEditPolicy.photoMenuLabel(info.hasPhoto),
+            ) {
+                if (!host.launchGroupPhotoPicker(chat.id)) {
+                    notify(
+                        "System file picker unavailable on this device",
+                        true,
+                    )
+                }
+            },
+        )
+        if (info.hasPhoto) {
+            options.add(
+                MenuOption(options.size + 1, "🗑️ Remove Photo") {
+                    telegramManager.removeGroupPhoto(chat.id) { ok, err ->
+                        if (ok) {
+                            notify("Photo removed", false)
+                        } else {
+                            notify(err ?: "Could not remove the photo", true)
+                        }
+                    }
+                },
+            )
+        }
+        return options
+    }
+
+    /**
+     * C1 slice 3: one toggle row per member permission. Picking a
+     * row flips it, then the menu reloads from TDLib so what Joe
+     * sees is the state that actually landed.
+     */
+    private fun showGroupPermissionsMenu(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+        page: Int = 0,
+    ) {
+        val permissions = info.permissions
+        if (permissions == null) {
+            notify("Member permissions are unavailable", true)
+            return
+        }
+        val options =
+            GroupInfoEditPolicy.PermissionKey.values().mapIndexed { index, key ->
+                val allowed = permissions.isAllowed(key)
+                MenuOption(
+                    index + 1,
+                    GroupInfoEditPolicy.permissionMenuLabel(key, allowed),
+                ) {
+                    telegramManager.updateGroupPermission(chat.id, key, !allowed) { ok, err ->
+                        if (ok) {
+                            notify(
+                                "${key.label}: ${if (!allowed) "allowed" else "not allowed"}",
+                                false,
+                            )
+                            telegramManager.loadGroupInfo(chat.id) { fresh, _ ->
+                                if (fresh != null && fresh.canManagePermissions) {
+                                    showGroupPermissionsMenu(chat, fresh, key.ordinal / 9)
+                                }
+                            }
+                        } else {
+                            notify(
+                                err ?: "Could not change member permissions",
+                                true,
+                            )
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "Member Permissions: ${info.title}", options, page).show()
+    }
+
+    private fun showMemberAdminActionsMenu(
+        chat: ChatModel,
+        member: com.teleflip.app.model.GroupMember,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(1, "💬 Message ${member.name}") {
+                telegramManager.resolveAndCreateChat(member.name) { directChat, _ ->
+                    if (directChat != null) host.openConversation(directChat)
+                }
+            },
+        )
+        if (!member.isCreator) {
+            val adminActionLabel = if (member.isAdmin) "🛡️ Demote from Admin" else "🛡️ Promote to Admin"
+            options.add(
+                MenuOption(options.size + 1, adminActionLabel) {
+                    telegramManager.setChatMemberAdminRole(chat.id, member.userId, !member.isAdmin) { success ->
+                        notify(
+                            if (success) "Member role updated" else "Could not change member role",
+                            !success,
+                        )
+                    }
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
+                    telegramManager.removeChatMember(chat.id, member.userId) { success ->
+                        notify(
+                            if (success) "Removed ${member.name}" else "Could not remove member",
+                            !success,
+                        )
+                    }
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
+                    showBanConfirmMenu(chat, member)
+                },
+            )
+        }
+        OptionsMenuDialog(activity, member.name, options).show()
+    }
+
+    /** C2: D-pad confirm before a ban, since it blocks rejoining. */
+    private fun showBanConfirmMenu(
+        chat: ChatModel,
+        member: com.teleflip.app.model.GroupMember,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "⛔ Ban ${member.name} permanently") {
+                    telegramManager.banChatMember(chat.id, member.userId) { ok, err ->
+                        notify(
+                            if (ok) "Banned ${member.name}" else err ?: "Could not ban member",
+                            !ok,
+                        )
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            activity,
+            MemberBanPolicy.banConfirmTitle(member.name, chat.title),
+            options,
+        ).show()
+    }
+
+    /** C2: banned list with per-person unban; basic groups explain. */
+    private fun showBannedMembersMenu(chat: ChatModel) {
+        commitInputEngines()
+        telegramManager.loadBannedMembers(chat.id) { members, error ->
+            if (error != null) {
+                notify(error, true)
+                return@loadBannedMembers
+            }
+            if (members.isEmpty()) {
+                notify("No banned members in ${chat.title}", false)
+                return@loadBannedMembers
+            }
+            val options =
+                members.mapIndexed { idx, member ->
+                    MenuOption(
+                        idx + 1,
+                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
+                    ) {
+                        showUnbanConfirmMenu(chat, member)
+                    }
+                }
+            OptionsMenuDialog(activity, "🚫 Banned (${members.size})", options).show()
+        }
+    }
+
+    private fun showUnbanConfirmMenu(
+        chat: ChatModel,
+        member: com.teleflip.app.model.GroupMember,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "✅ Unban ${member.name}") {
+                    telegramManager.unbanChatMember(chat.id, member.userId) { ok, err ->
+                        notify(
+                            if (ok) "Unbanned ${member.name}" else err ?: "Could not unban member",
+                            !ok,
+                        )
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            activity,
+            MemberBanPolicy.unbanConfirmTitle(member.name, chat.title),
+            options,
+        ).show()
+    }
+}
