@@ -27,6 +27,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
+import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
@@ -4118,9 +4119,36 @@ class TelegramManager(
         chatId: Long,
         fromMessageId: Long = 0,
         limit: Int = 30,
+        wholeChatHistory: Boolean = false,
     ) {
         if (fromMessageId == 0L) requestPinnedMessageSeed(chatId)
-        tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, limit, false), this)
+        // Forum slice 2: a chosen topic fetches its own history
+        // (GetForumTopicHistory, javap-verified on tdlib core
+        // 0.1.3) instead of a whole-chat page filtered client-side,
+        // where a busy sibling topic could fill the page and leave
+        // this topic looking empty. Paging anchors must therefore
+        // be messages from the active topic; callers jumping to a
+        // message that may live in another topic (pinned banner)
+        // pass wholeChatHistory. The display filter stays as
+        // belt-and-braces for already-loaded messages.
+        val chat = synchronized(chatMap) { chatMap[chatId] }
+        val topicId =
+            if (wholeChatHistory) {
+                0L
+            } else {
+                ForumTopicNavPolicy.historyTopicId(
+                    isForum = chat?.isForum == true,
+                    activeTopicId = chat?.activeTopicId ?: 0L,
+                )
+            }
+        if (topicId != 0L) {
+            tdClient?.send(
+                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, 0, limit),
+                this,
+            )
+        } else {
+            tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, limit, false), this)
+        }
     }
 
     /**
@@ -5467,9 +5495,14 @@ class TelegramManager(
         chatId: Long,
         messageIds: LongArray,
         forceRead: Boolean = false,
+        forumTopicId: Long = 0L,
     ) {
         if (messageIds.isEmpty()) return
-        tdClient?.send(TdApi.ViewMessages(chatId, messageIds, null, forceRead), this)
+        // Viewing a forum topic reports that source so TDLib
+        // clears the topic's unread state, not just the chat's.
+        val source =
+            if (forumTopicId != 0L) TdApi.MessageSourceForumTopicHistory() else null
+        tdClient?.send(TdApi.ViewMessages(chatId, messageIds, source, forceRead), this)
     }
 
     // =========================================================================

@@ -57,7 +57,13 @@ class NavigationInterceptorTest {
 
         assertFalse(PasscodeManager.isLocked(activity))
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
+        val openConversationMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "openConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+                java.lang.Boolean.TYPE,
+            )
         openConversationMethod.isAccessible = true
         openConversationMethod.invoke(activity, testChatA, null, false)
 
@@ -80,7 +86,13 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
+        val openConversationMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "openConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+                java.lang.Boolean.TYPE,
+            )
         openConversationMethod.isAccessible = true
         openConversationMethod.invoke(activity, testChatA, null, false)
 
@@ -124,7 +136,13 @@ class NavigationInterceptorTest {
         PasscodeManager.lock()
         assertTrue(PasscodeManager.isLocked(activity))
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
+        val openConversationMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "openConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+                java.lang.Boolean.TYPE,
+            )
         openConversationMethod.isAccessible = true
         openConversationMethod.invoke(activity, testChatA, null, false)
 
@@ -150,7 +168,13 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
+        val openConversationMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "openConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+                java.lang.Boolean.TYPE,
+            )
         openConversationMethod.isAccessible = true
         openConversationMethod.invoke(activity, testChatA, null, false)
 
@@ -190,7 +214,13 @@ class NavigationInterceptorTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
-        val openConversationMethod = MainActivity::class.java.getDeclaredMethod("openConversation", ChatModel::class.java, java.lang.Long::class.java, java.lang.Boolean.TYPE)
+        val openConversationMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "openConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+                java.lang.Boolean.TYPE,
+            )
         openConversationMethod.isAccessible = true
 
         openConversationMethod.invoke(activity, testChatA, null, false)

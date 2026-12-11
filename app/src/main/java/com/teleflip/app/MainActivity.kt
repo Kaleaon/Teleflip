@@ -2811,6 +2811,17 @@ class MainActivity : AppCompatActivity() {
         telegramManager.refreshUserStatus(userId)
     }
 
+    /** Messages visible in [chat]'s active topic (all of them outside a chosen topic). */
+    private fun visibleTopicMessages(
+        chat: ChatModel,
+        rawList: List<com.teleflip.app.model.MessageModel>,
+    ): List<com.teleflip.app.model.MessageModel> =
+        if (chat.isForum && chat.activeTopicId != 0L) {
+            rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+        } else {
+            rawList
+        }
+
     /**
      * Mark the open conversation's unread messages as read — but only
      * when the conversation is actually on screen in a resumed
@@ -2829,13 +2840,7 @@ class MainActivity : AppCompatActivity() {
             )
         if (!mayMarkRead) return
         val rawList = telegramManager.messages.value[chat.id] ?: return
-        val list =
-            if (chat.isForum && chat.activeTopicId != 0L) {
-                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-            } else {
-                rawList
-            }
-        markReadBounded(chat.id, list)
+        markReadBounded(chat.id, visibleTopicMessages(chat, rawList), chat.activeTopicId)
     }
 
     /**
@@ -2848,6 +2853,7 @@ class MainActivity : AppCompatActivity() {
     private fun markReadBounded(
         chatId: Long,
         list: List<com.teleflip.app.model.MessageModel>,
+        forumTopicId: Long = 0L,
     ) {
         if (chatId != readMarkChatId) {
             readMarkChatId = chatId
@@ -2861,7 +2867,7 @@ class MainActivity : AppCompatActivity() {
                 alreadyMarkedUpTo = readMarkWatermark,
             )
         if (ids.isEmpty()) return
-        telegramManager.markMessagesAsRead(chatId, ids)
+        telegramManager.markMessagesAsRead(chatId, ids, forumTopicId = forumTopicId)
         val newest = ids.max()
         if (newest > readMarkWatermark) readMarkWatermark = newest
     }
@@ -3025,14 +3031,15 @@ class MainActivity : AppCompatActivity() {
             )
         rvMessages?.adapter = messageAdapter
 
-        val currentMsgs = telegramManager.messages.value[chat.id] ?: emptyList()
+        val currentMsgs =
+            visibleTopicMessages(chat, telegramManager.messages.value[chat.id] ?: emptyList())
         messageAdapter?.submitList(currentMsgs)
         updatePinnedMessageBanner(chat, currentMsgs)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.
         readMarkChatId = 0L
         readMarkWatermark = 0L
-        markReadBounded(chat.id, currentMsgs)
+        markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
         if (targetMessageId != null) {
             val pos = messageAdapter?.getPositionForMessageId(targetMessageId) ?: -1
             if (pos != -1) {
@@ -3074,7 +3081,11 @@ class MainActivity : AppCompatActivity() {
                     if (dy < 0) {
                         val firstVisible = lm.findFirstVisibleItemPosition()
                         if (firstVisible <= 1) {
-                            val msgs = telegramManager.messages.value[chat.id] ?: emptyList()
+                            val msgs =
+                                visibleTopicMessages(
+                                    chat,
+                                    telegramManager.messages.value[chat.id] ?: emptyList(),
+                                )
                             if (msgs.isNotEmpty()) {
                                 telegramManager.loadMessages(chat.id, fromMessageId = msgs.first().id)
                             }
@@ -4619,7 +4630,12 @@ class MainActivity : AppCompatActivity() {
                 lifecycleScope.launch(Dispatchers.IO) {
                     kotlin.runCatching {
                         withTimeoutOrNull(PINNED_MESSAGE_LOAD_TIMEOUT_MS) {
-                            telegramManager.loadMessages(chat.id, fromMessageId = currentTargetId, limit = 50)
+                            telegramManager.loadMessages(
+                                chat.id,
+                                fromMessageId = currentTargetId,
+                                limit = 50,
+                                wholeChatHistory = true,
+                            )
                         }
                     }
                 }
@@ -8813,7 +8829,11 @@ class MainActivity : AppCompatActivity() {
                     if (pos > 0) {
                         if (pos - 1 <= 3) {
                             activeChat?.let { c ->
-                                val msgs = telegramManager.messages.value[c.id] ?: emptyList()
+                                val msgs =
+                                    visibleTopicMessages(
+                                        c,
+                                        telegramManager.messages.value[c.id] ?: emptyList(),
+                                    )
                                 if (msgs.isNotEmpty()) {
                                     telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
                                 }
@@ -8824,7 +8844,11 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         // Already at top-most loaded message; trigger history load and keep focus inside list
                         activeChat?.let { c ->
-                            val msgs = telegramManager.messages.value[c.id] ?: emptyList()
+                            val msgs =
+                                visibleTopicMessages(
+                                    c,
+                                    telegramManager.messages.value[c.id] ?: emptyList(),
+                                )
                             if (msgs.isNotEmpty()) {
                                 telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
                             }

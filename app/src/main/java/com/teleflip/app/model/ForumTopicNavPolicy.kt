@@ -63,6 +63,19 @@ object ForumTopicNavPolicy {
             else -> messageThreadId == activeTopicId
         }
 
+    /**
+     * Topic whose history TDLib should fetch, or [ALL_TOPICS_ID]
+     * for whole-chat history. A chosen topic in a forum fetches
+     * via GetForumTopicHistory so a busy sibling topic cannot
+     * starve this topic's page; the all-topics view, a forum
+     * with no topic chosen, and every non-forum chat keep
+     * whole-chat GetChatHistory.
+     */
+    fun historyTopicId(
+        isForum: Boolean,
+        activeTopicId: Long,
+    ): Long = if (isForum && activeTopicId != ALL_TOPICS_ID) activeTopicId else ALL_TOPICS_ID
+
     /** Pinned topics first; server order kept within each group. */
     fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> = topics.sortedByDescending { it.isPinned }
 

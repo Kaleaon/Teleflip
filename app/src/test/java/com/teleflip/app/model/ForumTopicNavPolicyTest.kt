@@ -62,6 +62,16 @@ class ForumTopicNavPolicyTest {
     }
 
     @Test
+    fun historyTopicIdScopesChosenForumTopicOnly() {
+        assertEquals(7L, ForumTopicNavPolicy.historyTopicId(isForum = true, activeTopicId = 7L))
+        assertEquals(1L, ForumTopicNavPolicy.historyTopicId(isForum = true, activeTopicId = 1L))
+        // All-topics / no topic chosen: whole-chat history.
+        assertEquals(0L, ForumTopicNavPolicy.historyTopicId(isForum = true, activeTopicId = 0L))
+        // A stale topic id on a non-forum chat never scopes history.
+        assertEquals(0L, ForumTopicNavPolicy.historyTopicId(isForum = false, activeTopicId = 7L))
+    }
+
+    @Test
     fun sortTopicsPutsPinnedFirstKeepingServerOrder() {
         val topics =
             listOf(
