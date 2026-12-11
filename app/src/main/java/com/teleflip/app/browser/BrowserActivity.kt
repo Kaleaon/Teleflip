@@ -59,6 +59,8 @@ import com.teleflip.app.update.UpdateDownloader
  * progress in the title bar and Back to cancel — a cancelled or
  * interrupted download resumes from its partial file on the next tap.
  */
+private val BrowserActivity.miniAppSession get() = intent?.getBooleanExtra(BrowserActivity.EXTRA_MINI_APP, false) == true // B11
+
 class BrowserActivity : AppCompatActivity() {
     private lateinit var webViewContainer: FrameLayout
     private lateinit var webView: WebView
@@ -200,7 +202,7 @@ class BrowserActivity : AppCompatActivity() {
         webViewContainer.addView(webView)
 
         webView.settings.apply {
-            domStorageEnabled = true
+            domStorageEnabled = true.also { if (miniAppSession) javaScriptEnabled = true }
             allowFileAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
@@ -299,7 +301,7 @@ class BrowserActivity : AppCompatActivity() {
                         controller.onPageLoaded(count)
                         updateSoftkeys()
                     }
-                    recordHistory(url)
+                    if (!miniAppSession) recordHistory(url)
                 }
             }
         webView.webChromeClient =
@@ -317,7 +319,7 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     currentTitle = title ?: ""
                     tvTitle.text = currentTitle
-                    val url = view.url?.let { BrowserUrl.normalize(it) } ?: return
+                    val url = (if (miniAppSession) null else view.url?.let { BrowserUrl.normalize(it) }) ?: return
                     BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, currentTitle)
                 }
             }
@@ -880,6 +882,7 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
+        const val EXTRA_MINI_APP = "com.teleflip.app.browser.EXTRA_MINI_APP"
 
         /**
          * Device capability check: is there a System WebView package to host?

@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.MiniAppPolicy
 import org.drinkless.tdlib.TdApi
 
 /** Server-backed actions; callers choose how results are presented on the keypad UI. */
@@ -226,7 +227,14 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
         })
     }
 
-    data class BotButton(val label: String, val inlineType: TdApi.InlineKeyboardButtonType? = null, val keyboardType: TdApi.KeyboardButtonType? = null)
+    data class BotButton(
+        val label: String,
+        val inlineType: TdApi.InlineKeyboardButtonType? = null,
+        val keyboardType: TdApi.KeyboardButtonType? = null,
+        // Sender of the carrying message: the bot whose Mini App a
+        // web-app button opens (0 when the sender is a chat).
+        val botUserId: Long = 0L,
+    )
 
     fun buttons(
         chatId: Long,
@@ -236,13 +244,68 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
         message(chatId, messageId) { result ->
             done(
                 result.map { msg ->
+                    val botUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L
                     when (val markup = msg.replyMarkup) {
-                        is TdApi.ReplyMarkupInlineKeyboard -> markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, inlineType = b.type) } }
-                        is TdApi.ReplyMarkupShowKeyboard -> markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, keyboardType = b.type) } }
+                        is TdApi.ReplyMarkupInlineKeyboard ->
+                            markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, inlineType = b.type, botUserId = botUserId) } }
+                        is TdApi.ReplyMarkupShowKeyboard ->
+                            markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, keyboardType = b.type, botUserId = botUserId) } }
                         else -> emptyList()
                     }
                 },
             )
+        }
+    }
+
+    /**
+     * Mini Apps (B11): resolve a bot web-app button to its signed
+     * https URL. Inline buttons go through OpenWebApp (TDLib
+     * registers the launch), reply-keyboard buttons through
+     * GetWebAppUrl. The caller opens the URL in the browser; a
+     * non-https or blank answer is a failure, never a guess.
+     */
+    fun openWebApp(
+        chatId: Long,
+        botUserId: Long,
+        url: String,
+        source: MiniAppPolicy.Source,
+        done: (Result<String>) -> Unit,
+    ) {
+        if (botUserId == 0L) {
+            done(Result.failure(IllegalStateException("This Mini App's bot could not be identified")))
+            return
+        }
+        val parameters =
+            TdApi.WebAppOpenParameters(
+                TdApi.ThemeParameters(
+                    0xFFFFFFFF.toInt(), 0xFFF1F1F1.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(),
+                    0xFFFFFFFF.toInt(), 0xFFE6E6E6.toInt(), 0xFF000000.toInt(), 0xFF2481CC.toInt(),
+                    0xFF6D6D72.toInt(), 0xFF707579.toInt(), 0xFFFF3B30.toInt(), 0xFF8E8E93.toInt(),
+                    0xFF2481CC.toInt(), 0xFF2481CC.toInt(), 0xFFFFFFFF.toInt(),
+                ),
+                "TeleFlip",
+                TdApi.WebAppOpenModeFullSize(),
+            )
+        val resolved: (Result<String?>) -> Unit = { result ->
+            done(
+                result.fold(
+                    onSuccess = { raw ->
+                        MiniAppPolicy.openableUrl(raw)?.let { Result.success(it) }
+                            ?: Result.failure(IllegalStateException("Telegram returned an unusable Mini App address"))
+                    },
+                    onFailure = { Result.failure(it) },
+                ),
+            )
+        }
+        when (source) {
+            MiniAppPolicy.Source.INLINE ->
+                query<TdApi.WebAppInfo>(TdApi.OpenWebApp(chatId, botUserId, url, null, null, parameters)) {
+                    resolved(it.map { info -> info.url?.url })
+                }
+            MiniAppPolicy.Source.KEYBOARD ->
+                query<TdApi.WebAppUrl>(TdApi.GetWebAppUrl(botUserId, url, parameters)) {
+                    resolved(it.map { webAppUrl -> webAppUrl.url })
+                }
         }
     }
 

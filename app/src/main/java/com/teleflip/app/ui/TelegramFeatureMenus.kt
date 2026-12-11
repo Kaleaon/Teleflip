@@ -12,6 +12,7 @@ import com.teleflip.app.browser.LinkRouter
 import com.teleflip.app.browser.MessageLinks
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -27,8 +28,12 @@ class TelegramFeatureMenus(
     private val openMessage: (ChatModel, Long) -> Unit,
     private val shareLocation: (Long) -> Unit,
     private val openBrowserUrl: (String) -> Unit,
+    private val openMiniAppUrl: (String) -> Unit = openBrowserUrl,
 ) {
     private val api get() = manager.features
+
+    // Mini Apps (B11): confirm + resolve + open, own holder.
+    private val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
 
     private fun <T> display(
         result: Result<T>,
@@ -345,7 +350,16 @@ class TelegramFeatureMenus(
                 menu(
                     "Bot buttons",
                     buttons.mapIndexed { i, button ->
-                        MenuOption(i + 1, button.label) {
+                        MenuOption(
+                            i + 1,
+                            if (button.inlineType is TdApi.InlineKeyboardButtonTypeWebApp ||
+                                button.keyboardType is TdApi.KeyboardButtonTypeWebApp
+                            ) {
+                                MiniAppPolicy.buttonLabel(button.label)
+                            } else {
+                                button.label
+                            },
+                        ) {
                             when (val type = button.inlineType) {
                                 is TdApi.InlineKeyboardButtonTypeCallback ->
                                     api.callback(message.chatId, message.id, type.data) {
@@ -366,8 +380,9 @@ class TelegramFeatureMenus(
                                 is TdApi.InlineKeyboardButtonTypeUser -> api.privateChat(type.userId) { display(it) { chat -> openChat(manager.featureChat(chat)) } }
                                 is TdApi.InlineKeyboardButtonTypeUrl -> confirm("Open link?", type.url) { browse(type.url) }
                                 is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
+                                is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
                                 else ->
-                                    when (button.keyboardType) {
+                                    when (val keyboardType = button.keyboardType) {
                                         is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)
                                         is TdApi.KeyboardButtonTypeRequestPhoneNumber ->
                                             confirm("Share your phone number?", "The bot will receive your Telegram contact card") {
@@ -389,6 +404,7 @@ class TelegramFeatureMenus(
                                                 "Share your current location?",
                                                 "The bot will receive your GPS coordinates",
                                             ) { shareLocation(message.chatId) }
+                                        is TdApi.KeyboardButtonTypeWebApp -> miniApps.open(message, button, keyboardType.url, MiniAppPolicy.Source.KEYBOARD)
                                         else -> notify("This button requires an interaction not yet supported by TeleFlip", true)
                                     }
                             }

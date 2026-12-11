@@ -212,7 +212,7 @@ class MainActivity : AppCompatActivity() {
             activeChat?.takeIf {
                 it.id == chatId
             }?.let { sendLocationFlow(it) }
-        }, { url -> openBrowser(url) })
+        }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
     }
 
     // CODE-01 slice 1: storage / media settings dialogs, extracted from
@@ -7272,9 +7272,13 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION
     // =========================================================================
-    private fun openBrowser(url: String? = null) {
+    private fun openBrowser(
+        url: String? = null,
+        miniApp: Boolean = false,
+    ) {
         val intent = Intent(this, BrowserActivity::class.java)
         if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
+        if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
         startActivity(intent)
     }
 
