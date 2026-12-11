@@ -23,6 +23,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
+import com.teleflip.app.model.ChatStatisticsPolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
@@ -3934,6 +3935,154 @@ class TelegramManager(
             isGroupOrChannel =
                 chat.type is TdApi.ChatTypeBasicGroup ||
                     chat.type is TdApi.ChatTypeSupergroup,
+        )
+    }
+
+    /**
+     * C6: group/channel statistics as plain menu rows. The
+     * administrator gate is checked first so the refusal is
+     * plain instead of a raw TDLib error; Telegram itself
+     * decides whether the chat is big enough to have statistics.
+     */
+    fun loadChatStatistics(
+        chatId: Long,
+        onResult: (List<String>, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(emptyList(), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                statisticsRefusal(chatId)?.let { error(it) }
+                val stats =
+                    sendQuery(TdApi.GetChatStatistics(chatId, false))
+                        as TdApi.ChatStatistics
+                val lines =
+                    when (stats) {
+                        is TdApi.ChatStatisticsSupergroup ->
+                            ChatStatisticsPolicy.supergroupLines(
+                                supergroupStatsOf(stats),
+                            )
+                        is TdApi.ChatStatisticsChannel ->
+                            ChatStatisticsPolicy.channelLines(
+                                channelStatsOf(stats),
+                            )
+                        else -> error("No statistics for this chat")
+                    }
+                withContext(Dispatchers.Main) { onResult(lines, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(emptyList(), e.message)
+                }
+            }
+        }
+    }
+
+    /** C6 gate: supergroup/channel administrator or creator only. */
+    private suspend fun statisticsRefusal(chatId: Long): String? {
+        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+        val me = sendQuery(TdApi.GetMe()) as TdApi.User
+        val self =
+            sendQuery(
+                TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
+            ) as TdApi.ChatMember
+        val status =
+            when (self.status) {
+                is TdApi.ChatMemberStatusCreator ->
+                    GroupInfoEditPolicy.SelfStatus.CREATOR
+                is TdApi.ChatMemberStatusAdministrator ->
+                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+                is TdApi.ChatMemberStatusMember ->
+                    GroupInfoEditPolicy.SelfStatus.MEMBER
+                else -> GroupInfoEditPolicy.SelfStatus.OTHER
+            }
+        return ChatStatisticsPolicy.refusalReason(
+            selfStatus = status,
+            isSupergroup = chat.type is TdApi.ChatTypeSupergroup,
+        )
+    }
+
+    private fun valueOf(value: TdApi.StatisticalValue?) =
+        ChatStatisticsPolicy.Value(
+            value = value?.value ?: 0.0,
+            previousValue = value?.previousValue ?: 0.0,
+            growthRatePercentage = value?.growthRatePercentage ?: 0.0,
+        )
+
+    private suspend fun userNameOf(userId: Long): String {
+        val user =
+            userCache[userId]
+                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
+                    .also { userCache[userId] = it }
+        return "${user.firstName} ${user.lastName}".trim()
+            .ifBlank {
+                user.usernames?.activeUsernames?.firstOrNull()
+                    ?.let { "@$it" }.orEmpty()
+            }
+    }
+
+    private suspend fun supergroupStatsOf(stats: TdApi.ChatStatisticsSupergroup): ChatStatisticsPolicy.SupergroupStats {
+        return ChatStatisticsPolicy.SupergroupStats(
+            periodStart = stats.period?.startDate ?: 0,
+            periodEnd = stats.period?.endDate ?: 0,
+            memberCount = valueOf(stats.memberCount),
+            messageCount = valueOf(stats.messageCount),
+            viewerCount = valueOf(stats.viewerCount),
+            senderCount = valueOf(stats.senderCount),
+            topSenders =
+                stats.topSenders.orEmpty().map { sender ->
+                    ChatStatisticsPolicy.TopInfo(
+                        name = userNameOf(sender.userId),
+                        count = sender.sentMessageCount,
+                        detail = "avg ${sender.averageCharacterCount} chars",
+                    )
+                },
+            topAdministrators =
+                stats.topAdministrators.orEmpty().map { admin ->
+                    ChatStatisticsPolicy.TopInfo(
+                        name = userNameOf(admin.userId),
+                        detail =
+                            "${admin.deletedMessageCount} deleted, " +
+                                "${admin.bannedUserCount} banned, " +
+                                "${admin.restrictedUserCount} restricted",
+                    )
+                },
+            topInviters =
+                stats.topInviters.orEmpty().map { inviter ->
+                    ChatStatisticsPolicy.TopInfo(
+                        name = userNameOf(inviter.userId),
+                        count = inviter.addedMemberCount,
+                    )
+                },
+        )
+    }
+
+    private fun channelStatsOf(stats: TdApi.ChatStatisticsChannel): ChatStatisticsPolicy.ChannelStats {
+        return ChatStatisticsPolicy.ChannelStats(
+            periodStart = stats.period?.startDate ?: 0,
+            periodEnd = stats.period?.endDate ?: 0,
+            memberCount = valueOf(stats.memberCount),
+            meanMessageViewCount = valueOf(stats.meanMessageViewCount),
+            meanMessageShareCount = valueOf(stats.meanMessageShareCount),
+            meanMessageReactionCount =
+                valueOf(stats.meanMessageReactionCount),
+            meanStoryViewCount = valueOf(stats.meanStoryViewCount),
+            meanStoryShareCount = valueOf(stats.meanStoryShareCount),
+            meanStoryReactionCount = valueOf(stats.meanStoryReactionCount),
+            enabledNotificationsPercentage =
+                stats.enabledNotificationsPercentage,
+            recentInteractions =
+                stats.recentInteractions.orEmpty().map { interaction ->
+                    ChatStatisticsPolicy.interactionLine(
+                        isStory =
+                            interaction.objectType
+                                is TdApi.ChatStatisticsObjectTypeStory,
+                        viewCount = interaction.viewCount,
+                        forwardCount = interaction.forwardCount,
+                        reactionCount = interaction.reactionCount,
+                    )
+                },
         )
     }
 

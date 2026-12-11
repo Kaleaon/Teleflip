@@ -5320,6 +5320,11 @@ class MainActivity : AppCompatActivity() {
                     showJoinRequestsMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(5, "📊 Statistics") {
+                    showChatStatisticsMenu(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -5328,7 +5333,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 5, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 6, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -5836,6 +5841,30 @@ class MainActivity : AppCompatActivity() {
             OptionsMenuDialog(
                 this,
                 "🙋 Join Requests (${requests.size})",
+                options,
+            ).show()
+        }
+    }
+
+    /** C6: group/channel statistics as D-pad menu rows. */
+    private fun showChatStatisticsMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadChatStatistics(chat.id) { lines, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadChatStatistics
+            }
+            if (lines.isEmpty()) {
+                showToast("No statistics for ${chat.title} yet")
+                return@loadChatStatistics
+            }
+            val options =
+                lines.mapIndexed { idx, line ->
+                    MenuOption(idx + 1, line) {}
+                }
+            OptionsMenuDialog(
+                this,
+                "📊 Statistics: ${chat.title}",
                 options,
             ).show()
         }
