@@ -3,19 +3,33 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.widget.Button
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
+import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ChatExportProgressDialogTest {
@@ -125,5 +139,114 @@ class ChatExportProgressDialogTest {
 
         assertTrue(dialog.isShowing)
         dialog.dismiss()
+    }
+
+    @Test
+    fun chatExportProgressDialog_callbackLayout_setsInitialFocusAndSoftkeys() {
+        val dialog = ChatExportProgressDialog(context) {}
+        dialog.show()
+
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_cancel_progress)
+        assertNotNull("btn_cancel_progress should exist", btnCancel)
+        assertTrue("btn_cancel_progress should be focusable", btnCancel.isFocusable)
+        assertTrue("btn_cancel_progress should be focusable in touch mode", btnCancel.isFocusableInTouchMode)
+        assertTrue("Initial focus should be on btn_cancel_progress", btnCancel.hasFocus())
+
+        assertNotNull("SoftkeyManager should be initialized", dialog.softkeyManager)
+        val tvSoftkeyLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvSoftkeyCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvSoftkeyRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertNotNull("Softkey left view should exist", tvSoftkeyLeft)
+        assertNotNull("Softkey center view should exist", tvSoftkeyCenter)
+        assertNotNull("Softkey right view should exist", tvSoftkeyRight)
+        assertEquals("", tvSoftkeyLeft.text.toString())
+        assertEquals("", tvSoftkeyCenter.text.toString())
+        assertEquals("Cancel", tvSoftkeyRight.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun chatExportProgressDialog_callbackLayout_cancelsAndDismissesOnRightSoftkeyClick() {
+        var cancelCount = 0
+        val dialog =
+            ChatExportProgressDialog(context) {
+                cancelCount++
+            }
+        dialog.show()
+
+        val tvSoftkeyRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+        assertNotNull("Softkey right view should exist", tvSoftkeyRight)
+        tvSoftkeyRight.performClick()
+
+        assertEquals(1, cancelCount)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun chatExportProgressDialog_guardsAgainstDuplicateCancellationCallbacks() {
+        var cancelCount = 0
+        val dialog =
+            ChatExportProgressDialog(context) {
+                cancelCount++
+            }
+        dialog.show()
+
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_cancel_progress)
+        val tvSoftkeyRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+        btnCancel?.performClick()
+        tvSoftkeyRight?.performClick()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+
+        assertEquals(1, cancelCount)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun chatExportProgressDialog_engineLayout_setsInitialFocusAndSoftkeysAndCancelsOnClick() {
+        val latch = CountDownLatch(1)
+        val scope = CoroutineScope(SupervisorJob())
+        val telegramManager = mock(TelegramManager::class.java)
+        runBlocking {
+            `when`(telegramManager.getChatHistoryBatch(1L, 0L, 100)).thenAnswer {
+                latch.await(5, TimeUnit.SECONDS)
+                emptyList<TdApi.Message>()
+            }
+        }
+
+        val dialog =
+            ChatExportProgressDialog(
+                context = context,
+                scope = scope,
+                telegramManager = telegramManager,
+                chatId = 1L,
+                chatTitle = "Test Chat",
+                format = ExportFormat.JSON,
+                onCompleteCallback = {},
+            )
+
+        try {
+            dialog.show()
+
+            val btnCancel = dialog.findViewById<Button>(R.id.btn_cancel_export)
+            assertNotNull("btn_cancel_export should exist", btnCancel)
+            assertTrue("btn_cancel_export should be focusable", btnCancel.isFocusable)
+            assertTrue("btn_cancel_export should be focusable in touch mode", btnCancel.isFocusableInTouchMode)
+            assertTrue("Initial focus should be on btn_cancel_export", btnCancel.hasFocus())
+
+            assertNotNull("SoftkeyManager should be initialized", dialog.softkeyManager)
+            val tvSoftkeyRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+            assertNotNull("Softkey right view should exist", tvSoftkeyRight)
+            assertEquals("Cancel", tvSoftkeyRight.text.toString())
+
+            tvSoftkeyRight.performClick()
+
+            assertFalse("Dialog should dismiss when right softkey is clicked", dialog.isShowing)
+        } finally {
+            latch.countDown()
+            scope.cancel()
+        }
     }
 }

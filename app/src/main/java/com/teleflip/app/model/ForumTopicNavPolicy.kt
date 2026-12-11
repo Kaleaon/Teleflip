@@ -111,9 +111,10 @@ object ForumTopicNavPolicy {
      * the cached topic list. Name and closed state come from
      * the update; unread count, pin and icon are kept from the
      * cached row because the info update does not carry them.
-     * A hidden topic leaves the list; an unknown visible topic
-     * (created elsewhere) is appended so it shows up without a
-     * reload.
+     * A hidden topic leaves the list — except General, which
+     * stays flagged hidden so the menu can offer to show it
+     * again (slice 5b). An unknown visible topic (created
+     * elsewhere) is appended so it shows up without a reload.
      */
     fun applyTopicInfo(
         topics: List<ForumTopicModel>,
@@ -122,14 +123,23 @@ object ForumTopicNavPolicy {
         isClosed: Boolean,
         isHidden: Boolean,
     ): List<ForumTopicModel> {
-        if (isHidden) return topics.filterNot { it.topicId == topicId }
+        if (isHidden && topicId != GENERAL_TOPIC_ID) {
+            return topics.filterNot { it.topicId == topicId }
+        }
         val known = topics.any { it.topicId == topicId }
         if (!known) {
-            return topics + ForumTopicModel(topicId = topicId, name = name, isClosed = isClosed)
+            return topics +
+                ForumTopicModel(
+                    topicId = topicId,
+                    name = name,
+                    isClosed = isClosed,
+                    isGeneral = topicId == GENERAL_TOPIC_ID,
+                    isHidden = isHidden,
+                )
         }
         return topics.map { topic ->
             if (topic.topicId == topicId) {
-                topic.copy(name = name, isClosed = isClosed)
+                topic.copy(name = name, isClosed = isClosed, isHidden = isHidden)
             } else {
                 topic
             }
