@@ -196,6 +196,7 @@ class SearchDialog(
         }
 
         searchJob?.cancel()
+        resetMessagePaginationState()
         val requestId = ++searchSequence
         performSearch(currentQuery.trim(), requestId)
     }
@@ -230,6 +231,7 @@ class SearchDialog(
 
     private fun onQueryChanged(query: String) {
         searchJob?.cancel()
+        resetMessagePaginationState()
         val requestId = ++searchSequence
         val trimmed = query.trim()
 
@@ -324,6 +326,7 @@ class SearchDialog(
             SearchTab.MESSAGES -> {
                 isMessageLoading = true
                 messageNextOffset = ""
+                messageSearchAdapter?.setLoadingMore(false)
                 telegramManager.searchMessages(trimmed, offset = "", limit = 20) { _, results, nextOffset ->
                     if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
                     val focusedBefore = currentFocus
@@ -374,6 +377,12 @@ class SearchDialog(
         }
     }
 
+    private fun resetMessagePaginationState() {
+        isMessageLoading = false
+        messageNextOffset = ""
+        messageSearchAdapter?.setLoadingMore(false)
+    }
+
     private fun loadMoreMessageResults() {
         if (isMessageLoading || messageNextOffset.isEmpty() || currentQuery.isBlank()) return
         val currentCount = messageSearchAdapter?.itemCount ?: 0
@@ -383,10 +392,20 @@ class SearchDialog(
         val limitToFetch = (maxResultsLimit - currentCount).coerceAtMost(20)
         val requestId = searchSequence
         val trimmed = currentQuery.trim()
+        if (rvResults.isComputingLayout) {
+            rvResults.post {
+                if (isMessageLoading && requestId == searchSequence) {
+                    messageSearchAdapter?.setLoadingMore(true)
+                }
+            }
+        } else {
+            messageSearchAdapter?.setLoadingMore(true)
+        }
 
         telegramManager.searchMessages(trimmed, offset = messageNextOffset, limit = limitToFetch) { _, results, nextOffset ->
             if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchMessages
             isMessageLoading = false
+            messageSearchAdapter?.setLoadingMore(false)
             messageNextOffset = nextOffset
             val remainingSpace = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
             if (remainingSpace > 0 && results.isNotEmpty()) {
