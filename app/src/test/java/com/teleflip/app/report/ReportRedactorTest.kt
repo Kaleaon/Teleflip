@@ -134,4 +134,25 @@ class ReportRedactorTest {
             ReportRedactor.redact(text),
         )
     }
+
+    @Test
+    fun testProxyEndpointRedacted() {
+        // SEC-01/02 residual: failover logs used to carry the user's
+        // private proxy host:port into teleflip_reports.log.
+        assertEquals(
+            "Proxy benchmark: *** = 123ms",
+            ReportRedactor.redact("Proxy benchmark: proxy.example.com:1080 = 123ms"),
+        )
+        assertEquals(
+            "Proxy benchmark: *** = Failed",
+            ReportRedactor.redact("Proxy benchmark: 203.0.113.7:443 = Failed"),
+        )
+        assertEquals(
+            "Selected best proxy: *** with latency 99ms",
+            ReportRedactor.redact("Selected best proxy: mt.example.org:8443 with latency 99ms"),
+        )
+        // New index/type phrasing and ordinary host:port text pass through.
+        val clean = "Proxy benchmark: #2 (SOCKS5) = 123ms at 12:30 ratio 16:9"
+        assertEquals(clean, ReportRedactor.redact(clean))
+    }
 }

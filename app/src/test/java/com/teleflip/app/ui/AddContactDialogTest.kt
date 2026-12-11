@@ -1,0 +1,220 @@
+package com.teleflip.app.ui
+
+import android.app.Application
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AddContactDialogTest {
+    private lateinit var context: Application
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.setTheme(R.style.Theme_TeleFlip)
+    }
+
+    @Test
+    fun testSoftkeysUpdateForEditTextAndButtonFocus() {
+        val dialog = AddContactDialog(context) { _, _, _ -> }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+
+        etFirst.requestFocus()
+        assertEquals("Clear", tvLeft.text.toString())
+        assertEquals("Save", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        btnSave.requestFocus()
+        assertEquals("", tvLeft.text.toString())
+        assertEquals("Select", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testDpadFocusTraversalLinksAcrossAllControls() {
+        val dialog = AddContactDialog(context) { _, _, _ -> }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val etLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name).editText
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_contact_cancel)
+
+        assertEquals(R.id.btn_contact_cancel, etFirst.nextFocusUpId)
+        assertEquals(R.id.liv_contact_last_name, etFirst.nextFocusDownId)
+        assertEquals(R.id.liv_contact_first_name, etLast.nextFocusUpId)
+        assertEquals(R.id.liv_contact_phone, etLast.nextFocusDownId)
+        assertEquals(R.id.liv_contact_last_name, etPhone.nextFocusUpId)
+        assertEquals(R.id.btn_contact_save, etPhone.nextFocusDownId)
+        assertEquals(R.id.liv_contact_phone, btnSave.nextFocusUpId)
+        assertEquals(R.id.btn_contact_cancel, btnSave.nextFocusDownId)
+        assertEquals(R.id.btn_contact_save, btnCancel.nextFocusUpId)
+        assertEquals(R.id.liv_contact_first_name, btnCancel.nextFocusDownId)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testMultiTapInputAndModeIndicator() {
+        val dialog = AddContactDialog(context) { _, _, _ -> }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+        val tvMode = dialog.findViewById<TextView>(R.id.tv_add_contact_input_mode)
+
+        etFirst.requestFocus()
+        assertEquals("[#] Abc", tvMode.text.toString())
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("A", etFirst.text.toString())
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("b", etFirst.text.toString())
+
+        // Toggle mode with #
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertEquals("[#] abc", tvMode.text.toString())
+
+        // Phone field defaults to NUMERIC mode
+        etPhone.requestFocus()
+        assertEquals("[#] 123", tvMode.text.toString())
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_5, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertEquals("5", etPhone.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSoftLeftClearsFocusedFieldAndSoftRightDismisses() {
+        val dialog = AddContactDialog(context) { _, _, _ -> }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        etFirst.requestFocus()
+        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("A", etFirst.text.toString())
+
+        // Left softkey clears focused field and commits pending input
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertEquals("", etFirst.text.toString())
+        assertFalse(dialog.hasPendingKeypadInput())
+
+        // Right softkey commits and dismisses dialog
+        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertTrue(dialog.hasPendingKeypadInput())
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertFalse(dialog.hasPendingKeypadInput())
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testEmptyRequiredFieldsShowErrorWithoutDismissing() {
+        var saved = false
+        val dialog = AddContactDialog(context) { _, _, _ -> saved = true }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+        val tvError = dialog.findViewById<TextView>(R.id.tv_add_contact_error)
+
+        // Both empty
+        btnSave.performClick()
+        assertEquals(View.VISIBLE, tvError.visibility)
+        assertTrue(dialog.isShowing)
+        assertFalse(saved)
+
+        // First name present, phone empty
+        etFirst.setText("Alice")
+        btnSave.performClick()
+        assertEquals(View.VISIBLE, tvError.visibility)
+        assertTrue(dialog.isShowing)
+        assertFalse(saved)
+
+        // Phone present, first name empty
+        etFirst.setText("")
+        etPhone.setText("+15551234567")
+        btnSave.performClick()
+        assertEquals(View.VISIBLE, tvError.visibility)
+        assertTrue(dialog.isShowing)
+        assertFalse(saved)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSubmitCommitsPendingKeypadInputAndInvokesCallback() {
+        var savedFirst = ""
+        var savedLast = ""
+        var savedPhone = ""
+        val dialog =
+            AddContactDialog(context) { first, last, phone ->
+                savedFirst = first
+                savedLast = last
+                savedPhone = phone
+            }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val etLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name).editText
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+
+        etPhone.setText(" +15551234567 ")
+        etLast.setText("  Smith ")
+        etFirst.requestFocus()
+        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.hasPendingKeypadInput())
+
+        // Submit via center softkey while a multi-tap char is still pending
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+
+        assertFalse(dialog.hasPendingKeypadInput())
+        assertFalse(dialog.isShowing)
+        assertEquals("A", savedFirst)
+        assertEquals("Smith", savedLast)
+        assertEquals("+15551234567", savedPhone)
+    }
+
+    @Test
+    fun testSubmitAllowsBlankOptionalLastName() {
+        var savedFirst = ""
+        var savedLast = "non-empty"
+        var savedPhone = ""
+        val dialog =
+            AddContactDialog(context) { first, last, phone ->
+                savedFirst = first
+                savedLast = last
+                savedPhone = phone
+            }
+        dialog.show()
+
+        dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText.setText("Bob")
+        dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText.setText("+15559876543")
+        dialog.findViewById<Button>(R.id.btn_contact_save).performClick()
+
+        assertFalse(dialog.isShowing)
+        assertEquals("Bob", savedFirst)
+        assertEquals("", savedLast)
+        assertEquals("+15559876543", savedPhone)
+    }
+}

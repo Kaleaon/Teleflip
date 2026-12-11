@@ -56,11 +56,13 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_chat_export.xml",
             "app/src/main/res/layout/dialog_chat_export_progress.xml",
             "app/src/main/res/layout/dialog_create_poll.xml",
+            "app/src/main/res/layout/dialog_edit_profile.xml",
             "app/src/main/res/layout/dialog_proxy_settings.xml",
             "app/src/main/res/layout/dialog_mcp_settings.xml",
             "app/src/main/res/layout/dialog_mcp_test.xml",
             "app/src/main/res/layout/dialog_diagnostics.xml",
             "app/src/main/res/layout/dialog_keypad_reference.xml",
+            "app/src/main/res/layout/dialog_keypad_text.xml",
             "app/src/main/res/layout/dialog_gif_sticker_picker.xml",
             "app/src/main/res/layout/dialog_new_chat.xml",
             "app/src/main/res/layout/dialog_options_menu.xml",
@@ -91,12 +93,16 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_option_item.xml",
             "app/src/main/res/layout/dialog_country_select.xml",
             "app/src/main/res/layout/dialog_search.xml",
+            "app/src/main/res/layout/dialog_search_in_chat.xml",
             "app/src/main/res/layout/dialog_symbol_item.xml",
             "app/src/main/res/layout/dialog_symbols.xml",
+            "app/src/main/res/layout/dialog_telegram_faq.xml",
             "app/src/main/res/layout/dialog_update.xml",
             "app/src/main/res/layout/item_country.xml",
+            "app/src/main/res/layout/item_search_message_loading.xml",
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
+            "app/src/main/res/layout/dialog_add_contact.xml",
         )
 
     /**
@@ -195,6 +201,11 @@ class TextSizeDriftTest {
                     "@+id/btn_poll_multiple_answers_toggle" to minPrimarySp,
                     "@+id/btn_poll_back" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_edit_profile.xml" to
+                listOf(
+                    "@+id/btn_edit_profile_save" to minPrimarySp,
+                    "@+id/btn_edit_profile_cancel" to minPrimarySp,
+                ),
             "app/src/main/res/layout/dialog_proxy_settings.xml" to
                 listOf(
                     "@+id/btn_proxy_type_socks5" to minPrimarySp,
@@ -225,12 +236,19 @@ class TextSizeDriftTest {
                 listOf("@+id/btn_close_keypad" to minPrimarySp),
             "app/src/main/res/layout/dialog_new_chat.xml" to
                 listOf("@+id/btn_cancel_new_chat" to minPrimarySp),
+            "app/src/main/res/layout/dialog_search_in_chat.xml" to
+                listOf("@+id/tv_search_in_chat_title" to minPrimarySp),
             "app/src/main/res/layout/view_active_call_overlay.xml" to
                 listOf("@+id/tv_overlay_name" to minPrimarySp),
             "app/src/main/res/layout/view_login.xml" to
                 listOf("@+id/btn_config_credentials" to minPrimarySp),
             "app/src/main/res/layout/view_passcode_lock.xml" to
                 listOf("@+id/btn_passcode_forgot" to minPrimarySp),
+            "app/src/main/res/layout/dialog_add_contact.xml" to
+                listOf(
+                    "@+id/btn_contact_save" to minPrimarySp,
+                    "@+id/btn_contact_cancel" to minPrimarySp,
+                ),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

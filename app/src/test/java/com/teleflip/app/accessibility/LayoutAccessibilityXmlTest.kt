@@ -49,6 +49,7 @@ class LayoutAccessibilityXmlTest {
                 "dialog_search.xml",
                 "dialog_country_select.xml",
                 "dialog_options_menu.xml",
+                "dialog_keypad_text.xml",
             )
 
         for (filename in layoutFiles) {
@@ -163,6 +164,7 @@ class LayoutAccessibilityXmlTest {
                         "@+id/liv_api_id",
                         "@+id/liv_api_hash",
                     ),
+                "dialog_keypad_text.xml" to listOf("@+id/liv_keypad_text_input"),
             )
 
         for ((layoutName, expectedIds) in formLayoutsWithExpectedIds) {

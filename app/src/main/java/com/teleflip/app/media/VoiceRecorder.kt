@@ -8,6 +8,16 @@ import android.os.Looper
 import android.util.Log
 import com.teleflip.app.storage.StorageManager
 import java.io.File
+import java.io.IOException
+
+enum class VoiceRecorderError {
+    PERMISSION_DENIED,
+    HARDWARE_UNAVAILABLE,
+    ENCODER_FAILURE,
+    STORAGE_ERROR,
+    RUNTIME_ERROR,
+    UNKNOWN,
+}
 
 data class VoiceRecording(
     val file: File,
@@ -16,13 +26,19 @@ data class VoiceRecording(
 
 class VoiceRecorder(private val context: Context) {
     private val tag = "VoiceRecorder"
+    private val stateLock = Any()
     internal var recorder: MediaRecorder? = null
     internal var currentFile: File? = null
     private var startTimeMillis: Long = 0
     internal var isRecording = false
+    private var recordingSessionId: Long = 0
+
+    internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
+    internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, "voice_recordings") }
 
     private val handler = Handler(Looper.getMainLooper())
     private var onTickListener: ((Int) -> Unit)? = null
+    private var onErrorListener: ((VoiceRecorderError, String) -> Unit)? = null
 
     private val tickerRunnable =
         object : Runnable {
@@ -44,51 +60,152 @@ class VoiceRecorder(private val context: Context) {
         }
     }
 
-    fun startRecording(onTick: (Int) -> Unit): Boolean {
-        if (isRecording) return false
+    internal fun classifyException(e: Exception): VoiceRecorderError =
+        when (e) {
+            is SecurityException -> VoiceRecorderError.PERMISSION_DENIED
+            is IOException -> VoiceRecorderError.STORAGE_ERROR
+            is IllegalArgumentException -> VoiceRecorderError.ENCODER_FAILURE
+            is IllegalStateException -> VoiceRecorderError.HARDWARE_UNAVAILABLE
+            is RuntimeException -> VoiceRecorderError.RUNTIME_ERROR
+            else -> VoiceRecorderError.UNKNOWN
+        }
+
+    private fun dispatchError(
+        callback: ((VoiceRecorderError, String) -> Unit)?,
+        error: VoiceRecorderError,
+        message: String,
+    ) {
+        if (callback == null) return
+        val mainLooper =
+            try {
+                Looper.getMainLooper()
+            } catch (_: Throwable) {
+                null
+            }
+        if (mainLooper != null && Looper.myLooper() != mainLooper) {
+            handler.post { callback.invoke(error, message) }
+        } else {
+            callback.invoke(error, message)
+        }
+    }
+
+    private fun handleRuntimeFailure(
+        sessionId: Long,
+        error: VoiceRecorderError,
+        message: String,
+    ) {
+        val callback: ((VoiceRecorderError, String) -> Unit)?
+        synchronized(stateLock) {
+            if (!isRecording || sessionId != recordingSessionId) return
+            callback = onErrorListener
+        }
+        cancelRecording()
+        dispatchError(callback, error, message)
+    }
+
+    fun startRecording(onTick: (Int) -> Unit): Boolean = startRecording(onTick, null)
+
+    fun startRecording(
+        onTick: (Int) -> Unit,
+        onError: ((VoiceRecorderError, String) -> Unit)?,
+    ): Boolean {
+        val sessionId: Long
+        synchronized(stateLock) {
+            if (isRecording) return false
+            sessionId = ++recordingSessionId
+        }
 
         try {
-            val audioDir = StorageManager.getCacheSubdirectory(context, "voice_recordings")
+            val audioDir = outputDirProvider()
 
             val file = File(audioDir, "voice_${System.currentTimeMillis()}.m4a")
             currentFile = file
 
-            recorder =
-                createMediaRecorder().apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setAudioEncodingBitRate(32000)
-                    setAudioSamplingRate(44100)
-                    setOutputFile(file.absolutePath)
-                    prepare()
-                    start()
+            val mediaRecorder = mediaRecorderFactory()
+            recorder = mediaRecorder
+            mediaRecorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(32000)
+                setAudioSamplingRate(44100)
+                setOutputFile(file.absolutePath)
+                setOnErrorListener { _, what, extra ->
+                    Log.e(tag, "MediaRecorder runtime error: what=$what, extra=$extra")
+                    val error =
+                        if (what == MediaRecorder.MEDIA_ERROR_SERVER_DIED) {
+                            VoiceRecorderError.HARDWARE_UNAVAILABLE
+                        } else {
+                            VoiceRecorderError.RUNTIME_ERROR
+                        }
+                    handleRuntimeFailure(sessionId, error, "MediaRecorder error (what=$what, extra=$extra)")
                 }
+                setOnInfoListener { _, what, extra ->
+                    when (what) {
+                        MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> {
+                            Log.e(tag, "MediaRecorder max file size reached: extra=$extra")
+                            handleRuntimeFailure(
+                                sessionId,
+                                VoiceRecorderError.STORAGE_ERROR,
+                                "Maximum recording file size reached",
+                            )
+                        }
+                        MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED -> {
+                            Log.e(tag, "MediaRecorder max duration reached: extra=$extra")
+                            handleRuntimeFailure(
+                                sessionId,
+                                VoiceRecorderError.RUNTIME_ERROR,
+                                "Maximum recording duration reached",
+                            )
+                        }
+                        else -> {
+                            Log.w(tag, "MediaRecorder info: what=$what, extra=$extra")
+                        }
+                    }
+                }
+                prepare()
+                start()
+            }
 
-            isRecording = true
-            startTimeMillis = System.currentTimeMillis()
-            onTickListener = onTick
+            synchronized(stateLock) {
+                isRecording = true
+                startTimeMillis = System.currentTimeMillis()
+                onTickListener = onTick
+                onErrorListener = onError
+            }
             handler.post(tickerRunnable)
             return true
         } catch (e: Exception) {
             Log.e(tag, "Failed to start recording: ${e.message}")
+            val error = classifyException(e)
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            dispatchError(onError, error, detail)
             cancelRecording()
             return false
         }
     }
 
     fun stopRecording(): VoiceRecording? {
-        if (!isRecording) return null
-
-        val durationSec = Math.max(1, ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt())
-        isRecording = false
+        val rec: MediaRecorder?
+        val durationSec: Int
+        val file: File?
+        synchronized(stateLock) {
+            if (!isRecording) return null
+            durationSec = Math.max(1, ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt())
+            isRecording = false
+            recordingSessionId++
+            onTickListener = null
+            onErrorListener = null
+            rec = recorder
+            recorder = null
+            file = currentFile
+        }
         handler.removeCallbacks(tickerRunnable)
-
-        val rec = recorder
-        recorder = null
 
         if (rec != null) {
             try {
+                rec.setOnErrorListener(null)
+                rec.setOnInfoListener(null)
                 rec.stop()
             } catch (e: Exception) {
                 Log.e(tag, "Error stopping recorder: ${e.message}")
@@ -101,7 +218,6 @@ class VoiceRecorder(private val context: Context) {
             }
         }
 
-        val file = currentFile
         return if (file != null && file.exists() && file.length() > 0) {
             VoiceRecording(file, durationSec)
         } else {
@@ -110,27 +226,36 @@ class VoiceRecorder(private val context: Context) {
     }
 
     fun cancelRecording() {
-        isRecording = false
+        val rec: MediaRecorder?
+        val file: File?
+        synchronized(stateLock) {
+            isRecording = false
+            recordingSessionId++
+            onTickListener = null
+            onErrorListener = null
+            rec = recorder
+            recorder = null
+            file = currentFile
+            currentFile = null
+        }
         handler.removeCallbacks(tickerRunnable)
-
-        val rec = recorder
-        recorder = null
 
         if (rec != null) {
             try {
+                rec.setOnErrorListener(null)
+                rec.setOnInfoListener(null)
                 rec.stop()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // ignore on cancel
             } finally {
                 try {
                     rec.release()
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     // ignore on cancel
                 }
             }
         }
-        currentFile?.delete()
-        currentFile = null
+        file?.delete()
     }
 
     fun isRecording(): Boolean = isRecording

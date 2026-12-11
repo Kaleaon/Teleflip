@@ -11,7 +11,7 @@ import org.junit.Test
 class AdapterDiffUtilTest {
     @Test
     fun testChatDiffCallback() {
-        val callback = ChatListAdapter.ChatDiffCallback()
+        val callback = ChatDiffCallback()
 
         val chat1 =
             ChatModel(
@@ -48,7 +48,7 @@ class AdapterDiffUtilTest {
 
     @Test
     fun testMessageDiffCallback() {
-        val callback = MessageAdapter.MessageDiffCallback()
+        val callback = MessageDiffCallback()
 
         val msg1 =
             MessageModel(
