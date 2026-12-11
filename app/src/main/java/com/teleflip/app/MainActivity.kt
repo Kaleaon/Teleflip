@@ -943,6 +943,12 @@ class MainActivity : AppCompatActivity() {
     // Login State
     private var etLoginInput: EditText? = null
     private var loginInputEngine: KeypadInputEngine? = null
+    private var etRegisterFirstName: EditText? = null
+    private var etRegisterLastName: EditText? = null
+    private var registerFirstNameEngine: KeypadInputEngine? = null
+    private var registerLastNameEngine: KeypadInputEngine? = null
+    private var pendingRegisterFirstName: String = ""
+    private var pendingRegisterLastName: String = ""
     private var qrGenerationJob: Job? = null
 
     // Settings State
@@ -1352,6 +1358,7 @@ class MainActivity : AppCompatActivity() {
                     is AuthState.WaitCode,
                     is AuthState.WaitPassword,
                     is AuthState.WaitPasswordRecoveryCode,
+                    is AuthState.WaitRegistration,
                     is AuthState.Error,
                     -> {
                         if (currentScreen != Screen.SETTINGS) {
@@ -1359,6 +1366,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     is AuthState.Ready -> {
+                        pendingRegisterFirstName = ""
+                        pendingRegisterLastName = ""
                         if (PasscodeManager.isLocked(this@MainActivity)) {
                             // Locked behind passcode screen
                         } else if (currentScreen == Screen.LOGIN || mainContainer.childCount == 0) {
@@ -1689,6 +1698,8 @@ class MainActivity : AppCompatActivity() {
     private fun commitActiveInputEngines() {
         composeInputEngine?.commitCurrentChar()
         loginInputEngine?.commitCurrentChar()
+        registerFirstNameEngine?.commitCurrentChar()
+        registerLastNameEngine?.commitCurrentChar()
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
     }
 
@@ -8096,10 +8107,20 @@ class MainActivity : AppCompatActivity() {
         val view = LayoutInflater.from(this).inflate(R.layout.view_login, mainContainer, true)
 
         val livLoginInput = view.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val layoutRegistrationContainer = view.findViewById<View>(R.id.layout_registration_container)
+        val livRegisterFirstName = view.findViewById<LabeledInputView>(R.id.liv_register_first_name)
+        val livRegisterLastName = view.findViewById<LabeledInputView>(R.id.liv_register_last_name)
         val tvStatus = view.findViewById<TextView>(R.id.tv_login_status)
         val tvMode = livLoginInput?.modeView
         etLoginInput = livLoginInput?.editText
+        etRegisterFirstName = livRegisterFirstName?.editText
+        etRegisterLastName = livRegisterLastName?.editText
         val btnSubmit = view.findViewById<Button>(R.id.btn_login_submit)
+
+        if (state !is AuthState.WaitRegistration) {
+            pendingRegisterFirstName = ""
+            pendingRegisterLastName = ""
+        }
 
         val layoutQrContainer = view.findViewById<View>(R.id.layout_qr_container)
         val ivQrCode = view.findViewById<ImageView>(R.id.iv_login_qr)
@@ -8134,6 +8155,38 @@ class MainActivity : AppCompatActivity() {
             ) {
                 showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
             }
+
+        registerFirstNameEngine =
+            etRegisterFirstName?.let { firstField ->
+                firstField.filters = arrayOf(android.text.InputFilter.LengthFilter(com.teleflip.app.model.RegistrationPolicy.MAX_NAME_LENGTH))
+                KeypadInputEngine(
+                    editText = firstField,
+                    modeIndicator = livRegisterFirstName?.modeView,
+                    timeoutMs = telegramManager.keypadTimeoutMs,
+                ) {
+                    showSymbolsDialog { symbol -> registerFirstNameEngine?.insertSymbol(symbol) }
+                }.apply {
+                    isModeSwitchingEnabled = true
+                    isSymbolPickerEnabled = true
+                    setMode(com.teleflip.app.input.InputMode.CAP_FIRST)
+                }
+            }
+        registerLastNameEngine =
+            etRegisterLastName?.let { lastField ->
+                lastField.filters = arrayOf(android.text.InputFilter.LengthFilter(com.teleflip.app.model.RegistrationPolicy.MAX_NAME_LENGTH))
+                KeypadInputEngine(
+                    editText = lastField,
+                    modeIndicator = livRegisterLastName?.modeView,
+                    timeoutMs = telegramManager.keypadTimeoutMs,
+                ) {
+                    showSymbolsDialog { symbol -> registerLastNameEngine?.insertSymbol(symbol) }
+                }.apply {
+                    isModeSwitchingEnabled = true
+                    isSymbolPickerEnabled = true
+                    setMode(com.teleflip.app.input.InputMode.CAP_FIRST)
+                }
+            }
+        layoutRegistrationContainer?.visibility = View.GONE
 
         btnRetry?.setOnClickListener {
             telegramManager.retryConnection()
@@ -8340,6 +8393,9 @@ class MainActivity : AppCompatActivity() {
                     tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
                 }
             }
+            is AuthState.WaitRegistration -> {
+                configureRegistrationLoginViews(view, state)
+            }
             is AuthState.Error -> {
                 livLoginInput?.visibility = View.VISIBLE
                 layoutQrContainer?.visibility = View.GONE
@@ -8362,7 +8418,17 @@ class MainActivity : AppCompatActivity() {
         val progressLogin = view.findViewById<View>(R.id.progress_login)
         val doSubmit = {
             loginInputEngine?.commitCurrentChar()
-            if (telegramManager.isAuthQueryInProgress) {
+            registerFirstNameEngine?.commitCurrentChar()
+            registerLastNameEngine?.commitCurrentChar()
+            if (telegramManager.authState.value is AuthState.WaitRegistration) {
+                handleRegistrationSubmit(
+                    livRegisterFirstName = livRegisterFirstName,
+                    livRegisterLastName = livRegisterLastName,
+                    tvStatus = tvStatus,
+                    btnSubmit = btnSubmit,
+                    progressLogin = progressLogin,
+                )
+            } else if (telegramManager.isAuthQueryInProgress) {
                 com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submit ignored: authorization query already in flight")
             } else {
                 val text = etLoginInput?.text?.toString()?.trim() ?: ""
@@ -8443,12 +8509,14 @@ class MainActivity : AppCompatActivity() {
         updateLoginProgressState(telegramManager.isAuthQueryInProgress)
 
         val isPasswordScreen = state is AuthState.WaitPassword
+        val isRegistrationScreen = state is AuthState.WaitRegistration
         softkeyManager.update(
-            left = if (isPasswordScreen) "Symbols" else "Settings",
+            left = if (isPasswordScreen || isRegistrationScreen) "Symbols" else "Settings",
             center =
                 when (state) {
                     is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
                     is AuthState.WaitPassword -> "Submit"
+                    is AuthState.WaitRegistration -> "Register"
                     is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
                     else -> "Send"
                 },
@@ -8456,6 +8524,14 @@ class MainActivity : AppCompatActivity() {
             onLeft = {
                 if (isPasswordScreen) {
                     showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
+                } else if (isRegistrationScreen) {
+                    val activeEngine =
+                        if (etRegisterLastName?.hasFocus() == true) {
+                            registerLastNameEngine
+                        } else {
+                            registerFirstNameEngine
+                        }
+                    showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
                 } else {
                     showSettingsScreen()
                 }
@@ -8472,11 +8548,154 @@ class MainActivity : AppCompatActivity() {
             onRight = { finish() },
         )
 
-        if (livLoginInput?.visibility == View.VISIBLE) {
+        if (state is AuthState.WaitRegistration) {
+            etRegisterFirstName?.requestFocus()
+        } else if (livLoginInput?.visibility == View.VISIBLE) {
             etLoginInput?.requestFocus()
         } else if (state is AuthState.WaitOtherDeviceConfirmation) {
             btnPhoneLogin?.requestFocus()
         }
+    }
+
+    private fun configureRegistrationLoginViews(
+        view: View,
+        state: AuthState.WaitRegistration,
+    ) {
+        view.findViewById<View>(R.id.liv_login_input)?.visibility = View.GONE
+        view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
+        view.findViewById<View>(R.id.layout_registration_container)?.visibility = View.VISIBLE
+        view.findViewById<Button>(R.id.btn_login_submit)?.apply {
+            visibility = View.VISIBLE
+            text = "Register"
+        }
+        view.findViewById<View>(R.id.btn_use_sim_number)?.visibility = View.GONE
+        view.findViewById<View>(R.id.btn_qr_login)?.visibility = View.GONE
+
+        view.findViewById<LabeledInputView>(R.id.liv_register_first_name)?.let { liv ->
+            liv.modeView.visibility = View.VISIBLE
+            liv.setError(null)
+            if (pendingRegisterFirstName.isNotEmpty() && liv.text.isEmpty()) {
+                liv.text = pendingRegisterFirstName
+                liv.setSelection(pendingRegisterFirstName.length)
+            }
+        }
+        view.findViewById<LabeledInputView>(R.id.liv_register_last_name)?.let { liv ->
+            liv.modeView.visibility = View.VISIBLE
+            liv.setError(null)
+            if (pendingRegisterLastName.isNotEmpty() && liv.text.isEmpty()) {
+                liv.text = pendingRegisterLastName
+                liv.setSelection(pendingRegisterLastName.length)
+            }
+        }
+
+        val tvRegisterTerms = view.findViewById<TextView>(R.id.tv_register_terms)
+        val termsNotice = com.teleflip.app.model.RegistrationPolicy.formatTermsNotice(state.termsOfServiceText, state.minUserAge)
+        if (termsNotice.isNotEmpty()) {
+            tvRegisterTerms?.text = termsNotice
+            tvRegisterTerms?.visibility = View.VISIBLE
+        } else {
+            tvRegisterTerms?.visibility = View.GONE
+        }
+
+        val tvStatus = view.findViewById<TextView>(R.id.tv_login_status) ?: return
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else {
+            tvStatus.text = "New number! Enter your name to create your Telegram account."
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+    }
+
+    private fun handleRegistrationSubmit(
+        livRegisterFirstName: LabeledInputView?,
+        livRegisterLastName: LabeledInputView?,
+        tvStatus: TextView,
+        btnSubmit: Button,
+        progressLogin: View?,
+    ) {
+        if (telegramManager.isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo("Login", "Registration submit ignored: authorization query already in flight")
+            return
+        }
+        val firstName = etRegisterFirstName?.text?.toString().orEmpty()
+        val lastName = etRegisterLastName?.text?.toString().orEmpty()
+        livRegisterFirstName?.setError(null)
+        livRegisterLastName?.setError(null)
+
+        when (val result = com.teleflip.app.model.RegistrationPolicy.validate(firstName, lastName)) {
+            is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Invalid -> {
+                val warning = "⚠️ ${result.message}"
+                if (result.isFirstNameError) {
+                    livRegisterFirstName?.setError(result.message)
+                    etRegisterFirstName?.requestFocus()
+                } else {
+                    livRegisterLastName?.setError(result.message)
+                    etRegisterLastName?.requestFocus()
+                }
+                tvStatus.text = warning
+                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+                tvStatus.announceForAccessibility(warning)
+                showToast(result.message, true)
+            }
+            is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid -> {
+                pendingRegisterFirstName = result.firstName
+                pendingRegisterLastName = result.lastName
+                val currentAuth = telegramManager.authState.value as? AuthState.WaitRegistration
+                val shouldPromptTerms =
+                    currentAuth != null &&
+                        currentAuth.showTermsPopup &&
+                        (currentAuth.termsOfServiceText.isNotBlank() || currentAuth.minUserAge > 0)
+                if (shouldPromptTerms && currentAuth != null) {
+                    showRegistrationTermsDialog(currentAuth, result.firstName, result.lastName, tvStatus, btnSubmit, progressLogin)
+                } else {
+                    dispatchRegistration(result.firstName, result.lastName, tvStatus, btnSubmit, progressLogin)
+                }
+            }
+        }
+    }
+
+    private fun showRegistrationTermsDialog(
+        state: AuthState.WaitRegistration,
+        firstName: String,
+        lastName: String,
+        tvStatus: TextView,
+        btnSubmit: Button,
+        progressLogin: View?,
+    ) {
+        val message = com.teleflip.app.model.RegistrationPolicy.formatTermsNotice(state.termsOfServiceText, state.minUserAge)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Terms of Service")
+            .setMessage(message)
+            .setPositiveButton("Accept & Register") { dialog, _ ->
+                dialog.dismiss()
+                dispatchRegistration(firstName, lastName, tvStatus, btnSubmit, progressLogin)
+            }
+            .setNegativeButton("Cancel") { dialog, _ ->
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun dispatchRegistration(
+        firstName: String,
+        lastName: String,
+        tvStatus: TextView,
+        btnSubmit: Button,
+        progressLogin: View?,
+    ) {
+        if (telegramManager.isAuthQueryInProgress) {
+            return
+        }
+        btnSubmit.isEnabled = false
+        btnSubmit.text = "Registering..."
+        tvStatus.text = "Creating your Telegram account..."
+        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
+        progressLogin?.visibility = View.VISIBLE
+        com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting registration details")
+        telegramManager.registerUser(firstName = firstName, lastName = lastName)
     }
 
     private fun updateLoginConnectionState(status: String) {
@@ -8493,6 +8712,7 @@ class MainActivity : AppCompatActivity() {
                     is AuthState.WaitOtherDeviceConfirmation -> currentAuth.errorMessage
                     is AuthState.WaitCode -> currentAuth.errorMessage
                     is AuthState.WaitPassword -> currentAuth.errorMessage
+                    is AuthState.WaitRegistration -> currentAuth.errorMessage
                     is AuthState.Error -> currentAuth.message
                     else -> null
                 }
@@ -8519,6 +8739,7 @@ class MainActivity : AppCompatActivity() {
                 when (telegramManager.authState.value) {
                     is AuthState.WaitCode -> "Verify Code"
                     is AuthState.WaitPassword -> "Submit Password"
+                    is AuthState.WaitRegistration -> "Register"
                     is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
                     else -> "Send Code"
                 }
@@ -8527,21 +8748,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLoginFocusChain() {
-        val etInput = etLoginInput ?: return
         val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
         val btnRetry = findViewById<Button>(R.id.btn_retry_connection) ?: return
         val btnSim = findViewById<Button>(R.id.btn_use_sim_number) ?: return
+        val btnProxy = findViewById<Button>(R.id.btn_login_proxy)
         val btnConfig = findViewById<Button>(R.id.btn_config_credentials) ?: return
+        val regContainer = findViewById<View>(R.id.layout_registration_container)
+        val isRegVisible = regContainer?.visibility == View.VISIBLE
 
-        val btnPaste = findViewById<Button>(R.id.btn_paste_login)
-        if (btnPaste != null && btnPaste.visibility == View.VISIBLE) {
-            etInput.nextFocusDownId = R.id.btn_paste_login
-            btnPaste.nextFocusUpId = R.id.liv_login_input
-            btnPaste.nextFocusDownId = R.id.btn_login_submit
-            btnSubmit.nextFocusUpId = R.id.btn_paste_login
+        if (isRegVisible) {
+            etRegisterFirstName?.nextFocusDownId = R.id.liv_register_last_name
+            etRegisterLastName?.nextFocusUpId = R.id.liv_register_first_name
+            etRegisterLastName?.nextFocusDownId = R.id.btn_login_submit
+            btnSubmit.nextFocusUpId = R.id.liv_register_last_name
         } else {
-            etInput.nextFocusDownId = R.id.btn_login_submit
-            btnSubmit.nextFocusUpId = R.id.liv_login_input
+            val etInput = etLoginInput ?: return
+            val btnPaste = findViewById<Button>(R.id.btn_paste_login)
+            if (btnPaste != null && btnPaste.visibility == View.VISIBLE) {
+                etInput.nextFocusDownId = R.id.btn_paste_login
+                btnPaste.nextFocusUpId = R.id.liv_login_input
+                btnPaste.nextFocusDownId = R.id.btn_login_submit
+                btnSubmit.nextFocusUpId = R.id.btn_paste_login
+            } else {
+                etInput.nextFocusDownId = R.id.btn_login_submit
+                btnSubmit.nextFocusUpId = R.id.liv_login_input
+            }
         }
 
         var prevId = R.id.btn_login_submit
@@ -8556,6 +8787,12 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_use_sim_number
             btnSim.nextFocusUpId = prevId
             prevId = R.id.btn_use_sim_number
+        }
+
+        if (isRegVisible && btnProxy?.visibility == View.VISIBLE) {
+            findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_login_proxy
+            btnProxy.nextFocusUpId = prevId
+            prevId = R.id.btn_login_proxy
         }
 
         findViewById<View>(prevId)?.nextFocusDownId = R.id.btn_config_credentials
@@ -10281,7 +10518,20 @@ class MainActivity : AppCompatActivity() {
                     keyCode == KeyEvent.KEYCODE_POUND ||
                     keyCode == KeyEvent.KEYCODE_DEL ||
                     keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-            if (isInputKey && etLoginInput?.isShown == true) {
+            if (isInputKey && etRegisterFirstName?.isShown == true) {
+                val handled =
+                    if (etRegisterLastName?.hasFocus() == true) {
+                        registerLastNameEngine?.handleKeyEvent(keyCode, event) == true
+                    } else {
+                        if (etRegisterFirstName?.hasFocus() != true) {
+                            etRegisterFirstName?.requestFocus()
+                        }
+                        registerFirstNameEngine?.handleKeyEvent(keyCode, event) == true
+                    }
+                if (handled) {
+                    return true
+                }
+            } else if (isInputKey && etLoginInput?.isShown == true) {
                 if (etLoginInput?.hasFocus() != true) {
                     etLoginInput?.requestFocus()
                 }

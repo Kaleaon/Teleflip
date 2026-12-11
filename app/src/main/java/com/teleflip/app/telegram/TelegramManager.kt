@@ -134,6 +134,13 @@ sealed class AuthState {
         val errorMessage: String? = null,
     ) : AuthState()
 
+    data class WaitRegistration(
+        val termsOfServiceText: String = "",
+        val minUserAge: Int = 0,
+        val showTermsPopup: Boolean = false,
+        val errorMessage: String? = null,
+    ) : AuthState()
+
     object Ready : AuthState()
 
     data class Error(val message: String) : AuthState()
@@ -1377,6 +1384,7 @@ class TelegramManager(
                         is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = timeoutMsg)
                         else -> _authState.value = AuthState.Error(timeoutMsg)
                     }
                     runAutoProxyFailover()
@@ -1401,6 +1409,7 @@ class TelegramManager(
             is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = msg)
             else -> _authState.value = AuthState.WaitPhoneNumber(errorMessage = msg)
         }
         runAutoProxyFailover()
@@ -1514,6 +1523,34 @@ class TelegramManager(
         }
         isAuthQueryInProgress = true
         tdClient?.send(TdApi.DeleteAccount("Account reset requested from login view", ""), this)
+    }
+
+    fun registerUser(
+        firstName: String,
+        lastName: String = "",
+        disableNotification: Boolean = false,
+    ) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "registerUser ignored: authorization query already in flight")
+            return
+        }
+        val validation = com.teleflip.app.model.RegistrationPolicy.validate(firstName, lastName)
+        if (validation is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Invalid) {
+            val curr = _authState.value
+            if (curr is AuthState.WaitRegistration) {
+                _authState.value = curr.copy(errorMessage = validation.message)
+            }
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        val valid = validation as com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting user registration")
+        tdClient?.send(TdApi.RegisterUser(valid.firstName, valid.lastName, disableNotification), this)
     }
 
     internal fun createSendOptions(
@@ -8882,6 +8919,7 @@ class TelegramManager(
                     is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPasswordRecoveryCode -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = err.message)
                     else -> {
                         if (_authState.value !is AuthState.Ready && _authState.value !is AuthState.Initial && _authState.value !is AuthState.WaitParameters) {
                             _authState.value = AuthState.WaitPhoneNumber(errorMessage = err.message)
@@ -8993,8 +9031,15 @@ class TelegramManager(
                 _authState.value = AuthState.Initial
             }
             TdApi.AuthorizationStateWaitRegistration.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires registration (new user)")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Registration required - please sign up with official Telegram first.")
+                val waitReg = state as TdApi.AuthorizationStateWaitRegistration
+                val tos = waitReg.termsOfService
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires registration (new user)")
+                _authState.value =
+                    AuthState.WaitRegistration(
+                        termsOfServiceText = tos?.text?.text.orEmpty(),
+                        minUserAge = tos?.minUserAge ?: 0,
+                        showTermsPopup = tos?.showPopup ?: false,
+                    )
             }
             TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email address")
