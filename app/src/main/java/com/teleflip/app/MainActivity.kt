@@ -135,6 +135,11 @@ import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccountSwitchDialogs
 import com.teleflip.app.ui.AddContactDialog
+import com.teleflip.app.ui.AttachChatHost
+import com.teleflip.app.ui.AttachComposeHost
+import com.teleflip.app.ui.AttachHistoryHost
+import com.teleflip.app.ui.AttachMenuDialogs
+import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
@@ -424,6 +429,95 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 6: Attach & Actions menu, extracted into
+    // ui/AttachMenuDialogs (same lazy-holder pattern). Every flow
+    // the menu starts that still lives here arrives through the
+    // three host seams below.
+    private val attachMenuDialogs by lazy {
+        AttachMenuDialogs(
+            activity = this,
+            commitInputEngines = { commitActiveInputEngines() },
+            composeHost =
+                object : AttachComposeHost {
+                    override fun pasteClipboard(text: String) {
+                        etComposeInput?.requestFocus()
+                        composeInputEngine?.insertText(text)
+                    }
+
+                    override fun initiateCall(chat: ChatModel) = initiateCallFlow(chat)
+
+                    override fun startVoiceRecording(chat: ChatModel) = startVoiceRecordingFlow(chat)
+
+                    override fun startVideoNote(chat: ChatModel) = startVideoNoteFlow(chat)
+
+                    override fun startDictation(chat: ChatModel) = startDictationFlow(chat)
+
+                    override fun showSendMediaPicker(
+                        chat: ChatModel,
+                        isPhoto: Boolean,
+                    ) = this@MainActivity.showSendMediaPicker(chat, isPhoto)
+
+                    override fun sendLocation(chat: ChatModel) = sendLocationFlow(chat)
+
+                    override fun showGifStickerPicker(
+                        chat: ChatModel,
+                        initialIsGif: Boolean,
+                    ) = showGifStickerPickerDialog(chat, initialIsGif)
+
+                    override fun showSymbols() {
+                        showSymbolsDialog { sym -> composeInputEngine?.insertSymbol(sym) }
+                    }
+                },
+            chatHost =
+                object : AttachChatHost {
+                    override fun showBotCommands(chat: ChatModel) = showBotCommandsMenu(chat)
+
+                    override fun showQuickReplies(chat: ChatModel) = showQuickRepliesMenu(chat)
+
+                    override fun showGroupMembers(chat: ChatModel) = showGroupMembersMenu(chat)
+
+                    override fun showGroupInfoEdit(chat: ChatModel) = showGroupInfoEditMenu(chat)
+
+                    override fun showSelfDestructTimer(chat: ChatModel) = showSelfDestructTimerMenu(chat)
+
+                    override fun showProfile(chat: ChatModel) = showProfileScreen(chat)
+
+                    override fun showSearchInChat(chat: ChatModel) = showSearchInChatDialog(chat)
+
+                    override fun showJumpToDate(chat: ChatModel) = showJumpToDateMenu(chat)
+
+                    override fun isChatMuted(chatId: Long) = telegramManager.isChatMuted(chatId)
+                },
+            historyHost =
+                object : AttachHistoryHost {
+                    override fun showImportCloudHistory(chat: ChatModel) = showImportCloudHistoryDialog(chat)
+
+                    override fun showExportChatHistory(chat: ChatModel) = showExportChatHistoryDialog(chat)
+
+                    override fun showClearChatHistory(chat: ChatModel) = showClearChatHistoryDialog(chat)
+
+                    override fun showChatExportFormat(
+                        chatId: Long,
+                        title: String,
+                    ) = this@MainActivity.showChatExportFormatDialog(chatId, title)
+
+                    override fun pickPhotoAlbum(chat: ChatModel) = this@MainActivity.pickPhotoAlbum(chat)
+
+                    override fun sendFormattedDraft(chat: ChatModel) = this@MainActivity.sendFormattedDraft(chat)
+
+                    override fun showReportChat(chat: ChatModel) = showReportChatMenu(chat, longArrayOf())
+                },
+            menus =
+                AttachMenuMenus(
+                    featureMenus = featureMenus,
+                    sendOptionsDialogs = sendOptionsDialogs,
+                    forumTopicDialogs = forumTopicDialogs,
+                    chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
+                    sharedMediaDialogs = sharedMediaDialogs,
+                ),
         )
     }
 
@@ -5284,225 +5378,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // CODE-01 slice 6: the Attach & Actions menu itself lives in
+    // ui/AttachMenuDialogs; this delegating stub stays because
+    // GifStickerPickerDialogTest reaches showAttachMenu by
+    // reflection.
     private fun showAttachMenu(chat: ChatModel) {
+        attachMenuDialogs.showAttachMenu(chat)
+    }
+
+    private fun sendFormattedDraft(chat: ChatModel) {
         commitActiveInputEngines()
-        val options = mutableListOf<MenuOption>()
-        // Paste is a menu item because this phone has no touch long-press or
-        // Ctrl+V: when something is copied, Paste appears at the top of the
-        // menu and inserts at the compose cursor.
-        val clipboardText =
-            (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                ?.primaryClip
-                ?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)
-                ?.coerceToText(this)
-                ?.toString()
-                .orEmpty()
-        if (clipboardText.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "📋 Paste") {
-                    etComposeInput?.requestFocus()
-                    composeInputEngine?.insertText(clipboardText)
-                },
-            )
-        }
-        if (chat.chatType == ChatType.DIRECT) {
-            options.add(
-                MenuOption(options.size + 1, "📞 Call Contact") {
-                    initiateCallFlow(chat)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "🎤 Record Voice Message (Push-to-Talk)") {
-                startVoiceRecordingFlow(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⭕ Record Video Note (Round)") {
-                startVideoNoteFlow(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎤 Speech-to-Text (Dictate into Message)") {
-                startDictationFlow(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📷 Send Photo / Image") {
-                showSendMediaPicker(chat, isPhoto = true)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📹 Send Video or GIF") {
-                sendOptionsDialogs.showSendVideoOrGifPicker(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📎 Send File / Document") {
-                showSendMediaPicker(chat, isPhoto = false)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📊 Create Telegram Poll") {
-                sendOptionsDialogs.showCreatePollDialog(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎲 Send Dice / Game...") {
-                sendOptionsDialogs.showDiceGameMenu(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📍 Send Current GPS Location") {
-                sendLocationFlow(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎞️ Send GIF") {
-                showGifStickerPickerDialog(chat, initialIsGif = true)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎨 Send Sticker") {
-                showGifStickerPickerDialog(chat, initialIsGif = false)
-            },
-        )
-        if (chat.chatType == ChatType.BOT || chat.chatType == ChatType.GROUP) {
-            options.add(
-                MenuOption(options.size + 1, "🤖 Bot Commands") {
-                    showBotCommandsMenu(chat)
-                },
-            )
-        }
-        if (chat.chatType == ChatType.BOT) {
-            options.add(
-                MenuOption(options.size + 1, "🌐 Open Mini App") {
-                    featureMenus.miniApps.openMain(chat)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "Symbols & Emoji (*)") {
-                showSymbolsDialog { sym -> composeInputEngine?.insertSymbol(sym) }
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "Quick Replies") {
-                showQuickRepliesMenu(chat)
-            },
-        )
-        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
-            options.add(
-                MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
-                    forumTopicDialogs.showForumTopicsMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "👥 Group Members & Admins") {
-                    showGroupMembersMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(
-                    options.size + 1,
-                    GroupInfoEditPolicy.menuLabel(chat.chatType == ChatType.CHANNEL),
-                ) {
-                    showGroupInfoEditMenu(chat)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "⏱️ Auto-Delete Timer") {
-                showSelfDestructTimerMenu(chat)
-            },
-        )
-        val isMuted = telegramManager.isChatMuted(chat.id)
-        val muteLabel = if (isMuted) "🔔 Unmute Notifications" else "🔇 Mute Notifications..."
-        options.add(
-            MenuOption(options.size + 1, muteLabel) {
-                chatMuteBlockedUsersDialogs.showChatMuteDialog(chat.id, isMuted, chat.title)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "👤 View Profile / Details") {
-                showProfileScreen(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📤 Send Options (Silent / Schedule)") {
-                sendOptionsDialogs.showSendOptionsMenu(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🔍 Search in This Chat") {
-                showSearchInChatDialog(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📅 Jump to Date...") {
-                showJumpToDateMenu(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🗂️ Shared Media...") {
-                sharedMediaDialogs.showCategories(chat.id, chat.title)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📥 Import History from Cloud") {
-                showImportCloudHistoryDialog(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "💾 Download Chat to SD Card / Storage...") {
-                showExportChatHistoryDialog(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🗑️ Clear Chat History") {
-                showClearChatHistoryDialog(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📥 Export Chat History") {
-                showChatExportFormatDialog(chat.id, chat.title)
-            },
-        )
-        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { pickPhotoAlbum(chat) })
-        options.add(MenuOption(options.size + 1, "Share a contact") { featureMenus.contactPicker(chat.id) })
-        options.add(MenuOption(options.size + 1, "Select / forward / delete messages") { featureMenus.selectMessages(chat) })
-        options.add(MenuOption(options.size + 1, "Scheduled messages") { featureMenus.scheduled(chat) })
-        options.add(
-            MenuOption(options.size + 1, "Send formatted draft") {
-                commitActiveInputEngines()
-                if (activeEditMessage != null) {
-                    showToast("Finish editing before sending a formatted message", true)
-                } else {
-                    val draft = etComposeInput?.text?.toString().orEmpty()
-                    val reply = activeReplyMessage?.id ?: 0
-                    featureMenus.formatting(chat.id, draft, reply) {
-                        if (activeChat?.id == chat.id && etComposeInput?.text?.toString() == draft && (activeReplyMessage?.id ?: 0) == reply) {
-                            etComposeInput?.setText("")
-                            clearReplyOrEditMode()
-                            telegramManager.saveChatDraft(chat.id, "")
-                        }
-                    }
+        if (activeEditMessage != null) {
+            showToast("Finish editing before sending a formatted message", true)
+        } else {
+            val draft = etComposeInput?.text?.toString().orEmpty()
+            val reply = activeReplyMessage?.id ?: 0
+            featureMenus.formatting(chat.id, draft, reply) {
+                if (activeChat?.id == chat.id && etComposeInput?.text?.toString() == draft && (activeReplyMessage?.id ?: 0) == reply) {
+                    etComposeInput?.setText("")
+                    clearReplyOrEditMode()
+                    telegramManager.saveChatDraft(chat.id, "")
                 }
-            },
-        )
-        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
-            options.add(MenuOption(options.size + 1, "Join group / channel") { featureMenus.join(chat) })
+            }
         }
-        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) options.add(MenuOption(options.size + 1, "Leave group / channel") { featureMenus.leave(chat) })
-        if (!chat.isSecretChat) {
-            options.add(
-                MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {
-                    showReportChatMenu(chat, longArrayOf())
-                },
-            )
-        }
-        OptionsMenuDialog(this, "Attach & Actions", options).show()
     }
 
     private fun dispatchOutboundMessageWithOptions(
