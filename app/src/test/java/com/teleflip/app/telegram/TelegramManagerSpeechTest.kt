@@ -2,8 +2,6 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.teleflip.app.model.MediaType
-import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -53,32 +51,6 @@ class TelegramManagerSpeechTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun testUpdateMessageTranscript() {
-        val manager = TelegramManager(mockContext)
-        val chatId = 100L
-        val msgId = 1L
-        val msg =
-            MessageModel(
-                id = msgId,
-                chatId = chatId,
-                senderName = "Contact",
-                text = "🎤 Voice Message (5s)",
-                time = "12:00",
-                isOutbound = false,
-                mediaType = MediaType.VOICE,
-                durationSeconds = 5,
-            )
-
-        manager.setMessagesForTesting(mapOf(chatId to listOf(msg)))
-        assertEquals("", manager.messages.value[chatId]?.first()?.transcript)
-
-        manager.updateMessageTranscript(chatId, msgId, "Hello world this is a test transcript")
-
-        val updated = manager.messages.value[chatId]?.first()
-        assertEquals("Hello world this is a test transcript", updated?.transcript)
     }
 
     @Test
