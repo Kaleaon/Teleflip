@@ -10,6 +10,11 @@ allprojects {
     apply plugin: 'io.gitlab.arturbosch.detekt'
 
     ktlint {
+        // Pin the ktlint runtime: the plugin's bundled default may drift
+        // between plugin patch releases, and the local off-Gradle gate is
+        // the ktlint 1.0.1 CLI (see AGENTS.md section 1). CI and local
+        // checks must measure the same rule set (CODE-02).
+        version = "1.0.1"
         android = true
         outputToConsole = true
         ignoreFailures = false
@@ -23,6 +28,9 @@ allprojects {
     }
 
     detekt {
+        // Pin the detekt runtime to the plugin version so CI matches the
+        // local detekt-cli 1.23.8 gate (see AGENTS.md section 2; CODE-02).
+        toolVersion = "1.23.8"
         buildUponDefaultConfig = false
         allRules = false
         ignoreFailures = false

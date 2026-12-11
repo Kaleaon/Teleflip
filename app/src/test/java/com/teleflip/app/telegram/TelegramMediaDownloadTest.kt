@@ -68,7 +68,6 @@ class TelegramMediaDownloadTest {
         manager = TelegramManager(context)
         client = mock(Client::class.java)
         manager.setTdClientForTesting(client)
-        TelegramManager.clearCustomEmojiCache()
     }
 
     @After

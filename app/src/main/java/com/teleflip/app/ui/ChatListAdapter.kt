@@ -6,7 +6,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
@@ -221,22 +220,6 @@ class ChatListAdapter(
 
         fun clearImage() {
             ivAvatar.setImageDrawable(null)
-        }
-    }
-
-    class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
-        override fun areItemsTheSame(
-            oldItem: ChatModel,
-            newItem: ChatModel,
-        ): Boolean {
-            return oldItem.id == newItem.id
-        }
-
-        override fun areContentsTheSame(
-            oldItem: ChatModel,
-            newItem: ChatModel,
-        ): Boolean {
-            return oldItem == newItem
         }
     }
 }

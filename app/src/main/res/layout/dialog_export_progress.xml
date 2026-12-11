@@ -45,6 +45,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
+        android:layout_marginBottom="8dp"
         android:gravity="end"
         android:orientation="horizontal">
 
@@ -53,9 +54,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
             android:paddingHorizontal="20dp"
             android:text="Cancel"
             android:textColor="#FFFFFF" />
     </LinearLayout>
+
+    <include layout="@layout/layout_softkeys" />
 
 </LinearLayout>

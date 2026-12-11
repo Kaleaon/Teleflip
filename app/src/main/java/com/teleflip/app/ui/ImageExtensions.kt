@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.View
 import android.widget.ImageView
@@ -36,35 +35,6 @@ fun calculateInSampleSize(
     }
 
     return inSampleSize
-}
-
-/**
- * Decodes a bitmap from file path with downsampling calculated using display bounds.
- */
-fun decodeSampledBitmapFromFile(
-    filePath: String,
-    reqWidth: Int,
-    reqHeight: Int,
-    context: android.content.Context? = null,
-): Bitmap? {
-    return try {
-        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, filePath) ?: filePath
-        val file = File(resolvedPath)
-        if (!file.exists()) return null
-
-        val options =
-            BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-        BitmapFactory.decodeFile(resolvedPath, options)
-
-        options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
-        options.inJustDecodeBounds = false
-
-        BitmapFactory.decodeFile(resolvedPath, options)
-    } catch (_: Throwable) {
-        null
-    }
 }
 
 /**
