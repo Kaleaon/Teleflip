@@ -6,8 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9475,39 +9473,6 @@ class MainActivity : AppCompatActivity() {
                 onCenter = { if (focusedButton != null) focusedButton.performClick() else toggleInCallMute() },
                 onRight = { telegramManager.discardCall(call.callId, call.durationSec) },
             )
-        }
-    }
-
-    @VisibleForTesting
-    internal fun setSpeakerphoneEnabled(
-        audioManager: AudioManager,
-        enabled: Boolean,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (enabled) {
-                val speakerDevice =
-                    audioManager.availableCommunicationDevices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                    }
-                if (speakerDevice != null) {
-                    audioManager.setCommunicationDevice(speakerDevice)
-                }
-            } else {
-                audioManager.clearCommunicationDevice()
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = enabled
-        }
-    }
-
-    @VisibleForTesting
-    internal fun isSpeakerphoneEnabled(audioManager: AudioManager): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn
         }
     }
 
