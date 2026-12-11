@@ -92,6 +92,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
@@ -4789,6 +4790,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
+            MenuOption(options.size + 1, "🎲 Send Dice / Game...") {
+                showDiceGameMenu(chat)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "📍 Send Current GPS Location") {
                 sendLocationFlow(chat)
             },
@@ -5153,6 +5159,18 @@ class MainActivity : AppCompatActivity() {
                 dispatchOutboundMessageWithOptions(chat, schedulingState = org.drinkless.tdlib.TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
             }
         }.show()
+    }
+
+    /** Dice games (parity queue C8): pick a game, Telegram rolls it. */
+    private fun showDiceGameMenu(chat: ChatModel) {
+        val options =
+            DiceGamePolicy.games.mapIndexed { index, game ->
+                MenuOption(index + 1, DiceGamePolicy.menuLabel(game)) {
+                    telegramManager.sendDice(chat.id, game.emoji)
+                    showToast("${game.emoji} ${game.name} sent — rolling!")
+                }
+            }
+        OptionsMenuDialog(this, "Dice / Games", options).show()
     }
 
     private fun showCreatePollDialog(chat: ChatModel) {

@@ -27,6 +27,7 @@ import com.teleflip.app.model.ChatStatisticsPolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
@@ -2909,6 +2910,34 @@ class TelegramManager(
         } catch (e: Throwable) {
             Log.w(tag, "Failed to dispatch TDLib InputMessagePoll: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
+        }
+    }
+
+    /**
+     * Sends one of Telegram's animated dice games (parity queue C8).
+     * Telegram rolls the value server-side; only the known game
+     * emoji are accepted so a stray emoji cannot fail the send.
+     */
+    fun sendDice(
+        chatId: Long,
+        emoji: String,
+    ) {
+        val game = DiceGamePolicy.gameFor(emoji)
+        if (game == null) {
+            reportOperationError("That dice game is not available")
+            return
+        }
+        try {
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = TdApi.InputMessageDice(game.emoji, true)
+                    this.options = createSendOptions()
+                }
+            dispatchMessage(sendReq)
+        } catch (e: Throwable) {
+            Log.w(tag, "Failed to dispatch TDLib InputMessageDice: ${e.message}")
+            reportOperationError(e.message ?: "Could not send dice game")
         }
     }
 
@@ -9770,8 +9799,7 @@ class TelegramManager(
             TdApi.MessageAnimatedEmoji.CONSTRUCTOR -> (content as TdApi.MessageAnimatedEmoji).emoji.ifBlank { "✨ [Emoji]" }
             TdApi.MessageDice.CONSTRUCTOR -> {
                 val dice = content as TdApi.MessageDice
-                val valStr = if (dice.value > 0) " (${dice.value})" else ""
-                "${dice.emoji.ifBlank { "🎲" }}$valStr"
+                DiceGamePolicy.resultLabel(dice.emoji, dice.value)
             }
             TdApi.MessageForumTopicCreated.CONSTRUCTOR -> "🧵 [Topic created: ${(content as TdApi.MessageForumTopicCreated).name}]"
             TdApi.MessageForumTopicEdited.CONSTRUCTOR -> "🧵 [Topic edited]"
