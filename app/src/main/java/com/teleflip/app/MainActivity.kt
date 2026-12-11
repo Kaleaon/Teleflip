@@ -95,6 +95,7 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -5300,6 +5301,11 @@ class MainActivity : AppCompatActivity() {
                     showBannedMembersMenu(chat)
                 },
             )
+            options.add(
+                MenuOption(3, "🔗 Invite Links") {
+                    showInviteLinksMenu(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -5308,7 +5314,7 @@ class MainActivity : AppCompatActivity() {
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 3, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 4, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -5577,6 +5583,108 @@ class MainActivity : AppCompatActivity() {
             MemberBanPolicy.unbanConfirmTitle(member.name, chat.title),
             options,
         ).show()
+    }
+
+    /** C3: own invite links, create, copy, revoke — D-pad menus. */
+    private fun showInviteLinksMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        telegramManager.loadInviteLinks(chat.id) { links, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadInviteLinks
+            }
+            val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(1, "➕ Create Invite Link...") {
+                    com.teleflip.app.ui.KeypadTextDialog(
+                        this,
+                        "Link name (optional, empty is fine)",
+                    ) { value ->
+                        telegramManager.createInviteLink(chat.id, value) { info, err ->
+                            if (info != null) {
+                                copyInviteLink(info.link)
+                                showToast("Invite link created and copied")
+                                showInviteLinkActionsMenu(chat, info)
+                            } else {
+                                showToast(err ?: "Could not create invite link", true)
+                            }
+                        }
+                    }.show()
+                },
+            )
+            links.forEachIndexed { idx, info ->
+                options.add(
+                    MenuOption(
+                        idx + 2,
+                        "🔗 ${InviteLinkPolicy.linkLabel(info)}",
+                    ) {
+                        showInviteLinkActionsMenu(chat, info)
+                    },
+                )
+            }
+            OptionsMenuDialog(
+                this,
+                "🔗 Invite Links (${links.size})",
+                options,
+            ).show()
+        }
+    }
+
+    private fun showInviteLinkActionsMenu(
+        chat: ChatModel,
+        info: InviteLinkPolicy.InviteLinkInfo,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "📋 Copy Link") {
+                    copyInviteLink(info.link)
+                    showToast("Invite link copied: ${info.link}")
+                },
+                MenuOption(2, "⛔ Revoke Link...") {
+                    showRevokeInviteLinkMenu(chat, info)
+                },
+                MenuOption(3, "Back to Invite Links") {
+                    showInviteLinksMenu(chat)
+                },
+            )
+        OptionsMenuDialog(
+            this,
+            InviteLinkPolicy.linkLabel(info),
+            options,
+        ).show()
+    }
+
+    private fun showRevokeInviteLinkMenu(
+        chat: ChatModel,
+        info: InviteLinkPolicy.InviteLinkInfo,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "⛔ Revoke this link") {
+                    telegramManager.revokeInviteLink(chat.id, info.link) { ok, err ->
+                        val message =
+                            if (ok) {
+                                "Invite link revoked"
+                            } else {
+                                err ?: "Could not revoke invite link"
+                            }
+                        showToast(message, isError = !ok)
+                        if (ok) showInviteLinksMenu(chat)
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            InviteLinkPolicy.revokeConfirmTitle(info),
+            options,
+        ).show()
+    }
+
+    private fun copyInviteLink(link: String) {
+        val clipboard =
+            getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Invite Link", link))
     }
 
     private fun showAddMemberToGroupMenu(chat: ChatModel) {
