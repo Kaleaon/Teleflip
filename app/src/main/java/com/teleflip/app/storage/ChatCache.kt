@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
@@ -93,6 +95,7 @@ data class CachedChat(
     val lastMessageId: Long,
     val isMarkedUnread: Boolean,
     val avatarPath: String? = null,
+    val folderPositions: Map<Int, ChatFolderPosition> = emptyMap(),
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -110,6 +113,7 @@ data class CachedChat(
             pinnedMessageIds = pinnedMessageIds,
             isArchived = isArchived,
             folderName = folderName,
+            folderPositions = folderPositions,
             order = order,
             lastMessageDate = lastMessageDate,
             lastMessageId = lastMessageId,
@@ -139,6 +143,7 @@ data class CachedChat(
                 lastMessageId = model.lastMessageId,
                 isMarkedUnread = model.isMarkedUnread,
                 avatarPath = model.avatarPath,
+                folderPositions = model.folderPositions,
             )
     }
 }
@@ -678,6 +683,9 @@ object ChatCacheCodec {
         w.longField("lastMessageId", chat.lastMessageId)
         w.booleanField("isMarkedUnread", chat.isMarkedUnread)
         w.stringField("avatarPath", chat.avatarPath ?: "")
+        if (chat.folderPositions.isNotEmpty()) {
+            w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
+        }
         return w.build()
     }
 
@@ -709,6 +717,7 @@ object ChatCacheCodec {
             lastMessageId = fieldLong(fields, "lastMessageId", 0L),
             isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
+            folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
         )
     }
 

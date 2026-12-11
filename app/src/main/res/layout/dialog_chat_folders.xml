@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface">
+
+    <ScrollView
+        android:id="@+id/scroll_chat_folders"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingBottom="6dp">
+
+                <TextView
+                    android:id="@+id/tv_folders_dialog_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="📁 Chat Folders"
+                    android:textColor="?attr/tfFocusGold"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_folder_input_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="[#] Abc"
+                    android:textColor="?attr/tfFocusGold"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/tfSoftkeyDivider"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tv_folder_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/tfTextError"
+                android:textSize="12sp"
+                android:visibility="gone"
+                android:accessibilityLiveRegion="assertive"
+                android:layout_marginBottom="8dp" />
+
+            <!-- LIST SECTION -->
+            <LinearLayout
+                android:id="@+id/layout_folders_list_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <Button
+                    android:id="@+id/btn_folder_new"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="➕ Create New Folder"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="10dp" />
+
+                <TextView
+                    android:id="@+id/tv_folders_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="No custom folders yet. Create one to organize chats by type or selection."
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    android:layout_marginBottom="10dp" />
+
+                <LinearLayout
+                    android:id="@+id/layout_folders_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/btn_folders_close"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="Close"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+
+            <!-- EDITOR SECTION -->
+            <LinearLayout
+                android:id="@+id/layout_folder_editor_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.teleflip.app.ui.LabeledInputView
+                    android:id="@+id/liv_folder_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    app:inputLabel="Folder Name (max 12 chars):"
+                    app:inputHint="e.g. Work"
+                    app:inputType="text"
+                    app:inputSingleLine="true" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Include Chat Types:"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Contacts"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_non_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Non-Contacts"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_groups"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Groups"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_channels"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Channels"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_bots"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Bots"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Exclude Rules:"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_exclude_muted"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Exclude Muted Chats"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_exclude_read"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Exclude Read Chats"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_rule_exclude_archived"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="☐ Exclude Archived Chats"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Individual Chats:"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_folder_included_chats"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="➕ Included Chats (0)"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="4dp" />
+
+                <Button
+                    android:id="@+id/btn_folder_excluded_chats"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="🚫 Excluded Chats (0)"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="10dp" />
+
+                <Button
+                    android:id="@+id/btn_folder_save"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="💾 Save Folder"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="6dp" />
+
+                <Button
+                    android:id="@+id/btn_folder_delete"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="🗑 Delete Folder"
+                    android:textColor="?attr/tfTextError"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:visibility="gone"
+                    android:layout_marginBottom="6dp" />
+
+                <Button
+                    android:id="@+id/btn_folder_cancel"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="Back"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true" />
+            </LinearLayout>
+
+            <!-- CHAT PICKER SECTION -->
+            <LinearLayout
+                android:id="@+id/layout_folder_chat_picker_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_chat_picker_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Select Chats:"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/layout_chat_picker_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/btn_chat_picker_done"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="Done"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

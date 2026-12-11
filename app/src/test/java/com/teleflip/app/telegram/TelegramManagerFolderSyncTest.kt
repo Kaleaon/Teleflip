@@ -1,0 +1,230 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.telegram
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import java.util.concurrent.CopyOnWriteArrayList
+
+class TelegramManagerFolderSyncTest {
+    private lateinit var mockContext: Context
+    private lateinit var mockPrefs: SharedPreferences
+    private lateinit var mockEditor: SharedPreferences.Editor
+    private lateinit var mockClient: Client
+    private val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
+    private val folderStore = mutableMapOf<Int, TdApi.ChatFolder>()
+    private val folderChatsStore = mutableMapOf<Int, LongArray>()
+
+    @Before
+    fun setUp() {
+        mockContext = mock(Context::class.java)
+        mockPrefs = mock(SharedPreferences::class.java)
+        mockEditor = mock(SharedPreferences.Editor::class.java)
+        mockClient = mock(Client::class.java)
+        sentQueries.clear()
+        folderStore.clear()
+        folderChatsStore.clear()
+
+        `when`(mockContext.getSharedPreferences(anyString(), anyInt())).thenReturn(mockPrefs)
+        `when`(mockPrefs.edit()).thenReturn(mockEditor)
+        `when`(mockEditor.putInt(anyString(), anyInt())).thenReturn(mockEditor)
+        `when`(mockEditor.putString(anyString(), anyString())).thenReturn(mockEditor)
+        `when`(mockEditor.putLong(anyString(), anyLong())).thenReturn(mockEditor)
+        `when`(mockEditor.putBoolean(anyString(), anyBoolean())).thenReturn(mockEditor)
+        `when`(mockEditor.putStringSet(anyString(), any())).thenReturn(mockEditor)
+        `when`(mockEditor.remove(anyString())).thenReturn(mockEditor)
+        `when`(mockPrefs.getStringSet(anyString(), any())).thenReturn(emptySet())
+        `when`(mockPrefs.getString(anyString(), any())).thenReturn("")
+
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            when (query) {
+                is TdApi.GetChatFolder -> {
+                    val folder = folderStore[query.chatFolderId]
+                    if (folder != null) {
+                        handler?.onResult(folder)
+                    } else {
+                        handler?.onResult(TdApi.Error(404, "Not found"))
+                    }
+                }
+                is TdApi.LoadChats -> handler?.onResult(TdApi.Ok())
+                is TdApi.GetChats -> {
+                    val folderId = (query.chatList as? TdApi.ChatListFolder)?.chatFolderId
+                    val ids = if (folderId != null) folderChatsStore[folderId] ?: longArrayOf() else longArrayOf()
+                    handler?.onResult(TdApi.Chats(ids.size, ids))
+                }
+                is TdApi.CreateChatFolder -> {
+                    val newId = (folderStore.keys.maxOrNull() ?: 0) + 1
+                    folderStore[newId] = query.folder
+                    handler?.onResult(
+                        TdApi.ChatFolderInfo(newId, query.folder.name, query.folder.icon, query.folder.colorId, false, false),
+                    )
+                }
+                is TdApi.EditChatFolder -> {
+                    folderStore[query.chatFolderId] = query.folder
+                    handler?.onResult(
+                        TdApi.ChatFolderInfo(query.chatFolderId, query.folder.name, query.folder.icon, query.folder.colorId, false, false),
+                    )
+                }
+                is TdApi.DeleteChatFolder -> {
+                    folderStore.remove(query.chatFolderId)
+                    handler?.onResult(TdApi.Ok())
+                }
+                is TdApi.ReorderChatFolders -> handler?.onResult(TdApi.Ok())
+                else -> handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+    }
+
+    private fun manager(): TelegramManager = TelegramManager(mockContext).also { it.setTdClientForTesting(mockClient) }
+
+    private fun tdFolder(
+        title: String,
+        included: LongArray = longArrayOf(),
+        excluded: LongArray = longArrayOf(),
+        pinned: LongArray = longArrayOf(),
+        includeGroups: Boolean = false,
+        excludeMuted: Boolean = false,
+    ): TdApi.ChatFolder =
+        TdApi.ChatFolder().apply {
+            name = TdApi.ChatFolderName(TdApi.FormattedText(title, emptyArray()), false)
+            includedChatIds = included
+            excludedChatIds = excluded
+            pinnedChatIds = pinned
+            this.includeGroups = includeGroups
+            this.excludeMuted = excludeMuted
+        }
+
+    private fun chatModel(id: Long): ChatModel =
+        ChatModel(
+            id = id,
+            title = "Chat $id",
+            lastMessage = "",
+            time = "",
+            unreadCount = 0,
+            chatType = ChatType.GROUP,
+            avatarLetters = "C",
+            order = 100L,
+        )
+
+    @Test
+    fun updateChatFoldersSyncsOrderRulesAndDedicatedChatListFolder() {
+        val m = manager()
+        folderStore[10] = tdFolder("Work", includeGroups = true, excludeMuted = true)
+        folderChatsStore[10] = longArrayOf(501L, 502L)
+
+        val info =
+            TdApi.ChatFolderInfo(
+                10,
+                TdApi.ChatFolderName(TdApi.FormattedText("Work", emptyArray()), false),
+                null,
+                -1,
+                false,
+                false,
+            )
+        m.onResult(TdApi.UpdateChatFolders(arrayOf(info), 1, false))
+        Thread.sleep(300)
+
+        assertEquals(1, m.mainChatListPosition)
+        assertEquals(1, m.chatFolders.value.size)
+        val synced = m.chatFolders.value.first()
+        assertEquals(10, synced.id)
+        assertEquals("Work", synced.title)
+        assertTrue(synced.rules.includeGroups)
+        assertTrue(synced.rules.excludeMuted)
+        assertEquals(listOf(501L, 502L), m.folderChatIds.value[10])
+        assertTrue(sentQueries.any { it is TdApi.LoadChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
+        assertTrue(sentQueries.any { it is TdApi.GetChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
+    }
+
+    @Test
+    fun updateChatPositionTracksFolderPositionsWithoutOverwritingMainList() {
+        val m = manager()
+        m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, order = 500L)))
+
+        m.onResult(TdApi.UpdateChatPosition(42L, TdApi.ChatPosition(TdApi.ChatListFolder(3), 900L, true, null)))
+
+        val updated = m.chats.value.first { it.id == 42L }
+        assertFalse(updated.isPinned)
+        assertEquals(500L, updated.order)
+        assertEquals(ChatFolderPosition(order = 900L, isPinned = true), updated.folderPositions[3])
+
+        // TDLib removes chat from folder via order == 0
+        m.onResult(TdApi.UpdateChatPosition(42L, TdApi.ChatPosition(TdApi.ChatListFolder(3), 0L, false, null)))
+        val removed = m.chats.value.first { it.id == 42L }
+        assertFalse(removed.folderPositions.containsKey(3))
+    }
+
+    @Test
+    fun toggleChatInFolderPreservesMembershipInOtherCustomFolders() {
+        val m = manager()
+        folderStore[1] = tdFolder("Work", included = longArrayOf(99L))
+        folderStore[2] = tdFolder("VIP", included = longArrayOf())
+        m.setChatFoldersForTesting(
+            listOf(
+                ChatFolderModel(id = 1, title = "Work", includedChatIds = setOf(99L)),
+                ChatFolderModel(id = 2, title = "VIP", includedChatIds = emptySet()),
+            ),
+        )
+
+        m.toggleChatInFolder(chatId = 99L, folderId = 2, include = true)
+        Thread.sleep(300)
+
+        val work = m.chatFolders.value.first { it.id == 1 }
+        val vip = m.chatFolders.value.first { it.id == 2 }
+        assertTrue("Chat must remain in Work folder", 99L in work.includedChatIds)
+        assertTrue("Chat must be added to VIP folder", 99L in vip.includedChatIds)
+        assertEquals(1, sentQueries.filterIsInstance<TdApi.EditChatFolder>().size)
+        assertEquals(2, sentQueries.filterIsInstance<TdApi.EditChatFolder>().first().chatFolderId)
+    }
+
+    @Test
+    fun deleteChatFolderUsesEmptyLeaveChatIdsAndReorderSendsExactIds() {
+        val m = manager()
+        m.mainChatListPosition = 2
+        m.setChatFoldersForTesting(
+            listOf(
+                ChatFolderModel(id = 1, title = "First"),
+                ChatFolderModel(id = 2, title = "Second"),
+            ),
+        )
+
+        m.reorderChatFolders(listOf(2, 1))
+        Thread.sleep(250)
+
+        val reorderReq = sentQueries.filterIsInstance<TdApi.ReorderChatFolders>().first()
+        assertEquals(listOf(2, 1), reorderReq.chatFolderIds.toList())
+        assertEquals(2, reorderReq.mainChatListPosition)
+        assertEquals(listOf(2, 1), m.chatFolders.value.map { it.id })
+
+        m.deleteChatFolder(2)
+        Thread.sleep(250)
+
+        val deleteReq = sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().first()
+        assertEquals(2, deleteReq.chatFolderId)
+        assertEquals("Deleting a folder must never leave member chats", 0, deleteReq.leaveChatIds.size)
+        assertEquals(listOf(1), m.chatFolders.value.map { it.id })
+    }
+}
