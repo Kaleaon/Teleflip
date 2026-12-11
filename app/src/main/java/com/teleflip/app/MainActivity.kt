@@ -10064,20 +10064,11 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == Screen.PASSCODE_LOCK && event.action == KeyEvent.ACTION_DOWN) {
             if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
                 val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                if (passcodeEntry.length < PASSCODE_PIN_LENGTH) {
-                    passcodeEntry += digit
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                    if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                        attemptPasscodeUnlock()
-                    }
-                }
+                passcodeLockDialogs.onDigitPressed(digit)
                 return true
             }
             if (keyCode == KeyEvent.KEYCODE_DEL) {
-                if (passcodeEntry.isNotEmpty()) {
-                    passcodeEntry = passcodeEntry.dropLast(1)
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                }
+                passcodeLockDialogs.onBackspacePressed()
                 return true
             }
             if (SoftkeyUtils.isCenterKey(keyCode)) {
