@@ -152,6 +152,7 @@ import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StorageSettingsDialogs
+import com.teleflip.app.ui.VoiceModelSettings
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
@@ -233,6 +234,12 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         })
+    }
+
+    // Parity B10 slice 2: on-device voice model download, reached
+    // from Settings beside the speech server (same lazy-holder pattern).
+    private val voiceModelSettings by lazy {
+        VoiceModelSettings(this) { text, error -> showToast(text, error) }
     }
 
     // Parity B9: shared-media browser (photos/videos/files/links/
@@ -7496,6 +7503,7 @@ class MainActivity : AppCompatActivity() {
         val btnPasscodeLock = view.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = view.findViewById<Button>(R.id.btn_proxy_settings)
         val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
+        val btnVoiceModel = view.findViewById<Button>(R.id.btn_voice_model)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
@@ -7600,6 +7608,13 @@ class MainActivity : AppCompatActivity() {
             McpSettingsDialog(this, telegramManager.keypadTimeoutMs) {
                 updateMcpLabel()
             }.show()
+        }
+
+        // On-device voice model (parity B10 slice 2): label carries
+        // the download state; selecting downloads/cancels/manages it.
+        btnVoiceModel?.text = voiceModelSettings.settingsLabel()
+        btnVoiceModel?.setOnClickListener {
+            voiceModelSettings.onSettingsClick { label -> btnVoiceModel.text = label }
         }
 
         btnStorageLocation?.setOnClickListener { storageSettingsDialogs.showStorageLocationDialog { updateStorageLabels() } }

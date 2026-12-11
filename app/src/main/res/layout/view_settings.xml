@@ -208,6 +208,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- On-Device Voice Model (parity B10): download state button -->
+        <Button
+            android:id="@+id/btn_voice_model"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🎙️ Voice Model: Not downloaded"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Storage Location (Internal vs SD Card) -->
         <Button
             android:id="@+id/btn_storage_location"
