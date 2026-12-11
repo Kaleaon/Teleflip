@@ -10855,22 +10855,30 @@ class TelegramManager(
             )
 
             var bestProxy: ProxyItem? = null
+            var bestIndex = -1
             var bestPing: Long = Long.MAX_VALUE
 
             for ((index, proxy) in storedProxies.withIndex()) {
                 _failoverStatus.value = "Benchmarking proxy ${index + 1}/${storedProxies.size} (${proxy.server}:${proxy.port})..."
                 val ping = pingProxy(proxy, timeoutMs = 2500L)
                 if (ping != null) {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = ${ping}ms")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = ${ping}ms",
+                    )
                     if (ping < bestPing) {
                         bestPing = ping
                         bestProxy = proxy
+                        bestIndex = index
                     }
                     if (bestPing < 300L) {
                         break
                     }
                 } else {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = Failed")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = Failed",
+                    )
                 }
             }
 
@@ -10879,7 +10887,7 @@ class TelegramManager(
                 _failoverStatus.value = "🟢 Auto-selected Proxy: ${bestProxy.server}:${bestProxy.port} (${pingMs}ms)"
                 com.teleflip.app.report.AdbReporter.reportInfo(
                     tag,
-                    "Selected best proxy: ${bestProxy.server}:${bestProxy.port} with latency ${pingMs}ms",
+                    "Selected best proxy: #${bestIndex + 1} (${bestProxy.type}) with latency ${pingMs}ms",
                 )
 
                 try {
