@@ -6746,6 +6746,108 @@ class TelegramManager(
         }
     }
 
+    /**
+     * D1: ask Telegram to send a change-phone-number code to
+     * [newNumber] (already normalized by ChangePhonePolicy).
+     * TDLib core 0.1.3 has no ChangePhoneNumber call; the shape
+     * is SendPhoneNumberCode with PhoneNumberCodeTypeChange.
+     * Goes through sendQuery, never the shared onResult auth
+     * handler (its Ok/Error branches clear the auth safeguard
+     * and set login errors — the CI-730 trap). The number and
+     * the code are never logged.
+     */
+    fun startChangePhoneNumber(
+        newNumber: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (_authState.value !is AuthState.Ready) {
+            onResult(false, "Log in first, then change the number.")
+            return
+        }
+        val settings =
+            TdApi.PhoneNumberAuthenticationSettings().apply {
+                allowFlashCall = false
+                allowMissedCall = false
+                isCurrentPhoneNumber = true
+                allowSmsRetrieverApi = false
+            }
+        scope.launch {
+            try {
+                sendQuery(
+                    TdApi.SendPhoneNumberCode(
+                        newNumber,
+                        settings,
+                        TdApi.PhoneNumberCodeTypeChange(),
+                    ),
+                )
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(
+                        false,
+                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * D1: finish the phone-number change with the code sent to
+     * the new number. A wrong code is a plain-words error and
+     * leaves the pending change alive so the user can retry.
+     * On success the current-user profile is refreshed so the
+     * Settings label shows the new masked number.
+     */
+    fun checkChangePhoneNumberCode(
+        code: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (_authState.value !is AuthState.Ready) {
+            onResult(false, "Log in first, then change the number.")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(TdApi.CheckPhoneNumberCode(code))
+                loadCurrentUser()
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(
+                        false,
+                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    /** D1: ask Telegram to send a fresh change code. */
+    fun resendChangePhoneNumberCode(onResult: (Boolean, String?) -> Unit) {
+        if (_authState.value !is AuthState.Ready) {
+            onResult(false, "Log in first, then change the number.")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(
+                    TdApi.ResendPhoneNumberCode(
+                        TdApi.ResendCodeReasonUserRequest(),
+                    ),
+                )
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(
+                        false,
+                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
+                    )
+                }
+            }
+        }
+    }
+
     // =========================================================================
     // Group Administration: Add Member
     // =========================================================================

@@ -88,6 +88,7 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
+import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
@@ -6554,6 +6555,130 @@ class MainActivity : AppCompatActivity() {
         OptionsMenuDialog(this, "🖼️ Profile Photo", options).show()
     }
 
+    /**
+     * D1: move the account to a new phone number. Warning
+     * first, then the new number on the numeric keypad, a
+     * plain-words confirm, the code Telegram sends to the NEW
+     * number, and a retry/resend path on a wrong code. Back
+     * cancels at every step; the full number is never shown.
+     */
+    private fun showChangePhoneFlow() {
+        commitActiveInputEngines()
+        if (telegramManager.authState.value !is AuthState.Ready) {
+            showToast("Log in first, then change the number.", true)
+            return
+        }
+        val current = telegramManager.currentUser.value?.phoneNumber.orEmpty()
+        val warning =
+            if (current.isBlank()) {
+                "This moves your Telegram account to a new phone number."
+            } else {
+                "This account now uses the number ending " +
+                    "${ChangePhonePolicy.maskedLabel(current)}. " +
+                    "Changing it moves the account to the new number."
+            }
+        AlertDialog.Builder(this)
+            .setTitle("📞 Change Phone Number")
+            .setMessage(
+                "$warning\n\nYou will need the new phone nearby: " +
+                    "Telegram sends it a code to enter here.",
+            )
+            .setPositiveButton("Continue") { dialog, _ ->
+                dialog.dismiss()
+                promptNewPhoneNumber(current)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun promptNewPhoneNumber(current: String) {
+        com.teleflip.app.ui.KeypadTextDialog(
+            this,
+            "New number with country code (US starts with 1)",
+            numeric = true,
+            submitLabel = "Next",
+        ) { typed ->
+            val error = ChangePhonePolicy.newNumberError(typed, current)
+            if (error != null) {
+                showToast(error, true)
+                promptNewPhoneNumber(current)
+            } else {
+                confirmChangePhone(ChangePhonePolicy.normalize(typed))
+            }
+        }.show()
+    }
+
+    private fun confirmChangePhone(newNumber: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Send the code?")
+            .setMessage(ChangePhonePolicy.confirmMessage(newNumber))
+            .setPositiveButton("Send Code") { dialog, _ ->
+                dialog.dismiss()
+                showToast("Asking Telegram to send the code...")
+                telegramManager.startChangePhoneNumber(newNumber) { ok, err ->
+                    if (ok) {
+                        promptChangePhoneCode(newNumber)
+                    } else {
+                        showToast(err ?: "Telegram could not send a code.", true)
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun promptChangePhoneCode(newNumber: String) {
+        com.teleflip.app.ui.KeypadTextDialog(
+            this,
+            "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
+            numeric = true,
+            submitLabel = "Finish",
+        ) { typed ->
+            val error = ChangePhonePolicy.codeError(typed)
+            if (error != null) {
+                showToast(error, true)
+                promptChangePhoneCode(newNumber)
+            } else {
+                telegramManager.checkChangePhoneNumberCode(typed.trim()) { ok, err ->
+                    if (ok) {
+                        showToast(ChangePhonePolicy.successMessage(newNumber))
+                        if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
+                    } else {
+                        showChangePhoneCodeRetry(newNumber, err)
+                    }
+                }
+            }
+        }.show()
+    }
+
+    private fun showChangePhoneCodeRetry(
+        newNumber: String,
+        error: String?,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "⌨️ Try the Code Again") {
+                    promptChangePhoneCode(newNumber)
+                },
+                MenuOption(2, "✉️ Send a New Code") {
+                    telegramManager.resendChangePhoneNumberCode { ok, err ->
+                        if (ok) {
+                            showToast("A new code is on its way to the new number.")
+                            promptChangePhoneCode(newNumber)
+                        } else {
+                            showToast(err ?: "Telegram could not send a new code.", true)
+                        }
+                    }
+                },
+                MenuOption(3, "✖️ Stop for Now") {},
+            )
+        OptionsMenuDialog(
+            this,
+            error ?: "That code did not work.",
+            options,
+        ).show()
+    }
+
     private fun showEditProfileMenu() {
         commitActiveInputEngines()
         val current = telegramManager.currentUser.value
@@ -8572,6 +8697,7 @@ class MainActivity : AppCompatActivity() {
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
+        val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
         view.findViewById<Button>(R.id.btn_telegram_privacy)?.setOnClickListener { featureMenus.privacy() }
         view.findViewById<Button>(R.id.btn_two_step)?.setOnClickListener { featureMenus.twoStep() }
@@ -8613,6 +8739,8 @@ class MainActivity : AppCompatActivity() {
                     tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
                     btnProfilePhoto?.text =
                         ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
+                    btnChangePhone?.text =
+                        ChangePhonePolicy.settingsLabel(profile.phoneNumber)
                 }
             }
         }
@@ -8642,6 +8770,7 @@ class MainActivity : AppCompatActivity() {
 
         btnEditProfile?.setOnClickListener { showEditProfileMenu() }
         btnProfilePhoto?.setOnClickListener { showProfilePhotoMenu() }
+        btnChangePhone?.setOnClickListener { showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
         // slot and the count against the 3-account cap; selecting
