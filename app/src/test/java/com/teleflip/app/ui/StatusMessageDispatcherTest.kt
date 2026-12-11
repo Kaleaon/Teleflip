@@ -37,4 +37,18 @@ class StatusMessageDispatcherTest {
 
         StatusMessageDispatcher.showStatus(view, "View status message", isError = true)
     }
+
+    @Test
+    fun testShowStatusWithUndoActionDoesNotCrash() {
+        val view = Button(activity)
+        activity.setContentView(view)
+
+        StatusMessageDispatcher.showStatus(
+            view = view,
+            message = "Chat archived",
+            isError = false,
+            actionLabel = "Undo",
+            onAction = {},
+        )
+    }
 }

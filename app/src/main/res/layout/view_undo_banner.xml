@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_undo_banner"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="34dp"
+    android:background="?attr/tfSurfaceFocused"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp"
+    android:visibility="gone"
+    android:clickable="true"
+    android:focusable="false"
+    android:accessibilityLiveRegion="polite"
+    android:contentDescription="Undo pending action banner">
+
+    <TextView
+        android:id="@+id/tv_undo_banner_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text=""
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/tv_undo_banner_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="RSK: Undo"
+        android:textColor="?attr/tfFocusGold"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:paddingStart="8dp"
+        android:maxLines="1" />
+
+</LinearLayout>

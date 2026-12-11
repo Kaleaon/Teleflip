@@ -6491,11 +6491,12 @@ class TelegramManager(
     }
 
     // =========================================================================
-    // Chat History Management (Clear History)
+    // Chat History Management (Clear History & Delete Chat)
     // =========================================================================
     fun deleteChatHistory(
         chatId: Long,
-        revoke: Boolean = true,
+        revoke: Boolean = false,
+        removeFromChatList: Boolean = false,
         onComplete: (() -> Unit)? = null,
     ) {
         scope.launch {
@@ -6503,15 +6504,69 @@ class TelegramManager(
                 sendQuery(
                     TdApi.DeleteChatHistory().apply {
                         this.chatId = chatId
-                        this.removeFromChatList = false
+                        this.removeFromChatList = removeFromChatList
                         this.revoke = revoke
                     },
                 )
-                _messages.update { it + (chatId to emptyList()) }
+                purgeChatLocalState(chatId, removeFromChatList = removeFromChatList)
                 withContext(Dispatchers.Main) { onComplete?.invoke() }
             } catch (e: Exception) {
                 reportOperationError(e.message ?: "Could not clear chat history")
             }
+        }
+    }
+
+    fun deleteChat(
+        chatId: Long,
+        chatType: ChatType,
+        isSecretChat: Boolean = false,
+        secretChatId: Int = 0,
+        revoke: Boolean = false,
+        deleteForAllMembers: Boolean = false,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                when {
+                    isSecretChat && secretChatId != 0 -> {
+                        sendQuery(TdApi.CloseSecretChat(secretChatId))
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, false))
+                    }
+                    chatType == ChatType.GROUP || chatType == ChatType.CHANNEL -> {
+                        if (deleteForAllMembers) {
+                            sendQuery(TdApi.DeleteChat(chatId))
+                        } else {
+                            sendQuery(TdApi.LeaveChat(chatId))
+                        }
+                    }
+                    else -> {
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, revoke))
+                    }
+                }
+                purgeChatLocalState(chatId, removeFromChatList = true)
+                withContext(Dispatchers.Main) { onComplete?.invoke() }
+            } catch (e: Exception) {
+                reportOperationError(e.message ?: "Could not delete chat")
+            }
+        }
+    }
+
+    private fun purgeChatLocalState(
+        chatId: Long,
+        removeFromChatList: Boolean,
+    ) {
+        activeChatCacheStore().deleteChat(chatId)
+        if (removeFromChatList) {
+            synchronized(chatMap) {
+                chatMap.remove(chatId)
+            }
+            synchronized(pendingChats) {
+                pendingChats.remove(chatId)
+            }
+            _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
+            _messages.update { it - chatId }
+        } else {
+            _messages.update { it + (chatId to emptyList()) }
         }
     }
 
@@ -9166,6 +9221,8 @@ class TelegramManager(
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
+                canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
+                canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
             )
 
         synchronized(pendingChats) {
