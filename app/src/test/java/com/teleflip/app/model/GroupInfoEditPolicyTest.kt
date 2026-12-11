@@ -92,4 +92,52 @@ class GroupInfoEditPolicyTest {
         assertEquals("✏️ Edit Group Info...", GroupInfoEditPolicy.menuLabel(isChannel = false))
         assertEquals("✏️ Edit Channel Info...", GroupInfoEditPolicy.menuLabel(isChannel = true))
     }
+
+    @Test
+    fun memberPermissionsNeedRestrictRightAndNeverApplyToChannels() {
+        val creator = GroupInfoEditPolicy.SelfStatus.CREATOR
+        val admin = GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+        val member = GroupInfoEditPolicy.SelfStatus.MEMBER
+        assertTrue(GroupInfoEditPolicy.canManagePermissions(creator, false, isChannel = false))
+        assertTrue(GroupInfoEditPolicy.canManagePermissions(admin, true, isChannel = false))
+        assertFalse(GroupInfoEditPolicy.canManagePermissions(admin, false, isChannel = false))
+        assertFalse(GroupInfoEditPolicy.canManagePermissions(member, true, isChannel = false))
+        assertFalse(GroupInfoEditPolicy.canManagePermissions(creator, true, isChannel = true))
+        assertFalse(
+            GroupInfoEditPolicy.Info("T", "", canEdit = true).canManagePermissions,
+        )
+    }
+
+    @Test
+    fun togglingOnePermissionLeavesTheRestUntouched() {
+        val before =
+            GroupInfoEditPolicy.MemberPermissions(List(16) { false })
+                .withPermission(GroupInfoEditPolicy.PermissionKey.SEND_MESSAGES, true)
+                .withPermission(GroupInfoEditPolicy.PermissionKey.SEND_PHOTOS, true)
+                .withPermission(GroupInfoEditPolicy.PermissionKey.INVITE_USERS, true)
+        val after =
+            before.withPermission(
+                GroupInfoEditPolicy.PermissionKey.SEND_PHOTOS,
+                value = false,
+            )
+        assertFalse(after.isAllowed(GroupInfoEditPolicy.PermissionKey.SEND_PHOTOS))
+        assertTrue(after.isAllowed(GroupInfoEditPolicy.PermissionKey.SEND_MESSAGES))
+        assertTrue(after.isAllowed(GroupInfoEditPolicy.PermissionKey.INVITE_USERS))
+        assertFalse(after.isAllowed(GroupInfoEditPolicy.PermissionKey.PIN_MESSAGES))
+        assertEquals(
+            "✅ Send messages",
+            GroupInfoEditPolicy.permissionMenuLabel(
+                GroupInfoEditPolicy.PermissionKey.SEND_MESSAGES,
+                allowed = true,
+            ),
+        )
+        assertEquals(
+            "🚫 Pin messages",
+            GroupInfoEditPolicy.permissionMenuLabel(
+                GroupInfoEditPolicy.PermissionKey.PIN_MESSAGES,
+                allowed = false,
+            ),
+        )
+        assertEquals(16, GroupInfoEditPolicy.PermissionKey.values().size)
+    }
 }

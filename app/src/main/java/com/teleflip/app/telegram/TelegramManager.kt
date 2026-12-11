@@ -3599,20 +3599,112 @@ class TelegramManager(
                 is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
                 else -> GroupInfoEditPolicy.SelfStatus.OTHER
             }
-        val adminCanChangeInfo =
-            (self.status as? TdApi.ChatMemberStatusAdministrator)
-                ?.rights?.canChangeInfo == true
+        val adminRights =
+            (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        val isChannel =
+            (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
         return GroupInfoEditPolicy.Info(
             title = chat.title.orEmpty(),
             description = description,
             canEdit =
                 GroupInfoEditPolicy.canEdit(
                     status = status,
-                    adminCanChangeInfo = adminCanChangeInfo,
+                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
                     memberCanChangeInfo = chat.permissions?.canChangeInfo == true,
                 ),
             hasPhoto = chat.photo != null,
+            canManagePermissions =
+                GroupInfoEditPolicy.canManagePermissions(
+                    status = status,
+                    adminCanRestrictMembers = adminRights?.canRestrictMembers == true,
+                    isChannel = isChannel,
+                ),
+            permissions = chat.permissions?.let { memberPermissionsOf(it) },
         )
+    }
+
+    // Flag order matches GroupInfoEditPolicy.PermissionKey order.
+    private fun memberPermissionsOf(permissions: TdApi.ChatPermissions): GroupInfoEditPolicy.MemberPermissions =
+        GroupInfoEditPolicy.MemberPermissions(
+            listOf(
+                permissions.canSendBasicMessages,
+                permissions.canSendAudios,
+                permissions.canSendDocuments,
+                permissions.canSendPhotos,
+                permissions.canSendVideos,
+                permissions.canSendVideoNotes,
+                permissions.canSendVoiceNotes,
+                permissions.canSendPolls,
+                permissions.canSendOtherMessages,
+                permissions.canAddLinkPreviews,
+                permissions.canReactToMessages,
+                permissions.canEditTag,
+                permissions.canChangeInfo,
+                permissions.canInviteUsers,
+                permissions.canPinMessages,
+                permissions.canCreateTopics,
+            ),
+        )
+
+    private fun tdPermissionsOf(permissions: GroupInfoEditPolicy.MemberPermissions): TdApi.ChatPermissions {
+        fun allowed(key: GroupInfoEditPolicy.PermissionKey) = permissions.isAllowed(key)
+        return TdApi.ChatPermissions().apply {
+            canSendBasicMessages = allowed(GroupInfoEditPolicy.PermissionKey.SEND_MESSAGES)
+            canSendAudios = allowed(GroupInfoEditPolicy.PermissionKey.SEND_AUDIOS)
+            canSendDocuments = allowed(GroupInfoEditPolicy.PermissionKey.SEND_DOCUMENTS)
+            canSendPhotos = allowed(GroupInfoEditPolicy.PermissionKey.SEND_PHOTOS)
+            canSendVideos = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VIDEOS)
+            canSendVideoNotes = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VIDEO_NOTES)
+            canSendVoiceNotes = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VOICE_NOTES)
+            canSendPolls = allowed(GroupInfoEditPolicy.PermissionKey.SEND_POLLS)
+            canSendOtherMessages = allowed(GroupInfoEditPolicy.PermissionKey.SEND_OTHER)
+            canAddLinkPreviews = allowed(GroupInfoEditPolicy.PermissionKey.ADD_LINK_PREVIEWS)
+            canReactToMessages = allowed(GroupInfoEditPolicy.PermissionKey.REACT)
+            canEditTag = allowed(GroupInfoEditPolicy.PermissionKey.EDIT_TAG)
+            canChangeInfo = allowed(GroupInfoEditPolicy.PermissionKey.CHANGE_INFO)
+            canInviteUsers = allowed(GroupInfoEditPolicy.PermissionKey.INVITE_USERS)
+            canPinMessages = allowed(GroupInfoEditPolicy.PermissionKey.PIN_MESSAGES)
+            canCreateTopics = allowed(GroupInfoEditPolicy.PermissionKey.CREATE_TOPICS)
+        }
+    }
+
+    /**
+     * C1 slice 3: flip one member permission. The current set is
+     * re-read and sent back whole with only [key] changed, so no
+     * other permission is reset; the restrict-members right is
+     * re-checked before sending. UpdateChatPermissions refreshes
+     * the chat on every client.
+     */
+    fun updateGroupPermission(
+        chatId: Long,
+        key: GroupInfoEditPolicy.PermissionKey,
+        allowed: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val info = groupInfoState(chatId)
+                if (!info.canManagePermissions) {
+                    error("You need the Restrict members permission to change these")
+                }
+                val current = info.permissions ?: error("Member permissions are unavailable")
+                sendQuery(
+                    TdApi.SetChatPermissions(
+                        chatId,
+                        tdPermissionsOf(current.withPermission(key, allowed)),
+                    ),
+                )
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change member permissions")
+                }
+            }
+        }
     }
 
     fun updateGroupTitle(

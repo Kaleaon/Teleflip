@@ -5316,73 +5316,22 @@ class MainActivity : AppCompatActivity() {
         telegramManager.loadGroupInfo(chat.id) { info, error ->
             when {
                 info == null -> showToast(error ?: "Could not load group info", true)
-                !info.canEdit ->
+                !info.canEdit && !info.canManagePermissions ->
                     showToast(
                         "You need the Change info permission to edit this chat",
                         true,
                     )
                 else -> {
                     val options =
-                        mutableListOf(
-                            MenuOption(1, "✏️ Edit Title") {
-                                com.teleflip.app.ui.KeypadTextDialog(
-                                    this,
-                                    "Group title",
-                                    initial = info.title,
-                                ) { value ->
-                                    telegramManager.updateGroupTitle(chat.id, value) { ok, err ->
-                                        if (ok) {
-                                            showToast("Title updated")
-                                        } else {
-                                            showToast(err ?: "Could not change the title", true)
-                                        }
-                                    }
-                                }.show()
-                            },
-                            MenuOption(2, "✏️ Edit Description") {
-                                com.teleflip.app.ui.KeypadTextDialog(
-                                    this,
-                                    "Group description (empty clears it)",
-                                    initial = info.description,
-                                ) { value ->
-                                    telegramManager.updateGroupDescription(
-                                        chat.id,
-                                        value,
-                                    ) { ok, err ->
-                                        if (ok) {
-                                            showToast("Description updated")
-                                        } else {
-                                            showToast(
-                                                err ?: "Could not change the description",
-                                                true,
-                                            )
-                                        }
-                                    }
-                                }.show()
-                            },
-                            MenuOption(3, GroupInfoEditPolicy.photoMenuLabel(info.hasPhoto)) {
-                                pendingGroupPhotoChatId = chat.id
-                                try {
-                                    groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
-                                } catch (e: Exception) {
-                                    pendingGroupPhotoChatId = 0L
-                                    showToast(
-                                        "System file picker unavailable on this device",
-                                        true,
-                                    )
-                                }
-                            },
-                        )
-                    if (info.hasPhoto) {
+                        if (info.canEdit) {
+                            groupInfoEditOptions(chat, info)
+                        } else {
+                            mutableListOf()
+                        }
+                    if (info.canManagePermissions && info.permissions != null) {
                         options.add(
-                            MenuOption(4, "🗑️ Remove Photo") {
-                                telegramManager.removeGroupPhoto(chat.id) { ok, err ->
-                                    if (ok) {
-                                        showToast("Photo removed")
-                                    } else {
-                                        showToast(err ?: "Could not remove the photo", true)
-                                    }
-                                }
+                            MenuOption(options.size + 1, "🔐 Member Permissions...") {
+                                showGroupPermissionsMenu(chat, info)
                             },
                         )
                     }
@@ -5390,6 +5339,129 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Title/description/photo rows, offered only with the change-info right. */
+    private fun groupInfoEditOptions(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+    ): MutableList<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit Title") {
+                com.teleflip.app.ui.KeypadTextDialog(
+                    this,
+                    "Group title",
+                    initial = info.title,
+                ) { value ->
+                    telegramManager.updateGroupTitle(chat.id, value) { ok, err ->
+                        if (ok) {
+                            showToast("Title updated")
+                        } else {
+                            showToast(err ?: "Could not change the title", true)
+                        }
+                    }
+                }.show()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit Description") {
+                com.teleflip.app.ui.KeypadTextDialog(
+                    this,
+                    "Group description (empty clears it)",
+                    initial = info.description,
+                ) { value ->
+                    telegramManager.updateGroupDescription(
+                        chat.id,
+                        value,
+                    ) { ok, err ->
+                        if (ok) {
+                            showToast("Description updated")
+                        } else {
+                            showToast(
+                                err ?: "Could not change the description",
+                                true,
+                            )
+                        }
+                    }
+                }.show()
+            },
+        )
+        options.add(
+            MenuOption(
+                options.size + 1,
+                GroupInfoEditPolicy.photoMenuLabel(info.hasPhoto),
+            ) {
+                pendingGroupPhotoChatId = chat.id
+                try {
+                    groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
+                } catch (e: Exception) {
+                    pendingGroupPhotoChatId = 0L
+                    showToast(
+                        "System file picker unavailable on this device",
+                        true,
+                    )
+                }
+            },
+        )
+        if (info.hasPhoto) {
+            options.add(
+                MenuOption(options.size + 1, "🗑️ Remove Photo") {
+                    telegramManager.removeGroupPhoto(chat.id) { ok, err ->
+                        if (ok) {
+                            showToast("Photo removed")
+                        } else {
+                            showToast(err ?: "Could not remove the photo", true)
+                        }
+                    }
+                },
+            )
+        }
+        return options
+    }
+
+    /**
+     * C1 slice 3: one toggle row per member permission. Picking a
+     * row flips it, then the menu reloads from TDLib so what Joe
+     * sees is the state that actually landed.
+     */
+    private fun showGroupPermissionsMenu(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+        page: Int = 0,
+    ) {
+        val permissions = info.permissions
+        if (permissions == null) {
+            showToast("Member permissions are unavailable", true)
+            return
+        }
+        val options =
+            GroupInfoEditPolicy.PermissionKey.values().mapIndexed { index, key ->
+                val allowed = permissions.isAllowed(key)
+                MenuOption(
+                    index + 1,
+                    GroupInfoEditPolicy.permissionMenuLabel(key, allowed),
+                ) {
+                    telegramManager.updateGroupPermission(chat.id, key, !allowed) { ok, err ->
+                        if (ok) {
+                            showToast(
+                                "${key.label}: ${if (!allowed) "allowed" else "not allowed"}",
+                            )
+                            telegramManager.loadGroupInfo(chat.id) { fresh, _ ->
+                                if (fresh != null && fresh.canManagePermissions) {
+                                    showGroupPermissionsMenu(chat, fresh, key.ordinal / 9)
+                                }
+                            }
+                        } else {
+                            showToast(
+                                err ?: "Could not change member permissions",
+                                true,
+                            )
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(this, "Member Permissions: ${info.title}", options, page).show()
     }
 
     private fun showMemberAdminActionsMenu(

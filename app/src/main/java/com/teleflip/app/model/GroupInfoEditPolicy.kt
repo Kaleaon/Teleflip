@@ -2,14 +2,17 @@ package com.teleflip.app.model
 
 /**
  * Group/channel info editing (parity queue C1: slice 1 title and
- * description, slice 2 chat photo; member permissions later).
+ * description, slice 2 chat photo, slice 3 member permissions).
  *
- * TDLib `SetChatTitle` / `SetChatDescription` need the change-info
- * right: the creator always has it, an administrator needs
- * `canChangeInfo` in their rights, and an ordinary member can edit
- * only when the chat's member permissions allow changing info
- * (the basic-group default). Checking before offering the editor
- * keeps Joe out of a T9 typing session that can only fail.
+ * TDLib `SetChatTitle` / `SetChatDescription` / `SetChatPhoto` need
+ * the change-info right: the creator always has it, an administrator
+ * needs `canChangeInfo` in their rights, and an ordinary member can
+ * edit only when the chat's member permissions allow changing info
+ * (the basic-group default). `SetChatPermissions` is a different
+ * right: the creator, or an administrator with `canRestrictMembers`,
+ * and it does not apply to channels, where subscribers cannot post
+ * at all. Checking before offering the editor keeps Joe out of a
+ * T9 typing session (or a toggle) that can only fail.
  */
 object GroupInfoEditPolicy {
     /** Telegram caps group/channel titles at 255 characters. */
@@ -21,12 +24,62 @@ object GroupInfoEditPolicy {
     /** Joe's own standing in the chat, as TDLib reports it. */
     enum class SelfStatus { CREATOR, ADMINISTRATOR, MEMBER, OTHER }
 
+    /** One member permission, in the order the toggle menu shows it. */
+    enum class PermissionKey(val label: String) {
+        SEND_MESSAGES("Send messages"),
+        SEND_AUDIOS("Send music/audio"),
+        SEND_DOCUMENTS("Send files"),
+        SEND_PHOTOS("Send photos"),
+        SEND_VIDEOS("Send videos"),
+        SEND_VIDEO_NOTES("Send video notes"),
+        SEND_VOICE_NOTES("Send voice notes"),
+        SEND_POLLS("Send polls"),
+        SEND_OTHER("Send stickers/GIFs/games"),
+        ADD_LINK_PREVIEWS("Add link previews"),
+        REACT("React to messages"),
+        EDIT_TAG("Edit own tag"),
+        CHANGE_INFO("Change group info"),
+        INVITE_USERS("Invite users"),
+        PIN_MESSAGES("Pin messages"),
+        CREATE_TOPICS("Create topics"),
+    }
+
+    /**
+     * The chat's member permissions: one flag per [PermissionKey],
+     * in enum order, mirroring TDLib `ChatPermissions` field for
+     * field so a toggle can be sent back without resetting the
+     * permissions Joe did not touch.
+     */
+    data class MemberPermissions(val allowed: List<Boolean>) {
+        init {
+            require(allowed.size == PermissionKey.values().size) {
+                "MemberPermissions needs one flag per PermissionKey"
+            }
+        }
+
+        fun isAllowed(key: PermissionKey): Boolean = allowed[key.ordinal]
+
+        /** Copy with exactly one permission flipped to [value]. */
+        fun withPermission(
+            key: PermissionKey,
+            value: Boolean,
+        ): MemberPermissions =
+            copy(
+                allowed =
+                    allowed.mapIndexed { index, current ->
+                        if (index == key.ordinal) value else current
+                    },
+            )
+    }
+
     /** Current editable info plus whether Joe may change it. */
     data class Info(
         val title: String,
         val description: String,
         val canEdit: Boolean,
         val hasPhoto: Boolean = false,
+        val canManagePermissions: Boolean = false,
+        val permissions: MemberPermissions? = null,
     )
 
     fun canEdit(
@@ -40,6 +93,26 @@ object GroupInfoEditPolicy {
             SelfStatus.MEMBER -> memberCanChangeInfo
             SelfStatus.OTHER -> false
         }
+
+    /** Member permissions need the restrict-members right; never on channels. */
+    fun canManagePermissions(
+        status: SelfStatus,
+        adminCanRestrictMembers: Boolean,
+        isChannel: Boolean,
+    ): Boolean {
+        if (isChannel) return false
+        return when (status) {
+            SelfStatus.CREATOR -> true
+            SelfStatus.ADMINISTRATOR -> adminCanRestrictMembers
+            SelfStatus.MEMBER, SelfStatus.OTHER -> false
+        }
+    }
+
+    /** Toggle row: current state first, so the flip is predictable. */
+    fun permissionMenuLabel(
+        key: PermissionKey,
+        allowed: Boolean,
+    ): String = "${if (allowed) "✅" else "🚫"} ${key.label}"
 
     /** Trimmed title, or null when it cannot be sent. */
     fun cleanTitle(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it.length <= MAX_TITLE_LENGTH }
