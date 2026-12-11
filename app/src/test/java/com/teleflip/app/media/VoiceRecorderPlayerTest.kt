@@ -3,16 +3,38 @@ package com.teleflip.app.media
 import android.content.Context
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.net.Uri
+import android.view.KeyEvent
+import android.view.View
+import android.widget.TextView
+import com.teleflip.app.MainActivity
+import com.teleflip.app.R
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
+import org.mockito.Mockito
+import org.mockito.Mockito.atLeastOnce
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
 class VoiceRecorderPlayerTest {
     @Test
     fun testVoicePlayerInitialStateAndSafeStop() {
@@ -108,6 +130,247 @@ class VoiceRecorderPlayerTest {
 
         verify(mockMediaRecorder).stop()
         verify(mockMediaRecorder).release()
+    }
+
+    @Test
+    fun testVoiceRecorderStopRecordingYieldsFilePlayableByVoicePlayer() {
+        val appContext = RuntimeEnvironment.getApplication()
+        val recorder = VoiceRecorder(appContext)
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+        val tempFile = createNonEmptyAudioFile("recorder_to_player")
+
+        try {
+            recorder.recorder = mockMediaRecorder
+            recorder.currentFile = tempFile
+            recorder.isRecording = true
+
+            val recording = recorder.stopRecording()
+            assertNotNull("stopRecording should return a VoiceRecording for non-empty file", recording)
+            assertEquals(tempFile.absolutePath, recording!!.file.absolutePath)
+            assertTrue("Duration should be at least 1 second", recording.durationSeconds >= 1)
+
+            ShadowMediaPlayer.addMediaInfo(
+                DataSource.toDataSource(appContext, Uri.fromFile(recording.file)),
+                ShadowMediaPlayer.MediaInfo(3000, 0),
+            )
+            val player = VoicePlayer(appContext)
+            val playStarted =
+                player.play(
+                    path = recording.file.absolutePath,
+                    onCompletion = {},
+                )
+            assertTrue("VoicePlayer should accept file produced by VoiceRecorder", playStarted)
+            assertTrue("VoicePlayer should track the recorded path as active", player.isActivePath(recording.file.absolutePath))
+            player.stop()
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testStopVoiceRecordingEntersReviewModeWithoutSending() {
+        val (activity, mockClient, chat) = createConversationActivity()
+        val tempFile = createNonEmptyAudioFile("review_enter")
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+
+        try {
+            activity.voiceRecorder.recorder = mockMediaRecorder
+            activity.voiceRecorder.currentFile = tempFile
+            activity.voiceRecorder.isRecording = true
+            Mockito.reset(mockClient)
+
+            activity.stopVoiceRecordingForReview(chat)
+            ShadowLooper.idleMainLooper()
+
+            assertNotNull("Pending recording should be held for review", activity.pendingVoiceRecording)
+            assertEquals(tempFile.absolutePath, activity.pendingVoiceRecording?.file?.absolutePath)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_voice_recording).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_compose).visibility)
+            assertEquals("Preview ready (OK: Play)", activity.findViewById<TextView>(R.id.tv_record_status).text.toString())
+            assertEquals("Discard", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Play", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Send", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testEmptyRecordingRestoresComposeModeWithoutReview() {
+        val (activity, _, chat) = createConversationActivity()
+        val emptyFile = File.createTempFile("review_empty", ".m4a")
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+
+        try {
+            activity.voiceRecorder.recorder = mockMediaRecorder
+            activity.voiceRecorder.currentFile = emptyFile
+            activity.voiceRecorder.isRecording = true
+
+            activity.stopVoiceRecordingForReview(chat)
+            ShadowLooper.idleMainLooper()
+
+            assertNull("Empty recording should not enter review mode", activity.pendingVoiceRecording)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_voice_recording).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_compose).visibility)
+            assertEquals("Attach", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Send", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Back", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+        } finally {
+            emptyFile.delete()
+        }
+    }
+
+    @Test
+    fun testPreviewKeyRoutingCenterTogglesPlaybackAndCallSends() {
+        val (activity, mockClient, chat) = createConversationActivity()
+        val tempFile = createNonEmptyAudioFile("review_keys")
+        val mockPlayer = mock(VoicePlayer::class.java)
+        activity.voicePlayer = mockPlayer
+
+        var capturedProgress: ((Int, Int) -> Unit)? = null
+        var capturedCompletion: (() -> Unit)? = null
+        `when`(
+            mockPlayer.play(
+                eqNonNull(tempFile.absolutePath),
+                Mockito.any(),
+                Mockito.any(),
+                Mockito.any(),
+                anyCompletion(),
+            ),
+        ).thenAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            capturedProgress = invocation.getArgument(1) as? ((Int, Int) -> Unit)
+            @Suppress("UNCHECKED_CAST")
+            capturedCompletion = invocation.getArgument(4) as? (() -> Unit)
+            true
+        }
+
+        try {
+            enterReviewMode(activity, chat, tempFile)
+            Mockito.reset(mockClient)
+
+            // Center key starts playback and updates softkey to Pause
+            val handledCenter = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            ShadowLooper.idleMainLooper()
+            assertTrue("Center key should be handled during preview", handledCenter)
+            assertEquals("Pause", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+            // Progress callback updates timer text
+            capturedProgress?.invoke(2000, 5000)
+            ShadowLooper.idleMainLooper()
+            assertEquals("00:02/00:05", activity.findViewById<TextView>(R.id.tv_record_timer).text.toString())
+
+            // Completion callback toggles center softkey back to Play
+            capturedCompletion?.invoke()
+            ShadowLooper.idleMainLooper()
+            assertEquals("Play", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+            // Call key sends the pending voice note
+            val handledCall = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL))
+            ShadowLooper.idleMainLooper()
+            assertTrue("Call key should be handled during preview", handledCall)
+            assertNull("Pending recording should be cleared after sending", activity.pendingVoiceRecording)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_voice_recording).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_compose).visibility)
+            verify(mockPlayer, atLeastOnce()).stop()
+
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(captor.capture(), Mockito.any())
+            val sendVoiceRequest = captor.allValues.filterIsInstance<TdApi.SendMessage>().firstOrNull()
+            assertNotNull("Expected TdApi.SendMessage to be dispatched on Call key", sendVoiceRequest)
+            assertTrue(
+                "Expected InputMessageVoiceNote content",
+                sendVoiceRequest!!.inputMessageContent is TdApi.InputMessageVoiceNote,
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testPreviewDiscardBackPressAndStopCleanupDeletePendingFile() {
+        val (activity, _, chat) = createConversationActivity()
+        val mockPlayer = mock(VoicePlayer::class.java)
+        activity.voicePlayer = mockPlayer
+
+        // 1. Explicit discard
+        val discardFile = createNonEmptyAudioFile("review_discard")
+        enterReviewMode(activity, chat, discardFile)
+        activity.discardPendingVoiceRecording(chat)
+        ShadowLooper.idleMainLooper()
+        assertNull(activity.pendingVoiceRecording)
+        assertFalse("Discarded recording file should be deleted", discardFile.exists())
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_voice_recording).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_compose).visibility)
+
+        // 2. Back press during review
+        val backFile = createNonEmptyAudioFile("review_back")
+        enterReviewMode(activity, chat, backFile)
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertNull(activity.pendingVoiceRecording)
+        assertFalse("Back press should delete pending recording file", backFile.exists())
+
+        // 3. Lifecycle teardown / backgrounding cleanup
+        val stopFile = createNonEmptyAudioFile("review_stop")
+        enterReviewMode(activity, chat, stopFile)
+        activity.cancelActiveVoiceOperations(chat)
+        ShadowLooper.idleMainLooper()
+        assertNull(activity.pendingVoiceRecording)
+        assertFalse("Lifecycle cleanup should delete pending recording file", stopFile.exists())
+        verify(mockPlayer, atLeastOnce()).stop()
+    }
+
+    private fun createConversationActivity(): Triple<MainActivity, Client, ChatModel> {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val mockClient = mock(Client::class.java)
+        activity.telegramManager.setTdClientForTesting(mockClient)
+        val chat =
+            ChatModel(
+                id = 4242L,
+                title = "Voice Reviewer",
+                lastMessage = "",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "VR",
+            )
+        activity.openConversation(chat)
+        ShadowLooper.idleMainLooper()
+        return Triple(activity, mockClient, chat)
+    }
+
+    private fun enterReviewMode(
+        activity: MainActivity,
+        chat: ChatModel,
+        file: File,
+    ) {
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+        activity.voiceRecorder.recorder = mockMediaRecorder
+        activity.voiceRecorder.currentFile = file
+        activity.voiceRecorder.isRecording = true
+        activity.stopVoiceRecordingForReview(chat)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun createNonEmptyAudioFile(prefix: String): File {
+        val file = File.createTempFile(prefix, ".m4a")
+        file.writeBytes(byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70))
+        return file
+    }
+
+    private fun eqNonNull(value: String): String {
+        Mockito.eq(value)
+        return value
+    }
+
+    private fun anyCompletion(): () -> Unit {
+        Mockito.any<() -> Unit>()
+        return {}
     }
 
     private fun dummyContext(): Context {
