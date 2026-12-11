@@ -83,6 +83,7 @@ import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
+import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
@@ -3947,16 +3948,24 @@ class MainActivity : AppCompatActivity() {
         layoutVoiceRecording?.visibility = View.VISIBLE
         tvRecordTimer?.text = "00:00"
 
+        var errorHandled = false
         val started =
-            voiceRecorder.startRecording { elapsedSec ->
-                val min = elapsedSec / 60
-                val sec = elapsedSec % 60
-                tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
-            }
+            voiceRecorder.startRecording(
+                onTick = { elapsedSec ->
+                    val min = elapsedSec / 60
+                    val sec = elapsedSec % 60
+                    tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
+                },
+                onError = { error, _ ->
+                    errorHandled = true
+                    handleVoiceRecordingError(chat, error)
+                },
+            )
 
         if (!started) {
-            cancelVoiceRecordingUI(chat)
-            showToast("Failed to start microphone recording", true)
+            if (!errorHandled) {
+                handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
+            }
             return
         }
 
@@ -4013,6 +4022,36 @@ class MainActivity : AppCompatActivity() {
         cancelActiveVoiceOperations(chat)
         showToast("Recording discarded")
     }
+
+    private fun handleVoiceRecordingError(
+        chat: ChatModel,
+        error: VoiceRecorderError,
+    ) {
+        val wasRecordingUiVisible = layoutVoiceRecording?.visibility == View.VISIBLE
+        cancelActiveVoiceOperations(chat)
+        if (wasRecordingUiVisible && layoutVoiceRecording?.visibility == View.VISIBLE) {
+            layoutVoiceRecording?.visibility = View.GONE
+            layoutCompose?.visibility = View.VISIBLE
+            restoreConversationSoftkeys(chat)
+        }
+        showToast(voiceRecorderErrorMessage(error), true)
+    }
+
+    internal fun voiceRecorderErrorMessage(error: VoiceRecorderError): String =
+        when (error) {
+            VoiceRecorderError.PERMISSION_DENIED ->
+                "Microphone permission denied. Enable it in Settings."
+            VoiceRecorderError.HARDWARE_UNAVAILABLE ->
+                "Microphone is unavailable or in use by another app."
+            VoiceRecorderError.ENCODER_FAILURE ->
+                "Audio encoder failed. Please try again."
+            VoiceRecorderError.STORAGE_ERROR ->
+                "Unable to save recording. Check available storage."
+            VoiceRecorderError.RUNTIME_ERROR ->
+                "Recording interrupted by an audio error. Please try again."
+            VoiceRecorderError.UNKNOWN ->
+                "Failed to record audio. Please try again."
+        }
 
     // Round video notes (parity A3 step 3): permission first, then the
     // D-pad record dialog; stop (or the 60 s auto-stop) sends.
@@ -4091,17 +4130,25 @@ class MainActivity : AppCompatActivity() {
             val sec = elapsedSec % 60
             tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
         }
+        var errorHandled = false
         val started =
             if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
                 val recorder = pcmRecorder ?: PcmRecorder(this).also { pcmRecorder = it }
                 recorder.startRecording(onTick)
             } else {
-                voiceRecorder.startRecording(onTick)
+                voiceRecorder.startRecording(
+                    onTick = onTick,
+                    onError = { error, _ ->
+                        errorHandled = true
+                        handleVoiceRecordingError(chat, error)
+                    },
+                )
             }
 
         if (!started) {
-            cancelDictationUI(chat)
-            showToast("Failed to start microphone recording", true)
+            if (!errorHandled) {
+                handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
+            }
             return
         }
         dictationEngine = engine
