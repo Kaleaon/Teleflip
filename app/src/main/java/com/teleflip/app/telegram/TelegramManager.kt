@@ -501,6 +501,11 @@ class TelegramManager(
 
     private val _downloadProgress = MutableStateFlow<Map<Int, DownloadProgress>>(emptyMap())
     val downloadProgress: StateFlow<Map<Int, DownloadProgress>> = _downloadProgress.asStateFlow()
+
+    // Downloads paused from the download manager (B8). This TDLib
+    // build's LocalFile has no paused flag, so the manager tracks
+    // the ids itself to keep their rows visible and resumable.
+    private val pausedDownloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val lastProgressEmittedAtMs = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     private val lastProgressEmittedPercent = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
@@ -5384,6 +5389,82 @@ class TelegramManager(
         requestFileDownload(fileId)
     }
 
+    /**
+     * Pause or resume one download (B8 download manager). Pausing
+     * keeps the partial file and the pending-download record, so
+     * resume continues where it stopped; the progress row stays
+     * visible, marked paused. No-op without a TDLib client.
+     */
+    fun setDownloadPaused(
+        fileId: Int,
+        paused: Boolean,
+    ) {
+        if (fileId <= 0) return
+        val client = tdClient ?: return
+        if (!paused) {
+            // Resume re-issues the download as well as unpausing:
+            // requestFileDownload clears the paused mark, sends
+            // ToggleDownloadIsPaused(false), then DownloadFile, so
+            // the transfer restarts even if TDLib wants a fresh
+            // request after a pause.
+            _downloadProgress.update { current ->
+                val entry = current[fileId] ?: return@update current
+                current + (fileId to entry.copy(isPaused = false))
+            }
+            requestFileDownload(fileId)
+            return
+        }
+        pausedDownloadIds.add(fileId)
+        _downloadProgress.update { current ->
+            val entry = current[fileId] ?: return@update current
+            current + (fileId to entry.copy(isPaused = true))
+        }
+        try {
+            client.send(TdApi.ToggleDownloadIsPaused(fileId, true)) { result ->
+                if (result is TdApi.Error) {
+                    pausedDownloadIds.remove(fileId)
+                    _downloadProgress.update { current ->
+                        val entry = current[fileId] ?: return@update current
+                        current + (fileId to entry.copy(isPaused = false))
+                    }
+                    reportOperationError("Could not pause download: ${result.message}")
+                }
+            }
+        } catch (e: Exception) {
+            reportOperationError(e.message ?: "Could not pause download")
+        }
+    }
+
+    /**
+     * Cancel one download (B8 download manager): TDLib stops it,
+     * the pending record is cleared so it is not resumed on the
+     * next start, and anyone waiting on the file is released.
+     */
+    fun cancelDownload(fileId: Int) {
+        if (fileId <= 0) return
+        pausedDownloadIds.remove(fileId)
+        clearPendingDownload(fileId)
+        downloadProgressSizes.remove(fileId)
+        removeDownloadProgress(fileId)
+        fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+        val client = tdClient ?: return
+        try {
+            client.send(TdApi.CancelDownloadFile(fileId, false)) { result ->
+                if (result is TdApi.Error) {
+                    reportOperationError("Could not cancel download: ${result.message}")
+                }
+            }
+        } catch (e: Exception) {
+            reportOperationError(e.message ?: "Could not cancel download")
+        }
+    }
+
+    /** Cancel every download the manager is tracking (B8). */
+    fun cancelAllDownloads() {
+        val ids = _downloadProgress.value.keys + pausedDownloadIds
+        ids.forEach { cancelDownload(it) }
+    }
+
     private fun readPendingDownloadIds(): Set<Int> {
         val raw = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return emptySet()
         return raw.mapNotNull { it.toIntOrNull() }.toSet()
@@ -5455,6 +5536,13 @@ class TelegramManager(
             return
         }
         recordPendingDownload(fileId)
+        if (pausedDownloadIds.remove(fileId)) {
+            try {
+                client.send(TdApi.ToggleDownloadIsPaused(fileId, false)) { }
+            } catch (_: Exception) {
+                // The DownloadFile below still re-issues the request.
+            }
+        }
         try {
             client.send(TdApi.DownloadFile(fileId, priority, 0, 0, false)) { result ->
                 when (result) {
@@ -7660,6 +7748,7 @@ class TelegramManager(
 
         val path = localFilePath(file)
         if (path != null) {
+            pausedDownloadIds.remove(file.id)
             downloadedFilePaths[file.id] = path
             downloadProgressSizes.remove(file.id)
             removeDownloadProgress(file.id)
@@ -7668,7 +7757,8 @@ class TelegramManager(
         } else {
             downloadedFilePaths.remove(file.id)
             file.local?.let { local ->
-                if (local.isDownloadingActive) {
+                val paused = file.id in pausedDownloadIds
+                if (local.isDownloadingActive || paused) {
                     val size = local.downloadedSize
                     downloadProgressSizes.compute(file.id) { _, old ->
                         if (old == null || size > old) size else old
@@ -7679,11 +7769,13 @@ class TelegramManager(
                     if (shouldEmitProgress(now, lastProgressEmittedAtMs[file.id], lastProgressEmittedPercent[file.id], percent)) {
                         lastProgressEmittedAtMs[file.id] = now
                         lastProgressEmittedPercent[file.id] = percent
-                        _downloadProgress.update { it + (file.id to DownloadProgress(file.id, size, total, true)) }
+                        _downloadProgress.update {
+                            it + (file.id to DownloadProgress(file.id, size, total, true, paused))
+                        }
                     }
                 }
             }
-            if (file.local?.isDownloadingActive == true) return
+            if (file.local?.isDownloadingActive == true || file.id in pausedDownloadIds) return
         }
         customEmojiCache.replaceAll { _, item -> if (item.fileId == file.id) item.copy(filePath = path) else item }
         synchronized(pendingChats) {

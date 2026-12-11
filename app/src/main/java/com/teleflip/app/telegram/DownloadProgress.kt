@@ -16,6 +16,8 @@ data class DownloadProgress(
     val totalBytes: Long,
     // false only for the terminal removal emission
     val isActive: Boolean,
+    // true while the download manager has it paused (B8)
+    val isPaused: Boolean = false,
 )
 
 object DownloadProgressFormatter {

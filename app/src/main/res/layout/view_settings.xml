@@ -268,6 +268,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- Download Manager (parity B8): active downloads, pause/cancel -->
+        <Button
+            android:id="@+id/btn_downloads"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="⬇ Downloads"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <!-- Keep Media Duration Setting -->
         <Button
             android:id="@+id/btn_keep_media"

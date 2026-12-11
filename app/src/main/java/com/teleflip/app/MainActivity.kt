@@ -113,6 +113,7 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
@@ -122,6 +123,7 @@ import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
+import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
@@ -218,6 +220,17 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         }, REQ_STORAGE_PERM)
+    }
+
+    // Parity B8: download manager (active downloads, pause/cancel),
+    // reached from Settings (same lazy-holder pattern as above).
+    private val downloadManagerDialogs by lazy {
+        DownloadManagerDialogs(this, telegramManager, { text, error ->
+            showToast(
+                text,
+                error,
+            )
+        })
     }
 
     // Parity A1: SD-card session backup / restore Settings entries
@@ -7428,6 +7441,7 @@ class MainActivity : AppCompatActivity() {
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
+        val btnDownloads = view.findViewById<Button>(R.id.btn_downloads)
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
         val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
@@ -7567,6 +7581,13 @@ class MainActivity : AppCompatActivity() {
         btnKeypad?.setOnClickListener { KeypadReferenceDialog(this).show() }
 
         btnAutoDownload?.setOnClickListener { storageSettingsDialogs.showAutoDownloadDialog { updateStorageLabels() } }
+        // Download manager (parity B8): label carries the live count
+        // at render time; the list itself re-reads progress on open.
+        btnDownloads?.text =
+            DownloadManagerPolicy.settingsLabel(
+                telegramManager.downloadProgress.value.values.count { it.isActive },
+            )
+        btnDownloads?.setOnClickListener { downloadManagerDialogs.showDownloadManager() }
         btnKeepMedia?.setOnClickListener { storageSettingsDialogs.showKeepMediaDialog { updateStorageLabels() } }
         btnChatCacheSize?.setOnClickListener { storageSettingsDialogs.showChatCacheSizeDialog { updateStorageLabels() } }
         btnSaveToGallery?.setOnClickListener {
