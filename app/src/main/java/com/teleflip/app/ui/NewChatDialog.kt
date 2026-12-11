@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
@@ -20,9 +21,12 @@ class NewChatDialog(
     private val onCreateChannel: (String) -> Unit,
     private val onStartSecretChat: (String) -> Unit = {},
 ) : BaseDialog(context) {
+    private var livInput: LabeledInputView? = null
     private var etInput: EditText? = null
     private var btnDirect: Button? = null
     private var keypadEngine: KeypadInputEngine? = null
+
+    override fun getErrorTextView(): TextView? = livInput?.errorView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +67,7 @@ class NewChatDialog(
             softkeyManager = SoftkeyManager(softkeyBar, tvLeft, tvCenter, tvRight)
         }
 
+        this.livInput = livInput
         etInput = input
         this.btnDirect = btnDirect
 
@@ -79,10 +84,7 @@ class NewChatDialog(
         }
 
         btnDirect?.setOnClickListener {
-            keypadEngine?.commitCurrentChar()
-            val query = input?.text?.toString()?.trim().orEmpty()
-            dismiss()
-            onStartChatByQuery(query)
+            submitWithValidation(ERROR_DIRECT_CHAT, onStartChatByQuery)
         }
 
         btnSaved?.setOnClickListener {
@@ -92,24 +94,15 @@ class NewChatDialog(
         }
 
         btnGroup?.setOnClickListener {
-            keypadEngine?.commitCurrentChar()
-            val title = input?.text?.toString()?.trim().orEmpty()
-            dismiss()
-            onCreateGroup(title)
+            submitWithValidation(ERROR_GROUP_TITLE, onCreateGroup)
         }
 
         btnChannel?.setOnClickListener {
-            keypadEngine?.commitCurrentChar()
-            val title = input?.text?.toString()?.trim().orEmpty()
-            dismiss()
-            onCreateChannel(title)
+            submitWithValidation(ERROR_CHANNEL_TITLE, onCreateChannel)
         }
 
         btnSecret?.setOnClickListener {
-            keypadEngine?.commitCurrentChar()
-            val query = input?.text?.toString()?.trim().orEmpty()
-            dismiss()
-            onStartSecretChat(query)
+            submitWithValidation(ERROR_SECRET_CHAT, onStartSecretChat)
         }
 
         btnCancel?.setOnClickListener {
@@ -127,6 +120,10 @@ class NewChatDialog(
         btnCancel?.onFocusChangeListener = focusListener
 
         input?.doAfterTextChanged {
+            if (input.error != null) {
+                input.error = null
+            }
+            clearDialogError()
             updateSoftkeys()
         }
 
@@ -231,19 +228,51 @@ class NewChatDialog(
                 return true
             }
         } else if (input?.hasFocus() != true && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5) {
-            keypadEngine?.commitCurrentChar()
-            val query = input?.text?.toString()?.trim().orEmpty()
-            dismiss()
-            when (keyCode) {
-                KeyEvent.KEYCODE_1 -> onStartChatByQuery(query)
-                KeyEvent.KEYCODE_2 -> onOpenSavedMessages()
-                KeyEvent.KEYCODE_3 -> onCreateGroup(query)
-                KeyEvent.KEYCODE_4 -> onCreateChannel(query)
-                KeyEvent.KEYCODE_5 -> onStartSecretChat(query)
-            }
+            handleNumericShortcut(keyCode)
             return true
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun handleNumericShortcut(keyCode: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_1 -> submitWithValidation(ERROR_DIRECT_CHAT, onStartChatByQuery)
+            KeyEvent.KEYCODE_2 -> {
+                keypadEngine?.commitCurrentChar()
+                dismiss()
+                onOpenSavedMessages()
+            }
+            KeyEvent.KEYCODE_3 -> submitWithValidation(ERROR_GROUP_TITLE, onCreateGroup)
+            KeyEvent.KEYCODE_4 -> submitWithValidation(ERROR_CHANNEL_TITLE, onCreateChannel)
+            KeyEvent.KEYCODE_5 -> submitWithValidation(ERROR_SECRET_CHAT, onStartSecretChat)
+        }
+    }
+
+    private fun submitWithValidation(
+        errorMessage: String,
+        action: (String) -> Unit,
+    ) {
+        keypadEngine?.commitCurrentChar()
+        val input = etInput
+        val value = input?.text?.toString()?.trim().orEmpty()
+        if (value.isBlank()) {
+            input?.error = errorMessage
+            showDialogError(errorMessage, input)
+            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            updateSoftkeys()
+            return
+        }
+        input?.error = null
+        clearDialogError()
+        dismiss()
+        action(value)
+    }
+
+    companion object {
+        private const val ERROR_DIRECT_CHAT = "Please enter a @username or +phone"
+        private const val ERROR_GROUP_TITLE = "Please enter a group title"
+        private const val ERROR_CHANNEL_TITLE = "Please enter a channel title"
+        private const val ERROR_SECRET_CHAT = "Please enter a @username or +phone"
     }
 }

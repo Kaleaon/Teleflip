@@ -68,4 +68,94 @@ class TelegramStarsCheckoutTest {
         }
         assertTrue(requests.none { it is TdApi.GetMessage })
     }
+
+    @Test fun classifiesInsufficientStarsErrorsAccurately() {
+        val lowBalance = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(400, "BALANCE_TOO_LOW"), requiredStars = 50L)
+        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, lowBalance.kind)
+        assertEquals(50L, lowBalance.requiredStars)
+
+        val starsLow = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(400, "STARS_BALANCE_TOO_LOW"), requiredStars = 15L)
+        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, starsLow.kind)
+
+        val verification = TelegramManager.classifyPaidMediaPaymentError(TdApi.PaymentResult(false, "https://example.com/verify"), requiredStars = 25L)
+        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.VERIFICATION_REQUIRED, verification.kind)
+
+        val generic = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(500, "INTERNAL_SERVER_ERROR"), requiredStars = 25L)
+        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.GENERIC, generic.kind)
+    }
+
+    @Test fun insufficientStarsFailurePreservesQuoteForRetry() {
+        paymentResponse = TdApi.Error(400, "BALANCE_TOO_LOW")
+        var quote: TelegramManager.PaidMediaQuote? = null
+        manager.quotePaidMedia(10, 20) { result, _ -> quote = result }
+
+        var firstResult: TelegramManager.PaidMediaPurchaseResult? = null
+        manager.purchasePaidMediaWithResult(quote!!) { firstResult = it }
+        val failure = firstResult as TelegramManager.PaidMediaPurchaseResult.Failure
+        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, failure.kind)
+        assertEquals(25L, failure.requiredStars)
+
+        // After user tops up Stars, retrying with the preserved quote succeeds.
+        paymentResponse = TdApi.PaymentResult(true, "")
+        var retryResult: TelegramManager.PaidMediaPurchaseResult? = null
+        manager.purchasePaidMediaWithResult(quote!!) { retryResult = it }
+        assertTrue(retryResult is TelegramManager.PaidMediaPurchaseResult.Success)
+        assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+    }
+
+    @Test fun openPremiumBotChatResolvesOfficialBotUsername() {
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        val botRequests = mutableListOf<TdApi.Function<*>>()
+        doAnswer { invocation ->
+            val request = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            botRequests.add(request)
+            when (request) {
+                is TdApi.SearchPublicChat -> {
+                    val botChat =
+                        TdApi.Chat().apply {
+                            id = 5314653481L
+                            title = "Premium Bot"
+                            type = TdApi.ChatTypePrivate(5314653481L)
+                        }
+                    handler.onResult(botChat)
+                }
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        var resolvedChat: com.teleflip.app.model.ChatModel? = null
+        var resolvedError: String? = null
+        manager.openPremiumBotChat { chat, error ->
+            resolvedChat = chat
+            resolvedError = error
+        }
+
+        val search = botRequests.filterIsInstance<TdApi.SearchPublicChat>().single()
+        assertEquals(TelegramManager.PREMIUM_BOT_USERNAME, search.username)
+        assertEquals(5314653481L, resolvedChat?.id)
+        assertEquals("Premium Bot", resolvedChat?.title)
+        assertEquals(null, resolvedError)
+    }
+
+    @Test fun openPremiumBotChatPropagatesErrors() {
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        doAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler.onResult(TdApi.Error(400, "USERNAME_NOT_OCCUPIED"))
+            null
+        }.`when`(client).send(any(), any())
+
+        var resolvedChat: com.teleflip.app.model.ChatModel? = null
+        var resolvedError: String? = null
+        manager.openPremiumBotChat { chat, error ->
+            resolvedChat = chat
+            resolvedError = error
+        }
+
+        assertEquals(null, resolvedChat)
+        assertEquals("USERNAME_NOT_OCCUPIED", resolvedError)
+    }
 }

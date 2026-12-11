@@ -11,10 +11,12 @@ import com.teleflip.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 class NewChatDialogTest {
@@ -132,30 +134,41 @@ class NewChatDialogTest {
 
     @Test
     fun testNumericShortcutsTriggeredOnLaunch() {
-        var directQuery: String? = null
         var openSavedCalled = false
-        var groupTitle: String? = null
-        var channelTitle: String? = null
-        var secretQuery: String? = null
-
-        // Key 1 -> Start chat by query
-        val dialog1 =
-            NewChatDialog(
-                context = context,
-                onStartChatByQuery = { directQuery = it },
-                onOpenSavedMessages = {},
-                onCreateGroup = {},
-                onCreateChannel = {},
-                onStartSecretChat = {},
+        val blankKeyCodes =
+            listOf(
+                KeyEvent.KEYCODE_1,
+                KeyEvent.KEYCODE_3,
+                KeyEvent.KEYCODE_4,
+                KeyEvent.KEYCODE_5,
             )
-        dialog1.show()
-        val key1Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)
-        val handled1 = dialog1.onKeyDown(KeyEvent.KEYCODE_1, key1Event)
-        assertTrue("Shortcut 1 should be handled on launch", handled1)
-        assertEquals("", directQuery)
-        assertFalse("Dialog should be dismissed after action 1", dialog1.isShowing)
 
-        // Key 2 -> Open saved messages
+        for (keyCode in blankKeyCodes) {
+            var callbackInvoked = false
+            val dialog =
+                NewChatDialog(
+                    context = context,
+                    onStartChatByQuery = { callbackInvoked = true },
+                    onOpenSavedMessages = {},
+                    onCreateGroup = { callbackInvoked = true },
+                    onCreateChannel = { callbackInvoked = true },
+                    onStartSecretChat = { callbackInvoked = true },
+                )
+            dialog.show()
+            val liv = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input)
+            val handled = dialog.onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+
+            assertTrue("Shortcut $keyCode should be handled on launch", handled)
+            assertFalse("Callback must not fire when input is blank for key $keyCode", callbackInvoked)
+            assertTrue("Dialog should remain open for blank input on key $keyCode", dialog.isShowing)
+            assertTrue("Input should receive focus on blank submission for key $keyCode", liv.editText.hasFocus())
+            assertNotNull("Input error should be set on blank submission for key $keyCode", liv.editText.error)
+            assertEquals(View.VISIBLE, liv.errorView.visibility)
+            assertNotNull("Toast should be shown on blank submission for key $keyCode", ShadowToast.getTextOfLatestToast())
+            dialog.dismiss()
+        }
+
+        // Key 2 -> Open saved messages (proceeds without input)
         val dialog2 =
             NewChatDialog(
                 context = context,
@@ -166,62 +179,10 @@ class NewChatDialogTest {
                 onStartSecretChat = {},
             )
         dialog2.show()
-        val key2Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled2 = dialog2.onKeyDown(KeyEvent.KEYCODE_2, key2Event)
+        val handled2 = dialog2.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
         assertTrue("Shortcut 2 should be handled on launch", handled2)
         assertTrue("Saved messages should be opened", openSavedCalled)
         assertFalse("Dialog should be dismissed after action 2", dialog2.isShowing)
-
-        // Key 3 -> Create group
-        val dialog3 =
-            NewChatDialog(
-                context = context,
-                onStartChatByQuery = {},
-                onOpenSavedMessages = {},
-                onCreateGroup = { groupTitle = it },
-                onCreateChannel = {},
-                onStartSecretChat = {},
-            )
-        dialog3.show()
-        val key3Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)
-        val handled3 = dialog3.onKeyDown(KeyEvent.KEYCODE_3, key3Event)
-        assertTrue("Shortcut 3 should be handled on launch", handled3)
-        assertEquals("", groupTitle)
-        assertFalse("Dialog should be dismissed after action 3", dialog3.isShowing)
-
-        // Key 4 -> Create channel
-        val dialog4 =
-            NewChatDialog(
-                context = context,
-                onStartChatByQuery = {},
-                onOpenSavedMessages = {},
-                onCreateGroup = {},
-                onCreateChannel = { channelTitle = it },
-                onStartSecretChat = {},
-            )
-        dialog4.show()
-        val key4Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)
-        val handled4 = dialog4.onKeyDown(KeyEvent.KEYCODE_4, key4Event)
-        assertTrue("Shortcut 4 should be handled on launch", handled4)
-        assertEquals("", channelTitle)
-        assertFalse("Dialog should be dismissed after action 4", dialog4.isShowing)
-
-        // Key 5 -> Start secret chat
-        val dialog5 =
-            NewChatDialog(
-                context = context,
-                onStartChatByQuery = {},
-                onOpenSavedMessages = {},
-                onCreateGroup = {},
-                onCreateChannel = {},
-                onStartSecretChat = { secretQuery = it },
-            )
-        dialog5.show()
-        val key5Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)
-        val handled5 = dialog5.onKeyDown(KeyEvent.KEYCODE_5, key5Event)
-        assertTrue("Shortcut 5 should be handled on launch", handled5)
-        assertEquals("", secretQuery)
-        assertFalse("Dialog should be dismissed after action 5", dialog5.isShowing)
     }
 
     @Test
@@ -308,6 +269,7 @@ class NewChatDialogTest {
         dialog.show()
 
         val etInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input).editText
+        etInput.setText("  @alice  ")
         etInput.requestFocus()
         etInput.clearFocus()
         assertFalse("Input focus cleared", etInput.hasFocus())
@@ -315,10 +277,11 @@ class NewChatDialogTest {
         val key1Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)
         val handled1 = dialog.onKeyDown(KeyEvent.KEYCODE_1, key1Event)
         assertTrue("Shortcut 1 should be handled", handled1)
-        assertEquals("", directQuery)
+        assertEquals("@alice", directQuery)
         assertFalse("Dialog should be dismissed after action", dialog.isShowing)
 
         dialog.show()
+        etInput.setText("")
         etInput.clearFocus()
 
         val key2Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
@@ -327,28 +290,31 @@ class NewChatDialogTest {
         assertTrue(openSavedCalled)
 
         dialog.show()
+        etInput.setText("  My Group  ")
         etInput.clearFocus()
 
         val key3Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)
         val handled3 = dialog.onKeyDown(KeyEvent.KEYCODE_3, key3Event)
         assertTrue("Shortcut 3 should be handled", handled3)
-        assertEquals("", groupTitle)
+        assertEquals("My Group", groupTitle)
 
         dialog.show()
+        etInput.setText("  My Channel  ")
         etInput.clearFocus()
 
         val key4Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)
         val handled4 = dialog.onKeyDown(KeyEvent.KEYCODE_4, key4Event)
         assertTrue("Shortcut 4 should be handled", handled4)
-        assertEquals("", channelTitle)
+        assertEquals("My Channel", channelTitle)
 
         dialog.show()
+        etInput.setText("  @bob  ")
         etInput.clearFocus()
 
         val key5Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)
         val handled5 = dialog.onKeyDown(KeyEvent.KEYCODE_5, key5Event)
         assertTrue("Shortcut 5 should be handled", handled5)
-        assertEquals("", secretQuery)
+        assertEquals("@bob", secretQuery)
     }
 
     @Test
@@ -498,6 +464,121 @@ class NewChatDialogTest {
         assertTrue("Key 2 should be consumed by keypad input engine", handled)
         assertFalse("Shortcut for saved messages must not be triggered when input has focus", openSavedCalled)
         assertTrue("Input should contain text from multi-tap engine", etInput.text.isNotEmpty())
+    }
+
+    @Test
+    fun testButtonClicksWithBlankOrWhitespaceInputKeepDialogOpenAndShowFeedback() {
+        var directCalled = false
+        var groupCalled = false
+        var channelCalled = false
+        var secretCalled = false
+        val dialog =
+            NewChatDialog(
+                context = context,
+                onStartChatByQuery = { directCalled = true },
+                onOpenSavedMessages = {},
+                onCreateGroup = { groupCalled = true },
+                onCreateChannel = { channelCalled = true },
+                onStartSecretChat = { secretCalled = true },
+            )
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input)
+        val etInput = livInput.editText
+        val buttons =
+            listOf(
+                dialog.findViewById<Button>(R.id.btn_start_direct_chat),
+                dialog.findViewById<Button>(R.id.btn_create_group),
+                dialog.findViewById<Button>(R.id.btn_create_channel),
+                dialog.findViewById<Button>(R.id.btn_start_secret_chat),
+            )
+
+        for (btn in buttons) {
+            etInput.setText("   ")
+            btn.requestFocus()
+            btn.performClick()
+
+            assertTrue("Dialog should stay open for blank input on ${btn.id}", dialog.isShowing)
+            assertTrue("Input should be focused after blank submission on ${btn.id}", etInput.hasFocus())
+            assertNotNull("EditText error should be set after blank submission on ${btn.id}", etInput.error)
+            assertEquals(View.VISIBLE, livInput.errorView.visibility)
+            assertNotNull("Toast should be displayed after blank submission on ${btn.id}", ShadowToast.getTextOfLatestToast())
+        }
+
+        assertFalse("Direct chat callback must not fire for blank input", directCalled)
+        assertFalse("Group callback must not fire for blank input", groupCalled)
+        assertFalse("Channel callback must not fire for blank input", channelCalled)
+        assertFalse("Secret chat callback must not fire for blank input", secretCalled)
+
+        // Typing text clears the inline and EditText error state
+        etInput.setText("valid")
+        assertNull("EditText error should clear when text changes", etInput.error)
+        assertEquals(View.GONE, livInput.errorView.visibility)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testButtonClicksWithValidInputTrimAndDismiss() {
+        var directQuery: String? = null
+        var groupTitle: String? = null
+        var channelTitle: String? = null
+        var secretQuery: String? = null
+
+        val dialog =
+            NewChatDialog(
+                context = context,
+                onStartChatByQuery = { directQuery = it },
+                onOpenSavedMessages = {},
+                onCreateGroup = { groupTitle = it },
+                onCreateChannel = { channelTitle = it },
+                onStartSecretChat = { secretQuery = it },
+            )
+        dialog.show()
+        val etInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input).editText
+
+        etInput.setText("  @direct  ")
+        dialog.findViewById<Button>(R.id.btn_start_direct_chat).performClick()
+        assertEquals("@direct", directQuery)
+        assertFalse(dialog.isShowing)
+
+        dialog.show()
+        etInput.setText("  Group Name  ")
+        dialog.findViewById<Button>(R.id.btn_create_group).performClick()
+        assertEquals("Group Name", groupTitle)
+        assertFalse(dialog.isShowing)
+
+        dialog.show()
+        etInput.setText("  Channel Name  ")
+        dialog.findViewById<Button>(R.id.btn_create_channel).performClick()
+        assertEquals("Channel Name", channelTitle)
+        assertFalse(dialog.isShowing)
+
+        dialog.show()
+        etInput.setText("  +15551234567  ")
+        dialog.findViewById<Button>(R.id.btn_start_secret_chat).performClick()
+        assertEquals("+15551234567", secretQuery)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testSavedMessagesButtonProceedsWithBlankInput() {
+        var openSavedCalled = false
+        val dialog =
+            NewChatDialog(
+                context = context,
+                onStartChatByQuery = {},
+                onOpenSavedMessages = { openSavedCalled = true },
+                onCreateGroup = {},
+                onCreateChannel = {},
+            )
+        dialog.show()
+
+        val etInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input).editText
+        etInput.setText("")
+
+        dialog.findViewById<Button>(R.id.btn_open_saved_messages).performClick()
+        assertTrue("Saved messages should open even when input is blank", openSavedCalled)
+        assertFalse("Dialog should dismiss after opening Saved Messages", dialog.isShowing)
     }
 
     @Test
