@@ -3398,6 +3398,7 @@ class TelegramManager(
         chatId: Long,
         name: String,
         iconEmoji: String = "💬",
+        iconColour: Int = 0x6FB9F0,
         onResult: (ForumTopicModel?, String?) -> Unit,
     ) {
         if (tdClient == null) {
@@ -3411,7 +3412,7 @@ class TelegramManager(
                         TdApi.CreateForumTopic().apply {
                             this.chatId = chatId
                             this.name = name.trim()
-                            this.icon = TdApi.ForumTopicIcon(0x6FB9F0, 0L)
+                            this.icon = TdApi.ForumTopicIcon(iconColour, 0L)
                         },
                     ) as TdApi.ForumTopicInfo
                 val topic = ForumTopicModel(info.forumTopicId.toLong(), info.name, 0, iconEmoji)

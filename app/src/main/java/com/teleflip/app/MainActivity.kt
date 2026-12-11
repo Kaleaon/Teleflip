@@ -96,6 +96,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
+import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -5505,8 +5506,43 @@ class MainActivity : AppCompatActivity() {
             }
             options.add(
                 MenuOption(options.size + 1, "➕ Create New Topic Thread") {
-                    val draftTitle = etComposeInput?.text?.toString()?.trim().orEmpty().ifBlank { "Discussion #${topics.size}" }
-                    telegramManager.createForumTopic(chat.id, draftTitle) { created, error ->
+                    promptNewForumTopicName(chat)
+                },
+            )
+            OptionsMenuDialog(this, "🧵 Forum Topics (${chat.title})", options).show()
+        }
+    }
+
+    /**
+     * Create-topic flow (slice 5): type a name on the keypad,
+     * pick an icon colour, then create. The old row silently
+     * used the compose draft or invented "Discussion #N".
+     */
+    private fun promptNewForumTopicName(chat: ChatModel) {
+        com.teleflip.app.ui.KeypadTextDialog(
+            this,
+            "Name for the new topic",
+            submitLabel = "Next",
+        ) { typed ->
+            val error = ForumTopicCreatePolicy.nameError(typed)
+            if (error != null) {
+                showToast(error, true)
+                promptNewForumTopicName(chat)
+            } else {
+                showForumTopicColourMenu(chat, ForumTopicCreatePolicy.normalizeName(typed))
+            }
+        }.show()
+    }
+
+    private fun showForumTopicColourMenu(
+        chat: ChatModel,
+        name: String,
+    ) {
+        val options =
+            ForumTopicCreatePolicy.iconColours.mapIndexed { idx, choice ->
+                MenuOption(idx + 1, choice.label) {
+                    showToast(ForumTopicCreatePolicy.creatingLabel(name))
+                    telegramManager.createForumTopic(chat.id, name, iconColour = choice.colour) { created, error ->
                         if (created == null) {
                             showToast(error ?: "Could not create topic", isError = true)
                             return@createForumTopic
@@ -5516,10 +5552,9 @@ class MainActivity : AppCompatActivity() {
                         val updatedChat = chat.copy(isForum = true, activeTopicId = created.topicId, activeTopicName = created.name)
                         openConversation(updatedChat)
                     }
-                },
-            )
-            OptionsMenuDialog(this, "🧵 Forum Topics (${chat.title})", options).show()
-        }
+                }
+            }
+        OptionsMenuDialog(this, ForumTopicCreatePolicy.colourMenuTitle(name), options).show()
     }
 
     /** Pin/unpin submenu: one row per topic, then back to the list. */
