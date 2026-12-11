@@ -97,6 +97,7 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicCreatePolicy
+import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -5479,7 +5480,10 @@ class MainActivity : AppCompatActivity() {
             // One row per topic (slice 4): pin/unpin used to sit
             // between every pair of topics, doubling the D-pad
             // travel; it now lives in its own submenu below.
-            topics.forEach { topic ->
+            // A hidden General topic is not an openable row
+            // (slice 5b); its show/hide row sits below instead.
+            val visibleTopics = ForumTopicGatePolicy.visibleTopics(topics)
+            visibleTopics.forEach { topic ->
                 options.add(
                     MenuOption(
                         options.size + 1,
@@ -5497,10 +5501,30 @@ class MainActivity : AppCompatActivity() {
                     },
                 )
             }
-            if (topics.isNotEmpty()) {
+            if (visibleTopics.isNotEmpty()) {
                 options.add(
                     MenuOption(options.size + 1, ForumTopicRecallPolicy.pinMenuLabel()) {
-                        showForumTopicPinMenu(chat, topics)
+                        showForumTopicPinMenu(chat, visibleTopics)
+                    },
+                )
+            }
+            ForumTopicGatePolicy.generalTopic(topics)?.let { general ->
+                options.add(
+                    MenuOption(
+                        options.size + 1,
+                        ForumTopicGatePolicy.generalHideToggleLabel(general),
+                    ) {
+                        telegramManager.setGeneralTopicHidden(
+                            chat.id,
+                            hidden = !general.isHidden,
+                        ) { nowHidden, errorMsg ->
+                            if (errorMsg != null) {
+                                showToast(errorMsg, isError = true)
+                            } else {
+                                showToast(ForumTopicGatePolicy.generalHiddenToast(nowHidden))
+                                showForumTopicsMenu(chat)
+                            }
+                        }
                     },
                 )
             }
