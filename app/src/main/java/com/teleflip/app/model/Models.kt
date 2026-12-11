@@ -126,6 +126,10 @@ data class MessageModel(
     // (0 expires = sharing ended); both 0 for a static pin.
     val livePeriodSeconds: Int = 0,
     val liveExpiresInSeconds: Int = 0,
+    // Venue (C9): named place pinned at latitude/longitude;
+    // both blank for a plain pin or live share.
+    val venueTitle: String = "",
+    val venueAddress: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
     val replyToMessageId: Long = 0L,

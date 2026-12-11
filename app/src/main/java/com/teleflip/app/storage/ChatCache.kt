@@ -196,6 +196,8 @@ data class CachedMessage(
     val effectId: Long = 0L,
     val effectEmoji: String = "",
     val effectIsPremium: Boolean = false,
+    val venueTitle: String = "",
+    val venueAddress: String = "",
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -241,6 +243,8 @@ data class CachedMessage(
             effectId = effectId,
             effectEmoji = effectEmoji,
             effectIsPremium = effectIsPremium,
+            venueTitle = venueTitle,
+            venueAddress = venueAddress,
         )
 
     companion object {
@@ -288,6 +292,8 @@ data class CachedMessage(
                 effectId = model.effectId,
                 effectEmoji = model.effectEmoji,
                 effectIsPremium = model.effectIsPremium,
+                venueTitle = model.venueTitle,
+                venueAddress = model.venueAddress,
             )
     }
 }
@@ -750,6 +756,8 @@ object ChatCacheCodec {
         w.longField("effectId", message.effectId)
         w.stringField("effectEmoji", message.effectEmoji)
         w.booleanField("effectIsPremium", message.effectIsPremium)
+        w.stringField("venueTitle", message.venueTitle)
+        w.stringField("venueAddress", message.venueAddress)
         return w.build()
     }
 
@@ -810,6 +818,8 @@ object ChatCacheCodec {
             effectId = fieldLong(fields, "effectId", 0L),
             effectEmoji = fieldString(fields, "effectEmoji", ""),
             effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
+            venueTitle = fieldString(fields, "venueTitle", ""),
+            venueAddress = fieldString(fields, "venueAddress", ""),
         )
     }
 }

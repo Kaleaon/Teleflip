@@ -56,6 +56,7 @@ import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.UserProfileModel
+import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.WallpaperKind
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.notifications.NotificationHelper
@@ -4792,6 +4793,48 @@ class TelegramManager(
     }
 
     /**
+     * C9: send a named venue at the given position. The name and
+     * address are hand-entered (no places database on the phone),
+     * so provider/id/type stay empty; [VenuePolicy] refuses a
+     * blank name or a missing position before anything is sent.
+     */
+    fun sendVenue(
+        chatId: Long,
+        latitude: Double,
+        longitude: Double,
+        accuracy: Float,
+        title: String,
+        address: String,
+    ) {
+        val error = VenuePolicy.sendError(title, latitude, longitude)
+        if (error != null) {
+            reportOperationError(error)
+            return
+        }
+        try {
+            val venue =
+                TdApi.Venue(
+                    TdApi.Location(latitude, longitude, accuracy.toDouble()),
+                    VenuePolicy.cleanTitle(title),
+                    VenuePolicy.cleanAddress(address),
+                    "",
+                    "",
+                    "",
+                )
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = TdApi.InputMessageVenue(venue)
+                    this.options = createSendOptions(false, null)
+                }
+            dispatchMessage(sendReq)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send venue via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not send venue")
+        }
+    }
+
+    /**
      * B3 step 2: start sharing live location for [livePeriodSeconds].
      * TDLib then reports the share through
      * UpdateActiveLiveLocationMessages; the position only moves when
@@ -9013,6 +9056,8 @@ class TelegramManager(
                 longitude = extractLongitude(msg.content),
                 livePeriodSeconds = (msg.content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
                 liveExpiresInSeconds = (msg.content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
+                venueTitle = (msg.content as? TdApi.MessageVenue)?.venue?.title ?: "",
+                venueAddress = (msg.content as? TdApi.MessageVenue)?.venue?.address ?: "",
                 pollQuestion = pollData.question,
                 pollOptions = pollData.options,
                 pollIsAnonymous = pollData.isAnonymous,
@@ -9702,6 +9747,13 @@ class TelegramManager(
         when (content) {
             is TdApi.MessageLocation ->
                 model.copy(latitude = extractLatitude(content), longitude = extractLongitude(content))
+            is TdApi.MessageVenue ->
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    venueTitle = content.venue?.title ?: model.venueTitle,
+                    venueAddress = content.venue?.address ?: model.venueAddress,
+                )
             is TdApi.MessageLiveLocation ->
                 model.copy(
                     latitude = extractLatitude(content),
@@ -9717,6 +9769,7 @@ class TelegramManager(
     private fun extractLatitude(content: TdApi.MessageContent?): Double =
         when (content) {
             is TdApi.MessageLocation -> content.location?.latitude ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.latitude ?: 0.0
             is TdApi.MessageLiveLocation -> content.location?.location?.latitude ?: 0.0
             else -> 0.0
         }
@@ -9724,6 +9777,7 @@ class TelegramManager(
     private fun extractLongitude(content: TdApi.MessageContent?): Double =
         when (content) {
             is TdApi.MessageLocation -> content.location?.longitude ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.longitude ?: 0.0
             is TdApi.MessageLiveLocation -> content.location?.location?.longitude ?: 0.0
             else -> 0.0
         }
@@ -9734,7 +9788,10 @@ class TelegramManager(
             TdApi.MessageContact.CONSTRUCTOR -> MediaType.CONTACT
             TdApi.MessageVoiceNote.CONSTRUCTOR -> MediaType.VOICE
             TdApi.MessageAudio.CONSTRUCTOR -> MediaType.AUDIO
-            TdApi.MessageLocation.CONSTRUCTOR, TdApi.MessageLiveLocation.CONSTRUCTOR -> MediaType.LOCATION
+            TdApi.MessageLocation.CONSTRUCTOR,
+            TdApi.MessageLiveLocation.CONSTRUCTOR,
+            TdApi.MessageVenue.CONSTRUCTOR,
+            -> MediaType.LOCATION
             TdApi.MessagePhoto.CONSTRUCTOR -> MediaType.PHOTO
             TdApi.MessageDocument.CONSTRUCTOR -> MediaType.DOCUMENT
             TdApi.MessageSticker.CONSTRUCTOR -> MediaType.STICKER
@@ -9757,6 +9814,10 @@ class TelegramManager(
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
             TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
+            TdApi.MessageVenue.CONSTRUCTOR -> {
+                val venue = (content as TdApi.MessageVenue).venue
+                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "")
+            }
             TdApi.MessageLiveLocation.CONSTRUCTOR ->
                 if ((content as TdApi.MessageLiveLocation).expiresIn > 0) {
                     "📍 [Live location]"

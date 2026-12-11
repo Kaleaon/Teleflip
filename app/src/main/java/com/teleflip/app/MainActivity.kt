@@ -4526,6 +4526,11 @@ class MainActivity : AppCompatActivity() {
                 fetchAndSendLocation(chat, livePeriodSeconds = 0)
             },
         )
+        options.add(
+            MenuOption(nextId++, "Send a venue here...") {
+                sendVenueFlow(chat)
+            },
+        )
         LiveLocationSharePolicy.DURATIONS_SECONDS.forEach { duration ->
             options.add(
                 MenuOption(nextId++, LiveLocationSharePolicy.menuLabel(duration)) {
@@ -4534,6 +4539,43 @@ class MainActivity : AppCompatActivity() {
             )
         }
         OptionsMenuDialog(this, "Send location", options).show()
+    }
+
+    /**
+     * C9: name the place, optionally give its address, then send
+     * it as a venue pinned at the phone's current position. Both
+     * entries are T9 KeypadTextDialogs; Back at either step sends
+     * nothing.
+     */
+    private fun sendVenueFlow(chat: ChatModel) {
+        com.teleflip.app.ui.KeypadTextDialog(this, "Place name") { title ->
+            if (title.isBlank()) {
+                showToast("Give the place a name first", true)
+            } else {
+                com.teleflip.app.ui.KeypadTextDialog(
+                    this,
+                    "Address (empty is OK)",
+                ) { address ->
+                    showToast("Acquiring GPS position from hardware...")
+                    locationHelper.fetchCurrentLocation(
+                        onSuccess = { locInfo ->
+                            telegramManager.sendVenue(
+                                chat.id,
+                                locInfo.latitude,
+                                locInfo.longitude,
+                                locInfo.accuracyMeters,
+                                title,
+                                address,
+                            )
+                            showToast("Sending venue…")
+                        },
+                        onError = { errMsg ->
+                            showToast(errMsg, true)
+                        },
+                    )
+                }.show()
+            }
+        }.show()
     }
 
     private fun fetchAndSendLocation(

@@ -145,7 +145,15 @@ object ChatExportEngine {
         var attachmentType: String? = null
         var attachmentDetails: String? = null
 
+        val place = placeExport(msg.content)
+        if (place != null) {
+            text = place.first
+            attachmentType = place.second
+            attachmentDetails = place.third
+        }
+
         when (val content = msg.content) {
+            is TdApi.MessageLocation, is TdApi.MessageVenue, is TdApi.MessageLiveLocation -> Unit
             is TdApi.MessageText -> {
                 text = content.text.text
             }
@@ -191,17 +199,6 @@ object ChatExportEngine {
                 attachmentType = "Poll"
                 attachmentDetails = "${content.poll?.options?.size ?: 0} options"
             }
-            is TdApi.MessageLocation -> {
-                attachmentType = "Location"
-                attachmentDetails = "Lat: ${content.location?.latitude ?: 0.0}, Lon: ${content.location?.longitude ?: 0.0}"
-            }
-            is TdApi.MessageLiveLocation -> {
-                attachmentType = "Live Location"
-                val live = content.location
-                attachmentDetails =
-                    "Lat: ${live?.location?.latitude ?: 0.0}, Lon: ${live?.location?.longitude ?: 0.0}, " +
-                    "livePeriod: ${live?.livePeriod ?: 0}s, expiresIn: ${content.expiresIn}s"
-            }
             is TdApi.MessageCall -> {
                 attachmentType = "Call"
                 attachmentDetails = "${content.duration}s"
@@ -230,6 +227,37 @@ object ChatExportEngine {
             isOutbound = msg.isOutgoing,
         )
     }
+
+    /** Text/type/details for pin, venue (C9) and live-location exports. */
+    private fun placeExport(content: TdApi.MessageContent?): Triple<String, String, String>? =
+        when (content) {
+            is TdApi.MessageLocation ->
+                Triple(
+                    "",
+                    "Location",
+                    "Lat: ${content.location?.latitude ?: 0.0}, Lon: ${content.location?.longitude ?: 0.0}",
+                )
+            is TdApi.MessageVenue -> {
+                val venue = content.venue
+                Triple(
+                    listOfNotNull(venue?.title, venue?.address)
+                        .filter { it.isNotBlank() }
+                        .joinToString(", "),
+                    "Venue",
+                    "Lat: ${venue?.location?.latitude ?: 0.0}, Lon: ${venue?.location?.longitude ?: 0.0}",
+                )
+            }
+            is TdApi.MessageLiveLocation -> {
+                val live = content.location
+                Triple(
+                    "",
+                    "Live Location",
+                    "Lat: ${live?.location?.latitude ?: 0.0}, Lon: ${live?.location?.longitude ?: 0.0}, " +
+                        "livePeriod: ${live?.livePeriod ?: 0}s, expiresIn: ${content.expiresIn}s",
+                )
+            }
+            else -> null
+        }
 
     /**
      * MAN-02: writes one export file — through MediaStore on Android

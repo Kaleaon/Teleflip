@@ -29,6 +29,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.DownloadProgress
 import com.teleflip.app.telegram.DownloadProgressFormatter
@@ -507,12 +508,21 @@ class MessageAdapter(
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
                     tvMedia.text =
-                        LiveLocationLabel.format(
-                            message.latitude,
-                            message.longitude,
-                            message.livePeriodSeconds,
-                            message.liveExpiresInSeconds,
-                        )
+                        if (message.venueTitle.isNotBlank() || message.venueAddress.isNotBlank()) {
+                            VenuePolicy.rowLabel(
+                                message.venueTitle,
+                                message.venueAddress,
+                                message.latitude,
+                                message.longitude,
+                            )
+                        } else {
+                            LiveLocationLabel.format(
+                                message.latitude,
+                                message.longitude,
+                                message.livePeriodSeconds,
+                                message.liveExpiresInSeconds,
+                            )
+                        }
                 }
                 MediaType.PHOTO -> {
                     ViewCompat.setStateDescription(tvMedia, null)
