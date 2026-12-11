@@ -96,10 +96,6 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
-import com.teleflip.app.model.GiveawayBoostPolicy
-import com.teleflip.app.model.GiveawayLaunchPolicy
-import com.teleflip.app.model.InviteLinkPolicy
-import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -153,6 +149,7 @@ import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.GroupAdminDialogs
 import com.teleflip.app.ui.GroupAdminHost
 import com.teleflip.app.ui.ImageBrowserDialog
+import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.McpImageDescriptionDialog
@@ -172,6 +169,7 @@ import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
@@ -522,7 +520,9 @@ class MainActivity : AppCompatActivity() {
 
                     override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
 
-                    override fun showReportChat(chat: ChatModel) = showReportChatMenu(chat, longArrayOf())
+                    override fun showReportChat(chat: ChatModel) {
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf())
+                    }
                 },
             menus =
                 AttachMenuMenus(
@@ -602,15 +602,25 @@ class MainActivity : AppCompatActivity() {
             commitInputEngines = { commitActiveInputEngines() },
             host =
                 object : GroupAdminHost {
-                    override fun showAddMember(chat: ChatModel) = showAddMemberToGroupMenu(chat)
+                    override fun showAddMember(chat: ChatModel) {
+                        inviteJoinDialogs.showAddMemberToGroupMenu(chat)
+                    }
 
-                    override fun showInviteLinks(chat: ChatModel) = showInviteLinksMenu(chat)
+                    override fun showInviteLinks(chat: ChatModel) {
+                        inviteJoinDialogs.showInviteLinksMenu(chat)
+                    }
 
-                    override fun showJoinRequests(chat: ChatModel) = showJoinRequestsMenu(chat)
+                    override fun showJoinRequests(chat: ChatModel) {
+                        inviteJoinDialogs.showJoinRequestsMenu(chat)
+                    }
 
-                    override fun showChatStatistics(chat: ChatModel) = showChatStatisticsMenu(chat)
+                    override fun showChatStatistics(chat: ChatModel) {
+                        reportStatsDialogs.showChatStatisticsMenu(chat)
+                    }
 
-                    override fun showChatBoost(chat: ChatModel) = showChatBoostMenu(chat)
+                    override fun showChatBoost(chat: ChatModel) {
+                        reportStatsDialogs.showChatBoostMenu(chat)
+                    }
 
                     override fun openConversation(chat: ChatModel) {
                         this@MainActivity.openConversation(chat)
@@ -658,6 +668,30 @@ class MainActivity : AppCompatActivity() {
                         if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 10: invite-links / join-requests / add-member
+    // menus, extracted into ui/InviteJoinDialogs (same lazy-holder
+    // pattern).
+    private val inviteJoinDialogs by lazy {
+        InviteJoinDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+        )
+    }
+
+    // CODE-01 slice 11: report / statistics / boost-giveaway /
+    // premium-stars menus, extracted into ui/ReportStatsDialogs
+    // (same lazy-holder pattern).
+    private val reportStatsDialogs by lazy {
+        ReportStatsDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
         )
     }
 
@@ -2732,7 +2766,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
-                showPremiumStarsMenu()
+                reportStatsDialogs.showPremiumStarsMenu()
             },
         )
         options.add(
@@ -5644,516 +5678,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** C3: own invite links, create, copy, revoke — D-pad menus. */
-    private fun showInviteLinksMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadInviteLinks(chat.id) { links, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadInviteLinks
-            }
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Create Invite Link...") {
-                    com.teleflip.app.ui.KeypadTextDialog(
-                        this,
-                        "Link name (optional, empty is fine)",
-                    ) { value ->
-                        telegramManager.createInviteLink(chat.id, value) { info, err ->
-                            if (info != null) {
-                                copyInviteLink(info.link)
-                                showToast("Invite link created and copied")
-                                showInviteLinkActionsMenu(chat, info)
-                            } else {
-                                showToast(err ?: "Could not create invite link", true)
-                            }
-                        }
-                    }.show()
-                },
-            )
-            links.forEachIndexed { idx, info ->
-                options.add(
-                    MenuOption(
-                        idx + 2,
-                        "🔗 ${InviteLinkPolicy.linkLabel(info)}",
-                    ) {
-                        showInviteLinkActionsMenu(chat, info)
-                    },
-                )
-            }
-            OptionsMenuDialog(
-                this,
-                "🔗 Invite Links (${links.size})",
-                options,
-            ).show()
-        }
-    }
-
-    private fun showInviteLinkActionsMenu(
-        chat: ChatModel,
-        info: InviteLinkPolicy.InviteLinkInfo,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "📋 Copy Link") {
-                    copyInviteLink(info.link)
-                    showToast("Invite link copied: ${info.link}")
-                },
-                MenuOption(2, "⛔ Revoke Link...") {
-                    showRevokeInviteLinkMenu(chat, info)
-                },
-                MenuOption(3, "Back to Invite Links") {
-                    showInviteLinksMenu(chat)
-                },
-            )
-        OptionsMenuDialog(
-            this,
-            InviteLinkPolicy.linkLabel(info),
-            options,
-        ).show()
-    }
-
-    private fun showRevokeInviteLinkMenu(
-        chat: ChatModel,
-        info: InviteLinkPolicy.InviteLinkInfo,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "⛔ Revoke this link") {
-                    telegramManager.revokeInviteLink(chat.id, info.link) { ok, err ->
-                        val message =
-                            if (ok) {
-                                "Invite link revoked"
-                            } else {
-                                err ?: "Could not revoke invite link"
-                            }
-                        showToast(message, isError = !ok)
-                        if (ok) showInviteLinksMenu(chat)
-                    }
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            InviteLinkPolicy.revokeConfirmTitle(info),
-            options,
-        ).show()
-    }
-
-    /** C5: walk Telegram's report steps with D-pad menus. */
-    private fun showReportChatMenu(
-        chat: ChatModel,
-        messageIds: LongArray,
-    ) {
-        commitActiveInputEngines()
-        val options =
-            listOf(
-                MenuOption(1, "🚩 Start report") {
-                    submitReportStep(chat, ByteArray(0), messageIds, "", 0)
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            ReportChatPolicy.startTitle(chat.title, messageIds.isNotEmpty()),
-            options,
-        ).show()
-    }
-
-    private fun submitReportStep(
-        chat: ChatModel,
-        optionId: ByteArray,
-        messageIds: LongArray,
-        text: String,
-        stepCount: Int,
-    ) {
-        if (stepCount > ReportChatPolicy.MAX_STEPS) {
-            showToast(ReportChatPolicy.TOO_MANY_STEPS_MESSAGE, isError = true)
-            return
-        }
-        telegramManager.reportChat(chat.id, optionId, messageIds, text) { step, error ->
-            when {
-                error != null -> showToast(error, isError = true)
-                step == null ->
-                    showToast("Could not report this chat", isError = true)
-                step is ReportChatPolicy.Step.Done ->
-                    showToast(ReportChatPolicy.doneMessage(chat.title))
-                step is ReportChatPolicy.Step.ChooseOption ->
-                    showReportOptionsMenu(chat, step, messageIds, stepCount)
-                step is ReportChatPolicy.Step.EnterText ->
-                    showReportTextDialog(chat, step, messageIds, stepCount)
-                step is ReportChatPolicy.Step.MessagesRequired ->
-                    showToast(
-                        ReportChatPolicy.MESSAGES_REQUIRED_MESSAGE,
-                        isError = true,
-                    )
-            }
-        }
-    }
-
-    private fun showReportOptionsMenu(
-        chat: ChatModel,
-        step: ReportChatPolicy.Step.ChooseOption,
-        messageIds: LongArray,
-        stepCount: Int,
-    ) {
-        if (step.options.isEmpty()) {
-            showToast("Telegram offered no report options", isError = true)
-            return
-        }
-        val options =
-            step.options.mapIndexed { idx, option ->
-                MenuOption(idx + 1, ReportChatPolicy.optionLabel(option)) {
-                    submitReportStep(
-                        chat,
-                        option.id,
-                        messageIds,
-                        "",
-                        stepCount + 1,
-                    )
-                }
-            }
-        OptionsMenuDialog(
-            this,
-            ReportChatPolicy.optionTitle(step.title),
-            options,
-        ).show()
-    }
-
-    private fun showReportTextDialog(
-        chat: ChatModel,
-        step: ReportChatPolicy.Step.EnterText,
-        messageIds: LongArray,
-        stepCount: Int,
-    ) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            ReportChatPolicy.textPrompt(step.isOptional),
-        ) { value ->
-            val refusal = ReportChatPolicy.textRefusal(value, step.isOptional)
-            if (refusal != null) {
-                showToast(refusal, isError = true)
-            } else {
-                submitReportStep(
-                    chat,
-                    step.optionId,
-                    messageIds,
-                    value.trim(),
-                    stepCount + 1,
-                )
-            }
-        }
-    }
-
-    /** C4: pending join requests, approve/decline — D-pad menus. */
-    private fun showJoinRequestsMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadJoinRequests(chat.id) { requests, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadJoinRequests
-            }
-            if (requests.isEmpty()) {
-                showToast("No join requests waiting for ${chat.title}")
-                return@loadJoinRequests
-            }
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "✅ Approve All (${requests.size})...") {
-                    showProcessAllJoinRequestsMenu(chat, requests.size, true)
-                },
-            )
-            options.add(
-                MenuOption(2, "⛔ Decline All (${requests.size})...") {
-                    showProcessAllJoinRequestsMenu(chat, requests.size, false)
-                },
-            )
-            requests.forEachIndexed { idx, info ->
-                options.add(
-                    MenuOption(
-                        idx + 3,
-                        "🙋 ${JoinRequestPolicy.requestLabel(info)}",
-                    ) {
-                        showJoinRequestActionsMenu(chat, info)
-                    },
-                )
-            }
-            OptionsMenuDialog(
-                this,
-                "🙋 Join Requests (${requests.size})",
-                options,
-            ).show()
-        }
-    }
-
-    /** C6: group/channel statistics as D-pad menu rows. */
-    private fun showChatStatisticsMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadChatStatistics(chat.id) { lines, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadChatStatistics
-            }
-            if (lines.isEmpty()) {
-                showToast("No statistics for ${chat.title} yet")
-                return@loadChatStatistics
-            }
-            val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
-                }
-            OptionsMenuDialog(
-                this,
-                "📊 Statistics: ${chat.title}",
-                options,
-            ).show()
-        }
-    }
-
-    /**
-     * C13/D3: boost level and prepaid giveaways as D-pad
-     * rows, with a launch row for each prepaid giveaway.
-     */
-    private fun showChatBoostMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadChatBoostStatus(chat.id) { lines, prepaid, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadChatBoostStatus
-            }
-            if (lines.isEmpty()) {
-                showToast("No boost info for ${chat.title} yet")
-                return@loadChatBoostStatus
-            }
-            val options = mutableListOf<MenuOption>()
-            lines.forEach { line ->
-                options.add(MenuOption(options.size + 1, line) {})
-            }
-            prepaid.filter { it.id != 0L }.forEach { giveaway ->
-                options.add(
-                    MenuOption(
-                        options.size + 1,
-                        GiveawayLaunchPolicy.launchLabel(giveaway),
-                    ) {
-                        showGiveawayLaunchMenu(chat, giveaway)
-                    },
-                )
-            }
-            OptionsMenuDialog(
-                this,
-                "🚀 Boosts & Giveaways: ${chat.title}",
-                options,
-            ).show()
-        }
-    }
-
-    /** D3: pick how long the giveaway runs before winners. */
-    private fun showGiveawayLaunchMenu(
-        chat: ChatModel,
-        prepaid: GiveawayBoostPolicy.Prepaid,
-    ) {
-        val options =
-            GiveawayLaunchPolicy.durationDays.mapIndexed { idx, days ->
-                MenuOption(
-                    idx + 1,
-                    GiveawayLaunchPolicy.durationLabel(days),
-                ) {
-                    showGiveawayLaunchConfirm(chat, prepaid, days)
-                }
-            }
-        OptionsMenuDialog(
-            this,
-            GiveawayLaunchPolicy.launchLabel(prepaid),
-            options,
-        ).show()
-    }
-
-    /** D3: plain-words confirm before anything launches. */
-    private fun showGiveawayLaunchConfirm(
-        chat: ChatModel,
-        prepaid: GiveawayBoostPolicy.Prepaid,
-        days: Int,
-    ) {
-        val options =
-            listOf(
-                MenuOption(
-                    1,
-                    GiveawayLaunchPolicy.confirmLabel(prepaid, days),
-                ) {},
-                MenuOption(2, "✅ Launch giveaway") {
-                    val date =
-                        GiveawayLaunchPolicy.selectionDate(
-                            System.currentTimeMillis() / 1000,
-                            days,
-                        )
-                    telegramManager.launchPrepaidGiveaway(
-                        chat.id,
-                        prepaid,
-                        date,
-                    ) { ok, error ->
-                        if (ok) {
-                            showToast("Giveaway launched in ${chat.title}")
-                            showChatBoostMenu(chat)
-                        } else {
-                            showToast(
-                                error ?: "Could not launch giveaway",
-                                isError = true,
-                            )
-                        }
-                    }
-                },
-                MenuOption(3, "✖ Cancel") {},
-            )
-        OptionsMenuDialog(this, "🎁 Launch giveaway?", options).show()
-    }
-
-    /** C11: Premium, Stars balance and gifts as D-pad rows. */
-    private fun showPremiumStarsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadPremiumStars { lines, error ->
-            if (error != null) {
-                showToast(error, isError = true)
-                return@loadPremiumStars
-            }
-            if (lines.isEmpty()) {
-                showToast("Nothing to show yet")
-                return@loadPremiumStars
-            }
-            val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
-                }
-            OptionsMenuDialog(
-                this,
-                "💎 Premium, Stars & Gifts",
-                options,
-            ).show()
-        }
-    }
-
-    private fun showJoinRequestActionsMenu(
-        chat: ChatModel,
-        info: JoinRequestPolicy.RequestInfo,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "✅ Approve...") {
-                    showProcessJoinRequestMenu(chat, info, true)
-                },
-                MenuOption(2, "⛔ Decline...") {
-                    showProcessJoinRequestMenu(chat, info, false)
-                },
-                MenuOption(3, "Back to Join Requests") {
-                    showJoinRequestsMenu(chat)
-                },
-            )
-        OptionsMenuDialog(
-            this,
-            JoinRequestPolicy.requestLabel(info),
-            options,
-        ).show()
-    }
-
-    private fun showProcessJoinRequestMenu(
-        chat: ChatModel,
-        info: JoinRequestPolicy.RequestInfo,
-        approve: Boolean,
-    ) {
-        val title =
-            if (approve) {
-                JoinRequestPolicy.approveConfirmTitle(info, chat.title)
-            } else {
-                JoinRequestPolicy.declineConfirmTitle(info, chat.title)
-            }
-        val action = if (approve) "✅ Approve" else "⛔ Decline"
-        val options =
-            listOf(
-                MenuOption(1, action) {
-                    telegramManager.processJoinRequest(
-                        chat.id,
-                        info.userId,
-                        approve,
-                    ) { ok, err ->
-                        val name = JoinRequestPolicy.displayName(info)
-                        val message =
-                            when {
-                                ok && approve -> "$name approved"
-                                ok -> "$name declined"
-                                else -> err ?: "Could not handle join request"
-                            }
-                        showToast(message, isError = !ok)
-                        if (ok) showJoinRequestsMenu(chat)
-                    }
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(this, title, options).show()
-    }
-
-    private fun showProcessAllJoinRequestsMenu(
-        chat: ChatModel,
-        count: Int,
-        approve: Boolean,
-    ) {
-        val action = if (approve) "✅ Approve all" else "⛔ Decline all"
-        val options =
-            listOf(
-                MenuOption(1, action) {
-                    telegramManager.processAllJoinRequests(
-                        chat.id,
-                        approve,
-                    ) { ok, err ->
-                        val message =
-                            when {
-                                ok && approve -> "All join requests approved"
-                                ok -> "All join requests declined"
-                                else -> err ?: "Could not handle join requests"
-                            }
-                        showToast(message, isError = !ok)
-                        if (ok) showJoinRequestsMenu(chat)
-                    }
-                },
-                MenuOption(2, "Cancel") {},
-            )
-        OptionsMenuDialog(
-            this,
-            JoinRequestPolicy.processAllConfirmTitle(count, approve, chat.title),
-            options,
-        ).show()
-    }
-
-    private fun copyInviteLink(link: String) {
-        val clipboard =
-            getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Invite Link", link))
-    }
-
-    private fun showAddMemberToGroupMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                options.add(
-                    MenuOption(idx + 1, "👤 Add $name") {
-                        telegramManager.addChatMember(chat.id, contact.userId) { success, err ->
-                            if (success) {
-                                showToast("Added $name to ${chat.title}")
-                            } else {
-                                showToast("Could not add member: ${err ?: "Failed"}", isError = true)
-                            }
-                        }
-                    },
-                )
-            }
-            if (options.isEmpty()) {
-                showToast("No Telegram contacts found")
-            } else {
-                OptionsMenuDialog(this, "➕ Add Member to ${chat.title}", options).show()
-            }
-        }
-    }
-
     /**
      * Jump-to-date (parity queue B7): preset rows plus a numeric
      * YYYYMMDD entry, all D-pad driven. The manager resolves the
@@ -7203,7 +6727,7 @@ class MainActivity : AppCompatActivity() {
                 MenuOption(options.size + 1, ReportChatPolicy.messageMenuLabel()) {
                     val chat = activeChat
                     if (chat != null && chat.id == msg.chatId) {
-                        showReportChatMenu(chat, longArrayOf(msg.id))
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf(msg.id))
                     }
                 },
             )
