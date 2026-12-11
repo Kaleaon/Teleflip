@@ -94,8 +94,6 @@ import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
-import com.teleflip.app.model.ForumTopicCreatePolicy
-import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -147,6 +145,8 @@ import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.EditProfileDialog
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
+import com.teleflip.app.ui.ForumTopicDialogs
+import com.teleflip.app.ui.ForumTopicHost
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.KeypadReferenceDialog
@@ -397,6 +397,31 @@ class MainActivity : AppCompatActivity() {
 
                     override fun launchVideoPicker() {
                         videoPickerLauncher.launch(pickerIntent("video/*"))
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 5: forum-topic menus (topic list, create
+    // name/colour flow, pin submenu), extracted into
+    // ui/ForumTopicDialogs (same lazy-holder pattern). Opening a
+    // conversation stays here behind the ForumTopicHost seam.
+    private val forumTopicDialogs by lazy {
+        ForumTopicDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : ForumTopicHost {
+                    override fun openConversation(
+                        chat: ChatModel,
+                        forceConversation: Boolean,
+                    ) {
+                        this@MainActivity.openConversation(
+                            chat,
+                            forceConversation = forceConversation,
+                        )
                     }
                 },
         )
@@ -1176,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
                                 ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
                             ) {
                                 showChatListScreen()
-                                showForumTopicsMenu(chat)
+                                forumTopicDialogs.showForumTopicsMenu(chat)
                             } else {
                                 showChatListScreen()
                             }
@@ -3115,7 +3140,7 @@ class MainActivity : AppCompatActivity() {
                     remembered = ForumTopicMemory.remembered(this, chat.id),
                 )
             if (remembered == null) {
-                showForumTopicsMenu(chat)
+                forumTopicDialogs.showForumTopicsMenu(chat)
                 return
             }
             telegramManager.selectForumTopic(chat.id, remembered.topicId, remembered.name)
@@ -5370,7 +5395,7 @@ class MainActivity : AppCompatActivity() {
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(
                 MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
-                    showForumTopicsMenu(chat)
+                    forumTopicDialogs.showForumTopicsMenu(chat)
                 },
             )
             options.add(
@@ -5553,155 +5578,6 @@ class MainActivity : AppCompatActivity() {
         } else if (effectId != 0L) {
             showToast("Sending with message effect ✨")
         }
-    }
-
-    private fun showForumTopicsMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        telegramManager.loadForumTopics(chat.id) { rawTopics ->
-            val topics = ForumTopicNavPolicy.sortTopics(rawTopics)
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(options.size + 1, ForumTopicNavPolicy.allTopicsLabel(chat.activeTopicId)) {
-                    // All-topics clears the remembered topic, so the
-                    // next open shows this list again (slice 4).
-                    ForumTopicMemory.forget(this, chat.id)
-                    telegramManager.selectForumTopic(chat.id, ForumTopicNavPolicy.ALL_TOPICS_ID, "")
-                    openConversation(
-                        chat.copy(
-                            isForum = true,
-                            activeTopicId = ForumTopicNavPolicy.ALL_TOPICS_ID,
-                            activeTopicName = "",
-                        ),
-                        forceConversation = true,
-                    )
-                },
-            )
-            // One row per topic (slice 4): pin/unpin used to sit
-            // between every pair of topics, doubling the D-pad
-            // travel; it now lives in its own submenu below.
-            // A hidden General topic is not an openable row
-            // (slice 5b); its show/hide row sits below instead.
-            val visibleTopics = ForumTopicGatePolicy.visibleTopics(topics)
-            visibleTopics.forEach { topic ->
-                options.add(
-                    MenuOption(
-                        options.size + 1,
-                        ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId),
-                    ) {
-                        ForumTopicMemory.remember(this, chat.id, topic.topicId, topic.name)
-                        telegramManager.selectForumTopic(chat.id, topic.topicId, topic.name)
-                        val updatedChat =
-                            chat.copy(
-                                isForum = true,
-                                activeTopicId = topic.topicId,
-                                activeTopicName = if (topic.topicId == 0L) "" else topic.name,
-                            )
-                        openConversation(updatedChat)
-                    },
-                )
-            }
-            if (visibleTopics.isNotEmpty()) {
-                options.add(
-                    MenuOption(options.size + 1, ForumTopicRecallPolicy.pinMenuLabel()) {
-                        showForumTopicPinMenu(chat, visibleTopics)
-                    },
-                )
-            }
-            ForumTopicGatePolicy.generalTopic(topics)?.let { general ->
-                options.add(
-                    MenuOption(
-                        options.size + 1,
-                        ForumTopicGatePolicy.generalHideToggleLabel(general),
-                    ) {
-                        telegramManager.setGeneralTopicHidden(
-                            chat.id,
-                            hidden = !general.isHidden,
-                        ) { nowHidden, errorMsg ->
-                            if (errorMsg != null) {
-                                showToast(errorMsg, isError = true)
-                            } else {
-                                showToast(ForumTopicGatePolicy.generalHiddenToast(nowHidden))
-                                showForumTopicsMenu(chat)
-                            }
-                        }
-                    },
-                )
-            }
-            options.add(
-                MenuOption(options.size + 1, "➕ Create New Topic Thread") {
-                    promptNewForumTopicName(chat)
-                },
-            )
-            OptionsMenuDialog(this, "🧵 Forum Topics (${chat.title})", options).show()
-        }
-    }
-
-    /**
-     * Create-topic flow (slice 5): type a name on the keypad,
-     * pick an icon colour, then create. The old row silently
-     * used the compose draft or invented "Discussion #N".
-     */
-    private fun promptNewForumTopicName(chat: ChatModel) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            "Name for the new topic",
-            submitLabel = "Next",
-        ) { typed ->
-            val error = ForumTopicCreatePolicy.nameError(typed)
-            if (error != null) {
-                showToast(error, true)
-                promptNewForumTopicName(chat)
-            } else {
-                showForumTopicColourMenu(chat, ForumTopicCreatePolicy.normalizeName(typed))
-            }
-        }.show()
-    }
-
-    private fun showForumTopicColourMenu(
-        chat: ChatModel,
-        name: String,
-    ) {
-        val options =
-            ForumTopicCreatePolicy.iconColours.mapIndexed { idx, choice ->
-                MenuOption(idx + 1, choice.label) {
-                    showToast(ForumTopicCreatePolicy.creatingLabel(name))
-                    telegramManager.createForumTopic(chat.id, name, iconColour = choice.colour) { created, error ->
-                        if (created == null) {
-                            showToast(error ?: "Could not create topic", isError = true)
-                            return@createForumTopic
-                        }
-                        showToast("Created topic: ${created.name}")
-                        ForumTopicMemory.remember(this, chat.id, created.topicId, created.name)
-                        val updatedChat = chat.copy(isForum = true, activeTopicId = created.topicId, activeTopicName = created.name)
-                        openConversation(updatedChat)
-                    }
-                }
-            }
-        OptionsMenuDialog(this, ForumTopicCreatePolicy.colourMenuTitle(name), options).show()
-    }
-
-    /** Pin/unpin submenu: one row per topic, then back to the list. */
-    private fun showForumTopicPinMenu(
-        chat: ChatModel,
-        topics: List<com.teleflip.app.model.ForumTopicModel>,
-    ) {
-        val options = mutableListOf<MenuOption>()
-        topics.forEach { topic ->
-            options.add(
-                MenuOption(options.size + 1, ForumTopicRecallPolicy.pinToggleLabel(topic)) {
-                    telegramManager.toggleForumTopicPin(chat.id, topic.topicId, topic.isPinned) { isNowPinned, errorMsg ->
-                        if (errorMsg != null) {
-                            showToast(errorMsg)
-                        } else {
-                            val actionStr = if (isNowPinned) "Pinned" else "Unpinned"
-                            showToast("$actionStr topic: ${topic.name}")
-                            showForumTopicsMenu(chat)
-                        }
-                    }
-                },
-            )
-        }
-        OptionsMenuDialog(this, ForumTopicRecallPolicy.pinMenuLabel(), options).show()
     }
 
     private fun showGroupMembersMenu(chat: ChatModel) {
@@ -10233,7 +10109,7 @@ class MainActivity : AppCompatActivity() {
             showGroupMembersMenu(chat)
         }
         btnForumTopics?.setOnClickListener {
-            showForumTopicsMenu(chat)
+            forumTopicDialogs.showForumTopicsMenu(chat)
         }
 
         tvTitle.text = chat.title
