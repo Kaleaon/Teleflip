@@ -394,10 +394,18 @@ class TelegramManagerTest {
     fun testAuthStateRegistrationAndEmailTransitions() {
         val manager = TelegramManager(mockContext)
 
-        manager.onResult(TdApi.UpdateAuthorizationState(TdApi.AuthorizationStateWaitRegistration()))
-        assertTrue(manager.authState.value is AuthState.WaitPhoneNumber)
-        val regMsg = (manager.authState.value as AuthState.WaitPhoneNumber).errorMessage
-        assertTrue("Registration error message expected", regMsg?.contains("Registration required") == true)
+        val tos =
+            TdApi.TermsOfService(
+                TdApi.FormattedText("Terms text", emptyArray()),
+                16,
+                true,
+            )
+        manager.onResult(TdApi.UpdateAuthorizationState(TdApi.AuthorizationStateWaitRegistration(tos)))
+        assertTrue(manager.authState.value is AuthState.WaitRegistration)
+        val regState = manager.authState.value as AuthState.WaitRegistration
+        assertEquals("Terms text", regState.termsOfServiceText)
+        assertEquals(16, regState.minUserAge)
+        assertTrue(regState.showTermsPopup)
 
         manager.onResult(TdApi.UpdateAuthorizationState(TdApi.AuthorizationStateWaitEmailAddress()))
         assertTrue(manager.authState.value is AuthState.WaitPhoneNumber)
