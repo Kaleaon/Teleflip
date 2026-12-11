@@ -30,6 +30,7 @@ class ChatExportProgressDialog : BaseDialog {
     private var onCompleteCallback: ((Result<List<ExportedFile>>) -> Unit)? = null
 
     private var exportJob: Job? = null
+    private var cancelHandled = false
 
     // Views for R.layout.dialog_chat_export_progress
     private var tvTitle: TextView? = null
@@ -83,6 +84,9 @@ class ChatExportProgressDialog : BaseDialog {
                 cancelExportAndDismiss()
             }
             btnCancel?.requestFocus()
+            btnCancel?.post {
+                btnCancel.requestFocus()
+            }
 
             exportJob =
                 ChatExportEngine.exportChatHistory(
@@ -112,8 +116,13 @@ class ChatExportProgressDialog : BaseDialog {
             tvDetail = findViewById(R.id.tv_progress_detail)
             progressBar = findViewById(R.id.pb_export_progress)
 
-            findViewById<Button>(R.id.btn_cancel_progress)?.setOnClickListener {
+            val btnCancel = findViewById<Button>(R.id.btn_cancel_progress)
+            btnCancel?.setOnClickListener {
                 cancelExportAndDismiss()
+            }
+            btnCancel?.requestFocus()
+            btnCancel?.post {
+                btnCancel.requestFocus()
             }
         }
 
@@ -126,6 +135,8 @@ class ChatExportProgressDialog : BaseDialog {
     }
 
     private fun cancelExportAndDismiss() {
+        if (cancelHandled) return
+        cancelHandled = true
         exportJob?.cancel()
         onCancelRequested?.invoke()
         if (isShowing) {
