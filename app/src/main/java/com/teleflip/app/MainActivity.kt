@@ -125,10 +125,8 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
-import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccountSwitchDialogs
-import com.teleflip.app.ui.AddContactDialog
 import com.teleflip.app.ui.AttachChatHost
 import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
@@ -140,9 +138,10 @@ import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
+import com.teleflip.app.ui.ContactsProfileDialogs
+import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
-import com.teleflip.app.ui.EditProfileDialog
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.ForumTopicDialogs
@@ -593,6 +592,37 @@ class MainActivity : AppCompatActivity() {
                             pendingGroupPhotoChatId = 0L
                             false
                         }
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 9: contacts / own-profile / active-sessions
+    // menus, extracted into ui/ContactsProfileDialogs (same
+    // lazy-holder pattern). The profile-photo launcher stays here
+    // behind the seam.
+    private val contactsProfileDialogs by lazy {
+        ContactsProfileDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : ContactsProfileHost {
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun launchProfilePhotoPicker(): Boolean =
+                        try {
+                            profilePhotoPickerLauncher.launch(pickerIntent("image/*"))
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+
+                    override fun refreshSettingsScreenIfShowing() {
+                        if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
                     }
                 },
         )
@@ -2651,7 +2681,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "👥 Telegram Contacts") {
-                showContactsMenu()
+                contactsProfileDialogs.showContactsMenu()
             },
         )
     }
@@ -6087,277 +6117,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showContactsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add New Contact") {
-                    showAddContactDialog()
-                },
-            )
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                val statusIcon = if (contact.isOnline) "🟢" else "👤"
-                val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
-                val lastSeenSuffix =
-                    if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(this))}"
-                    } else {
-                        ""
-                    }
-                options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
-                        val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
-                        telegramManager.resolveAndCreateChat(query) { directChat, _ ->
-                            if (directChat != null) openConversation(directChat)
-                        }
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "👥 Contacts (${contacts.size})", options).show()
-        }
-    }
-
-    private fun showAddContactDialog() {
-        commitActiveInputEngines()
-        AddContactDialog(this, telegramManager.keypadTimeoutMs) { first, last, phone ->
-            telegramManager.addContact(phone, first, last) { success, err ->
-                if (success) {
-                    showToast("Contact added: $first")
-                    telegramManager.resolveAndCreateChat(phone) { directChat, _ ->
-                        if (directChat != null) openConversation(directChat)
-                    }
-                } else {
-                    showToast("Error adding contact: ${err ?: "Unknown"}", isError = true)
-                }
-            }
-        }.show()
-    }
-
-    /** C12: set/change or remove the account's own profile photo. */
-    private fun showProfilePhotoMenu() {
-        commitActiveInputEngines()
-        val photoId = telegramManager.currentUser.value?.profilePhotoId ?: 0L
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(options.size + 1, ProfilePhotoPolicy.pickLabel(photoId)) {
-                try {
-                    profilePhotoPickerLauncher.launch(pickerIntent("image/*"))
-                } catch (e: Exception) {
-                    showToast(
-                        "System file picker unavailable on this device",
-                        true,
-                    )
-                }
-            },
-        )
-        if (ProfilePhotoPolicy.canRemove(photoId)) {
-            options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
-                    AlertDialog.Builder(this)
-                        .setTitle("Remove profile photo?")
-                        .setMessage(ProfilePhotoPolicy.removeConfirmMessage())
-                        .setPositiveButton("Remove") { dialog, _ ->
-                            dialog.dismiss()
-                            telegramManager.deleteProfilePhoto { ok, err ->
-                                if (ok) {
-                                    showToast("Profile photo removed")
-                                } else {
-                                    showToast(
-                                        err ?: "Could not remove the profile photo",
-                                        true,
-                                    )
-                                }
-                            }
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
-                },
-            )
-        }
-        OptionsMenuDialog(this, "🖼️ Profile Photo", options).show()
-    }
-
-    /**
-     * D1: move the account to a new phone number. Warning
-     * first, then the new number on the numeric keypad, a
-     * plain-words confirm, the code Telegram sends to the NEW
-     * number, and a retry/resend path on a wrong code. Back
-     * cancels at every step; the full number is never shown.
-     */
-    private fun showChangePhoneFlow() {
-        commitActiveInputEngines()
-        if (telegramManager.authState.value !is AuthState.Ready) {
-            showToast("Log in first, then change the number.", true)
-            return
-        }
-        val current = telegramManager.currentUser.value?.phoneNumber.orEmpty()
-        val warning =
-            if (current.isBlank()) {
-                "This moves your Telegram account to a new phone number."
-            } else {
-                "This account now uses the number ending " +
-                    "${ChangePhonePolicy.maskedLabel(current)}. " +
-                    "Changing it moves the account to the new number."
-            }
-        AlertDialog.Builder(this)
-            .setTitle("📞 Change Phone Number")
-            .setMessage(
-                "$warning\n\nYou will need the new phone nearby: " +
-                    "Telegram sends it a code to enter here.",
-            )
-            .setPositiveButton("Continue") { dialog, _ ->
-                dialog.dismiss()
-                promptNewPhoneNumber(current)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptNewPhoneNumber(current: String) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            "New number with country code (US starts with 1)",
-            numeric = true,
-            submitLabel = "Next",
-        ) { typed ->
-            val error = ChangePhonePolicy.newNumberError(typed, current)
-            if (error != null) {
-                showToast(error, true)
-                promptNewPhoneNumber(current)
-            } else {
-                confirmChangePhone(ChangePhonePolicy.normalize(typed))
-            }
-        }.show()
-    }
-
-    private fun confirmChangePhone(newNumber: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Send the code?")
-            .setMessage(ChangePhonePolicy.confirmMessage(newNumber))
-            .setPositiveButton("Send Code") { dialog, _ ->
-                dialog.dismiss()
-                showToast("Asking Telegram to send the code...")
-                telegramManager.startChangePhoneNumber(newNumber) { ok, err ->
-                    if (ok) {
-                        promptChangePhoneCode(newNumber)
-                    } else {
-                        showToast(err ?: "Telegram could not send a code.", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun promptChangePhoneCode(newNumber: String) {
-        com.teleflip.app.ui.KeypadTextDialog(
-            this,
-            "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
-            numeric = true,
-            submitLabel = "Finish",
-        ) { typed ->
-            val error = ChangePhonePolicy.codeError(typed)
-            if (error != null) {
-                showToast(error, true)
-                promptChangePhoneCode(newNumber)
-            } else {
-                telegramManager.checkChangePhoneNumberCode(typed.trim()) { ok, err ->
-                    if (ok) {
-                        showToast(ChangePhonePolicy.successMessage(newNumber))
-                        if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
-                    } else {
-                        showChangePhoneCodeRetry(newNumber, err)
-                    }
-                }
-            }
-        }.show()
-    }
-
-    private fun showChangePhoneCodeRetry(
-        newNumber: String,
-        error: String?,
-    ) {
-        val options =
-            listOf(
-                MenuOption(1, "⌨️ Try the Code Again") {
-                    promptChangePhoneCode(newNumber)
-                },
-                MenuOption(2, "✉️ Send a New Code") {
-                    telegramManager.resendChangePhoneNumberCode { ok, err ->
-                        if (ok) {
-                            showToast("A new code is on its way to the new number.")
-                            promptChangePhoneCode(newNumber)
-                        } else {
-                            showToast(err ?: "Telegram could not send a new code.", true)
-                        }
-                    }
-                },
-                MenuOption(3, "✖️ Stop for Now") {},
-            )
-        OptionsMenuDialog(
-            this,
-            error ?: "That code did not work.",
-            options,
-        ).show()
-    }
-
-    private fun showEditProfileMenu() {
-        commitActiveInputEngines()
-        EditProfileDialog(this, telegramManager).show()
-    }
-
+    // MainActivitySessionsTest reaches this by reflection; the menu
+    // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
-        commitActiveInputEngines()
-        telegramManager.loadActiveSessions { sessions ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "🚫 Terminate All Other Sessions") {
-                    telegramManager.terminateAllOtherSessions { ok, err ->
-                        if (ok) {
-                            showToast("All other sessions terminated")
-                            showActiveSessionsMenu()
-                        } else {
-                            showToast("Error: ${err ?: "Failed"}", isError = true)
-                        }
-                    }
-                },
-            )
-            sessions.forEachIndexed { idx, session ->
-                val currentBadge = if (session.isCurrent) " [This Device]" else ""
-                val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
-                options.add(
-                    MenuOption(idx + 2, "📱 $info") {
-                        if (session.isCurrent) {
-                            showToast("Current device session cannot be removed")
-                        } else {
-                            AlertDialog.Builder(this)
-                                .setTitle("Stop Session?")
-                                .setMessage(
-                                    "${session.deviceModel} (${session.platform})\n" +
-                                        "${session.appName} ${session.appVersion}\n" +
-                                        "IP: ${session.ip}\n" +
-                                        "Last active: ${session.activeDate}",
-                                )
-                                .setPositiveButton("Stop Session") { _, _ ->
-                                    telegramManager.terminateSession(session.id) { ok, err ->
-                                        if (ok) {
-                                            showToast("Session terminated")
-                                            showActiveSessionsMenu()
-                                        } else {
-                                            showToast("Error: ${err ?: "Failed"}", isError = true)
-                                        }
-                                    }
-                                }
-                                .setNegativeButton("Cancel", null)
-                                .show()
-                        }
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "📱 Active Sessions (${sessions.size})", options).show()
-        }
+        contactsProfileDialogs.showActiveSessionsMenu()
     }
 
     // =========================================================================
@@ -8598,10 +8361,10 @@ class MainActivity : AppCompatActivity() {
         }
         updateStorageLabels()
 
-        layoutProfileCard?.setOnClickListener { showEditProfileMenu() }
-        btnEditProfile?.setOnClickListener { showEditProfileMenu() }
-        btnProfilePhoto?.setOnClickListener { showProfilePhotoMenu() }
-        btnChangePhone?.setOnClickListener { showChangePhoneFlow() }
+        layoutProfileCard?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
+        btnEditProfile?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
+        btnProfilePhoto?.setOnClickListener { contactsProfileDialogs.showProfilePhotoMenu() }
+        btnChangePhone?.setOnClickListener { contactsProfileDialogs.showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
         // slot and the count against the 3-account cap; selecting
