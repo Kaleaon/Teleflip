@@ -4615,6 +4615,37 @@ class TelegramManager(
         }
     }
 
+    /**
+     * Jump-to-date (parity queue B7): resolve the message TDLib
+     * places at [dateEpochSec] in [chatId], merge it and a page of
+     * history ending at it into the message flow, and report its
+     * id so the conversation can scroll to it. The merge is by id
+     * (handleMessagesList), so the old page slots into the loaded
+     * list sorted; the gap between it and recent history fills in
+     * as Joe scrolls. Null when TDLib is down or no message exists
+     * at that date (empty chat, date before the first message).
+     */
+    fun jumpToDate(
+        chatId: Long,
+        dateEpochSec: Int,
+        onResult: (Long?) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(null)
+            return
+        }
+        client.send(TdApi.GetChatMessageByDate(chatId, dateEpochSec)) { obj ->
+            if (obj is TdApi.Message) {
+                handleMessagesList(arrayOf(obj))
+                loadMessages(chatId, fromMessageId = obj.id, limit = 30)
+                scope.launch(Dispatchers.Main) { onResult(obj.id) }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(null) }
+            }
+        }
+    }
+
     // =========================================================================
     // Telegram API ToS §1.4 Compliance: Chat open/close lifecycle
     // Required so that last-seen/online statuses are reported correctly

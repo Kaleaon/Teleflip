@@ -90,6 +90,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
@@ -4655,6 +4656,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
+            MenuOption(options.size + 1, "📅 Jump to Date...") {
+                showJumpToDateMenu(chat)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "📥 Import History from Cloud") {
                 showImportCloudHistoryDialog(chat)
             },
@@ -5069,6 +5075,75 @@ class MainActivity : AppCompatActivity() {
                 showToast("No Telegram contacts found")
             } else {
                 OptionsMenuDialog(this, "➕ Add Member to ${chat.title}", options).show()
+            }
+        }
+    }
+
+    /**
+     * Jump-to-date (parity queue B7): preset rows plus a numeric
+     * YYYYMMDD entry, all D-pad driven. The manager resolves the
+     * date to a message and merges a history page ending there;
+     * the conversation then scrolls to it through the same
+     * pending-target path search results use.
+     */
+    private fun showJumpToDateMenu(chat: ChatModel) {
+        commitActiveInputEngines()
+        val options = mutableListOf<MenuOption>()
+        for (preset in JumpToDatePolicy.PRESETS) {
+            options.add(
+                MenuOption(options.size + 1, "📅 ${preset.label}") {
+                    val epochSec =
+                        JumpToDatePolicy.presetEpochSec(
+                            preset,
+                            System.currentTimeMillis(),
+                            java.util.TimeZone.getDefault(),
+                        )
+                    jumpConversationToDate(chat, epochSec)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "⌨️ Enter date (YYYYMMDD)...") {
+                com.teleflip.app.ui.KeypadTextDialog(this, "Jump to date (YYYYMMDD)", numeric = true) { value ->
+                    val epochSec =
+                        JumpToDatePolicy.parseDateInput(
+                            value,
+                            System.currentTimeMillis(),
+                            java.util.TimeZone.getDefault(),
+                        )
+                    if (epochSec == null) {
+                        showToast("Enter a real past date as YYYYMMDD, e.g. 20260115", isError = true)
+                    } else {
+                        jumpConversationToDate(chat, epochSec)
+                    }
+                }.show()
+            },
+        )
+        OptionsMenuDialog(this, "📅 Jump to Date — ${chat.title}", options).show()
+    }
+
+    private fun jumpConversationToDate(
+        chat: ChatModel,
+        epochSec: Int,
+    ) {
+        showToast("Jumping to date...")
+        telegramManager.jumpToDate(chat.id, epochSec) { messageId ->
+            if (activeChat?.id != chat.id || currentScreen != Screen.CONVERSATION) return@jumpToDate
+            if (messageId == null) {
+                showToast("No messages at that date", isError = true)
+                return@jumpToDate
+            }
+            // If the target is already in the adapter (it was loaded
+            // before the jump), the merge emits nothing new, so focus
+            // it directly; otherwise the messages collector scrolls
+            // to the pending target when the page lands.
+            val pos = messageAdapter?.getPositionForMessageId(messageId) ?: -1
+            if (pos >= 0) {
+                rvMessages?.scrollToPosition(pos)
+                focusMessageAt(pos)
+            } else {
+                pendingTargetMessageId = messageId
+                initialConversationScrollDone = true
             }
         }
     }
