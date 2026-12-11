@@ -134,6 +134,7 @@ import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
+import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
@@ -996,12 +997,7 @@ class MainActivity : AppCompatActivity() {
          */
         internal const val EXTRA_REOPEN_SETTINGS: String = "com.teleflip.app.extra.REOPEN_SETTINGS"
 
-        internal fun cleanAndFormatPhoneNumber(raw: String?): String? {
-            if (raw.isNullOrBlank()) return null
-            val clean = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(raw, true)
-            if (clean.isNullOrBlank()) return null
-            return if (clean.startsWith("+")) clean else "+$clean"
-        }
+        internal fun cleanAndFormatPhoneNumber(raw: String?): String? = PhoneNumberFormat.cleanAndFormat(raw)
     }
 
     override fun attachBaseContext(newBase: Context) {
