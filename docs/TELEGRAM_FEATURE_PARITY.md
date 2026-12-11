@@ -31,7 +31,7 @@ Real TDLib download/update handling supports photos, documents, audio, video, WE
 - Stories, Mini Apps/web apps, inline bot query results, login URL authorization, and advanced bot request-user/chat/poll buttons.
 - Live location updates and proximity alerts.
 - Complete administration, moderation, statistics, and every advanced group/channel setting.
-- Complete Premium, gifts, invoice payments, subscriptions, and wallet flows. Existing paid-media Stars handling does not imply general payment support.
+- Complete Premium, gifts, fiat/card invoice checkout (shipping, buyer details, card entry), recurring subscriptions, and wallet flows. Stars digital-goods invoice cards, single-confirmation checkout, and payment receipts are supported.
 - Exhaustive Telegram text entity rendering and arbitrary selection-based rich-text composition.
 - Full service-message presentation and every attachment/content subtype.
 

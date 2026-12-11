@@ -3613,6 +3613,27 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+            MediaType.INVOICE -> {
+                val isPaid = msg.invoiceReceiptMessageId != 0L
+                softkeyManager.update(
+                    left = "Options",
+                    center = if (isPaid) "Receipt" else "Pay",
+                    right = "Back",
+                    onLeft = { showMessageOptionsMenu(msg) },
+                    onCenter = { featureMenus.payments.openInvoice(msg) },
+                    onRight = { showChatListScreen() },
+                )
+            }
+            MediaType.PAYMENT_RECEIPT -> {
+                softkeyManager.update(
+                    left = "Options",
+                    center = "Receipt",
+                    right = "Back",
+                    onLeft = { showMessageOptionsMenu(msg) },
+                    onCenter = { featureMenus.payments.showReceipt(msg) },
+                    onRight = { showChatListScreen() },
+                )
+            }
             else -> {
                 val isReadingAloud = ttsPlaying == msg.chatId to msg.id
                 softkeyManager.update(
@@ -3637,6 +3658,8 @@ class MainActivity : AppCompatActivity() {
             MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER -> openMediaViewer(msg)
             MediaType.POLL -> showPollVoteMenu(msg)
             MediaType.PAID_MEDIA -> handlePaidMediaAction(msg)
+            MediaType.INVOICE -> featureMenus.payments.openInvoice(msg)
+            MediaType.PAYMENT_RECEIPT -> featureMenus.payments.showReceipt(msg)
             else -> showMessageOptionsMenu(msg)
         }
     }
@@ -7745,6 +7768,26 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        if (msg.mediaType == MediaType.INVOICE) {
+            val invoiceActionLabel =
+                if (msg.invoiceReceiptMessageId != 0L) {
+                    "🧾 View Payment Receipt"
+                } else {
+                    "💳 Pay Invoice"
+                }
+            options.add(
+                MenuOption(options.size + 1, invoiceActionLabel) {
+                    featureMenus.payments.openInvoice(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.PAYMENT_RECEIPT) {
+            options.add(
+                MenuOption(options.size + 1, "🧾 View Payment Receipt") {
+                    featureMenus.payments.showReceipt(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
@@ -7784,7 +7827,7 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         }
-        if (msg.mediaType != MediaType.NONE && msg.mediaType != MediaType.CONTACT) {
+        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT)) {
             options.add(
                 MenuOption(options.size + 1, "💾 Save Media to Device") {
                     saveMessageToDevice(msg)

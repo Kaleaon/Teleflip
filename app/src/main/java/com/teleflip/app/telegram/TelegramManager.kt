@@ -36,6 +36,7 @@ import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.InviteLinkPolicy
+import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
@@ -856,6 +857,26 @@ class TelegramManager(
     companion object {
         const val DEFAULT_CHAT_BATCH_SIZE = 10
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
+        private val MEDIA_TYPE_BY_CONSTRUCTOR =
+            mapOf(
+                TdApi.MessageContact.CONSTRUCTOR to MediaType.CONTACT,
+                TdApi.MessageVoiceNote.CONSTRUCTOR to MediaType.VOICE,
+                TdApi.MessageAudio.CONSTRUCTOR to MediaType.AUDIO,
+                TdApi.MessageLocation.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessageLiveLocation.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessageVenue.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessagePhoto.CONSTRUCTOR to MediaType.PHOTO,
+                TdApi.MessageDocument.CONSTRUCTOR to MediaType.DOCUMENT,
+                TdApi.MessageSticker.CONSTRUCTOR to MediaType.STICKER,
+                TdApi.MessageVideo.CONSTRUCTOR to MediaType.VIDEO,
+                TdApi.MessageVideoNote.CONSTRUCTOR to MediaType.VIDEO,
+                TdApi.MessageAnimation.CONSTRUCTOR to MediaType.ANIMATION,
+                TdApi.MessagePoll.CONSTRUCTOR to MediaType.POLL,
+                TdApi.MessagePaidMedia.CONSTRUCTOR to MediaType.PAID_MEDIA,
+                TdApi.MessageInvoice.CONSTRUCTOR to MediaType.INVOICE,
+                TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+                TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+            )
         private val DEFAULT_CUSTOM_EMOJIS =
             mapOf(
                 "custom_emoji_1001" to StickerItem(fileId = 1001, emoji = "⭐", filePath = null, setName = "Custom Emoji 1001"),
@@ -9359,28 +9380,30 @@ class TelegramManager(
                         if (old.id != messageId) {
                             old
                         } else {
-                            applyLocationFields(
-                                old.copy(
-                                    text = if (newText.isNotBlank()) newText else old.text,
-                                    mediaCaption = newCaption,
-                                    formatting = extractFormatting(newContent),
-                                    mediaType = newMediaType,
-                                    mediaFileId = newMediaInfo.first,
-                                    mediaFilePath =
-                                        newMediaInfo.second
-                                            ?: downloadedFilePaths[newMediaInfo.first]
-                                            ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
-                                    mediaMimeType = extractMediaMimeType(newContent),
-                                    starCount = starCount,
-                                    isPaidMediaLocked = isLocked,
-                                    transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
-                                    linkPreview = extractLinkPreview(newContent),
-                                    // Live-location position updates arrive as
-                                    // content updates; they are not edits.
-                                    isEdited = if (newContent is TdApi.MessageLiveLocation) old.isEdited else true,
-                                ),
-                                newContent,
-                            )
+                            val updatedModel =
+                                applyLocationFields(
+                                    old.copy(
+                                        text = if (newText.isNotBlank()) newText else old.text,
+                                        mediaCaption = newCaption,
+                                        formatting = extractFormatting(newContent),
+                                        mediaType = newMediaType,
+                                        mediaFileId = newMediaInfo.first,
+                                        mediaFilePath =
+                                            newMediaInfo.second
+                                                ?: downloadedFilePaths[newMediaInfo.first]
+                                                ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
+                                        mediaMimeType = extractMediaMimeType(newContent),
+                                        starCount = starCount,
+                                        isPaidMediaLocked = isLocked,
+                                        transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
+                                        linkPreview = extractLinkPreview(newContent),
+                                        // Live-location and invoice payment status updates arrive as
+                                        // content updates; they are not user text edits.
+                                        isEdited = if (isNonEditContentUpdate(newContent)) old.isEdited else true,
+                                    ),
+                                    newContent,
+                                )
+                            applyInvoiceFields(updatedModel, newContent)
                         }
                     }
             )
@@ -9595,7 +9618,7 @@ class TelegramManager(
             resolveMessageEffect(msg.effectId)
         }
 
-        return model
+        return applyInvoiceFields(model, msg.content)
     }
 
     /**
@@ -10039,9 +10062,36 @@ class TelegramManager(
         return false
     }
 
+    internal var elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
+
     data class PaidMediaQuote(val token: String, val chatId: Long, val messageId: Long, val stars: Long, val formId: Long, val createdAt: Long)
 
+    sealed class InvoiceQuote {
+        data class Stars(
+            val token: String,
+            val chatId: Long,
+            val messageId: Long,
+            val formId: Long,
+            val stars: Long,
+            val title: String,
+            val description: String,
+            val sellerBotUserId: Long,
+            val createdAt: Long,
+        ) : InvoiceQuote()
+
+        data class Unsupported(
+            val chatId: Long,
+            val messageId: Long,
+            val details: InvoicePaymentPolicy.UnsupportedCheckout,
+        ) : InvoiceQuote()
+    }
+
+    data class PaymentReceiptSummary(
+        val details: InvoicePaymentPolicy.ReceiptDetails,
+    )
+
     private val paidMediaQuotes = java.util.concurrent.ConcurrentHashMap<String, PaidMediaQuote>()
+    private val invoiceQuotes = java.util.concurrent.ConcurrentHashMap<String, InvoiceQuote.Stars>()
 
     fun quotePaidMedia(
         chatId: Long,
@@ -10057,8 +10107,8 @@ class TelegramManager(
             val form = result as? TdApi.PaymentForm
             val stars = (form?.type as? TdApi.PaymentFormTypeStars)?.starCount
             if (form != null && stars != null && stars > 0) {
-                val now = SystemClock.elapsedRealtime()
-                paidMediaQuotes.entries.removeAll { now - it.value.createdAt > 300_000 }
+                val now = elapsedRealtimeMs()
+                paidMediaQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
                 val quote = PaidMediaQuote(java.util.UUID.randomUUID().toString(), chatId, messageId, stars, form.id, now)
                 paidMediaQuotes[quote.token] = quote
                 callback(quote, null)
@@ -10077,7 +10127,7 @@ class TelegramManager(
                 callback(false, "TDLib is not initialized")
                 return
             }
-        if (!paidMediaQuotes.remove(quote.token, quote) || SystemClock.elapsedRealtime() - quote.createdAt > 300_000) {
+        if (!paidMediaQuotes.remove(quote.token, quote) || elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS) {
             callback(false, "Payment confirmation expired. Please check the price again.")
             return
         }
@@ -10088,9 +10138,251 @@ class TelegramManager(
                 unlockPaidMedia(quote.chatId, quote.messageId)
                 callback(true, null)
             } else {
-                callback(false, (result as? TdApi.Error)?.message ?: "Payment was not completed. Check your Stars balance and try again.")
+                val verificationUrl = (result as? TdApi.PaymentResult)?.verificationUrl
+                val errorMessage = (result as? TdApi.Error)?.message
+                callback(false, InvoicePaymentPolicy.paymentFailureMessage(errorMessage, verificationUrl))
             }
         }
+    }
+
+    fun quoteInvoice(
+        chatId: Long,
+        messageId: Long,
+        callback: (InvoiceQuote?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
+            val form = result as? TdApi.PaymentForm
+            if (form == null) {
+                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
+                return@send
+            }
+            val title = form.productInfo?.title.orEmpty()
+            val description = form.productInfo?.description?.text.orEmpty()
+            when (val formType = form.type) {
+                is TdApi.PaymentFormTypeStars -> {
+                    if (formType.starCount <= 0L) {
+                        callback(null, "Invalid Stars price returned by server")
+                        return@send
+                    }
+                    val now = elapsedRealtimeMs()
+                    invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
+                    val quote =
+                        InvoiceQuote.Stars(
+                            token = java.util.UUID.randomUUID().toString(),
+                            chatId = chatId,
+                            messageId = messageId,
+                            formId = form.id,
+                            stars = formType.starCount,
+                            title = title,
+                            description = description,
+                            sellerBotUserId = form.sellerBotUserId,
+                            createdAt = now,
+                        )
+                    invoiceQuotes[quote.token] = quote
+                    callback(quote, null)
+                }
+                is TdApi.PaymentFormTypeRegular -> {
+                    val invoice = formType.invoice
+                    val parts =
+                        invoice?.priceParts?.map {
+                            InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
+                        }.orEmpty()
+                    val details =
+                        InvoicePaymentPolicy.UnsupportedCheckout(
+                            title = title,
+                            description = description,
+                            currency = invoice?.currency.orEmpty(),
+                            totalAmount = parts.sumOf { it.amount },
+                            priceParts = parts,
+                            isTest = invoice?.isTest ?: false,
+                            subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
+                            isStarSubscription = false,
+                        )
+                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                }
+                is TdApi.PaymentFormTypeStarSubscription -> {
+                    val pricing = formType.pricing
+                    val details =
+                        InvoicePaymentPolicy.UnsupportedCheckout(
+                            title = title,
+                            description = description,
+                            currency = InvoicePaymentPolicy.STARS_CURRENCY,
+                            totalAmount = pricing?.starCount ?: 0L,
+                            subscriptionPeriodSeconds = pricing?.period ?: 0,
+                            isStarSubscription = true,
+                        )
+                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                }
+                else -> callback(null, "Unsupported payment form type")
+            }
+        }
+    }
+
+    fun purchaseInvoice(
+        quote: InvoiceQuote.Stars,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(false, "TDLib is not initialized")
+                return
+            }
+        val expired = elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS
+        if (!invoiceQuotes.remove(quote.token, quote) || expired) {
+            callback(false, "Payment confirmation expired. Please check the price again.")
+            return
+        }
+        invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
+        val inputInvoice = TdApi.InputInvoiceMessage(quote.chatId, quote.messageId)
+        client.send(TdApi.SendPaymentForm(inputInvoice, quote.formId, "", "", null, 0L)) { result ->
+            if (result is TdApi.PaymentResult && result.success) {
+                refreshInvoiceMessage(quote.chatId, quote.messageId)
+                callback(true, null)
+            } else {
+                val verificationUrl = (result as? TdApi.PaymentResult)?.verificationUrl
+                val errorMessage = (result as? TdApi.Error)?.message
+                callback(false, InvoicePaymentPolicy.paymentFailureMessage(errorMessage, verificationUrl))
+            }
+        }
+    }
+
+    fun refreshInvoiceMessage(
+        chatId: Long,
+        messageId: Long,
+        callback: ((MessageModel?) -> Unit)? = null,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback?.invoke(null)
+                return
+            }
+        client.send(TdApi.GetMessage(chatId, messageId)) { result ->
+            val msg = result as? TdApi.Message
+            val content = msg?.content
+            if (msg != null && content != null) {
+                handleMessageContentUpdated(chatId, messageId, content)
+                val receiptMessageId = (content as? TdApi.MessageInvoice)?.receiptMessageId ?: 0L
+                if (receiptMessageId != 0L) {
+                    fetchAndCacheReceiptMessage(chatId, receiptMessageId)
+                }
+                val updated = _messages.value[chatId]?.find { it.id == messageId } ?: toMessageModel(msg)
+                callback?.invoke(updated)
+            } else {
+                callback?.invoke(null)
+            }
+        }
+    }
+
+    private fun fetchAndCacheReceiptMessage(
+        chatId: Long,
+        receiptMessageId: Long,
+    ) {
+        val client = tdClient ?: return
+        client.send(TdApi.GetMessage(chatId, receiptMessageId)) { result ->
+            val receiptMsg = result as? TdApi.Message ?: return@send
+            val receiptModel = toMessageModel(receiptMsg)
+            _messages.update { current ->
+                val list = current[chatId].orEmpty()
+                if (list.any { it.id == receiptModel.id }) {
+                    current + (chatId to list.map { if (it.id == receiptModel.id) receiptModel else it })
+                } else {
+                    current + (chatId to (list + receiptModel))
+                }
+            }
+        }
+    }
+
+    fun loadPaymentReceipt(
+        chatId: Long,
+        messageId: Long,
+        fallbackTitle: String = "",
+        fallbackSeller: String = "",
+        callback: (PaymentReceiptSummary?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.GetPaymentReceipt(chatId, messageId)) { result ->
+            val receipt = result as? TdApi.PaymentReceipt
+            if (receipt == null) {
+                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment receipt")
+                return@send
+            }
+            resolveSellerName(receipt.sellerBotUserId, fallbackSeller) { sellerName ->
+                callback(buildPaymentReceiptSummary(receipt, fallbackTitle, sellerName), null)
+            }
+        }
+    }
+
+    private fun resolveSellerName(
+        sellerBotUserId: Long,
+        fallbackSeller: String,
+        callback: (String) -> Unit,
+    ) {
+        val cached = userCache[sellerBotUserId]
+        if (cached != null) {
+            val fullName = "${cached.firstName} ${cached.lastName.orEmpty()}".trim()
+            callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
+            return
+        }
+        val client = tdClient
+        if (client == null || sellerBotUserId <= 0L) {
+            callback(fallbackSeller.ifBlank { "Telegram Bot" })
+            return
+        }
+        client.send(TdApi.GetUser(sellerBotUserId)) { userObj ->
+            val user = userObj as? TdApi.User
+            if (user != null) {
+                userCache[user.id] = user
+                val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
+            } else {
+                callback(fallbackSeller.ifBlank { "Bot #$sellerBotUserId" })
+            }
+        }
+    }
+
+    private fun buildPaymentReceiptSummary(
+        receipt: TdApi.PaymentReceipt,
+        fallbackTitle: String,
+        sellerName: String,
+    ): PaymentReceiptSummary {
+        val title = receipt.productInfo?.title.orEmpty().ifBlank { fallbackTitle }
+        val amountText: String
+        var transactionId = ""
+        var credentialsTitle = ""
+        when (val receiptType = receipt.type) {
+            is TdApi.PaymentReceiptTypeStars -> {
+                amountText = InvoicePaymentPolicy.formatAmount(InvoicePaymentPolicy.STARS_CURRENCY, receiptType.starCount)
+                transactionId = receiptType.transactionId.orEmpty()
+            }
+            is TdApi.PaymentReceiptTypeRegular -> {
+                val invoice = receiptType.invoice
+                val total = (invoice?.priceParts?.sumOf { it.amount } ?: 0L) + receiptType.tipAmount
+                amountText = InvoicePaymentPolicy.formatAmount(invoice?.currency.orEmpty(), total)
+                credentialsTitle = receiptType.credentialsTitle.orEmpty()
+            }
+            else -> {
+                amountText = "Paid"
+            }
+        }
+        return PaymentReceiptSummary(
+            InvoicePaymentPolicy.ReceiptDetails(
+                title = title,
+                sellerName = sellerName,
+                dateSeconds = receipt.date,
+                amountText = amountText,
+                transactionId = transactionId,
+                credentialsTitle = credentialsTitle,
+            ),
+        )
     }
 
     fun unlockPaidMedia(
@@ -10185,6 +10477,18 @@ class TelegramManager(
                     }
                 }
                 Pair(0, null)
+            }
+            TdApi.MessageInvoice.CONSTRUCTOR -> {
+                val sizes = (content as TdApi.MessageInvoice).productInfo?.photo?.sizes.orEmpty()
+                val downloadedSize = sizes.lastOrNull { localFilePath(it.photo) != null }
+                if (downloadedSize != null) {
+                    Pair(downloadedSize.photo.id, localFilePath(downloadedSize.photo))
+                } else {
+                    val targetSize =
+                        sizes.find { it.type == "m" || it.type == "x" }
+                            ?: sizes.maxByOrNull { it.width.toLong() * it.height }
+                    resolveFile(targetSize?.photo)
+                }
             }
             else -> Pair(0, null)
         }
@@ -10289,26 +10593,96 @@ class TelegramManager(
             else -> 0.0
         }
 
+    private fun applyInvoiceFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel =
+        when (content) {
+            is TdApi.MessageInvoice ->
+                model.copy(
+                    invoiceTitle = content.productInfo?.title.orEmpty(),
+                    invoiceDescription = content.productInfo?.description?.text.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    invoiceIsTest = content.isTest,
+                    invoiceReceiptMessageId = content.receiptMessageId,
+                )
+            is TdApi.MessagePaymentSuccessful ->
+                model.copy(
+                    invoiceTitle = content.invoiceName.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptInvoiceChatId = content.invoiceChatId,
+                    paymentReceiptInvoiceMessageId = content.invoiceMessageId,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            is TdApi.MessagePaymentSuccessfulBot ->
+                model.copy(
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            else -> model
+        }
+
+    private fun isNonEditContentUpdate(content: TdApi.MessageContent): Boolean =
+        when (content) {
+            is TdApi.MessageLiveLocation,
+            is TdApi.MessageInvoice,
+            is TdApi.MessagePaymentSuccessful,
+            is TdApi.MessagePaymentSuccessfulBot,
+            -> true
+            else -> false
+        }
+
     private fun extractMediaType(content: TdApi.MessageContent?): MediaType {
         if (content == null) return MediaType.NONE
-        return when (content.constructor) {
-            TdApi.MessageContact.CONSTRUCTOR -> MediaType.CONTACT
-            TdApi.MessageVoiceNote.CONSTRUCTOR -> MediaType.VOICE
-            TdApi.MessageAudio.CONSTRUCTOR -> MediaType.AUDIO
-            TdApi.MessageLocation.CONSTRUCTOR,
-            TdApi.MessageLiveLocation.CONSTRUCTOR,
-            TdApi.MessageVenue.CONSTRUCTOR,
-            -> MediaType.LOCATION
-            TdApi.MessagePhoto.CONSTRUCTOR -> MediaType.PHOTO
-            TdApi.MessageDocument.CONSTRUCTOR -> MediaType.DOCUMENT
-            TdApi.MessageSticker.CONSTRUCTOR -> MediaType.STICKER
-            TdApi.MessageVideo.CONSTRUCTOR, TdApi.MessageVideoNote.CONSTRUCTOR -> MediaType.VIDEO
-            TdApi.MessageAnimation.CONSTRUCTOR -> MediaType.ANIMATION
-            TdApi.MessagePoll.CONSTRUCTOR -> MediaType.POLL
-            TdApi.MessagePaidMedia.CONSTRUCTOR -> MediaType.PAID_MEDIA
-            else -> MediaType.NONE
-        }
+        return MEDIA_TYPE_BY_CONSTRUCTOR[content.constructor] ?: MediaType.NONE
     }
+
+    private fun invoiceOrReceiptText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageInvoice.CONSTRUCTOR -> {
+                val invoice = content as TdApi.MessageInvoice
+                InvoicePaymentPolicy.formatInvoiceText(
+                    InvoicePaymentPolicy.InvoiceDisplay(
+                        title = invoice.productInfo?.title.orEmpty(),
+                        description = invoice.productInfo?.description?.text.orEmpty(),
+                        currency = invoice.currency.orEmpty(),
+                        totalAmount = invoice.totalAmount,
+                        isTest = invoice.isTest,
+                        isPaid = invoice.receiptMessageId != 0L,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessful.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessful
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = payment.invoiceName.orEmpty(),
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessfulBot
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = "",
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            else -> null
+        }
 
     /**
      * C13: giveaway, gift-code, gifted-Premium/Stars and
@@ -10426,6 +10800,7 @@ class TelegramManager(
         if (content == null) return ""
         giveawayBoostText(content)?.let { return it }
         giftBoostText(content)?.let { return it }
+        invoiceOrReceiptText(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
