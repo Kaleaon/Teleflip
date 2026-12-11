@@ -45,6 +45,7 @@ import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.model.WallpaperKind
 import com.teleflip.app.model.WallpaperOption
@@ -6906,8 +6907,21 @@ class TelegramManager(
                 clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val err = obj as TdApi.Error
-                com.teleflip.app.report.AdbReporter.reportError(tag, "TDLib Server Error [Code: ${err.code}]: ${err.message}")
                 val msg = err.message ?: ""
+                // Expected user-facing errors (no admin rights, no
+                // write access, stale target, rate limit) are not
+                // bugs: local log + a popup the user can act on,
+                // never an ERROR bug report (triage Dec 10 18:39).
+                // The popup only fires once logged in; during auth
+                // the errorMessage mapping below owns the surface.
+                if (TdlibErrorPolicy.shouldReport(TdlibErrorPolicy.classify(err.code, err.message))) {
+                    com.teleflip.app.report.AdbReporter.reportError(tag, "TDLib Server Error [Code: ${err.code}]: ${err.message}")
+                } else {
+                    com.teleflip.app.report.AdbReporter.reportWarning(tag, "Expected TDLib error [Code: ${err.code}]: ${err.message}")
+                    if (_authState.value is AuthState.Ready && msg.isNotBlank()) {
+                        reportOperationError(msg)
+                    }
+                }
                 if (msg.contains("lock file", ignoreCase = true) || msg.contains("already in use", ignoreCase = true)) {
                     com.teleflip.app.report.AdbReporter.reportWarning(tag, "Database lock contention detected. Attempting clean retry after release...")
                     scope.launch(Dispatchers.IO) {
