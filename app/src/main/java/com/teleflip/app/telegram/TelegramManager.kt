@@ -917,10 +917,6 @@ class TelegramManager(
             val item = getCustomEmojiSticker(key) ?: return null
             return item.filePath?.ifBlank { null }
         }
-
-        fun clearCustomEmojiCache() {
-            customEmojiCache.clear()
-        }
     }
 
     private suspend fun sendQuery(query: TdApi.Function<*>): TdApi.Object =
@@ -5173,21 +5169,6 @@ class TelegramManager(
                     onResult?.invoke(false, e.message ?: "Speech recognition error")
                 }
             }
-        }
-    }
-
-    fun updateMessageTranscript(
-        chatId: Long,
-        messageId: Long,
-        transcriptText: String,
-    ) {
-        val currentMap = _messages.value.toMutableMap()
-        val list = (currentMap[chatId] ?: return).toMutableList()
-        val idx = list.indexOfFirst { it.id == messageId }
-        if (idx >= 0) {
-            list[idx] = list[idx].copy(transcript = transcriptText)
-            currentMap[chatId] = list
-            _messages.value = currentMap
         }
     }
 
