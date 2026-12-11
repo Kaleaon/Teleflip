@@ -274,7 +274,14 @@ object StorageManager {
             } else {
                 context.getExternalFilesDir(null) ?: context.filesDir
             }
-        val telegramDir = File(baseDir, "Telegram")
+        // Multi-account (B12): the active slot's files directory;
+        // slot 1 is the original "Telegram", later slots are
+        // siblings so TDLib file ids cannot collide across accounts.
+        val telegramDir =
+            File(
+                baseDir,
+                com.teleflip.app.model.AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)),
+            )
         if (!telegramDir.exists()) {
             telegramDir.mkdirs()
         }

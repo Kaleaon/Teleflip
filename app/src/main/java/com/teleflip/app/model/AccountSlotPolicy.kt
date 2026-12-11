@@ -1,0 +1,144 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.model
+
+/*
+ * Multi-account slots (parity B12, Dec 10 2026 survey). Official
+ * clients hold up to three accounts; TeleFlip assumed exactly one
+ * everywhere: one TDLib database directory, one files directory,
+ * one wrapped database key in prefs, one session backup. TDLib
+ * itself is one account per client instance, so a second account
+ * means a second database + files directory + key slot, switched
+ * by closing the client and restarting it on the other slot (the
+ * storage-switch restart already proves that path).
+ *
+ * Slot 1 is the existing install and MUST keep resolving to
+ * today's exact paths and pref names — no migration, no re-login.
+ * Slots 2..3 get suffixed names. This policy holds every naming
+ * and slot decision so the wiring cannot drift; it is pure (no
+ * Android classes) and plain-JUnit testable. The prefs-backed
+ * registry lives in storage/AccountSlots.
+ */
+object AccountSlotPolicy {
+    /** Official clients cap at three accounts; match that. */
+    const val MAX_ACCOUNTS = 3
+
+    /** The pre-multi-account install; its names never change. */
+    const val PRIMARY_SLOT = 1
+
+    const val PREF_ACTIVE_SLOT = "pref_active_account_slot"
+    const val PREF_OCCUPIED_SLOTS = "pref_occupied_account_slots"
+
+    /** What picking a slot in the account list should do. */
+    enum class SwitchDecision {
+        /** Already on this slot; do nothing. */
+        SAME_SLOT,
+
+        /** Occupied slot; close TDLib and restart on it. */
+        SWITCH,
+
+        /** Free slot; restart on it and run the login flow. */
+        ADD_ACCOUNT,
+
+        /** Out of range; refuse. */
+        INVALID,
+    }
+
+    /** Corrupt or future-version pref values fall back to primary. */
+    fun normalizeSlot(raw: Int): Int = if (raw in PRIMARY_SLOT..MAX_ACCOUNTS) raw else PRIMARY_SLOT
+
+    /**
+     * TDLib database directory name under filesDir. Slot 1 keeps
+     * `tdlib_<apiId>`; later slots suffix the account number.
+     * Note the session-backup coordinator only recognises the
+     * slot-1 shape, so backup of slots 2..3 stays refused until
+     * that slice lands — fail-closed, never a wrong-account backup.
+     */
+    fun databaseDirName(
+        apiId: Int,
+        slot: Int,
+    ): String =
+        if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            "tdlib_$apiId"
+        } else {
+            "tdlib_${apiId}_acct${normalizeSlot(slot)}"
+        }
+
+    /**
+     * TDLib files directory name. Slot 1 keeps `Telegram`; later
+     * slots are siblings (`Telegram-acct2`), never nested inside
+     * another account's files, so file ids cannot collide.
+     */
+    fun filesDirName(slot: Int): String =
+        if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            "Telegram"
+        } else {
+            "Telegram-acct${normalizeSlot(slot)}"
+        }
+
+    /** Wrapped database-key pref; slot 1 keeps the SEC-03 name. */
+    fun dbKeyPrefName(slot: Int): String =
+        if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            "pref_tdlib_db_key_enc_v1"
+        } else {
+            "pref_tdlib_db_key_enc_v1_acct${normalizeSlot(slot)}"
+        }
+
+    /** Legacy-unencrypted flag pref, per slot like the key. */
+    fun legacyUnencryptedPrefName(slot: Int): String =
+        if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            "pref_tdlib_db_legacy_unencrypted"
+        } else {
+            "pref_tdlib_db_legacy_unencrypted_acct${normalizeSlot(slot)}"
+        }
+
+    /**
+     * Decode the occupied-slot pref. The primary slot is always
+     * occupied (it is where the first login lands); junk and
+     * out-of-range entries are dropped.
+     */
+    fun decodeOccupied(raw: String?): Set<Int> {
+        val parsed =
+            raw
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.filter { it in PRIMARY_SLOT..MAX_ACCOUNTS }
+                ?.toSet()
+                ?: emptySet()
+        return parsed + PRIMARY_SLOT
+    }
+
+    fun encodeOccupied(occupied: Set<Int>): String =
+        (occupied.filter { it in PRIMARY_SLOT..MAX_ACCOUNTS }.toSet() + PRIMARY_SLOT)
+            .sorted()
+            .joinToString(",")
+
+    /** Lowest free slot, or null when all three are taken. */
+    fun nextFreeSlot(occupied: Set<Int>): Int? = (PRIMARY_SLOT..MAX_ACCOUNTS).firstOrNull { it !in occupied }
+
+    fun switchDecision(
+        currentSlot: Int,
+        targetSlot: Int,
+        occupied: Set<Int>,
+    ): SwitchDecision =
+        when {
+            targetSlot !in PRIMARY_SLOT..MAX_ACCOUNTS -> SwitchDecision.INVALID
+            targetSlot == normalizeSlot(currentSlot) -> SwitchDecision.SAME_SLOT
+            targetSlot in occupied -> SwitchDecision.SWITCH
+            else -> SwitchDecision.ADD_ACCOUNT
+        }
+
+    /** Account-list row label; saved name wins, never a phone number. */
+    fun slotLabel(
+        slot: Int,
+        savedLabel: String?,
+    ): String {
+        val saved = savedLabel?.trim().orEmpty()
+        if (saved.isNotEmpty()) return saved
+        return if (normalizeSlot(slot) == PRIMARY_SLOT) {
+            "Account 1 (primary)"
+        } else {
+            "Account ${normalizeSlot(slot)}"
+        }
+    }
+}

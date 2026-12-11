@@ -7134,16 +7134,31 @@ class TelegramManager(
                     _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Please configure your Telegram API ID & Hash in Settings (Config)")
                     return
                 }
-                val targetDbDir = File(context.filesDir, "tdlib_${this@TelegramManager.apiId}")
+                // Multi-account (B12): resolve the active slot's
+                // database directory. Slot 1 is the original
+                // tdlib_<apiId> (legacy rename included); later
+                // slots get their own suffixed directory and key.
+                val accountSlot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+                val targetDbDir =
+                    File(
+                        context.filesDir,
+                        com.teleflip.app.model.AccountSlotPolicy.databaseDirName(
+                            this@TelegramManager.apiId,
+                            accountSlot,
+                        ),
+                    )
                 val legacyDbDir = File(context.filesDir, "tdlib")
-                if (!targetDbDir.exists() && legacyDbDir.exists() && legacyDbDir.isDirectory) {
+                val shouldRenameLegacy =
+                    accountSlot == com.teleflip.app.model.AccountSlotPolicy.PRIMARY_SLOT &&
+                        !targetDbDir.exists() && legacyDbDir.exists() && legacyDbDir.isDirectory
+                if (shouldRenameLegacy) {
                     legacyDbDir.renameTo(targetDbDir)
                 }
                 // SEC-03: encrypt the TDLib database. Fresh installs get a
                 // Keystore-wrapped random key; existing unencrypted databases
                 // keep running unencrypted (TDLib cannot re-key in place)
                 // and are flagged for a later re-encrypt action.
-                val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir)
+                val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir, accountSlot)
                 if (!targetDbDir.exists()) {
                     targetDbDir.mkdirs()
                 }

@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
+import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.report.AdbReporter
 import java.io.File
 import java.security.KeyStore
@@ -47,7 +48,10 @@ object DatabaseKeyStore {
      * (legacy install, SEC-03 migration). A later run can offer a
      * re-encrypt action (wipe + re-login) when this is true.
      */
-    fun isLegacyUnencrypted(context: Context): Boolean = getPrefs(context).getBoolean(PREF_DB_LEGACY_UNENCRYPTED, false)
+    fun isLegacyUnencrypted(
+        context: Context,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
+    ): Boolean = getPrefs(context).getBoolean(AccountSlotPolicy.legacyUnencryptedPrefName(slot), false)
 
     /**
      * Resolve the key bytes to pass as TDLib's `databaseEncryptionKey`
@@ -59,10 +63,16 @@ object DatabaseKeyStore {
     fun resolveDatabaseKey(
         context: Context,
         dbDir: File,
+        slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): ByteArray {
+        // Multi-account (B12): each slot wraps its own database
+        // key under the shared Keystore wrapping key; slot 1 keeps
+        // the original SEC-03 pref names.
+        val keyPref = AccountSlotPolicy.dbKeyPrefName(slot)
+        val legacyPref = AccountSlotPolicy.legacyUnencryptedPrefName(slot)
         val dbExisted = dbDir.exists()
         val wrappingKey = getOrCreateWrappingKey()
-        val storedBlob = getPrefs(context).getString(PREF_ENCRYPTED_DB_KEY, null)
+        val storedBlob = getPrefs(context).getString(keyPref, null)
         val storedKey =
             if (storedBlob != null && wrappingKey != null) {
                 TdlibDatabaseKey.decryptFromStorage(storedBlob, wrappingKey)
@@ -75,13 +85,13 @@ object DatabaseKeyStore {
         ) {
             is TdlibDatabaseKey.Resolution.UseKey -> resolution.key
             TdlibDatabaseKey.Resolution.LegacyNoKey -> {
-                getPrefs(context).edit().putBoolean(PREF_DB_LEGACY_UNENCRYPTED, true).apply()
+                getPrefs(context).edit().putBoolean(legacyPref, true).apply()
                 ByteArray(0)
             }
             TdlibDatabaseKey.Resolution.GenerateNew -> {
                 val fresh = TdlibDatabaseKey.generate()
-                if (wrappingKey != null && storeKey(context, fresh, wrappingKey)) {
-                    getPrefs(context).edit().remove(PREF_DB_LEGACY_UNENCRYPTED).apply()
+                if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
+                    getPrefs(context).edit().remove(legacyPref).apply()
                     fresh
                 } else {
                     // Could not persist the key: fall back to an unencrypted
@@ -97,9 +107,9 @@ object DatabaseKeyStore {
                 Log.w(TAG, "Stored TDLib database key is unrecoverable; resetting database (re-login required)")
                 AdbReporter.reportWarning(TAG, "TDLib database key lost; database reset, re-login required")
                 val fresh = TdlibDatabaseKey.generate()
-                if (wrappingKey != null && storeKey(context, fresh, wrappingKey)) {
+                if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
                     dbDir.deleteRecursively()
-                    getPrefs(context).edit().remove(PREF_DB_LEGACY_UNENCRYPTED).apply()
+                    getPrefs(context).edit().remove(legacyPref).apply()
                     fresh
                 } else {
                     // Key unrecoverable AND replacement unpersistable: do
@@ -188,10 +198,11 @@ object DatabaseKeyStore {
         context: Context,
         key: ByteArray,
         wrappingKey: SecretKey,
+        keyPref: String = PREF_ENCRYPTED_DB_KEY,
     ): Boolean {
         val blob = TdlibDatabaseKey.encryptForStorage(key, wrappingKey) ?: return false
         return try {
-            getPrefs(context).edit().putString(PREF_ENCRYPTED_DB_KEY, blob).apply()
+            getPrefs(context).edit().putString(keyPref, blob).apply()
             true
         } catch (_: Exception) {
             false
