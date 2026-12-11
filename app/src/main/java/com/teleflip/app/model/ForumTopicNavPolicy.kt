@@ -76,6 +76,83 @@ object ForumTopicNavPolicy {
         activeTopicId: Long,
     ): Long = if (isForum && activeTopicId != ALL_TOPICS_ID) activeTopicId else ALL_TOPICS_ID
 
+    /**
+     * Merge one GetForumTopics page into the topics loaded so
+     * far. A topic already loaded keeps its place but takes the
+     * fresher page row; new topics append in page order. This
+     * lets pagination past the first 100 topics run without
+     * duplicating a topic that moved between pages.
+     */
+    fun mergeTopicPage(
+        existing: List<ForumTopicModel>,
+        page: List<ForumTopicModel>,
+    ): List<ForumTopicModel> {
+        val byId = LinkedHashMap<Long, ForumTopicModel>()
+        for (topic in existing) byId[topic.topicId] = topic
+        for (topic in page) byId[topic.topicId] = topic
+        return byId.values.toList()
+    }
+
+    /**
+     * Whether another GetForumTopics page is worth fetching:
+     * TDLib says more topics exist than are loaded and gave a
+     * next offset to fetch them from. A zero next offset or a
+     * fully loaded list ends pagination, so a stale total can
+     * never loop forever.
+     */
+    fun hasNextTopicPage(
+        totalCount: Int,
+        loadedCount: Int,
+        nextOffsetForumTopicId: Int,
+    ): Boolean = loadedCount < totalCount && nextOffsetForumTopicId != 0
+
+    /**
+     * Apply an UpdateForumTopicInfo (rename / close / hide) to
+     * the cached topic list. Name and closed state come from
+     * the update; unread count, pin and icon are kept from the
+     * cached row because the info update does not carry them.
+     * A hidden topic leaves the list; an unknown visible topic
+     * (created elsewhere) is appended so it shows up without a
+     * reload.
+     */
+    fun applyTopicInfo(
+        topics: List<ForumTopicModel>,
+        topicId: Long,
+        name: String,
+        isClosed: Boolean,
+        isHidden: Boolean,
+    ): List<ForumTopicModel> {
+        if (isHidden) return topics.filterNot { it.topicId == topicId }
+        val known = topics.any { it.topicId == topicId }
+        if (!known) {
+            return topics + ForumTopicModel(topicId = topicId, name = name, isClosed = isClosed)
+        }
+        return topics.map { topic ->
+            if (topic.topicId == topicId) {
+                topic.copy(name = name, isClosed = isClosed)
+            } else {
+                topic
+            }
+        }
+    }
+
+    /**
+     * Apply an UpdateForumTopic pin change to the cached list,
+     * re-sorted pinned-first. Unknown topics are left alone:
+     * the update carries no name, so inventing a row would show
+     * a blank topic.
+     */
+    fun applyTopicPin(
+        topics: List<ForumTopicModel>,
+        topicId: Long,
+        isPinned: Boolean,
+    ): List<ForumTopicModel> =
+        sortTopics(
+            topics.map { topic ->
+                if (topic.topicId == topicId) topic.copy(isPinned = isPinned) else topic
+            },
+        )
+
     /** Pinned topics first; server order kept within each group. */
     fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> = topics.sortedByDescending { it.isPinned }
 

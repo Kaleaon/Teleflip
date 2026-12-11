@@ -3015,28 +3015,126 @@ class TelegramManager(
             onResult(forumTopicsCache[chatId].orEmpty())
             return
         }
-        client.send(
-            TdApi.GetForumTopics().apply {
-                this.chatId = chatId
-                query = ""
-                limit = 100
-            },
-        ) { result ->
-            val topics =
-                (result as? TdApi.ForumTopics)?.topics?.map { topic ->
-                    ForumTopicModel(
-                        topicId = topic.info.forumTopicId.toLong(),
-                        name = topic.info.name,
-                        unreadCount = topic.unreadCount,
-                        iconEmoji = "💬",
-                        isClosed = topic.info.isClosed,
-                        isPinned = topic.isPinned,
+        // Page past the first 100 topics: a busy forum can hold
+        // more, and the old single request silently hid the
+        // rest. Capped at 10 pages so a pathological total
+        // cannot keep the D-pad menu waiting forever.
+
+        fun loadPage(
+            offsetDate: Int,
+            offsetMessageId: Long,
+            offsetForumTopicId: Int,
+            loaded: List<ForumTopicModel>,
+            pagesLeft: Int,
+        ) {
+            client.send(
+                TdApi.GetForumTopics().apply {
+                    this.chatId = chatId
+                    query = ""
+                    this.offsetDate = offsetDate
+                    this.offsetMessageId = offsetMessageId
+                    this.offsetForumTopicId = offsetForumTopicId
+                    limit = 100
+                },
+            ) { result ->
+                val page = result as? TdApi.ForumTopics
+                if (page == null) {
+                    if (result is TdApi.Error) reportOperationError(result.message)
+                    val fallback = loaded.ifEmpty { forumTopicsCache[chatId].orEmpty() }
+                    scope.launch(Dispatchers.Main) { onResult(fallback) }
+                    return@send
+                }
+                val merged =
+                    ForumTopicNavPolicy.mergeTopicPage(
+                        loaded,
+                        page.topics.map { topic ->
+                            ForumTopicModel(
+                                topicId = topic.info.forumTopicId.toLong(),
+                                name = topic.info.name,
+                                unreadCount = topic.unreadCount,
+                                iconEmoji = "💬",
+                                isClosed = topic.info.isClosed,
+                                isPinned = topic.isPinned,
+                            )
+                        },
                     )
-                }?.sortedByDescending { it.isPinned }
-            if (topics != null) forumTopicsCache[chatId] = topics
-            if (result is TdApi.Error) reportOperationError(result.message)
-            scope.launch(Dispatchers.Main) { onResult(topics ?: forumTopicsCache[chatId].orEmpty()) }
+                val more =
+                    pagesLeft > 1 &&
+                        ForumTopicNavPolicy.hasNextTopicPage(
+                            totalCount = page.totalCount,
+                            loadedCount = merged.size,
+                            nextOffsetForumTopicId = page.nextOffsetForumTopicId,
+                        )
+                if (more) {
+                    loadPage(
+                        offsetDate = page.nextOffsetDate,
+                        offsetMessageId = page.nextOffsetMessageId,
+                        offsetForumTopicId = page.nextOffsetForumTopicId,
+                        loaded = merged,
+                        pagesLeft = pagesLeft - 1,
+                    )
+                } else {
+                    val topics = ForumTopicNavPolicy.sortTopics(merged)
+                    forumTopicsCache[chatId] = topics
+                    scope.launch(Dispatchers.Main) { onResult(topics) }
+                }
+            }
         }
+        loadPage(
+            offsetDate = 0,
+            offsetMessageId = 0L,
+            offsetForumTopicId = 0,
+            loaded = emptyList(),
+            pagesLeft = 10,
+        )
+    }
+
+    /**
+     * Live UpdateForumTopicInfo: rename / close / hide / a topic
+     * created elsewhere reaches the cached list without a
+     * reload, and a renamed active topic updates its label.
+     * Chats whose topics were never loaded are skipped — the
+     * next loadForumTopics fetches current state anyway.
+     */
+    private fun applyForumTopicInfo(info: TdApi.ForumTopicInfo) {
+        val cached = forumTopicsCache[info.chatId] ?: return
+        forumTopicsCache[info.chatId] =
+            ForumTopicNavPolicy.applyTopicInfo(
+                topics = cached,
+                topicId = info.forumTopicId.toLong(),
+                name = info.name,
+                isClosed = info.isClosed,
+                isHidden = info.isHidden,
+            )
+        if (!info.isHidden) {
+            renameActiveForumTopic(info.chatId, info.forumTopicId.toLong(), info.name)
+        }
+    }
+
+    private fun renameActiveForumTopic(
+        chatId: Long,
+        topicId: Long,
+        name: String,
+    ) {
+        fun ChatModel.renamed() = if (activeTopicId == topicId) copy(activeTopicName = name) else this
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { pendingChats[chatId] = it.renamed() }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { chatMap[chatId] = it.renamed() }
+        }
+        _chats.value = _chats.value.map { if (it.id == chatId) it.renamed() else it }
+    }
+
+    /** Live UpdateForumTopic pin change into the cached list. */
+    private fun applyForumTopicPin(update: TdApi.UpdateForumTopic) {
+        val cached = forumTopicsCache[update.chatId] ?: return
+        forumTopicsCache[update.chatId] =
+            ForumTopicNavPolicy.applyTopicPin(
+                topics = cached,
+                topicId = update.forumTopicId.toLong(),
+                isPinned = update.isPinned,
+            )
     }
 
     fun createForumTopic(
@@ -6682,6 +6780,12 @@ class TelegramManager(
                         )
                     }
                 }
+            }
+            TdApi.UpdateForumTopicInfo.CONSTRUCTOR -> {
+                applyForumTopicInfo((obj as TdApi.UpdateForumTopicInfo).info)
+            }
+            TdApi.UpdateForumTopic.CONSTRUCTOR -> {
+                applyForumTopicPin(obj as TdApi.UpdateForumTopic)
             }
             TdApi.UpdateChatIsMarkedAsUnread.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateChatIsMarkedAsUnread

@@ -110,6 +110,110 @@ class ForumTopicNavPolicyTest {
     }
 
     @Test
+    fun mergeTopicPageDedupesAndAppendsInOrder() {
+        val existing =
+            listOf(
+                ForumTopicModel(topicId = 2L, name = "B", unreadCount = 1),
+                ForumTopicModel(topicId = 3L, name = "C"),
+            )
+        val page =
+            listOf(
+                ForumTopicModel(topicId = 3L, name = "C renamed", unreadCount = 5),
+                ForumTopicModel(topicId = 4L, name = "D"),
+            )
+        val merged = ForumTopicNavPolicy.mergeTopicPage(existing, page)
+        assertEquals(listOf(2L, 3L, 4L), merged.map { it.topicId })
+        // The fresher page row wins for a topic seen twice.
+        assertEquals("C renamed", merged[1].name)
+        assertEquals(5, merged[1].unreadCount)
+    }
+
+    @Test
+    fun hasNextTopicPageNeedsMoreTopicsAndAnOffset() {
+        assertTrue(
+            ForumTopicNavPolicy.hasNextTopicPage(
+                totalCount = 250,
+                loadedCount = 100,
+                nextOffsetForumTopicId = 42,
+            ),
+        )
+        assertFalse(
+            ForumTopicNavPolicy.hasNextTopicPage(
+                totalCount = 250,
+                loadedCount = 250,
+                nextOffsetForumTopicId = 42,
+            ),
+        )
+        // No next offset: stop even if the total looks stale.
+        assertFalse(
+            ForumTopicNavPolicy.hasNextTopicPage(
+                totalCount = 250,
+                loadedCount = 100,
+                nextOffsetForumTopicId = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun applyTopicInfoRenamesKeepingUnreadAndPin() {
+        val topics =
+            listOf(
+                ForumTopicModel(topicId = 7L, name = "Old", unreadCount = 3, isPinned = true),
+                ForumTopicModel(topicId = 8L, name = "Other"),
+            )
+        val updated =
+            ForumTopicNavPolicy.applyTopicInfo(
+                topics = topics,
+                topicId = 7L,
+                name = "New",
+                isClosed = true,
+                isHidden = false,
+            )
+        assertEquals("New", updated[0].name)
+        assertTrue(updated[0].isClosed)
+        assertEquals(3, updated[0].unreadCount)
+        assertTrue(updated[0].isPinned)
+        assertEquals("Other", updated[1].name)
+    }
+
+    @Test
+    fun applyTopicInfoHidesAndAppendsUnknown() {
+        val topics = listOf(ForumTopicModel(topicId = 7L, name = "Gone"))
+        val hidden =
+            ForumTopicNavPolicy.applyTopicInfo(
+                topics = topics,
+                topicId = 7L,
+                name = "Gone",
+                isClosed = false,
+                isHidden = true,
+            )
+        assertTrue(hidden.isEmpty())
+        val appended =
+            ForumTopicNavPolicy.applyTopicInfo(
+                topics = topics,
+                topicId = 9L,
+                name = "Fresh",
+                isClosed = false,
+                isHidden = false,
+            )
+        assertEquals(listOf(7L, 9L), appended.map { it.topicId })
+    }
+
+    @Test
+    fun applyTopicPinResortsPinnedFirst() {
+        val topics =
+            listOf(
+                ForumTopicModel(topicId = 2L, name = "B"),
+                ForumTopicModel(topicId = 3L, name = "C"),
+            )
+        val pinned = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 3L, isPinned = true)
+        assertEquals(listOf(3L, 2L), pinned.map { it.topicId })
+        // Unknown topic: no invented blank row.
+        val unchanged = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 99L, isPinned = true)
+        assertEquals(listOf(2L, 3L), unchanged.map { it.topicId })
+    }
+
+    @Test
     fun allTopicsLabelMarksActive() {
         assertEquals("✓ 🧵 All Topics (flattened)", ForumTopicNavPolicy.allTopicsLabel(activeTopicId = 0L))
         assertEquals("🧵 All Topics (flattened)", ForumTopicNavPolicy.allTopicsLabel(activeTopicId = 7L))

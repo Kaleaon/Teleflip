@@ -338,7 +338,12 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
                 }
                 query<TdApi.WebAppUrl>(
                     TdApi.GetWebAppLinkUrl(
-                        value.id, userId, link.shortName, link.startParameter, false, miniAppParameters(),
+                        value.id,
+                        userId,
+                        link.shortName,
+                        link.startParameter,
+                        false,
+                        miniAppParameters(),
                     ),
                 ) { resolvedMiniApp(it.map { webAppUrl -> webAppUrl.url }, done) }
             })
