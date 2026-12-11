@@ -106,6 +106,7 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -4929,6 +4930,13 @@ class MainActivity : AppCompatActivity() {
             options.add(MenuOption(options.size + 1, "Join group / channel") { featureMenus.join(chat) })
         }
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) options.add(MenuOption(options.size + 1, "Leave group / channel") { featureMenus.leave(chat) })
+        if (!chat.isSecretChat) {
+            options.add(
+                MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {
+                    showReportChatMenu(chat, longArrayOf())
+                },
+            )
+        }
         OptionsMenuDialog(this, "Attach & Actions", options).show()
     }
 
@@ -5685,6 +5693,111 @@ class MainActivity : AppCompatActivity() {
             InviteLinkPolicy.revokeConfirmTitle(info),
             options,
         ).show()
+    }
+
+    /** C5: walk Telegram's report steps with D-pad menus. */
+    private fun showReportChatMenu(
+        chat: ChatModel,
+        messageIds: LongArray,
+    ) {
+        commitActiveInputEngines()
+        val options =
+            listOf(
+                MenuOption(1, "🚩 Start report") {
+                    submitReportStep(chat, ByteArray(0), messageIds, "", 0)
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        OptionsMenuDialog(
+            this,
+            ReportChatPolicy.startTitle(chat.title, messageIds.isNotEmpty()),
+            options,
+        ).show()
+    }
+
+    private fun submitReportStep(
+        chat: ChatModel,
+        optionId: ByteArray,
+        messageIds: LongArray,
+        text: String,
+        stepCount: Int,
+    ) {
+        if (stepCount > ReportChatPolicy.MAX_STEPS) {
+            showToast(ReportChatPolicy.TOO_MANY_STEPS_MESSAGE, isError = true)
+            return
+        }
+        telegramManager.reportChat(chat.id, optionId, messageIds, text) { step, error ->
+            when {
+                error != null -> showToast(error, isError = true)
+                step == null ->
+                    showToast("Could not report this chat", isError = true)
+                step is ReportChatPolicy.Step.Done ->
+                    showToast(ReportChatPolicy.doneMessage(chat.title))
+                step is ReportChatPolicy.Step.ChooseOption ->
+                    showReportOptionsMenu(chat, step, messageIds, stepCount)
+                step is ReportChatPolicy.Step.EnterText ->
+                    showReportTextDialog(chat, step, messageIds, stepCount)
+                step is ReportChatPolicy.Step.MessagesRequired ->
+                    showToast(
+                        ReportChatPolicy.MESSAGES_REQUIRED_MESSAGE,
+                        isError = true,
+                    )
+            }
+        }
+    }
+
+    private fun showReportOptionsMenu(
+        chat: ChatModel,
+        step: ReportChatPolicy.Step.ChooseOption,
+        messageIds: LongArray,
+        stepCount: Int,
+    ) {
+        if (step.options.isEmpty()) {
+            showToast("Telegram offered no report options", isError = true)
+            return
+        }
+        val options =
+            step.options.mapIndexed { idx, option ->
+                MenuOption(idx + 1, ReportChatPolicy.optionLabel(option)) {
+                    submitReportStep(
+                        chat,
+                        option.id,
+                        messageIds,
+                        "",
+                        stepCount + 1,
+                    )
+                }
+            }
+        OptionsMenuDialog(
+            this,
+            ReportChatPolicy.optionTitle(step.title),
+            options,
+        ).show()
+    }
+
+    private fun showReportTextDialog(
+        chat: ChatModel,
+        step: ReportChatPolicy.Step.EnterText,
+        messageIds: LongArray,
+        stepCount: Int,
+    ) {
+        com.teleflip.app.ui.KeypadTextDialog(
+            this,
+            ReportChatPolicy.textPrompt(step.isOptional),
+        ) { value ->
+            val refusal = ReportChatPolicy.textRefusal(value, step.isOptional)
+            if (refusal != null) {
+                showToast(refusal, isError = true)
+            } else {
+                submitReportStep(
+                    chat,
+                    step.optionId,
+                    messageIds,
+                    value.trim(),
+                    stepCount + 1,
+                )
+            }
+        }
     }
 
     /** C4: pending join requests, approve/decline — D-pad menus. */
@@ -7146,6 +7259,16 @@ class MainActivity : AppCompatActivity() {
                     "Edit caption",
                 ) {
                     featureMenus.caption(msg)
+                },
+            )
+        }
+        if (!msg.isOutbound) {
+            options.add(
+                MenuOption(options.size + 1, ReportChatPolicy.messageMenuLabel()) {
+                    val chat = activeChat
+                    if (chat != null && chat.id == msg.chatId) {
+                        showReportChatMenu(chat, longArrayOf(msg.id))
+                    }
                 },
             )
         }

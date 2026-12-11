@@ -44,6 +44,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
+import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
@@ -3934,6 +3935,70 @@ class TelegramManager(
                 chat.type is TdApi.ChatTypeBasicGroup ||
                     chat.type is TdApi.ChatTypeSupergroup,
         )
+    }
+
+    /**
+     * C5: one step of Telegram's report flow for this chat.
+     * Submit with an empty [optionId] to start; Telegram answers
+     * with the next step (choose an option, enter text, attach
+     * messages, or done) and the UI walks it. Secret chats and
+     * Saved Messages are refused plainly before the TDLib call.
+     */
+    fun reportChat(
+        chatId: Long,
+        optionId: ByteArray,
+        messageIds: LongArray,
+        text: String,
+        onResult: (ReportChatPolicy.Step?, String?) -> Unit,
+    ) {
+        if (tdClient == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+                val me = sendQuery(TdApi.GetMe()) as TdApi.User
+                ReportChatPolicy.refusalReason(
+                    isSecretChat = chat.type is TdApi.ChatTypeSecret,
+                    isSelfChat =
+                        (chat.type as? TdApi.ChatTypePrivate)?.userId == me.id,
+                )?.let { error(it) }
+                val result =
+                    sendQuery(
+                        TdApi.ReportChat(chatId, optionId, messageIds, text),
+                    ) as TdApi.ReportChatResult
+                val step =
+                    when (result) {
+                        is TdApi.ReportChatResultOk ->
+                            ReportChatPolicy.Step.Done
+                        is TdApi.ReportChatResultOptionRequired ->
+                            ReportChatPolicy.Step.ChooseOption(
+                                title = result.title.orEmpty(),
+                                options =
+                                    result.options.map { option ->
+                                        ReportChatPolicy.OptionInfo(
+                                            id = option.id,
+                                            text = option.text.orEmpty(),
+                                        )
+                                    },
+                            )
+                        is TdApi.ReportChatResultTextRequired ->
+                            ReportChatPolicy.Step.EnterText(
+                                optionId = result.optionId,
+                                isOptional = result.isOptional,
+                            )
+                        is TdApi.ReportChatResultMessagesRequired ->
+                            ReportChatPolicy.Step.MessagesRequired
+                        else -> error("Unexpected report step from Telegram")
+                    }
+                withContext(Dispatchers.Main) { onResult(step, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not report this chat")
+                }
+            }
+        }
     }
 
     /**
