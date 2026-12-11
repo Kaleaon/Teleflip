@@ -147,6 +147,7 @@ import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.SessionBackupDialogs
+import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StorageSettingsDialogs
@@ -231,6 +232,19 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         })
+    }
+
+    // Parity B9: shared-media browser (photos/videos/files/links/
+    // voice/audio per chat), reached from Attach & Actions beside
+    // Search and Jump to Date. Selecting a row jumps the
+    // conversation to that message.
+    private val sharedMediaDialogs by lazy {
+        SharedMediaDialogs(
+            this,
+            telegramManager,
+            { text, error -> showToast(text, error) },
+            { chatId, messageId -> jumpConversationToMessage(chatId, messageId) },
+        )
     }
 
     // Parity A1: SD-card session backup / restore Settings entries
@@ -4674,6 +4688,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
+            MenuOption(options.size + 1, "🗂️ Shared Media...") {
+                sharedMediaDialogs.showCategories(chat.id, chat.title)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "📥 Import History from Cloud") {
                 showImportCloudHistoryDialog(chat)
             },
@@ -5146,18 +5165,39 @@ class MainActivity : AppCompatActivity() {
                 showToast("No messages at that date", isError = true)
                 return@jumpToDate
             }
-            // If the target is already in the adapter (it was loaded
-            // before the jump), the merge emits nothing new, so focus
-            // it directly; otherwise the messages collector scrolls
-            // to the pending target when the page lands.
-            val pos = messageAdapter?.getPositionForMessageId(messageId) ?: -1
-            if (pos >= 0) {
-                rvMessages?.scrollToPosition(pos)
-                focusMessageAt(pos)
-            } else {
-                pendingTargetMessageId = messageId
-                initialConversationScrollDone = true
+            focusConversationMessage(messageId)
+        }
+    }
+
+    /** Shared-media selection: merge + scroll to the picked message. */
+    private fun jumpConversationToMessage(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        if (activeChat?.id != chatId || currentScreen != Screen.CONVERSATION) return
+        showToast("Jumping to message...")
+        telegramManager.jumpToMessage(chatId, messageId) { found ->
+            if (activeChat?.id != chatId || currentScreen != Screen.CONVERSATION) return@jumpToMessage
+            if (!found) {
+                showToast("That message is no longer available", isError = true)
+                return@jumpToMessage
             }
+            focusConversationMessage(messageId)
+        }
+    }
+
+    private fun focusConversationMessage(messageId: Long) {
+        // If the target is already in the adapter (it was loaded
+        // before the jump), the merge emits nothing new, so focus
+        // it directly; otherwise the messages collector scrolls
+        // to the pending target when the page lands.
+        val pos = messageAdapter?.getPositionForMessageId(messageId) ?: -1
+        if (pos >= 0) {
+            rvMessages?.scrollToPosition(pos)
+            focusMessageAt(pos)
+        } else {
+            pendingTargetMessageId = messageId
+            initialConversationScrollDone = true
         }
     }
 

@@ -40,6 +40,7 @@ import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.SessionModel
+import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.StickerItem
@@ -4741,6 +4742,142 @@ class TelegramManager(
                 scope.launch(Dispatchers.Main) {
                     onResult(emptyList())
                 }
+            }
+        }
+    }
+
+    // =========================================================================
+    // Shared-Media Browser (parity queue B9)
+    // =========================================================================
+
+    /**
+     * One page of a chat's shared media in [category], newest
+     * first, via SearchChatMessages with the matching
+     * SearchMessagesFilter (javap-verified against tdlib core
+     * 0.1.3, including FoundChatMessages.nextFromMessageId as the
+     * older-page cursor). Pass [fromMessageId] 0 for the newest
+     * page, then the previous page's nextFromMessageId. Null when
+     * TDLib is down or the search fails, so the caller can say so
+     * instead of claiming the chat has none.
+     */
+    fun loadSharedMedia(
+        chatId: Long,
+        category: SharedMediaPolicy.Category,
+        fromMessageId: Long,
+        onResult: (SharedMediaPolicy.Page?) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(null)
+            return
+        }
+        val req =
+            TdApi.SearchChatMessages().apply {
+                this.chatId = chatId
+                this.query = ""
+                this.fromMessageId = fromMessageId
+                this.offset = 0
+                this.limit = SharedMediaPolicy.PAGE_SIZE
+                this.filter = sharedMediaFilter(category)
+            }
+        client.send(req) { obj ->
+            if (obj is TdApi.FoundChatMessages) {
+                val page =
+                    SharedMediaPolicy.Page(
+                        totalCount = obj.totalCount,
+                        items =
+                            obj.messages.map { msg ->
+                                SharedMediaPolicy.Item(
+                                    messageId = msg.id,
+                                    detail = sharedMediaDetail(msg.content),
+                                    senderName = getSenderDisplayName(msg),
+                                    dateLabel = sharedMediaDateLabel(msg.date),
+                                )
+                            },
+                        nextFromMessageId = obj.nextFromMessageId,
+                    )
+                scope.launch(Dispatchers.Main) { onResult(page) }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(null) }
+            }
+        }
+    }
+
+    private fun sharedMediaFilter(category: SharedMediaPolicy.Category): TdApi.SearchMessagesFilter =
+        when (category) {
+            SharedMediaPolicy.Category.PHOTOS -> TdApi.SearchMessagesFilterPhoto()
+            SharedMediaPolicy.Category.VIDEOS -> TdApi.SearchMessagesFilterVideo()
+            SharedMediaPolicy.Category.GIFS -> TdApi.SearchMessagesFilterAnimation()
+            SharedMediaPolicy.Category.FILES -> TdApi.SearchMessagesFilterDocument()
+            SharedMediaPolicy.Category.LINKS -> TdApi.SearchMessagesFilterUrl()
+            SharedMediaPolicy.Category.VOICE -> TdApi.SearchMessagesFilterVoiceNote()
+            SharedMediaPolicy.Category.AUDIO -> TdApi.SearchMessagesFilterAudio()
+        }
+
+    /** Row detail per content kind; captions win where they exist. */
+    private fun sharedMediaDetail(content: TdApi.MessageContent?): String =
+        when (content) {
+            is TdApi.MessagePhoto -> content.caption.text.ifBlank { "📷 Photo" }
+            is TdApi.MessageVideo ->
+                content.caption.text.ifBlank {
+                    "📹 Video ${SharedMediaPolicy.durationLabel(content.video.duration)}".trim()
+                }
+            is TdApi.MessageAnimation -> content.caption.text.ifBlank { "🎞️ GIF" }
+            is TdApi.MessageDocument -> {
+                val size = SharedMediaPolicy.sizeLabel(content.document.document.size)
+                val caption = content.caption.text.trim()
+                listOf(content.document.fileName, size, caption)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                    .ifBlank { "📄 File" }
+            }
+            is TdApi.MessageAudio -> {
+                val title =
+                    listOf(content.audio.performer, content.audio.title)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" — ")
+                        .ifBlank { content.audio.fileName }
+                        .ifBlank { "🎵 Audio" }
+                val duration = SharedMediaPolicy.durationLabel(content.audio.duration)
+                if (duration.isEmpty()) title else "$title · $duration"
+            }
+            is TdApi.MessageVoiceNote -> {
+                val duration = SharedMediaPolicy.durationLabel(content.voiceNote.duration)
+                val caption = content.caption.text.trim()
+                listOf("🎤 Voice note", duration, caption)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            }
+            else -> extractMessageText(content)
+        }
+
+    private fun sharedMediaDateLabel(epochSec: Int): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(epochSec.toLong() * 1000))
+
+    /**
+     * Jump the conversation to one known message (shared-media
+     * selection): merge the message and a history page ending at
+     * it, same as jumpToDate, and report success so the caller can
+     * scroll/focus through the pending-target path.
+     */
+    fun jumpToMessage(
+        chatId: Long,
+        messageId: Long,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            onResult(false)
+            return
+        }
+        client.send(TdApi.GetMessage(chatId, messageId)) { obj ->
+            if (obj is TdApi.Message) {
+                handleMessagesList(arrayOf(obj))
+                loadMessages(chatId, fromMessageId = obj.id, limit = 30)
+                scope.launch(Dispatchers.Main) { onResult(true) }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(false) }
             }
         }
     }
