@@ -1,0 +1,352 @@
+package com.teleflip.app.ui
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.ReportChatPolicy
+
+/**
+ * Host seam for [AttachMenuDialogs] compose/media rows: recording,
+ * dictation, and picker flows that still live in `MainActivity`.
+ */
+interface AttachComposeHost {
+    fun pasteClipboard(text: String)
+
+    fun initiateCall(chat: ChatModel)
+
+    fun startVoiceRecording(chat: ChatModel)
+
+    fun startVideoNote(chat: ChatModel)
+
+    fun startDictation(chat: ChatModel)
+
+    fun showSendMediaPicker(
+        chat: ChatModel,
+        isPhoto: Boolean,
+    )
+
+    fun sendLocation(chat: ChatModel)
+
+    fun showGifStickerPicker(
+        chat: ChatModel,
+        initialIsGif: Boolean,
+    )
+
+    fun showSymbols()
+}
+
+/**
+ * Host seam for [AttachMenuDialogs] chat rows: bot, group, profile,
+ * search, and mute-state flows that still live in `MainActivity`.
+ */
+interface AttachChatHost {
+    fun showBotCommands(chat: ChatModel)
+
+    fun showQuickReplies(chat: ChatModel)
+
+    fun showGroupMembers(chat: ChatModel)
+
+    fun showGroupInfoEdit(chat: ChatModel)
+
+    fun showSelfDestructTimer(chat: ChatModel)
+
+    fun showProfile(chat: ChatModel)
+
+    fun showSearchInChat(chat: ChatModel)
+
+    fun showJumpToDate(chat: ChatModel)
+
+    fun isChatMuted(chatId: Long): Boolean
+}
+
+/**
+ * Host seam for [AttachMenuDialogs] history/admin rows: import,
+ * export, clear, album, formatted draft, and report flows that
+ * still live in `MainActivity`.
+ */
+interface AttachHistoryHost {
+    fun showImportCloudHistory(chat: ChatModel)
+
+    fun showExportChatHistory(chat: ChatModel)
+
+    fun showClearChatHistory(chat: ChatModel)
+
+    fun showChatExportFormat(
+        chatId: Long,
+        title: String,
+    )
+
+    fun pickPhotoAlbum(chat: ChatModel)
+
+    fun sendFormattedDraft(chat: ChatModel)
+
+    fun showReportChat(chat: ChatModel)
+}
+
+/**
+ * The already-extracted dialog holders the Attach & Actions menu
+ * delegates to, grouped so [AttachMenuDialogs] stays under the
+ * constructor-parameter threshold.
+ */
+class AttachMenuMenus(
+    val featureMenus: TelegramFeatureMenus,
+    val sendOptionsDialogs: SendOptionsDialogs,
+    val forumTopicDialogs: ForumTopicDialogs,
+    val chatMuteBlockedUsersDialogs: ChatMuteBlockedUsersDialogs,
+    val sharedMediaDialogs: SharedMediaDialogs,
+)
+
+/**
+ * The conversation Attach & Actions menu: paste, call, voice /
+ * video-note / dictation, media and file pickers, poll / dice /
+ * location / GIF / sticker, bot commands and Mini App, symbols,
+ * quick replies, forum topics, members, mute, profile, send
+ * options, search, jump-to-date, shared media, history
+ * import / export / clear, album, contact, select, scheduled,
+ * formatted draft, join / leave, and report.
+ *
+ * CODE-01 slice 6 (standards gap list §5): extracted from
+ * `MainActivity` (the one 219-line method is split into three
+ * section builders in the same option order, so the new file
+ * carries no LongMethod/Cyclomatic baseline entries). Flows that
+ * stay in `MainActivity` arrive through the three host seams; the
+ * already-extracted dialog holders are passed in. Behaviour
+ * unchanged: same options, same order, same gating.
+ */
+class AttachMenuDialogs(
+    private val activity: AppCompatActivity,
+    private val commitInputEngines: () -> Unit,
+    private val composeHost: AttachComposeHost,
+    private val chatHost: AttachChatHost,
+    private val historyHost: AttachHistoryHost,
+    private val menus: AttachMenuMenus,
+) {
+    fun showAttachMenu(chat: ChatModel) {
+        commitInputEngines()
+        val options = mutableListOf<MenuOption>()
+        addComposeAndMediaOptions(chat, options)
+        addChatOptions(chat, options)
+        addHistoryAndAdminOptions(chat, options)
+        OptionsMenuDialog(activity, "Attach & Actions", options).show()
+    }
+
+    private fun addComposeAndMediaOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
+        // Paste is a menu item because this phone has no touch long-press or
+        // Ctrl+V: when something is copied, Paste appears at the top of the
+        // menu and inserts at the compose cursor.
+        val clipboardText =
+            (activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                ?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(activity)
+                ?.toString()
+                .orEmpty()
+        if (clipboardText.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "📋 Paste") {
+                    composeHost.pasteClipboard(clipboardText)
+                },
+            )
+        }
+        if (chat.chatType == ChatType.DIRECT) {
+            options.add(
+                MenuOption(options.size + 1, "📞 Call Contact") {
+                    composeHost.initiateCall(chat)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "🎤 Record Voice Message (Push-to-Talk)") {
+                composeHost.startVoiceRecording(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⭕ Record Video Note (Round)") {
+                composeHost.startVideoNote(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎤 Speech-to-Text (Dictate into Message)") {
+                composeHost.startDictation(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📷 Send Photo / Image") {
+                composeHost.showSendMediaPicker(chat, isPhoto = true)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📹 Send Video or GIF") {
+                menus.sendOptionsDialogs.showSendVideoOrGifPicker(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📎 Send File / Document") {
+                composeHost.showSendMediaPicker(chat, isPhoto = false)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📊 Create Telegram Poll") {
+                menus.sendOptionsDialogs.showCreatePollDialog(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎲 Send Dice / Game...") {
+                menus.sendOptionsDialogs.showDiceGameMenu(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📍 Send Current GPS Location") {
+                composeHost.sendLocation(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎞️ Send GIF") {
+                composeHost.showGifStickerPicker(chat, initialIsGif = true)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🎨 Send Sticker") {
+                composeHost.showGifStickerPicker(chat, initialIsGif = false)
+            },
+        )
+    }
+
+    private fun addChatOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
+        if (chat.chatType == ChatType.BOT || chat.chatType == ChatType.GROUP) {
+            options.add(
+                MenuOption(options.size + 1, "🤖 Bot Commands") {
+                    chatHost.showBotCommands(chat)
+                },
+            )
+        }
+        if (chat.chatType == ChatType.BOT) {
+            options.add(
+                MenuOption(options.size + 1, "🌐 Open Mini App") {
+                    menus.featureMenus.miniApps.openMain(chat)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "Symbols & Emoji (*)") {
+                composeHost.showSymbols()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Quick Replies") {
+                chatHost.showQuickReplies(chat)
+            },
+        )
+        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            options.add(
+                MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
+                    menus.forumTopicDialogs.showForumTopicsMenu(chat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "👥 Group Members & Admins") {
+                    chatHost.showGroupMembers(chat)
+                },
+            )
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    GroupInfoEditPolicy.menuLabel(chat.chatType == ChatType.CHANNEL),
+                ) {
+                    chatHost.showGroupInfoEdit(chat)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "⏱️ Auto-Delete Timer") {
+                chatHost.showSelfDestructTimer(chat)
+            },
+        )
+        val isMuted = chatHost.isChatMuted(chat.id)
+        val muteLabel = if (isMuted) "🔔 Unmute Notifications" else "🔇 Mute Notifications..."
+        options.add(
+            MenuOption(options.size + 1, muteLabel) {
+                menus.chatMuteBlockedUsersDialogs.showChatMuteDialog(chat.id, isMuted, chat.title)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "👤 View Profile / Details") {
+                chatHost.showProfile(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📤 Send Options (Silent / Schedule)") {
+                menus.sendOptionsDialogs.showSendOptionsMenu(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🔍 Search in This Chat") {
+                chatHost.showSearchInChat(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📅 Jump to Date...") {
+                chatHost.showJumpToDate(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🗂️ Shared Media...") {
+                menus.sharedMediaDialogs.showCategories(chat.id, chat.title)
+            },
+        )
+    }
+
+    private fun addHistoryAndAdminOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
+        options.add(
+            MenuOption(options.size + 1, "📥 Import History from Cloud") {
+                historyHost.showImportCloudHistory(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "💾 Download Chat to SD Card / Storage...") {
+                historyHost.showExportChatHistory(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🗑️ Clear Chat History") {
+                historyHost.showClearChatHistory(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📥 Export Chat History") {
+                historyHost.showChatExportFormat(chat.id, chat.title)
+            },
+        )
+        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { historyHost.pickPhotoAlbum(chat) })
+        options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
+        options.add(MenuOption(options.size + 1, "Select / forward / delete messages") { menus.featureMenus.selectMessages(chat) })
+        options.add(MenuOption(options.size + 1, "Scheduled messages") { menus.featureMenus.scheduled(chat) })
+        options.add(MenuOption(options.size + 1, "Send formatted draft") { historyHost.sendFormattedDraft(chat) })
+        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            options.add(MenuOption(options.size + 1, "Join group / channel") { menus.featureMenus.join(chat) })
+        }
+        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            options.add(MenuOption(options.size + 1, "Leave group / channel") { menus.featureMenus.leave(chat) })
+        }
+        if (!chat.isSecretChat) {
+            options.add(
+                MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {
+                    historyHost.showReportChat(chat)
+                },
+            )
+        }
+    }
+}
