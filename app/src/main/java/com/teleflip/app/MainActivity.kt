@@ -7130,12 +7130,61 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // "Log Out & Reset" from the forgot-passcode dialog: clear the
-    // passcode, sign out, and show the phone-number login screen.
+    // "Log Out & Reset" from the forgot-passcode dialog: clear pending
+    // navigation state, clear the passcode, sign out, and show login.
     private fun handlePasscodeReset() {
+        pendingTargetChatId = 0L
+        pendingNavigationAction = null
         PasscodeManager.disablePasscode(this)
         telegramManager.logOut()
         showLoginScreen(AuthState.WaitPhoneNumber())
+    }
+
+    private fun handlePasscodeLockKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        return when {
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                passcodeLockDialogs.focusForgotButton()
+                true
+            }
+            keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
+                passcodeLockDialogs.focusPasscodeDots()
+                true
+            }
+            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
+                passcodeLockDialogs.focusPasscodeDots()
+                val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
+                if (passcodeEntry.length < PASSCODE_PIN_LENGTH) {
+                    passcodeEntry += digit
+                    passcodeLockDialogs.updatePasscodeDotsDisplay()
+                    if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
+                        attemptPasscodeUnlock()
+                    }
+                }
+                true
+            }
+            keyCode == KeyEvent.KEYCODE_DEL -> {
+                passcodeLockDialogs.focusPasscodeDots()
+                if (passcodeEntry.isNotEmpty()) {
+                    passcodeEntry = passcodeEntry.dropLast(1)
+                    passcodeLockDialogs.updatePasscodeDotsDisplay()
+                }
+                true
+            }
+            SoftkeyUtils.isCenterKey(keyCode) -> {
+                if (passcodeLockDialogs.isForgotButtonFocused()) {
+                    passcodeLockDialogs.performForgotClick()
+                } else if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
+                    attemptPasscodeUnlock()
+                } else {
+                    softkeyManager.handleKeyEvent(keyCode, event)
+                }
+                true
+            }
+            else -> false
+        }
     }
 
     private fun formatAutoDeleteTimer(sec: Int): String {
@@ -10061,33 +10110,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Passcode Unlock Screen Key Routing
-        if (currentScreen == Screen.PASSCODE_LOCK && event.action == KeyEvent.ACTION_DOWN) {
-            if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
-                val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                if (passcodeEntry.length < PASSCODE_PIN_LENGTH) {
-                    passcodeEntry += digit
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                    if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                        attemptPasscodeUnlock()
-                    }
-                }
-                return true
-            }
-            if (keyCode == KeyEvent.KEYCODE_DEL) {
-                if (passcodeEntry.isNotEmpty()) {
-                    passcodeEntry = passcodeEntry.dropLast(1)
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                }
-                return true
-            }
-            if (SoftkeyUtils.isCenterKey(keyCode)) {
-                if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                    attemptPasscodeUnlock()
-                } else {
-                    softkeyManager.handleKeyEvent(keyCode, event)
-                }
-                return true
-            }
+        if (currentScreen == Screen.PASSCODE_LOCK &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            handlePasscodeLockKeyDown(keyCode, event)
+        ) {
+            return true
         }
 
         // Dedicated Call button: Start call in direct chat or accept if incoming call
