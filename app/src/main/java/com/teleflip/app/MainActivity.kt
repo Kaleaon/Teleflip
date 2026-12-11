@@ -2286,6 +2286,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         options.add(
+            MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
+                showPremiumStarsMenu()
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "👥 Telegram Contacts") {
                 showContactsMenu()
             },
@@ -5925,6 +5930,30 @@ class MainActivity : AppCompatActivity() {
             OptionsMenuDialog(
                 this,
                 "📊 Statistics: ${chat.title}",
+                options,
+            ).show()
+        }
+    }
+
+    /** C11: Premium, Stars balance and gifts as D-pad rows. */
+    private fun showPremiumStarsMenu() {
+        commitActiveInputEngines()
+        telegramManager.loadPremiumStars { lines, error ->
+            if (error != null) {
+                showToast(error, isError = true)
+                return@loadPremiumStars
+            }
+            if (lines.isEmpty()) {
+                showToast("Nothing to show yet")
+                return@loadPremiumStars
+            }
+            val options =
+                lines.mapIndexed { idx, line ->
+                    MenuOption(idx + 1, line) {}
+                }
+            OptionsMenuDialog(
+                this,
+                "💎 Premium, Stars & Gifts",
                 options,
             ).show()
         }
