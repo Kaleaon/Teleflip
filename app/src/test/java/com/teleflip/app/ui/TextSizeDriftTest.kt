@@ -62,6 +62,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_mcp_test.xml",
             "app/src/main/res/layout/dialog_diagnostics.xml",
             "app/src/main/res/layout/dialog_keypad_reference.xml",
+            "app/src/main/res/layout/dialog_keypad_text.xml",
             "app/src/main/res/layout/dialog_gif_sticker_picker.xml",
             "app/src/main/res/layout/dialog_new_chat.xml",
             "app/src/main/res/layout/dialog_options_menu.xml",
