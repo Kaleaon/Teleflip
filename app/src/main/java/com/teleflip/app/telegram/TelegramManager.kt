@@ -870,6 +870,68 @@ class TelegramManager(
     companion object {
         const val DEFAULT_CHAT_BATCH_SIZE = 10
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
+        const val PREMIUM_BOT_USERNAME = "PremiumBot"
+        private val INSUFFICIENT_STARS_ERROR_MARKERS =
+            listOf(
+                "BALANCE_TOO_LOW",
+                "INSUFFICIENT_STARS",
+                "INSUFFICIENT_BALANCE",
+                "NOT_ENOUGH_STARS",
+                "BALANCE TOO LOW",
+                "INSUFFICIENT STARS",
+                "INSUFFICIENT BALANCE",
+                "NOT ENOUGH STARS",
+            )
+
+        fun isInsufficientStarsError(errorMessage: String?): Boolean {
+            if (errorMessage.isNullOrBlank()) return false
+            val normalized = errorMessage.uppercase(java.util.Locale.US)
+            return INSUFFICIENT_STARS_ERROR_MARKERS.any { normalized.contains(it) }
+        }
+
+        fun classifyPaidMediaPaymentError(
+            result: TdApi.Object?,
+            requiredStars: Long = 0L,
+        ): PaidMediaPurchaseResult.Failure {
+            val defaultMessage = "Payment was not completed. Check your Stars balance and try again."
+            return when (result) {
+                is TdApi.Error -> {
+                    val message = result.message.orEmpty()
+                    val kind =
+                        if (isInsufficientStarsError(message)) {
+                            PaidMediaPaymentErrorKind.INSUFFICIENT_STARS
+                        } else {
+                            PaidMediaPaymentErrorKind.GENERIC
+                        }
+                    PaidMediaPurchaseResult.Failure(
+                        kind = kind,
+                        message = message.ifBlank { defaultMessage },
+                        requiredStars = requiredStars,
+                        code = result.code,
+                    )
+                }
+                is TdApi.PaymentResult -> {
+                    val kind =
+                        if (result.verificationUrl.isNotBlank()) {
+                            PaidMediaPaymentErrorKind.VERIFICATION_REQUIRED
+                        } else {
+                            PaidMediaPaymentErrorKind.GENERIC
+                        }
+                    PaidMediaPurchaseResult.Failure(
+                        kind = kind,
+                        message = defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+                }
+                else ->
+                    PaidMediaPurchaseResult.Failure(
+                        kind = PaidMediaPaymentErrorKind.GENERIC,
+                        message = defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+            }
+        }
+
         private val DEFAULT_CUSTOM_EMOJIS =
             mapOf(
                 "custom_emoji_1001" to StickerItem(fileId = 1001, emoji = "⭐", filePath = null, setName = "Custom Emoji 1001"),
@@ -10162,6 +10224,25 @@ class TelegramManager(
         return false
     }
 
+    enum class PaidMediaPaymentErrorKind {
+        INSUFFICIENT_STARS,
+        QUOTE_EXPIRED,
+        VERIFICATION_REQUIRED,
+        NOT_INITIALIZED,
+        GENERIC,
+    }
+
+    sealed class PaidMediaPurchaseResult {
+        object Success : PaidMediaPurchaseResult()
+
+        data class Failure(
+            val kind: PaidMediaPaymentErrorKind,
+            val message: String,
+            val requiredStars: Long = 0L,
+            val code: Int = 0,
+        ) : PaidMediaPurchaseResult()
+    }
+
     data class PaidMediaQuote(val token: String, val chatId: Long, val messageId: Long, val stars: Long, val formId: Long, val createdAt: Long)
 
     private val paidMediaQuotes = java.util.concurrent.ConcurrentHashMap<String, PaidMediaQuote>()
@@ -10195,13 +10276,37 @@ class TelegramManager(
         quote: PaidMediaQuote,
         callback: (Boolean, String?) -> Unit,
     ) {
+        purchasePaidMediaWithResult(quote) { result ->
+            when (result) {
+                is PaidMediaPurchaseResult.Success -> callback(true, null)
+                is PaidMediaPurchaseResult.Failure -> callback(false, result.message)
+            }
+        }
+    }
+
+    fun purchasePaidMediaWithResult(
+        quote: PaidMediaQuote,
+        callback: (PaidMediaPurchaseResult) -> Unit,
+    ) {
         val client =
             tdClient ?: run {
-                callback(false, "TDLib is not initialized")
+                callback(
+                    PaidMediaPurchaseResult.Failure(
+                        kind = PaidMediaPaymentErrorKind.NOT_INITIALIZED,
+                        message = "TDLib is not initialized",
+                        requiredStars = quote.stars,
+                    ),
+                )
                 return
             }
         if (!paidMediaQuotes.remove(quote.token, quote) || SystemClock.elapsedRealtime() - quote.createdAt > 300_000) {
-            callback(false, "Payment confirmation expired. Please check the price again.")
+            callback(
+                PaidMediaPurchaseResult.Failure(
+                    kind = PaidMediaPaymentErrorKind.QUOTE_EXPIRED,
+                    message = "Payment confirmation expired. Please check the price again.",
+                    requiredStars = quote.stars,
+                ),
+            )
             return
         }
         paidMediaQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
@@ -10209,9 +10314,31 @@ class TelegramManager(
         client.send(TdApi.SendPaymentForm(TdApi.InputInvoiceMessage(quote.chatId, quote.messageId), quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
                 unlockPaidMedia(quote.chatId, quote.messageId)
-                callback(true, null)
+                callback(PaidMediaPurchaseResult.Success)
             } else {
-                callback(false, (result as? TdApi.Error)?.message ?: "Payment was not completed. Check your Stars balance and try again.")
+                val failure = classifyPaidMediaPaymentError(result, quote.stars)
+                if (failure.kind == PaidMediaPaymentErrorKind.INSUFFICIENT_STARS &&
+                    SystemClock.elapsedRealtime() - quote.createdAt <= 300_000
+                ) {
+                    // Preserve the active quote when balance is too low so the user can retry after topping up.
+                    paidMediaQuotes[quote.token] = quote
+                }
+                callback(failure)
+            }
+        }
+    }
+
+    fun openPremiumBotChat(onResult: (ChatModel?, String?) -> Unit) {
+        val client =
+            tdClient ?: run {
+                onResult(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.SearchPublicChat(PREMIUM_BOT_USERNAME)) { result ->
+            when (result) {
+                is TdApi.Chat -> onResult(cacheCreatedChat(result), null)
+                is TdApi.Error -> onResult(null, result.message.ifBlank { "Could not open @$PREMIUM_BOT_USERNAME" })
+                else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
             }
         }
     }

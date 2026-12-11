@@ -481,6 +481,15 @@ class MainActivity : AppCompatActivity() {
     // same pattern as pendingProxyItem / pendingShare.
     internal var pendingTelegramLink: String? = null
 
+    private data class PendingPaidMediaRecovery(
+        val quote: TelegramManager.PaidMediaQuote,
+        val message: MessageModel,
+        val sourceChat: ChatModel?,
+        val botChatId: Long? = null,
+    )
+
+    private var pendingPaidMediaRecovery: PendingPaidMediaRecovery? = null
+
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
         val proxyItem = telegramManager.parseProxyUri(data) ?: return
@@ -1112,11 +1121,14 @@ class MainActivity : AppCompatActivity() {
                     when (currentScreen) {
                         Screen.PASSCODE_LOCK -> finish()
                         Screen.CONVERSATION -> {
+                            val chat = activeChat
+                            if (returnFromPaidMediaTopUpIfActive(chat)) {
+                                return
+                            }
                             // Back from a forum topic returns to the
                             // topic list (slice 4); the chat list goes
                             // underneath first so dismissing the list
                             // cannot trap Back in the conversation.
-                            val chat = activeChat
                             if (chat != null &&
                                 ForumTopicRecallPolicy.backTarget(chat.isForum) ==
                                 ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
@@ -3487,11 +3499,16 @@ class MainActivity : AppCompatActivity() {
                     etComposeInput?.requestFocus()
                 }
             },
-            onRight = { showChatListScreen() },
+            onRight = {
+                if (!returnFromPaidMediaTopUpIfActive(chat)) {
+                    showChatListScreen()
+                }
+            },
         )
 
         etComposeInput?.requestFocus()
         updateActiveCallOverlay()
+        maybePromptPaidMediaRetry(chat)
     }
 
     private fun startSlowModeTicker(chatId: Long) {
@@ -3726,21 +3743,173 @@ class MainActivity : AppCompatActivity() {
                 if (quote == null) {
                     showToast(error ?: "Unable to load payment", isError = true)
                 } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("Unlock paid media")
-                        .setMessage("Pay ${quote.stars} Telegram Stars to unlock this media?")
-                        .setPositiveButton("Pay ${quote.stars} Stars") { _, _ ->
-                            showToast("Processing payment…")
-                            telegramManager.purchasePaidMedia(quote) { paid, paymentError ->
-                                runOnUiThread {
-                                    showToast(if (paid) "Payment completed. Refreshing media…" else paymentError ?: "Payment failed", isError = !paid)
-                                }
+                    val dialog =
+                        AlertDialog.Builder(this)
+                            .setTitle("Unlock paid media")
+                            .setMessage("Pay ${quote.stars} Telegram Stars to unlock this media?")
+                            .setPositiveButton("Pay ${quote.stars} Stars") { _, _ ->
+                                attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
                             }
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                            .setNegativeButton("Cancel", null)
+                            .create()
+                    configureDpadAlertDialog(dialog)
+                    dialog.show()
                 }
             }
+        }
+    }
+
+    private fun attemptPaidMediaPurchase(
+        msg: MessageModel,
+        quote: TelegramManager.PaidMediaQuote,
+        isRecoveryRetry: Boolean,
+    ) {
+        showToast("Processing payment…")
+        telegramManager.purchasePaidMediaWithResult(quote) { result ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when (result) {
+                    is TelegramManager.PaidMediaPurchaseResult.Success -> {
+                        clearPendingPaidMediaRecovery()
+                        showToast("Payment completed. Refreshing media…")
+                    }
+                    is TelegramManager.PaidMediaPurchaseResult.Failure -> {
+                        when (result.kind) {
+                            TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS -> {
+                                pendingPaidMediaRecovery =
+                                    PendingPaidMediaRecovery(
+                                        quote = quote,
+                                        message = msg,
+                                        sourceChat = activeChat,
+                                    )
+                                showInsufficientStarsDialog(msg, quote)
+                            }
+                            TelegramManager.PaidMediaPaymentErrorKind.QUOTE_EXPIRED -> {
+                                clearPendingPaidMediaRecovery()
+                                if (isRecoveryRetry) {
+                                    showPaidMediaUnlockConfirmation(msg)
+                                } else {
+                                    showToast(result.message, isError = true)
+                                }
+                            }
+                            else -> {
+                                showToast(result.message, isError = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showInsufficientStarsDialog(
+        msg: MessageModel,
+        quote: TelegramManager.PaidMediaQuote,
+    ) {
+        val starUnit = if (quote.stars == 1L) "Star" else "Stars"
+        val dialog =
+            AlertDialog.Builder(this)
+                .setTitle("Insufficient Stars Balance")
+                .setMessage(
+                    "Your Telegram Stars balance is too low to unlock this media.\n\n" +
+                        "Required: ${quote.stars} $starUnit.\n" +
+                        "Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}, then return here to complete the unlock.",
+                )
+                .setPositiveButton("Top Up Stars") { _, _ ->
+                    pendingPaidMediaRecovery =
+                        PendingPaidMediaRecovery(
+                            quote = quote,
+                            message = msg,
+                            sourceChat = activeChat,
+                        )
+                    openPremiumBotForStarsTopUp()
+                }
+                .setNegativeButton("Cancel") { _, _ ->
+                    clearPendingPaidMediaRecovery()
+                }
+                .setOnCancelListener {
+                    clearPendingPaidMediaRecovery()
+                }
+                .create()
+        configureDpadAlertDialog(dialog)
+        dialog.show()
+    }
+
+    private fun openPremiumBotForStarsTopUp() {
+        showToast("Opening @${TelegramManager.PREMIUM_BOT_USERNAME}…")
+        telegramManager.openPremiumBotChat { botChat, error ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (botChat != null) {
+                    pendingPaidMediaRecovery = pendingPaidMediaRecovery?.copy(botChatId = botChat.id)
+                    openConversation(botChat)
+                } else {
+                    showToast(error ?: "Could not open @${TelegramManager.PREMIUM_BOT_USERNAME}", isError = true)
+                }
+            }
+        }
+    }
+
+    private fun returnFromPaidMediaTopUpIfActive(currentChat: ChatModel?): Boolean {
+        val recovery = pendingPaidMediaRecovery ?: return false
+        val sourceChat = recovery.sourceChat ?: return false
+        if (currentChat == null || recovery.botChatId == null || currentChat.id != recovery.botChatId) {
+            return false
+        }
+        openConversation(sourceChat, targetMessageId = recovery.quote.messageId)
+        return true
+    }
+
+    private fun maybePromptPaidMediaRetry(chat: ChatModel) {
+        val recovery = pendingPaidMediaRecovery ?: return
+        val botId = recovery.botChatId ?: return
+        if (chat.id != recovery.quote.chatId || chat.id == botId) return
+        pendingPaidMediaRecovery = recovery.copy(botChatId = null)
+        showPaidMediaRetryDialog(recovery.message, recovery.quote)
+    }
+
+    private fun showPaidMediaRetryDialog(
+        msg: MessageModel,
+        quote: TelegramManager.PaidMediaQuote,
+    ) {
+        val starUnit = if (quote.stars == 1L) "Star" else "Stars"
+        val dialog =
+            AlertDialog.Builder(this)
+                .setTitle("Retry Paid Media Unlock")
+                .setMessage("Pay ${quote.stars} Telegram $starUnit to unlock this media?")
+                .setPositiveButton("Pay ${quote.stars} $starUnit") { _, _ ->
+                    attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = true)
+                }
+                .setNegativeButton("Cancel") { _, _ ->
+                    clearPendingPaidMediaRecovery()
+                }
+                .setOnCancelListener {
+                    clearPendingPaidMediaRecovery()
+                }
+                .create()
+        configureDpadAlertDialog(dialog)
+        dialog.show()
+    }
+
+    private fun clearPendingPaidMediaRecovery() {
+        pendingPaidMediaRecovery = null
+    }
+
+    private fun configureDpadAlertDialog(dialog: AlertDialog) {
+        dialog.setOnShowListener {
+            val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val negativeBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            positiveBtn?.isFocusable = true
+            positiveBtn?.isFocusableInTouchMode = true
+            negativeBtn?.isFocusable = true
+            negativeBtn?.isFocusableInTouchMode = true
+            if (positiveBtn != null && negativeBtn != null) {
+                positiveBtn.nextFocusLeftId = negativeBtn.id
+                positiveBtn.nextFocusUpId = negativeBtn.id
+                negativeBtn.nextFocusRightId = positiveBtn.id
+                negativeBtn.nextFocusDownId = positiveBtn.id
+            }
+            positiveBtn?.requestFocus()
         }
     }
 
