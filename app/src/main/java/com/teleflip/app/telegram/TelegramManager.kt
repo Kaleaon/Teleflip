@@ -30,6 +30,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -543,6 +544,12 @@ class TelegramManager(
     val userCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.User>()
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, String>()
     val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<ForumTopicModel>>()
+
+    // Slice 5b: chatId -> user may manage topics there. Filled
+    // when forum topics load; absent means unknown, and unknown
+    // never blocks a send into a closed topic.
+    private val forumManageRightsCache =
+        java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
 
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
@@ -1335,6 +1342,7 @@ class TelegramManager(
         userPhoneCache.clear()
         subscriberCache.clear()
         forumTopicsCache.clear()
+        forumManageRightsCache.clear()
         messageEffectCache.clear()
         messageEffectPending.clear()
         _availableMessageEffectIds.value = emptyList()
@@ -1546,6 +1554,12 @@ class TelegramManager(
             reportOperationError("Cannot send message: TDLib is not initialized")
             return
         }
+        // Slice 5b: refuse a closed-topic send before the draft
+        // is cleared, so the typed text survives the refusal.
+        forumTopicSendRefusal(chatId)?.let {
+            reportOperationError(it)
+            return
+        }
         saveChatDraft(chatId, "")
 
         // Live TDLib send text message
@@ -1601,6 +1615,10 @@ class TelegramManager(
         val client = tdClient
         if (client == null) {
             reportOperationError("Cannot send message: TDLib is not initialized")
+            return
+        }
+        forumTopicSendRefusal(request.chatId)?.let {
+            reportOperationError(it)
             return
         }
         val topicId = chatMap[request.chatId]?.activeTopicId ?: 0L
@@ -3262,6 +3280,82 @@ class TelegramManager(
         }
     }
 
+    /** Slice 5b: plain refusal for a closed active topic, or null. */
+    private fun forumTopicSendRefusal(chatId: Long): String? {
+        val topicId = chatMap[chatId]?.activeTopicId ?: 0L
+        if (topicId == 0L) return null
+        val topic = forumTopicsCache[chatId]?.firstOrNull { it.topicId == topicId }
+        return ForumTopicGatePolicy.closedSendRefusal(topic, forumManageRightsCache[chatId])
+    }
+
+    /** Slice 5b: learn whether the user may manage topics here. */
+    private fun refreshForumManageRights(chatId: Long) {
+        scope.launch {
+            try {
+                val me = sendQuery(TdApi.GetMe()) as TdApi.User
+                val self =
+                    sendQuery(
+                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
+                    ) as TdApi.ChatMember
+                forumManageRightsCache[chatId] =
+                    when (val status = self.status) {
+                        is TdApi.ChatMemberStatusCreator -> true
+                        is TdApi.ChatMemberStatusAdministrator ->
+                            status.rights.canManageTopics
+                        else -> false
+                    }
+            } catch (e: Exception) {
+                // Rights stay unknown; unknown never blocks.
+                Log.w(tag, "forum rights lookup failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Slice 5b: hide or show the General topic
+     * (ToggleGeneralForumTopicIsHidden), optimistic in the
+     * cached list with revert on error, like the pin toggle.
+     */
+    fun setGeneralTopicHidden(
+        chatId: Long,
+        hidden: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val existing = forumTopicsCache[chatId].orEmpty()
+        forumTopicsCache[chatId] =
+            existing.map {
+                if (ForumTopicGatePolicy.isGeneral(it)) it.copy(isHidden = hidden) else it
+            }
+        val client = tdClient
+        if (client == null) {
+            forumTopicsCache[chatId] = existing
+            onResult(!hidden, "TDLib is not initialized")
+            return
+        }
+        try {
+            val req =
+                TdApi.ToggleGeneralForumTopicIsHidden().apply {
+                    this.chatId = chatId
+                    this.isHidden = hidden
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult(hidden, null) }
+                } else {
+                    forumTopicsCache[chatId] = existing
+                    val errMsg =
+                        (obj as? TdApi.Error)?.message
+                            ?: "Could not change General topic visibility"
+                    scope.launch(Dispatchers.Main) { onResult(!hidden, errMsg) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "setGeneralTopicHidden failed: ${e.message}")
+            forumTopicsCache[chatId] = existing
+            onResult(!hidden, e.message)
+        }
+    }
+
     fun loadForumTopics(
         chatId: Long,
         onResult: (List<ForumTopicModel>) -> Unit,
@@ -3272,6 +3366,7 @@ class TelegramManager(
             onResult(forumTopicsCache[chatId].orEmpty())
             return
         }
+        refreshForumManageRights(chatId)
         // Page past the first 100 topics: a busy forum can hold
         // more, and the old single request silently hid the
         // rest. Capped at 10 pages so a pathological total
@@ -3312,6 +3407,8 @@ class TelegramManager(
                                 iconEmoji = "💬",
                                 isClosed = topic.info.isClosed,
                                 isPinned = topic.isPinned,
+                                isGeneral = topic.info.isGeneral,
+                                isHidden = topic.info.isHidden,
                             )
                         },
                     )
@@ -10758,22 +10855,30 @@ class TelegramManager(
             )
 
             var bestProxy: ProxyItem? = null
+            var bestIndex = -1
             var bestPing: Long = Long.MAX_VALUE
 
             for ((index, proxy) in storedProxies.withIndex()) {
                 _failoverStatus.value = "Benchmarking proxy ${index + 1}/${storedProxies.size} (${proxy.server}:${proxy.port})..."
                 val ping = pingProxy(proxy, timeoutMs = 2500L)
                 if (ping != null) {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = ${ping}ms")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = ${ping}ms",
+                    )
                     if (ping < bestPing) {
                         bestPing = ping
                         bestProxy = proxy
+                        bestIndex = index
                     }
                     if (bestPing < 300L) {
                         break
                     }
                 } else {
-                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "Proxy benchmark: ${proxy.server}:${proxy.port} = Failed")
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Proxy benchmark: #${index + 1} (${proxy.type}) = Failed",
+                    )
                 }
             }
 
@@ -10782,7 +10887,7 @@ class TelegramManager(
                 _failoverStatus.value = "🟢 Auto-selected Proxy: ${bestProxy.server}:${bestProxy.port} (${pingMs}ms)"
                 com.teleflip.app.report.AdbReporter.reportInfo(
                     tag,
-                    "Selected best proxy: ${bestProxy.server}:${bestProxy.port} with latency ${pingMs}ms",
+                    "Selected best proxy: #${bestIndex + 1} (${bestProxy.type}) with latency ${pingMs}ms",
                 )
 
                 try {

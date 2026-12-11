@@ -97,6 +97,7 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicCreatePolicy
+import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -133,6 +134,7 @@ import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
+import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
@@ -1032,12 +1034,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_back_to_chats to "Back",
             )
 
-        internal fun cleanAndFormatPhoneNumber(raw: String?): String? {
-            if (raw.isNullOrBlank()) return null
-            val clean = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(raw, true)
-            if (clean.isNullOrBlank()) return null
-            return if (clean.startsWith("+")) clean else "+$clean"
-        }
+        internal fun cleanAndFormatPhoneNumber(raw: String?): String? = PhoneNumberFormat.cleanAndFormat(raw)
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -5516,7 +5513,10 @@ class MainActivity : AppCompatActivity() {
             // One row per topic (slice 4): pin/unpin used to sit
             // between every pair of topics, doubling the D-pad
             // travel; it now lives in its own submenu below.
-            topics.forEach { topic ->
+            // A hidden General topic is not an openable row
+            // (slice 5b); its show/hide row sits below instead.
+            val visibleTopics = ForumTopicGatePolicy.visibleTopics(topics)
+            visibleTopics.forEach { topic ->
                 options.add(
                     MenuOption(
                         options.size + 1,
@@ -5534,10 +5534,30 @@ class MainActivity : AppCompatActivity() {
                     },
                 )
             }
-            if (topics.isNotEmpty()) {
+            if (visibleTopics.isNotEmpty()) {
                 options.add(
                     MenuOption(options.size + 1, ForumTopicRecallPolicy.pinMenuLabel()) {
-                        showForumTopicPinMenu(chat, topics)
+                        showForumTopicPinMenu(chat, visibleTopics)
+                    },
+                )
+            }
+            ForumTopicGatePolicy.generalTopic(topics)?.let { general ->
+                options.add(
+                    MenuOption(
+                        options.size + 1,
+                        ForumTopicGatePolicy.generalHideToggleLabel(general),
+                    ) {
+                        telegramManager.setGeneralTopicHidden(
+                            chat.id,
+                            hidden = !general.isHidden,
+                        ) { nowHidden, errorMsg ->
+                            if (errorMsg != null) {
+                                showToast(errorMsg, isError = true)
+                            } else {
+                                showToast(ForumTopicGatePolicy.generalHiddenToast(nowHidden))
+                                showForumTopicsMenu(chat)
+                            }
+                        }
                     },
                 )
             }
