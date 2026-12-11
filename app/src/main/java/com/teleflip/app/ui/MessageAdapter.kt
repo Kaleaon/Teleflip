@@ -29,6 +29,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.DownloadProgress
 import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.telegram.TelegramManager
@@ -838,13 +839,21 @@ class MessageAdapter(
                     if (message.isPinned) append("📌 ")
                     if (message.isEdited) append("edited ")
                 }
-            tvTime.text = "$metaPrefix${message.time}"
+            val viewSuffix =
+                ViewCountLabel.metaSuffix(message.viewCount, message.forwardCount) ?: ""
+            tvTime.text = "$metaPrefix${message.time}$viewSuffix"
             tvTime.contentDescription =
-                MessageEffectLabel.contentDescription(
-                    message.effectId,
-                    message.effectEmoji,
-                    message.effectIsPremium,
-                )
+                listOfNotNull(
+                    MessageEffectLabel.contentDescription(
+                        message.effectId,
+                        message.effectEmoji,
+                        message.effectIsPremium,
+                    ),
+                    ViewCountLabel.contentDescription(
+                        message.viewCount,
+                        message.forwardCount,
+                    ),
+                ).joinToString(", ").ifEmpty { null }
 
             if (message.isOutbound) {
                 tvStatus.visibility = View.VISIBLE

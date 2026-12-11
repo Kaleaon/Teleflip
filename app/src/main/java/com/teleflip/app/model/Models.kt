@@ -158,6 +158,9 @@ data class MessageModel(
     val effectId: Long = 0L,
     val effectEmoji: String = "",
     val effectIsPremium: Boolean = false,
+    // Channel-post counts (C7): TDLib interactionInfo; 0 elsewhere.
+    val viewCount: Int = 0,
+    val forwardCount: Int = 0,
 )
 
 data class MessageSearchResult(

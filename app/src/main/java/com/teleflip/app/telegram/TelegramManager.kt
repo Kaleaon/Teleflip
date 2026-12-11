@@ -8054,6 +8054,33 @@ class TelegramManager(
                     _chats.value = synchronized(chatMap) { chatMap.values.toList() }
                 }
             }
+            TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {
+                // C7: live view/forward counts for channel posts.
+                val update = obj as TdApi.UpdateMessageInteractionInfo
+                val views = update.interactionInfo?.viewCount ?: 0
+                val forwards = update.interactionInfo?.forwardCount ?: 0
+                _messages.update { current ->
+                    val existing = current[update.chatId] ?: return@update current
+                    if (existing.none {
+                            it.id == update.messageId &&
+                                (it.viewCount != views || it.forwardCount != forwards)
+                        }
+                    ) {
+                        current
+                    } else {
+                        current + (
+                            update.chatId to
+                                existing.map {
+                                    if (it.id == update.messageId) {
+                                        it.copy(viewCount = views, forwardCount = forwards)
+                                    } else {
+                                        it
+                                    }
+                                }
+                        )
+                    }
+                }
+            }
             TdApi.UpdateDeleteMessages.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateDeleteMessages
                 if (update.isPermanent) {
@@ -8980,6 +9007,8 @@ class TelegramManager(
                 effectId = msg.effectId,
                 effectEmoji = messageEffectCache[msg.effectId]?.first ?: "",
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
+                viewCount = msg.interactionInfo?.viewCount ?: 0,
+                forwardCount = msg.interactionInfo?.forwardCount ?: 0,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
