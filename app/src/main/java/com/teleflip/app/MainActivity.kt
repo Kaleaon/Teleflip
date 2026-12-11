@@ -2193,17 +2193,32 @@ class MainActivity : AppCompatActivity() {
         return chatListAdapter?.getItemAt(0)
     }
 
+    private fun requireNonBlankNewChatInput(
+        raw: String,
+        errorMessage: String,
+        onValid: (String) -> Unit,
+    ) {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) {
+            showToast(errorMessage, isError = true)
+        } else {
+            onValid(trimmed)
+        }
+    }
+
     private fun showNewChatDialog() {
         commitActiveInputEngines()
         NewChatDialog(
             context = this,
             timeoutMs = telegramManager.keypadTimeoutMs,
             onStartChatByQuery = { query ->
-                telegramManager.resolveAndCreateChat(query) { chat, err ->
-                    if (chat != null) {
-                        openConversation(chat)
-                    } else {
-                        showToast(err ?: "Could not open chat", isError = true)
+                requireNonBlankNewChatInput(query, "Please enter a @username or +phone") { trimmed ->
+                    telegramManager.resolveAndCreateChat(trimmed) { chat, err ->
+                        if (chat != null) {
+                            openConversation(chat)
+                        } else {
+                            showToast(err ?: "Could not open chat", isError = true)
+                        }
                     }
                 }
             },
@@ -2213,32 +2228,38 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onCreateGroup = { title ->
-                telegramManager.createGroupOrChannel(title, isChannel = false) { groupChat, err ->
-                    if (groupChat != null) {
-                        showToast("Created group: ${groupChat.title}")
-                        openConversation(groupChat)
-                    } else {
-                        showToast(err ?: "Could not create group", isError = true)
+                requireNonBlankNewChatInput(title, "Please enter a group title") { trimmed ->
+                    telegramManager.createGroupOrChannel(trimmed, isChannel = false) { groupChat, err ->
+                        if (groupChat != null) {
+                            showToast("Created group: ${groupChat.title}")
+                            openConversation(groupChat)
+                        } else {
+                            showToast(err ?: "Could not create group", isError = true)
+                        }
                     }
                 }
             },
             onCreateChannel = { title ->
-                telegramManager.createGroupOrChannel(title, isChannel = true) { channelChat, err ->
-                    if (channelChat != null) {
-                        showToast("Created channel: ${channelChat.title}")
-                        openConversation(channelChat)
-                    } else {
-                        showToast(err ?: "Could not create channel", isError = true)
+                requireNonBlankNewChatInput(title, "Please enter a channel title") { trimmed ->
+                    telegramManager.createGroupOrChannel(trimmed, isChannel = true) { channelChat, err ->
+                        if (channelChat != null) {
+                            showToast("Created channel: ${channelChat.title}")
+                            openConversation(channelChat)
+                        } else {
+                            showToast(err ?: "Could not create channel", isError = true)
+                        }
                     }
                 }
             },
             onStartSecretChat = { query ->
-                telegramManager.startSecretChat(query) { secretChat, err ->
-                    if (secretChat != null) {
-                        showToast("🔒 Secret Chat started with ${secretChat.title}")
-                        openConversation(secretChat)
-                    } else {
-                        showToast(err ?: "Could not start Secret Chat", isError = true)
+                requireNonBlankNewChatInput(query, "Please enter a @username or +phone") { trimmed ->
+                    telegramManager.startSecretChat(trimmed) { secretChat, err ->
+                        if (secretChat != null) {
+                            showToast("🔒 Secret Chat started with ${secretChat.title}")
+                            openConversation(secretChat)
+                        } else {
+                            showToast(err ?: "Could not start Secret Chat", isError = true)
+                        }
                     }
                 }
             },
