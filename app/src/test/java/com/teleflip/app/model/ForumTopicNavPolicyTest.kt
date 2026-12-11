@@ -218,4 +218,119 @@ class ForumTopicNavPolicyTest {
         assertEquals("✓ 🧵 All Topics (flattened)", ForumTopicNavPolicy.allTopicsLabel(activeTopicId = 0L))
         assertEquals("🧵 All Topics (flattened)", ForumTopicNavPolicy.allTopicsLabel(activeTopicId = 7L))
     }
+
+    @Test
+    fun rememberedTopicKeyIsPerSlotAndChat() {
+        assertEquals(
+            "pref_forum_last_topic_acct1_-100123",
+            ForumTopicRecallPolicy.rememberedTopicKey(slot = 1, chatId = -100123L),
+        )
+        // Another account slot never shares the remembered topic.
+        assertEquals(
+            "pref_forum_last_topic_acct2_-100123",
+            ForumTopicRecallPolicy.rememberedTopicKey(slot = 2, chatId = -100123L),
+        )
+    }
+
+    @Test
+    fun rememberedTopicRoundTrips() {
+        val encoded = ForumTopicRecallPolicy.encodeRememberedTopic(topicId = 7L, name = "Announcements")
+        assertEquals(
+            ForumTopicRecallPolicy.RememberedTopic(topicId = 7L, name = "Announcements"),
+            ForumTopicRecallPolicy.decodeRememberedTopic(encoded),
+        )
+        // Names may contain the separator; only the first splits.
+        val piped = ForumTopicRecallPolicy.encodeRememberedTopic(topicId = 8L, name = "a|b")
+        assertEquals("a|b", ForumTopicRecallPolicy.decodeRememberedTopic(piped)?.name)
+    }
+
+    @Test
+    fun decodeRememberedTopicRejectsUnusableValues() {
+        assertEquals(null, ForumTopicRecallPolicy.decodeRememberedTopic(null))
+        assertEquals(null, ForumTopicRecallPolicy.decodeRememberedTopic(""))
+        assertEquals(null, ForumTopicRecallPolicy.decodeRememberedTopic("no-separator"))
+        assertEquals(null, ForumTopicRecallPolicy.decodeRememberedTopic("abc|Name"))
+        // The all-topics id is not a remembered topic.
+        assertEquals(null, ForumTopicRecallPolicy.decodeRememberedTopic("0|All"))
+    }
+
+    @Test
+    fun reopenTopicOnlyForForumWithNothingChosen() {
+        val remembered = ForumTopicRecallPolicy.RememberedTopic(topicId = 7L, name = "Announcements")
+        assertEquals(
+            remembered,
+            ForumTopicRecallPolicy.reopenTopic(
+                isForum = true,
+                activeTopicId = 0L,
+                hasTargetMessage = false,
+                remembered = remembered,
+            ),
+        )
+        // Nothing remembered: topic list (null), as before.
+        assertEquals(
+            null,
+            ForumTopicRecallPolicy.reopenTopic(
+                isForum = true,
+                activeTopicId = 0L,
+                hasTargetMessage = false,
+                remembered = null,
+            ),
+        )
+        // A chosen topic, a target message, and non-forum chats
+        // never get overridden by the remembered topic.
+        assertEquals(
+            null,
+            ForumTopicRecallPolicy.reopenTopic(
+                isForum = true,
+                activeTopicId = 9L,
+                hasTargetMessage = false,
+                remembered = remembered,
+            ),
+        )
+        assertEquals(
+            null,
+            ForumTopicRecallPolicy.reopenTopic(
+                isForum = true,
+                activeTopicId = 0L,
+                hasTargetMessage = true,
+                remembered = remembered,
+            ),
+        )
+        assertEquals(
+            null,
+            ForumTopicRecallPolicy.reopenTopic(
+                isForum = false,
+                activeTopicId = 0L,
+                hasTargetMessage = false,
+                remembered = remembered,
+            ),
+        )
+    }
+
+    @Test
+    fun backFromForumConversationReturnsToTopicList() {
+        assertEquals(
+            ForumTopicRecallPolicy.BackTarget.TOPIC_LIST,
+            ForumTopicRecallPolicy.backTarget(isForum = true),
+        )
+        assertEquals(
+            ForumTopicRecallPolicy.BackTarget.CHAT_LIST,
+            ForumTopicRecallPolicy.backTarget(isForum = false),
+        )
+    }
+
+    @Test
+    fun pinLabelsNameTheAction() {
+        assertEquals("📌 Pin / Unpin a Topic...", ForumTopicRecallPolicy.pinMenuLabel())
+        assertEquals(
+            "📌 Pin 'General'",
+            ForumTopicRecallPolicy.pinToggleLabel(ForumTopicModel(topicId = 1L, name = "General")),
+        )
+        assertEquals(
+            "📌 Unpin 'General'",
+            ForumTopicRecallPolicy.pinToggleLabel(
+                ForumTopicModel(topicId = 1L, name = "General", isPinned = true),
+            ),
+        )
+    }
 }
