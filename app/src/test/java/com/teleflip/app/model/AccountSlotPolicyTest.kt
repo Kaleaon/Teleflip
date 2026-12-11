@@ -87,8 +87,44 @@ class AccountSlotPolicyTest {
 
     @Test
     fun labelsPreferSavedName() {
-        assertEquals("Account 1 (primary)", AccountSlotPolicy.slotLabel(1, null))
-        assertEquals("Account 2", AccountSlotPolicy.slotLabel(2, "  "))
-        assertEquals("Work", AccountSlotPolicy.slotLabel(2, " Work "))
+        assertEquals("Account 1 (primary)", AccountListLabels.slotLabel(1, null))
+        assertEquals("Account 2", AccountListLabels.slotLabel(2, "  "))
+        assertEquals("Work", AccountListLabels.slotLabel(2, " Work "))
+    }
+
+    @Test
+    fun rowLabelsMarkCurrentOccupiedAndFree() {
+        val occupied = setOf(1, 2)
+        assertEquals(
+            "✓ 👤 Joe (current)",
+            AccountListLabels.rowLabel(1, activeSlot = 1, occupied = occupied, savedLabel = "Joe"),
+        )
+        assertEquals(
+            "👤 Work",
+            AccountListLabels.rowLabel(2, activeSlot = 1, occupied = occupied, savedLabel = "Work"),
+        )
+        assertEquals(
+            "➕ Add account (slot 3 of 3)",
+            AccountListLabels.rowLabel(3, activeSlot = 1, occupied = occupied, savedLabel = null),
+        )
+    }
+
+    @Test
+    fun settingsLabelShowsActiveAndCount() {
+        assertEquals(
+            "👥 Accounts: Account 1 (primary) (1 of 3)",
+            AccountListLabels.settingsLabel(1, setOf(1), null),
+        )
+        assertEquals(
+            "👥 Accounts: Work (2 of 3)",
+            AccountListLabels.settingsLabel(2, setOf(1, 2), "Work"),
+        )
+    }
+
+    @Test
+    fun sharedChatCacheIsPrimaryOnly() {
+        assertEquals(true, AccountSlotPolicy.usesSharedChatCache(1))
+        assertEquals(false, AccountSlotPolicy.usesSharedChatCache(2))
+        assertEquals(false, AccountSlotPolicy.usesSharedChatCache(3))
     }
 }

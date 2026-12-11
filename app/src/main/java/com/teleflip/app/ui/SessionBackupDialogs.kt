@@ -9,7 +9,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.teleflip.app.BuildConfig
+import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.security.DatabaseKeyStore
+import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.storage.FirstRunRestoreOffer
 import com.teleflip.app.storage.SessionBackupCoordinator
 import com.teleflip.app.storage.SessionBackupMessages
@@ -49,7 +51,23 @@ class SessionBackupDialogs(
     // session may offer again.
     private var firstRunOffered = false
 
+    /**
+     * B12 slice 2: backup/restore still operate on account 1's
+     * database directory and key. On a later slot they would copy
+     * or overwrite the wrong account, so refuse plainly until the
+     * per-slot backup slice lands.
+     */
+    private fun refuseOnLaterSlot(): Boolean {
+        if (AccountSlots.activeSlot(activity) == AccountSlotPolicy.PRIMARY_SLOT) return false
+        notify(
+            "Session backup covers Account 1 only for now — switch to Account 1 first (Settings > Accounts).",
+            true,
+        )
+        return true
+    }
+
     fun showBackupConfirm() {
+        if (refuseOnLaterSlot()) return
         if (running) {
             notify(SessionBackupMessages.ALREADY_RUNNING, true)
             return
@@ -73,6 +91,7 @@ class SessionBackupDialogs(
     }
 
     fun showRestoreConfirm() {
+        if (refuseOnLaterSlot()) return
         if (running) {
             notify(SessionBackupMessages.ALREADY_RUNNING, true)
             return
@@ -107,6 +126,9 @@ class SessionBackupDialogs(
      */
     fun maybeOfferFirstRunRestore() {
         if (running || activity.isFinishing || activity.isDestroyed) return
+        // B12 slice 2: adding a later account also waits for a
+        // phone number — never offer account 1's backup into it.
+        if (AccountSlots.activeSlot(activity) != AccountSlotPolicy.PRIMARY_SLOT) return
         var backupDir: File? = null
         val offer =
             FirstRunRestoreOffer.shouldOffer(

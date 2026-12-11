@@ -674,6 +674,16 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
         if (chatCacheRestored) return
+        // B12 slice 2: the shared cache is account 1's. A later
+        // slot must not restore it (wrong account's chats), and
+        // the restored flag stays unset so switching back to the
+        // primary slot restores then.
+        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
+                com.teleflip.app.storage.AccountSlots.activeSlot(context),
+            )
+        ) {
+            return
+        }
         if (chatMap.isEmpty() && _chats.value.isEmpty()) {
             val cachedChats = chatCacheStore.loadChats()
             if (cachedChats.isNotEmpty()) {
@@ -720,6 +730,14 @@ class TelegramManager(
     }
 
     private fun snapshotChats() {
+        // B12 slice 2: never snapshot a later slot's chats into
+        // account 1's shared cache.
+        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
+                com.teleflip.app.storage.AccountSlots.activeSlot(context),
+            )
+        ) {
+            return
+        }
         val chats = _chats.value
         if (chats.isEmpty() || chats == lastSavedChats) return
         try {
@@ -740,6 +758,12 @@ class TelegramManager(
     }
 
     private fun snapshotMessages() {
+        if (!com.teleflip.app.model.AccountSlotPolicy.usesSharedChatCache(
+                com.teleflip.app.storage.AccountSlots.activeSlot(context),
+            )
+        ) {
+            return
+        }
         val current = _messages.value
         try {
             for ((chatId, messages) in current) {
@@ -1164,6 +1188,87 @@ class TelegramManager(
                 start()
             }
         }
+    }
+
+    /**
+     * Switch the active account slot (parity B12 slice 2). The
+     * registry is set first, the old account's in-memory state is
+     * cleared so nothing of it renders (or snapshots into the
+     * primary chat cache) under the new account, then TDLib is
+     * closed and restarted — the auth handler resolves the new
+     * slot's database/files/key on the fresh client, and a free
+     * slot lands in the normal login flow. A free slot is marked
+     * occupied as soon as login starts, so abandoning the login
+     * and coming back resumes on that slot instead of offering it
+     * as untouched.
+     */
+    fun switchAccountSlot(
+        slot: Int,
+        onComplete: (Boolean, String) -> Unit,
+    ) {
+        val active = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val occupied = com.teleflip.app.storage.AccountSlots.occupiedSlots(context)
+        when (com.teleflip.app.model.AccountSlotPolicy.switchDecision(active, slot, occupied)) {
+            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.SAME_SLOT -> {
+                onComplete(false, "Already on ${com.teleflip.app.storage.AccountSlots.label(context, slot)}")
+                return
+            }
+            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.INVALID -> {
+                onComplete(false, "That account slot does not exist")
+                return
+            }
+            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.SWITCH,
+            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.ADD_ACCOUNT,
+            -> Unit
+        }
+        if (!com.teleflip.app.storage.AccountSlots.setActiveSlot(context, slot)) {
+            onComplete(false, "That account slot does not exist")
+            return
+        }
+        com.teleflip.app.storage.AccountSlots.markOccupied(context, slot)
+        clearCallSession()
+        clearAccountScopedState()
+        _authState.value = AuthState.Initial
+        retryConnection()
+        val label = com.teleflip.app.storage.AccountSlots.label(context, slot)
+        onComplete(true, "Switching to $label...")
+    }
+
+    /**
+     * Drop everything that belongs to the account being left:
+     * chats, messages, folders, contacts, stories and the
+     * per-chat/per-user caches. Without this the previous
+     * account's chat list would render under the new account
+     * until sync replaced it — and the chat-cache snapshot
+     * collectors would persist it as the new account's.
+     */
+    private fun clearAccountScopedState() {
+        synchronized(chatMap) { chatMap.clear() }
+        synchronized(pendingChats) { pendingChats.clear() }
+        deadChatIds.clear()
+        _chats.value = emptyList()
+        _messages.value = emptyMap()
+        _currentUser.value = null
+        _chatFolders.value = emptyList()
+        _contacts.value = emptyList()
+        _userStatuses.value = emptyMap()
+        storyPosterInputs = emptyMap()
+        _storyPosters.value = emptyList()
+        _activeLiveShares.value = emptyList()
+        _chatWallpapers.value = emptyMap()
+        _slowModeStates.value = emptyMap()
+        _downloadProgress.value = emptyMap()
+        userCache.clear()
+        userPhoneCache.clear()
+        subscriberCache.clear()
+        forumTopicsCache.clear()
+        groupMembersCache.clear()
+        chatNotificationSettingsCache.clear()
+        supergroupToChatIdMap.clear()
+        forumCheckedSupergroups.clear()
+        lastSavedChats = null
+        lastSavedMessages = emptyMap()
+        chatCacheRestored = false
     }
 
     private val _isAuthQueryInProgress = MutableStateFlow(false)
@@ -5262,6 +5367,11 @@ class TelegramManager(
     // =========================================================================
     fun loadCurrentUser(onResult: ((UserProfileModel?) -> Unit)? = null) {
         val client = tdClient ?: return
+        // B12 slice 2: remember which slot asked. If the user
+        // switched accounts while GetMe was in flight, this answer
+        // belongs to the old account and must not label (or
+        // render as) the new slot.
+        val slotAtRequest = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         client.send(TdApi.GetMe()) { meObj ->
             if (meObj is TdApi.User) {
                 client.send(TdApi.GetUserFullInfo(meObj.id)) { infoObj ->
@@ -5275,7 +5385,20 @@ class TelegramManager(
                             username = meObj.usernames?.activeUsernames?.firstOrNull() ?: "",
                             bio = bioText,
                         )
-                    _currentUser.value = model
+                    if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slotAtRequest) {
+                        _currentUser.value = model
+                        // Name the slot for the account list (name
+                        // or @username, never the phone number)
+                        // and make sure it counts as occupied.
+                        val label =
+                            "${model.firstName} ${model.lastName}".trim().ifBlank {
+                                if (model.username.isNotBlank()) "@${model.username}" else ""
+                            }
+                        if (label.isNotBlank()) {
+                            com.teleflip.app.storage.AccountSlots.setLabel(context, slotAtRequest, label)
+                        }
+                        com.teleflip.app.storage.AccountSlots.markOccupied(context, slotAtRequest)
+                    }
                     scope.launch(Dispatchers.Main) {
                         onResult?.invoke(model)
                     }
@@ -6732,6 +6855,13 @@ class TelegramManager(
 
     fun logOut() {
         clearCallSession()
+        // B12 slice 2: the slot keeps its (now signed-out)
+        // database, but its account-list name goes with the login.
+        com.teleflip.app.storage.AccountSlots.clearLabel(
+            context,
+            com.teleflip.app.storage.AccountSlots.activeSlot(context),
+        )
+        _currentUser.value = null
         synchronized(clientLock) {
             reconnectPending = false
         }

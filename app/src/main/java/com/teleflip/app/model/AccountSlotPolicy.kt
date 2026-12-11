@@ -128,6 +128,21 @@ object AccountSlotPolicy {
             else -> SwitchDecision.ADD_ACCOUNT
         }
 
+    /**
+     * The persistent chat cache predates multi-account and holds
+     * the primary account's chats. Until it is per-slot (slice 3),
+     * only the primary slot may restore from or snapshot into it —
+     * a later slot must never see, or overwrite, account 1's cache.
+     */
+    fun usesSharedChatCache(slot: Int): Boolean = normalizeSlot(slot) == PRIMARY_SLOT
+}
+
+/*
+ * Account-list wording (B12 slice 2), split from AccountSlotPolicy
+ * so neither object trips detekt's function cap. Pure like the
+ * policy; the Settings button and dialog render these verbatim.
+ */
+object AccountListLabels {
     /** Account-list row label; saved name wins, never a phone number. */
     fun slotLabel(
         slot: Int,
@@ -135,10 +150,39 @@ object AccountSlotPolicy {
     ): String {
         val saved = savedLabel?.trim().orEmpty()
         if (saved.isNotEmpty()) return saved
-        return if (normalizeSlot(slot) == PRIMARY_SLOT) {
+        return if (AccountSlotPolicy.normalizeSlot(slot) == AccountSlotPolicy.PRIMARY_SLOT) {
             "Account 1 (primary)"
         } else {
-            "Account ${normalizeSlot(slot)}"
+            "Account ${AccountSlotPolicy.normalizeSlot(slot)}"
         }
+    }
+
+    /**
+     * One row of the Settings account list (B12 slice 2): the
+     * active slot is checked, an occupied slot shows its saved
+     * name, and a free slot is the add-account entry. The slot
+     * number stays visible on free rows so the cap is obvious.
+     */
+    fun rowLabel(
+        slot: Int,
+        activeSlot: Int,
+        occupied: Set<Int>,
+        savedLabel: String?,
+    ): String =
+        when {
+            AccountSlotPolicy.normalizeSlot(slot) == AccountSlotPolicy.normalizeSlot(activeSlot) ->
+                "✓ 👤 ${slotLabel(slot, savedLabel)} (current)"
+            slot in occupied -> "👤 ${slotLabel(slot, savedLabel)}"
+            else -> "➕ Add account (slot ${AccountSlotPolicy.normalizeSlot(slot)} of ${AccountSlotPolicy.MAX_ACCOUNTS})"
+        }
+
+    /** Settings button label: who is active and how full the cap is. */
+    fun settingsLabel(
+        activeSlot: Int,
+        occupied: Set<Int>,
+        savedLabel: String?,
+    ): String {
+        val count = occupied.count { it in AccountSlotPolicy.PRIMARY_SLOT..AccountSlotPolicy.MAX_ACCOUNTS }
+        return "👥 Accounts: ${slotLabel(activeSlot, savedLabel)} ($count of ${AccountSlotPolicy.MAX_ACCOUNTS})"
     }
 }

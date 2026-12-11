@@ -122,6 +122,7 @@ import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
 import com.teleflip.app.telegram.userStatusText
+import com.teleflip.app.ui.AccountSwitchDialogs
 import com.teleflip.app.ui.ChatExportDialog
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatListAdapter
@@ -256,6 +257,22 @@ class MainActivity : AppCompatActivity() {
             { text, error -> showToast(text, error) },
             { chatId, messageId -> jumpConversationToMessage(chatId, messageId) },
         )
+    }
+
+    // Parity B12 slice 2: Settings account list (switch / add up
+    // to 3 accounts). On a switch the host leaves Settings for the
+    // login/connecting screen — the auth collector does not
+    // navigate away from Settings, and the new slot may need the
+    // login flow (free slot) or go straight to Ready (occupied).
+    private val accountSwitchDialogs by lazy {
+        AccountSwitchDialogs(this, telegramManager, { text, error ->
+            showToast(
+                text,
+                error,
+            )
+        }) {
+            showLoginScreen(AuthState.Initial)
+        }
     }
 
     // Parity A1: SD-card session backup / restore Settings entries
@@ -7602,6 +7619,7 @@ class MainActivity : AppCompatActivity() {
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
+        val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
         view.findViewById<Button>(R.id.btn_telegram_privacy)?.setOnClickListener { featureMenus.privacy() }
         view.findViewById<Button>(R.id.btn_two_step)?.setOnClickListener { featureMenus.twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
@@ -7668,6 +7686,21 @@ class MainActivity : AppCompatActivity() {
         updateStorageLabels()
 
         btnEditProfile?.setOnClickListener { showEditProfileMenu() }
+
+        // Accounts (parity B12 slice 2): label names the active
+        // slot and the count against the 3-account cap; selecting
+        // opens the D-pad account list (switch / add account).
+        btnAccounts?.text =
+            com.teleflip.app.model.AccountListLabels.settingsLabel(
+                activeSlot = com.teleflip.app.storage.AccountSlots.activeSlot(this),
+                occupied = com.teleflip.app.storage.AccountSlots.occupiedSlots(this),
+                savedLabel =
+                    com.teleflip.app.storage.AccountSlots.label(
+                        this,
+                        com.teleflip.app.storage.AccountSlots.activeSlot(this),
+                    ),
+            )
+        btnAccounts?.setOnClickListener { accountSwitchDialogs.showAccountsDialog() }
         btnActiveSessions?.setOnClickListener { showActiveSessionsMenu() }
         btnBlockedUsers?.setOnClickListener { chatMuteBlockedUsersDialogs.showBlockedUsersDialog() }
 

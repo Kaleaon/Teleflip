@@ -3,6 +3,7 @@
 package com.teleflip.app.storage
 
 import android.content.Context
+import com.teleflip.app.model.AccountListLabels
 import com.teleflip.app.model.AccountSlotPolicy
 
 /*
@@ -70,7 +71,7 @@ object AccountSlots {
         context: Context,
         slot: Int,
     ): String =
-        AccountSlotPolicy.slotLabel(
+        AccountListLabels.slotLabel(
             slot,
             context
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -88,6 +89,19 @@ object AccountSlots {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(labelPrefName(slot), label.trim())
+            .apply()
+    }
+
+    /** Drop the display label (logout: the slot no longer holds that name). */
+    fun clearLabel(
+        context: Context,
+        slot: Int,
+    ) {
+        if (slot !in AccountSlotPolicy.PRIMARY_SLOT..AccountSlotPolicy.MAX_ACCOUNTS) return
+        context
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(labelPrefName(slot))
             .apply()
     }
 }

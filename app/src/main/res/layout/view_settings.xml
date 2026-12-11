@@ -146,6 +146,18 @@
             android:focusable="true"
             android:layout_marginBottom="12dp" />
 
+        <!-- Accounts (parity B12): switch / add up to 3 accounts -->
+        <Button
+            android:id="@+id/btn_accounts"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="👥 Accounts"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:layout_marginBottom="12dp" />
+
         <Button android:id="@+id/btn_telegram_privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="42dp" android:text="Telegram privacy" android:textColor="?attr/tfTextPrimary" android:background="@drawable/bg_item_selector" android:focusable="true" android:layout_marginBottom="12dp" />
         <Button android:id="@+id/btn_two_step" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="42dp" android:text="Two-step verification" android:textColor="?attr/tfTextPrimary" android:background="@drawable/bg_item_selector" android:focusable="true" android:layout_marginBottom="12dp" />
         <!-- Active Sessions & Security Button -->
