@@ -1,6 +1,7 @@
 package com.teleflip.app.mcp
 
 import com.teleflip.app.mcp.tools.transcribeAudioFile
+import com.teleflip.app.media.DeviceStt
 import java.io.File
 
 /**
@@ -17,11 +18,35 @@ import java.io.File
  * not a second helper.
  */
 object McpVoiceInputHelper {
-    /** The one place a future offline (Vosk) tool plugs in behind the same outcome shape. */
     suspend fun transcribeClip(
         client: McpClient,
         file: File,
     ): TranscribeOutcome = transcribeAudioFile(client, file, "en")
+
+    /**
+     * On-device twin of [transcribeClip] (B10 slice 3): the clip is
+     * raw PCM from [com.teleflip.app.media.PcmRecorder] and Vosk
+     * transcribes it on the phone — same outcome shape, so the
+     * insert/error handling below the call is shared. Blocking;
+     * call off the main thread.
+     */
+    fun transcribeClipOffline(
+        deviceStt: DeviceStt,
+        file: File,
+    ): TranscribeOutcome {
+        if (!file.exists()) {
+            return TranscribeOutcome.Failure(McpFailure.ToolError("Recording not found — record a clip first"))
+        }
+        if (file.length() == 0L) {
+            return TranscribeOutcome.Failure(McpFailure.ToolError("Recording is empty"))
+        }
+        val transcript =
+            deviceStt.transcribePcmFile(file)
+                ?: return TranscribeOutcome.Failure(
+                    McpFailure.ToolError("On-device dictation failed — the voice model may be damaged"),
+                )
+        return TranscribeOutcome.Success(SttResult(transcript, "en", isError = false, errorText = null))
+    }
 
     /** Text to insert plus the cursor offset after insertion. */
     data class InsertPlan(

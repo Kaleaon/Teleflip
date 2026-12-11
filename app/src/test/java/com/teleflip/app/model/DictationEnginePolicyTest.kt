@@ -53,17 +53,25 @@ class DictationEnginePolicyTest {
     }
 
     @Test
-    fun downloadedModelAloneDoesNotEnableDictationBeforeRecognizer() {
-        // The recognizer has not landed yet: routing to ON_DEVICE now
-        // would record a clip nothing can transcribe.
-        assertFalse(DictationEnginePolicy.RECOGNIZER_AVAILABLE)
+    fun downloadedModelEnablesDictationNowRecognizerLanded() {
+        // B10 slice 3: DeviceStt + PcmRecorder landed, so the default
+        // (no explicit recognizer flag) routes a ready model on-device.
+        assertTrue(DictationEnginePolicy.RECOGNIZER_AVAILABLE)
         assertEquals(
-            DictationEnginePolicy.Engine.NONE,
+            DictationEnginePolicy.Engine.ON_DEVICE,
             DictationEnginePolicy.decide(mcpConfigured = false, onDeviceModelReady = true),
         )
+        assertNull(
+            DictationEnginePolicy.unavailableMessage(mcpConfigured = false, onDeviceModelReady = true),
+        )
+        // The not-ready wording still exists for a build without it.
         assertEquals(
             "On-device dictation is not ready yet",
-            DictationEnginePolicy.unavailableMessage(mcpConfigured = false, onDeviceModelReady = true),
+            DictationEnginePolicy.unavailableMessage(
+                mcpConfigured = false,
+                onDeviceModelReady = true,
+                recognizerAvailable = false,
+            ),
         )
     }
 

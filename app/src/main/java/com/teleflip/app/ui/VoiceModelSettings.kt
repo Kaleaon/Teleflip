@@ -17,8 +17,8 @@ import kotlinx.coroutines.withContext
  * (select to cancel), or downloaded (select to re-download or
  * delete and free the storage). The download runs off the UI
  * thread; the button label is the progress surface, so no dialog
- * has to stay open on the small screen. Dictation itself still
- * needs the recognizer (slice 3) or a speech server.
+ * has to stay open on the small screen. Once downloaded, dictation
+ * works on-device with no speech server (slice 3 recognizer).
  */
 class VoiceModelSettings(
     private val activity: AppCompatActivity,

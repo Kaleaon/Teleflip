@@ -46,11 +46,11 @@ object DictationEnginePolicy {
         )
 
     /**
-     * Flipped when the Vosk recognizer lands. Until then a downloaded
-     * model alone does not enable dictation, so [decide] never routes
-     * to an engine that cannot transcribe yet.
+     * The Vosk recognizer landed in B10 slice 3 (DeviceStt +
+     * PcmRecorder), so a downloaded model now enables on-device
+     * dictation with no speech server configured.
      */
-    const val RECOGNIZER_AVAILABLE = false
+    const val RECOGNIZER_AVAILABLE = true
 
     /** True only when every marker file is present in the model folder. */
     fun modelReady(presentMarkers: Set<String>): Boolean = MODEL_MARKERS.all { it in presentMarkers }

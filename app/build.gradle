@@ -125,6 +125,11 @@ dependencies {
     // AndroidX WorkManager
     implementation 'androidx.work:work-runtime-ktx:2.9.0'
 
+    // On-device dictation (B10 slice 3): Vosk recognizer; the small
+    // English model itself is downloaded on demand, never bundled.
+    // Pulls net.java.dev.jna:jna (AAR) transitively.
+    implementation 'com.alphacephei:vosk-android:0.3.75'
+
     // Unit testing framework
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.18.0'

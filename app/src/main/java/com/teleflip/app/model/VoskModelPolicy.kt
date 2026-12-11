@@ -5,9 +5,8 @@ package com.teleflip.app.model
  * The downloader itself does network + zip IO; everything that can be
  * decided without IO lives here so it is unit-testable off-device:
  * the Settings label, download progress, and which zip entries are
- * safe to extract. A downloaded model alone still does not enable
- * dictation — that stays gated by
- * [DictationEnginePolicy.RECOGNIZER_AVAILABLE] until slice 3.
+ * safe to extract. With the slice-3 recognizer landed, a downloaded
+ * model enables on-device dictation (see [DictationEnginePolicy]).
  */
 object VoskModelPolicy {
     enum class State {
