@@ -191,6 +191,32 @@ class TelegramManager(
 
     private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
 
+    // Supergroups already asked about forum state this session, so
+    // addOrUpdateChat does not re-query GetSupergroup on every
+    // chat refresh. UpdateSupergroup keeps the state current.
+    private val forumCheckedSupergroups: MutableSet<Long> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
+
+    /**
+     * Record a supergroup's forum state on its chat model. Forum
+     * state lives on TdApi.Supergroup, not TdApi.Chat, and was
+     * never read before: ChatModel.isForum stayed false for every
+     * real forum supergroup, so topic navigation never engaged
+     * from the chat list (Joe, Dec 10 2026).
+     */
+    private fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
+        val chatId = supergroupToChatIdMap[supergroup.id] ?: return
+        val isForum = supergroup.isForum && !supergroup.isChannel
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(isForum = isForum) }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { chatMap[chatId] = it.copy(isForum = isForum) }
+        }
+        _chats.value =
+            _chats.value.map { if (it.id == chatId) it.copy(isForum = isForum) else it }
+    }
+
     private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
     val slowModeStates: StateFlow<Map<Long, SlowModeState>> = _slowModeStates.asStateFlow()
 
@@ -3114,18 +3140,23 @@ class TelegramManager(
         topicId: Long,
         topicName: String,
     ) {
+        // chatMap is what the send path reads for the active
+        // topic; updating only _chats left sends landing outside
+        // the chosen topic.
+        fun ChatModel.withTopic() =
+            copy(
+                isForum = true,
+                activeTopicId = topicId,
+                activeTopicName = if (topicId == 0L) "" else topicName,
+            )
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { pendingChats[chatId] = it.withTopic() }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { chatMap[chatId] = it.withTopic() }
+        }
         _chats.value =
-            _chats.value.map {
-                if (it.id == chatId) {
-                    it.copy(
-                        isForum = true,
-                        activeTopicId = topicId,
-                        activeTopicName = if (topicId == 0L) "" else topicName,
-                    )
-                } else {
-                    it
-                }
-            }
+            _chats.value.map { if (it.id == chatId) it.withTopic() else it }
     }
 
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersCache[chatId].orEmpty()
@@ -6599,6 +6630,12 @@ class TelegramManager(
         if (obj == null) return
 
         when (obj.constructor) {
+            TdApi.UpdateSupergroup.CONSTRUCTOR -> {
+                applySupergroupForumState((obj as TdApi.UpdateSupergroup).supergroup)
+            }
+            TdApi.Supergroup.CONSTRUCTOR -> {
+                applySupergroupForumState(obj as TdApi.Supergroup)
+            }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo
                 val fullInfo = update.supergroupFullInfo
@@ -7161,8 +7198,13 @@ class TelegramManager(
 
     private fun addOrUpdateChat(chat: TdApi.Chat) {
         if (chat.type is TdApi.ChatTypeSupergroup) {
-            val supergroupId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
-            supergroupToChatIdMap[supergroupId] = chat.id
+            val supergroupType = chat.type as TdApi.ChatTypeSupergroup
+            supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
+            if (!supergroupType.isChannel &&
+                forumCheckedSupergroups.add(supergroupType.supergroupId)
+            ) {
+                tdClient?.send(TdApi.GetSupergroup(supergroupType.supergroupId), this)
+            }
         }
         lastReadOutboxIds[chat.id] = chat.lastReadOutboxMessageId
         recordChatWallpaper(chat.id, chat.background)
@@ -7265,6 +7307,14 @@ class TelegramManager(
                 // Same carry-over pattern as pin/order above.
                 folderName = existingModel?.folderName ?: "",
                 isArchived = existingModel?.isArchived ?: false,
+                // Forum state + chosen topic are app-side (from
+                // TdApi.Supergroup / selectForumTopic), not in
+                // TdApi.Chat: without carry-over every refresh
+                // reset isForum/activeTopic and the chat fell back
+                // to the flattened view mid-conversation.
+                isForum = existingModel?.isForum ?: false,
+                activeTopicId = existingModel?.activeTopicId ?: 0L,
+                activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,

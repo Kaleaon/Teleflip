@@ -93,6 +93,7 @@ import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
+import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -1486,7 +1487,7 @@ class MainActivity : AppCompatActivity() {
                         val rawList = map[chat.id] ?: emptyList()
                         val list =
                             if (chat.isForum && chat.activeTopicId != 0L) {
-                                rawList.filter { it.messageThreadId == 0L || it.messageThreadId == chat.activeTopicId }
+                                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
                             } else {
                                 rawList
                             }
@@ -2747,6 +2748,7 @@ class MainActivity : AppCompatActivity() {
     internal fun openConversation(
         chat: ChatModel,
         targetMessageId: Long? = null,
+        forceConversation: Boolean = false,
     ) {
         // Joe-reported 1.0.7 bug (e): tapping a notification didn't
         // clear it. The notification's own auto-cancel is defeated
@@ -2756,6 +2758,20 @@ class MainActivity : AppCompatActivity() {
         // tap, deep link, passcode restore), so it also covers the
         // cold-start race where the replay lands before the open.
         NotificationHelper.cancelMessageNotification(this, chat.id)
+        // Forum supergroups open on their topic list until a topic
+        // is chosen (Joe, Dec 10 2026) instead of one flattened
+        // chat; target messages and the explicit all-topics row
+        // (forceConversation) go straight to the conversation.
+        if (!forceConversation &&
+            ForumTopicNavPolicy.entryFor(
+                isForum = chat.isForum,
+                activeTopicId = chat.activeTopicId,
+                hasTargetMessage = targetMessageId != null,
+            ) == ForumTopicNavPolicy.Entry.TOPIC_LIST
+        ) {
+            showForumTopicsMenu(chat)
+            return
+        }
         navigateTo(Screen.CONVERSATION) {
             renderConversation(chat, targetMessageId)
         }
@@ -2815,7 +2831,7 @@ class MainActivity : AppCompatActivity() {
         val rawList = telegramManager.messages.value[chat.id] ?: return
         val list =
             if (chat.isForum && chat.activeTopicId != 0L) {
-                rawList.filter { it.messageThreadId == 0L || it.messageThreadId == chat.activeTopicId }
+                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             } else {
                 rawList
             }
@@ -5052,13 +5068,27 @@ class MainActivity : AppCompatActivity() {
     private fun showForumTopicsMenu(chat: ChatModel) {
         commitActiveInputEngines()
         telegramManager.loadForumTopics(chat.id) { rawTopics ->
-            val topics = rawTopics.sortedByDescending { it.isPinned }
+            val topics = ForumTopicNavPolicy.sortTopics(rawTopics)
             val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(options.size + 1, ForumTopicNavPolicy.allTopicsLabel(chat.activeTopicId)) {
+                    telegramManager.selectForumTopic(chat.id, ForumTopicNavPolicy.ALL_TOPICS_ID, "")
+                    openConversation(
+                        chat.copy(
+                            isForum = true,
+                            activeTopicId = ForumTopicNavPolicy.ALL_TOPICS_ID,
+                            activeTopicName = "",
+                        ),
+                        forceConversation = true,
+                    )
+                },
+            )
             topics.forEach { topic ->
-                val activeMark = if (chat.activeTopicId == topic.topicId) "✓ " else ""
-                val pinBadge = if (topic.isPinned) "📌 " else ""
                 options.add(
-                    MenuOption(options.size + 1, "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}") {
+                    MenuOption(
+                        options.size + 1,
+                        ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId),
+                    ) {
                         telegramManager.selectForumTopic(chat.id, topic.topicId, topic.name)
                         val updatedChat =
                             chat.copy(
