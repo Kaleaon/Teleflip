@@ -53,6 +53,20 @@
             android:background="@drawable/bg_tab_indicator"
             android:layout_marginBottom="16dp" />
 
+        <!-- Country Picker Button (visible only in WaitPhoneNumber) -->
+        <Button
+            android:id="@+id/btn_login_country"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:text="Country: USA (+1)"
+            android:textColor="?attr/tfAccent"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp" />
+
         <!-- Input Field Container -->
         <com.teleflip.app.ui.LabeledInputView
             android:id="@+id/liv_login_input"

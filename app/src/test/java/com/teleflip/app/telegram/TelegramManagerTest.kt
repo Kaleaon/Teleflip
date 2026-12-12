@@ -412,4 +412,19 @@ class TelegramManagerTest {
         val emailMsg = (manager.authState.value as AuthState.WaitPhoneNumber).errorMessage
         assertTrue("Email verification message expected", emailMsg?.contains("Email verification") == true)
     }
+
+    @Test
+    fun testSendPhoneNumberRejectsIncompleteOrCallingCodeOnlyInput() {
+        val manager = TelegramManager(mockContext)
+
+        manager.sendPhoneNumber("+1", defaultCallingCode = "1")
+        assertFalse("isAuthQueryInProgress must remain false for calling-code-only input", manager.isAuthQueryInProgress)
+        val state = manager.authState.value
+        assertTrue("Auth state should be WaitPhoneNumber with validation error", state is AuthState.WaitPhoneNumber)
+        assertNotNull((state as AuthState.WaitPhoneNumber).errorMessage)
+        assertFalse(
+            "Validation error should be raised before client-unavailable error",
+            state.errorMessage?.contains("unavailable") == true,
+        )
+    }
 }

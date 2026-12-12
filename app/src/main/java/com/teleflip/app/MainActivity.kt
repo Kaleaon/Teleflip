@@ -1235,6 +1235,8 @@ class MainActivity : AppCompatActivity() {
     // Login State
     private var etLoginInput: EditText? = null
     private var loginInputEngine: KeypadInputEngine? = null
+    private var selectedLoginCountry: com.teleflip.app.ui.CountryEntry? = null
+    private var loginCountryCatalog: List<com.teleflip.app.ui.CountryEntry> = emptyList()
     private var etRegisterFirstName: EditText? = null
     private var etRegisterLastName: EditText? = null
     private var registerFirstNameEngine: KeypadInputEngine? = null
@@ -5033,6 +5035,7 @@ class MainActivity : AppCompatActivity() {
         val view = LayoutInflater.from(this).inflate(R.layout.view_login, mainContainer, true)
 
         val livLoginInput = view.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val btnCountry = view.findViewById<Button>(R.id.btn_login_country)
         val layoutRegistrationContainer = view.findViewById<View>(R.id.layout_registration_container)
         val livRegisterFirstName = view.findViewById<LabeledInputView>(R.id.liv_register_first_name)
         val livRegisterLastName = view.findViewById<LabeledInputView>(R.id.liv_register_last_name)
@@ -5119,10 +5122,12 @@ class MainActivity : AppCompatActivity() {
         btnRetry?.setOnClickListener {
             telegramManager.retryConnection()
         }
+        btnCountry?.visibility = View.GONE
         btnResendCode?.visibility = View.GONE
         btnEditPhone?.visibility = View.GONE
         btnForgotPassword?.visibility = View.GONE
         btnResetAccount?.visibility = View.GONE
+        loginInputEngine?.isPhonePlusEnabled = false
 
         qrGenerationJob?.cancel()
         resendCountdownJob?.cancel()
@@ -5142,45 +5147,10 @@ class MainActivity : AppCompatActivity() {
                 etLoginInput?.typeface = tf
                 loginInputEngine?.isModeSwitchingEnabled = true
                 loginInputEngine?.isSymbolPickerEnabled = true
+                loginInputEngine?.isPhonePlusEnabled = true
                 loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-                etLoginInput?.hint = "+1 555 123 4567"
                 btnSubmit.text = "Send Code"
-
-                if (state.initialPhoneNumber.isNotBlank()) {
-                    etLoginInput?.setText(state.initialPhoneNumber)
-                    etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                }
-
-                val detected = getDevicePhoneNumber()
-                if (!detected.isNullOrBlank()) {
-                    val formatted = org.telegram.PhoneFormat.PhoneFormat.getInstance().format(detected)
-                    if (etLoginInput?.text.isNullOrEmpty()) {
-                        etLoginInput?.setText(formatted)
-                        etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                    }
-                    btnUseSim?.visibility = View.VISIBLE
-                    btnUseSim?.text = "Use SIM ($formatted)"
-                    btnUseSim?.setOnClickListener {
-                        etLoginInput?.setText(formatted)
-                        etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                        btnSubmit.requestFocus()
-                    }
-                } else {
-                    btnUseSim?.visibility = View.GONE
-                }
-
-                if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                    tvStatus.announceForAccessibility(errorMessage)
-                } else if (!detected.isNullOrBlank()) {
-                    tvStatus.text = "Detected SIM phone number"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
-                } else {
-                    tvStatus.text = "Enter phone number linked to Telegram"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
+                setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
             }
             is AuthState.WaitOtherDeviceConfirmation -> {
                 livLoginInput?.visibility = View.GONE
@@ -5313,7 +5283,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val progressLogin = view.findViewById<View>(R.id.progress_login)
-        val doSubmit = {
+        val doSubmit: () -> Unit = doSubmit@{
             loginInputEngine?.commitCurrentChar()
             registerFirstNameEngine?.commitCurrentChar()
             registerLastNameEngine?.commitCurrentChar()
@@ -5330,13 +5300,39 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val text = etLoginInput?.text?.toString()?.trim() ?: ""
                 if (text.isNotEmpty()) {
+                    val currentAuth = telegramManager.authState.value
+                    var normalizedPhone: String? = null
+                    if (currentAuth is AuthState.WaitPhoneNumber) {
+                        val knownCodes = loginCountryCatalog.map { it.callingCode }.toSet()
+                        when (
+                            val result =
+                                com.teleflip.app.input.PhoneNumberNormalizer.normalize(
+                                    rawInput = text,
+                                    defaultCallingCode = selectedLoginCountry?.callingCode,
+                                    knownCallingCodes = knownCodes,
+                                )
+                        ) {
+                            is com.teleflip.app.input.PhoneNormalizationResult.Valid -> {
+                                normalizedPhone = result.e164
+                            }
+                            is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
+                                val errMsg = "⚠️ ${result.reason}"
+                                tvStatus.text = errMsg
+                                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+                                tvStatus.announceForAccessibility(result.reason)
+                                showToast(result.reason, true)
+                                etLoginInput?.requestFocus()
+                                return@doSubmit
+                            }
+                        }
+                    }
                     btnSubmit.isEnabled = false
                     btnSubmit.text = "Sending..."
                     tvStatus.text = "Contacting Telegram servers..."
                     tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
                     progressLogin?.visibility = View.VISIBLE
                     val authStateName =
-                        when (telegramManager.authState.value) {
+                        when (currentAuth) {
                             is AuthState.WaitPhoneNumber -> "phone"
                             is AuthState.WaitCode -> "code"
                             is AuthState.WaitPassword -> "password"
@@ -5344,8 +5340,12 @@ class MainActivity : AppCompatActivity() {
                             else -> "other"
                         }
                     com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting credentials/code for $authStateName")
-                    when (telegramManager.authState.value) {
-                        is AuthState.WaitPhoneNumber -> telegramManager.sendPhoneNumber(text)
+                    when (currentAuth) {
+                        is AuthState.WaitPhoneNumber ->
+                            telegramManager.sendPhoneNumber(
+                                normalizedPhone ?: text,
+                                selectedLoginCountry?.callingCode,
+                            )
                         is AuthState.WaitCode -> telegramManager.checkCode(text)
                         is AuthState.WaitPassword -> telegramManager.checkPassword(text)
                         is AuthState.WaitPasswordRecoveryCode -> telegramManager.recoverPassword(text)
@@ -5798,6 +5798,192 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupLoginCountryPicker(
+        btnCountry: Button?,
+        btnUseSim: Button?,
+        btnSubmit: Button,
+        tvStatus: TextView,
+        state: AuthState.WaitPhoneNumber,
+    ) {
+        loginCountryCatalog = com.teleflip.app.ui.CountryCatalog.loadFromAssets(this)
+        if (selectedLoginCountry == null) {
+            selectedLoginCountry =
+                com.teleflip.app.ui.CountryCatalog.resolveDefaultCountry(
+                    entries = loginCountryCatalog,
+                    simCountryIso = getSimCountryIso(),
+                    phoneFormatDefaultCountry = getPhoneFormatDefaultCountry(),
+                    localeCountry = java.util.Locale.getDefault().country,
+                )
+        }
+
+        val applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit = { country ->
+            btnCountry?.text = country?.buttonLabel ?: "Select Country"
+            etLoginInput?.hint = country?.exampleHint ?: "+1 555 123 4567"
+        }
+
+        btnCountry?.visibility = View.VISIBLE
+        applyCountryUi(selectedLoginCountry)
+
+        if (state.initialPhoneNumber.isNotBlank()) {
+            etLoginInput?.setText(state.initialPhoneNumber)
+            etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+            com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                loginCountryCatalog,
+                state.initialPhoneNumber,
+                selectedLoginCountry,
+            )?.let {
+                selectedLoginCountry = it
+                applyCountryUi(it)
+            }
+        }
+
+        val detected = getDevicePhoneNumber()
+        applyInitialLoginPhonePrefill(detected, btnUseSim, btnSubmit, applyCountryUi)
+        attachLoginPhonePrefixSync(applyCountryUi)
+        wireLoginCountryButton(btnCountry, applyCountryUi)
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else if (!detected.isNullOrBlank()) {
+            tvStatus.text = "Detected SIM phone number"
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
+        } else {
+            tvStatus.text = "Enter phone number linked to Telegram"
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+    }
+
+    private fun applyInitialLoginPhonePrefill(
+        detected: String?,
+        btnUseSim: Button?,
+        btnSubmit: Button,
+        applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit,
+    ) {
+        if (!detected.isNullOrBlank()) {
+            val formatted = com.teleflip.app.input.PhoneNumberNormalizer.formatForDisplay(detected)
+            if (etLoginInput?.text.isNullOrEmpty()) {
+                com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                    loginCountryCatalog,
+                    formatted,
+                    selectedLoginCountry,
+                )?.let {
+                    selectedLoginCountry = it
+                    applyCountryUi(it)
+                }
+                etLoginInput?.setText(formatted)
+                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+            }
+            btnUseSim?.visibility = View.VISIBLE
+            btnUseSim?.text = "Use SIM ($formatted)"
+            btnUseSim?.setOnClickListener {
+                etLoginInput?.setText(formatted)
+                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+                com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                    loginCountryCatalog,
+                    formatted,
+                    selectedLoginCountry,
+                )?.let {
+                    selectedLoginCountry = it
+                    applyCountryUi(it)
+                }
+                btnSubmit.requestFocus()
+            }
+        } else {
+            btnUseSim?.visibility = View.GONE
+            if (etLoginInput?.text.isNullOrEmpty()) {
+                selectedLoginCountry?.let { country ->
+                    etLoginInput?.setText(country.formattedCallingCode)
+                    etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+                }
+            }
+        }
+    }
+
+    private fun attachLoginPhonePrefixSync(applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit) {
+        etLoginInput?.addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) {}
+
+                override fun onTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) {}
+
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val current = s?.toString().orEmpty()
+                    val matched =
+                        com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                            loginCountryCatalog,
+                            current,
+                            selectedLoginCountry,
+                        )
+                    if (matched != null && matched != selectedLoginCountry) {
+                        selectedLoginCountry = matched
+                        applyCountryUi(matched)
+                    }
+                }
+            },
+        )
+    }
+
+    private fun wireLoginCountryButton(
+        btnCountry: Button?,
+        applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit,
+    ) {
+        btnCountry?.setOnClickListener {
+            loginInputEngine?.commitCurrentChar()
+            com.teleflip.app.ui.CountrySelectDialog(
+                context = this,
+                countries = loginCountryCatalog,
+                selectedCountry = selectedLoginCountry,
+                keypadTimeoutMs = telegramManager.keypadTimeoutMs,
+            ) { picked ->
+                val prev = selectedLoginCountry
+                selectedLoginCountry = picked
+                applyCountryUi(picked)
+                val replaced =
+                    com.teleflip.app.ui.CountryCatalog.replaceCallingCodePrefix(
+                        currentInput = etLoginInput?.text?.toString().orEmpty(),
+                        previousCountry = prev,
+                        newCountry = picked,
+                        entries = loginCountryCatalog,
+                    )
+                val formatted = com.teleflip.app.input.PhoneNumberNormalizer.formatForDisplay(replaced)
+                etLoginInput?.setText(formatted)
+                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+                etLoginInput?.requestFocus()
+            }.show()
+        }
+    }
+
+    private fun getSimCountryIso(): String? {
+        return try {
+            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            tm?.simCountryIso?.takeIf { it.isNotBlank() }
+                ?: tm?.networkCountryIso?.takeIf { it.isNotBlank() }
+        } catch (ignored: Throwable) {
+            null
+        }
+    }
+
+    private fun getPhoneFormatDefaultCountry(): String? {
+        return try {
+            org.telegram.PhoneFormat.PhoneFormat.getInstance().defaultCountry?.takeIf { it.isNotBlank() }
+        } catch (ignored: Throwable) {
+            null
+        }
+    }
+
     private fun isLoginControlVisible(view: View): Boolean {
         var visible = true
         var current: View? = view
@@ -5813,6 +5999,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun collectLoginFocusControls(): List<View> =
         listOfNotNull(
+            findViewById<Button>(R.id.btn_login_country),
             etLoginInput,
             etRegisterFirstName,
             etRegisterLastName,
@@ -5841,6 +6028,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loginButtonSoftkeyLabel(viewId: Int?): String? =
         mapOf(
+            R.id.btn_login_country to "Country",
             R.id.btn_paste_login to "Paste",
             R.id.btn_phone_login to "Phone Login",
             R.id.btn_resend_code to "Resend",

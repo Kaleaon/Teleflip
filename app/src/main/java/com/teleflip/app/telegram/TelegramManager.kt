@@ -1535,19 +1535,39 @@ class TelegramManager(
         isAuthQueryInProgress = inProgress
     }
 
-    fun sendPhoneNumber(phone: String) {
+    fun sendPhoneNumber(
+        phone: String,
+        defaultCallingCode: String? = null,
+    ) {
         if (isAuthQueryInProgress) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "sendPhoneNumber ignored: authorization query already in flight")
             return
         }
+        val knownCodes =
+            com.teleflip.app.ui.CountryCatalog
+                .loadFromAssets(context)
+                .map { it.callingCode }
+                .toSet()
+        val normalizedResult =
+            com.teleflip.app.input.PhoneNumberNormalizer.normalize(
+                rawInput = phone,
+                defaultCallingCode = defaultCallingCode,
+                knownCallingCodes = knownCodes,
+            )
+        val normalized =
+            when (normalizedResult) {
+                is com.teleflip.app.input.PhoneNormalizationResult.Valid -> normalizedResult.e164
+                is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
+                    _authState.value = AuthState.WaitPhoneNumber(errorMessage = normalizedResult.reason)
+                    return
+                }
+            }
         if (!isClientActive()) {
             handleClientUnavailable()
             return
         }
         isAuthQueryInProgress = true
         startAuthTimeoutSafeguard()
-        val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phone, true) ?: phone
-        val normalized = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
         lastPhoneNumber = normalized
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number ending in ${normalized.takeLast(2)}")
         val settings =

@@ -74,6 +74,7 @@ class MainActivityProxyTest {
 
         setLoginState(activity, AuthState.WaitPhoneNumber(null))
 
+        val btnCountry = activity.findViewById<Button>(R.id.btn_login_country)
         val etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
         val btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
@@ -86,7 +87,7 @@ class MainActivityProxyTest {
         assertEquals(View.VISIBLE, btnProxy.visibility)
         assertEquals("Proxy Settings", btnProxy.text.toString())
 
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr, btnProxy, btnConfig))
         assertEquals(View.NO_ID, btnPhoneLogin.nextFocusUpId)
         assertEquals(View.NO_ID, btnPhoneLogin.nextFocusDownId)
         assertEquals(View.NO_ID, btnRetry.nextFocusUpId)
@@ -96,13 +97,13 @@ class MainActivityProxyTest {
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, btnRetry.visibility)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnRetry, btnQr, btnProxy, btnConfig))
 
         // Recovering from Init error removes btn_retry_connection and restores links
         activity.telegramManager.setConnectionStateForTesting("Connected")
         ShadowLooper.idleMainLooper()
         assertEquals(View.GONE, btnRetry.visibility)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr, btnProxy, btnConfig))
     }
 
     @Test
@@ -191,6 +192,7 @@ class MainActivityProxyTest {
 
         setLoginState(activity, AuthState.WaitPhoneNumber(null))
 
+        val btnCountry = activity.findViewById<Button>(R.id.btn_login_country)
         val etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         val btnPaste = activity.findViewById<Button>(R.id.btn_paste_login)
         val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
@@ -204,7 +206,7 @@ class MainActivityProxyTest {
         activity.telegramManager.setConnectionStateForTesting("Connected")
         ShadowLooper.idleMainLooper()
 
-        assertBidirectionalFocusChain(listOf(etInput, btnPaste, btnSubmit, btnUseSim, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnPaste, btnSubmit, btnUseSim, btnQr, btnProxy, btnConfig))
     }
 
     @Test
