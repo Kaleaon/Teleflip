@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -281,7 +282,11 @@ class MessageAdapterTest {
                 isOutbound = false,
                 replyToMessageId = 101L,
                 replyToPreview = "Original quote",
-                reactions = listOf("👍", "❤️"),
+                reactions =
+                    listOf(
+                        MessageReactionSummary("👍", totalCount = 2, isChosen = true),
+                        MessageReactionSummary("❤️", totalCount = 1, isChosen = false),
+                    ),
             )
 
         customAdapter.submitList(listOf(msgWithReplyAndReactions))
@@ -305,7 +310,7 @@ class MessageAdapterTest {
         org.junit.Assert.assertTrue("tv_reactions should be clickable", tvReactions.isClickable)
 
         assertEquals("Quoted reply: Original quote", tvReplyQuote.contentDescription.toString())
-        assertEquals("Reactions: 👍, ❤️", tvReactions.contentDescription.toString())
+        assertEquals("Reactions: 👍 2 (chosen), ❤️ 1", tvReactions.contentDescription.toString())
 
         tvReplyQuote.performClick()
         assertEquals(201L, replyQuoteClickedMsg?.id)

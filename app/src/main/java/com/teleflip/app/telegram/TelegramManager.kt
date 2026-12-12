@@ -2061,69 +2061,152 @@ class TelegramManager(
             return
         }
         val message = _messages.value[chatId]?.find { it.id == messageId } ?: return
-        val added = emoji !in message.reactions
-        try {
-            val reactionType =
-                if (emoji.startsWith("custom_emoji_")) {
-                    val customEmojiId = emoji.removePrefix("custom_emoji_").toLongOrNull() ?: 0L
-                    if (customEmojiId != 0L) {
-                        try {
-                            val reactionTypeClass = Class.forName("org.drinkless.tdlib.TdApi\$ReactionTypeCustomEmoji")
-                            val inst = reactionTypeClass.getDeclaredConstructor().newInstance()
-                            reactionTypeClass.getField("customEmojiId").setLong(inst, customEmojiId)
-                            inst
-                        } catch (_: Throwable) {
-                            val reactionTypeClass = Class.forName("org.drinkless.tdlib.TdApi\$ReactionTypeEmoji")
-                            val inst = reactionTypeClass.getDeclaredConstructor().newInstance()
-                            reactionTypeClass.getField("emoji").set(inst, emoji)
-                            inst
-                        }
-                    } else {
-                        val reactionTypeClass = Class.forName("org.drinkless.tdlib.TdApi\$ReactionTypeEmoji")
-                        val inst = reactionTypeClass.getDeclaredConstructor().newInstance()
-                        reactionTypeClass.getField("emoji").set(inst, emoji)
-                        inst
-                    }
-                } else {
-                    val reactionTypeClass = Class.forName("org.drinkless.tdlib.TdApi\$ReactionTypeEmoji")
-                    val inst = reactionTypeClass.getDeclaredConstructor().newInstance()
-                    reactionTypeClass.getField("emoji").set(inst, emoji)
-                    inst
-                }
+        val reactionType = ReactionMapper.toTdReactionType(emoji) ?: return
+        val existingReaction = message.reactions.find { it.key == emoji }
+        val shouldAdd = existingReaction?.isChosen != true
+        val previousReactions = message.reactions
+        val optimisticReactions = ReactionMapper.applyOptimisticToggle(previousReactions, emoji, shouldAdd)
 
-            val funcClassName =
-                if (added) {
-                    "org.drinkless.tdlib.TdApi\$AddMessageReaction"
+        _messages.update { current ->
+            current + (
+                chatId to
+                    current[chatId].orEmpty().map { item ->
+                        if (item.id == messageId) item.copy(reactions = optimisticReactions) else item
+                    }
+            )
+        }
+
+        try {
+            val funcObj: TdApi.Function<*> =
+                if (shouldAdd) {
+                    TdApi.AddMessageReaction(chatId, messageId, reactionType, false, true)
                 } else {
-                    "org.drinkless.tdlib.TdApi\$RemoveMessageReaction"
+                    TdApi.RemoveMessageReaction(chatId, messageId, reactionType)
                 }
-            val funcClass = Class.forName(funcClassName)
-            val funcObj = funcClass.getDeclaredConstructor().newInstance() as TdApi.Function<*>
-            funcClass.getField("chatId").setLong(funcObj, chatId)
-            funcClass.getField("messageId").setLong(funcObj, messageId)
-            funcClass.getField("reactionType").set(funcObj, reactionType)
             client.send(funcObj) { result ->
-                if (result is TdApi.Ok) {
+                if (result is TdApi.Error) {
                     _messages.update { current ->
                         current + (
                             chatId to
                                 current[chatId].orEmpty().map { item ->
-                                    if (item.id != messageId) {
-                                        item
+                                    if (item.id == messageId && item.reactions == optimisticReactions) {
+                                        item.copy(reactions = previousReactions)
                                     } else {
-                                        item.copy(
-                                            reactions = if (added) (item.reactions + emoji).distinct() else item.reactions - emoji,
-                                        )
+                                        item
                                     }
                                 }
                         )
                     }
-                } else if (result is TdApi.Error) {
                     reportOperationError(result.message)
                 }
             }
         } catch (e: Throwable) {
+            _messages.update { current ->
+                current + (
+                    chatId to
+                        current[chatId].orEmpty().map { item ->
+                            if (item.id == messageId && item.reactions == optimisticReactions) {
+                                item.copy(reactions = previousReactions)
+                            } else {
+                                item
+                            }
+                        }
+                )
+            }
             Log.w(tag, "Reaction API dispatch skipped: ${e.message}")
+        }
+    }
+
+    fun fetchAvailableReactions(
+        chatId: Long,
+        messageId: Long,
+        rowSize: Int = ReactionMapper.AVAILABLE_REACTIONS_ROW_SIZE,
+        onResult: (AvailableReactionsResult) -> Unit,
+    ) {
+        if (tdClient == null || _connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) {
+                onResult(ReactionMapper.fallbackAvailableReactions())
+            }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val response =
+                try {
+                    withTimeoutOrNull(2_500L) {
+                        sendQuery(TdApi.GetMessageAvailableReactions(chatId, messageId, rowSize))
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            val mapped =
+                if (response is TdApi.AvailableReactions) {
+                    ReactionMapper.fromAvailableReactions(response)
+                } else {
+                    ReactionMapper.fallbackAvailableReactions()
+                }
+            withContext(Dispatchers.Main) {
+                onResult(mapped)
+            }
+        }
+    }
+
+    fun fetchMessageAddedReactions(
+        chatId: Long,
+        messageId: Long,
+        reactionKey: String? = null,
+        offset: String = "",
+        limit: Int = ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT,
+        onResult: (AddedReactionsPage?) -> Unit,
+    ) {
+        if (tdClient == null || _connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) {
+                onResult(null)
+            }
+            return
+        }
+        val boundedLimit = limit.coerceIn(1, ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT)
+        val filterType = reactionKey?.let { ReactionMapper.toTdReactionType(it) }
+        scope.launch(Dispatchers.IO) {
+            val response =
+                try {
+                    withTimeoutOrNull(5_000L) {
+                        sendQuery(
+                            TdApi.GetMessageAddedReactions(
+                                chatId,
+                                messageId,
+                                filterType,
+                                offset,
+                                boundedLimit,
+                            ),
+                        )
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            val page =
+                if (response is TdApi.AddedReactions) {
+                    val items =
+                        response.reactions.orEmpty().mapNotNull { added ->
+                            val key = ReactionMapper.reactionKey(added.type) ?: return@mapNotNull null
+                            val senderName = resolveSenderName(added.senderId)
+                            AddedReactionItem(
+                                reactionKey = key,
+                                senderName = senderName,
+                                isOutgoing = added.isOutgoing,
+                                date = added.date,
+                            )
+                        }
+                    AddedReactionsPage(
+                        totalCount = response.totalCount,
+                        items = items,
+                        nextOffset = response.nextOffset.orEmpty(),
+                    )
+                } else {
+                    null
+                }
+            withContext(Dispatchers.Main) {
+                onResult(page)
+            }
         }
     }
 
@@ -9519,24 +9602,32 @@ class TelegramManager(
                 }
             }
             TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {
-                // C7: live view/forward counts for channel posts.
+                // C7 + reactions: live view/forward counts and structured reactions.
                 val update = obj as TdApi.UpdateMessageInteractionInfo
                 val views = update.interactionInfo?.viewCount ?: 0
                 val forwards = update.interactionInfo?.forwardCount ?: 0
+                val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(update.interactionInfo)
                 _messages.update { current ->
                     val existing = current[update.chatId] ?: return@update current
-                    if (existing.none {
-                            it.id == update.messageId &&
-                                (it.viewCount != views || it.forwardCount != forwards)
+                    val needsUpdate =
+                        existing.any {
+                            val countsChanged = it.viewCount != views || it.forwardCount != forwards
+                            val reactionsChanged = it.reactions != mappedReactions || it.canGetAddedReactions != canGetAdded
+                            it.id == update.messageId && (countsChanged || reactionsChanged)
                         }
-                    ) {
+                    if (!needsUpdate) {
                         current
                     } else {
                         current + (
                             update.chatId to
                                 existing.map {
                                     if (it.id == update.messageId) {
-                                        it.copy(viewCount = views, forwardCount = forwards)
+                                        it.copy(
+                                            viewCount = views,
+                                            forwardCount = forwards,
+                                            reactions = mappedReactions,
+                                            canGetAddedReactions = canGetAdded,
+                                        )
                                     } else {
                                         it
                                     }
@@ -10520,6 +10611,7 @@ class TelegramManager(
         val mediaInfo = extractMediaFileInfo(msg.content)
         val stickerInfo = extractStickerInfo(msg.content)
         val pollData = extractPollData(msg.content)
+        val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
         val model =
             MessageModel(
                 id = msg.id,
@@ -10582,6 +10674,8 @@ class TelegramManager(
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isEdited = msg.editDate > 0,
                 isPinned = msg.isPinned,
+                reactions = mappedReactions,
+                canGetAddedReactions = canGetAdded,
                 effectId = msg.effectId,
                 effectEmoji = messageEffectCache[msg.effectId]?.first ?: "",
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
