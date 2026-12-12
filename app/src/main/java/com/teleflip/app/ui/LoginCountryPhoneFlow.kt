@@ -1,0 +1,210 @@
+package com.teleflip.app.ui
+
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.PhoneNumberNormalizer
+import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.TelegramManager
+
+/**
+ * Live login views for [LoginCountryPhoneFlow]; getters
+ * because `MainActivity` rebinds the login input on every
+ * render.
+ */
+class LoginCountryPhoneViews(
+    val etLoginInput: () -> EditText?,
+    val loginInputEngine: () -> KeypadInputEngine?,
+)
+
+/**
+ * Country picker + phone prefill step of login: country
+ * catalog load and default resolution, SIM-number prefill,
+ * calling-code prefix sync, and the country-picker button.
+ * Extracted verbatim from `MainActivity` (CODE-01 slice 36);
+ * the selected country and catalog live here behind
+ * delegating properties in `MainActivity`, whose phone-submit
+ * path still reads them.
+ */
+class LoginCountryPhoneFlow(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val devicePhoneHelpers: DevicePhoneHelpers,
+    private val views: LoginCountryPhoneViews,
+) {
+    var selectedLoginCountry: CountryEntry? = null
+    var loginCountryCatalog: List<CountryEntry> = emptyList()
+
+    fun setupLoginCountryPicker(
+        btnCountry: Button?,
+        btnUseSim: Button?,
+        btnSubmit: Button,
+        tvStatus: TextView,
+        state: AuthState.WaitPhoneNumber,
+    ) {
+        loginCountryCatalog = CountryCatalog.loadFromAssets(activity)
+        if (selectedLoginCountry == null) {
+            selectedLoginCountry =
+                CountryCatalog.resolveDefaultCountry(
+                    entries = loginCountryCatalog,
+                    simCountryIso = devicePhoneHelpers.getSimCountryIso(),
+                    phoneFormatDefaultCountry = devicePhoneHelpers.getPhoneFormatDefaultCountry(),
+                    localeCountry = java.util.Locale.getDefault().country,
+                )
+        }
+
+        val applyCountryUi: (CountryEntry?) -> Unit = { country ->
+            btnCountry?.text = country?.buttonLabel ?: "Select Country"
+            views.etLoginInput()?.hint = country?.exampleHint ?: "+1 555 123 4567"
+        }
+
+        btnCountry?.visibility = View.VISIBLE
+        applyCountryUi(selectedLoginCountry)
+
+        if (state.initialPhoneNumber.isNotBlank()) {
+            views.etLoginInput()?.setText(state.initialPhoneNumber)
+            views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+            CountryCatalog.matchPrefix(
+                loginCountryCatalog,
+                state.initialPhoneNumber,
+                selectedLoginCountry,
+            )?.let {
+                selectedLoginCountry = it
+                applyCountryUi(it)
+            }
+        }
+
+        val detected = devicePhoneHelpers.getDevicePhoneNumber()
+        applyInitialLoginPhonePrefill(detected, btnUseSim, btnSubmit, applyCountryUi)
+        attachLoginPhonePrefixSync(applyCountryUi)
+        wireLoginCountryButton(btnCountry, applyCountryUi)
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else if (!detected.isNullOrBlank()) {
+            tvStatus.text = "Detected SIM phone number"
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.focus_highlight_gold))
+        } else {
+            tvStatus.text = "Enter phone number linked to Telegram"
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+        }
+    }
+
+    private fun applyInitialLoginPhonePrefill(
+        detected: String?,
+        btnUseSim: Button?,
+        btnSubmit: Button,
+        applyCountryUi: (CountryEntry?) -> Unit,
+    ) {
+        if (!detected.isNullOrBlank()) {
+            val formatted = PhoneNumberNormalizer.formatForDisplay(detected)
+            if (views.etLoginInput()?.text.isNullOrEmpty()) {
+                CountryCatalog.matchPrefix(
+                    loginCountryCatalog,
+                    formatted,
+                    selectedLoginCountry,
+                )?.let {
+                    selectedLoginCountry = it
+                    applyCountryUi(it)
+                }
+                views.etLoginInput()?.setText(formatted)
+                views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+            }
+            btnUseSim?.visibility = View.VISIBLE
+            btnUseSim?.text = "Use SIM ($formatted)"
+            btnUseSim?.setOnClickListener {
+                views.etLoginInput()?.setText(formatted)
+                views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+                CountryCatalog.matchPrefix(
+                    loginCountryCatalog,
+                    formatted,
+                    selectedLoginCountry,
+                )?.let {
+                    selectedLoginCountry = it
+                    applyCountryUi(it)
+                }
+                btnSubmit.requestFocus()
+            }
+        } else {
+            btnUseSim?.visibility = View.GONE
+            if (views.etLoginInput()?.text.isNullOrEmpty()) {
+                selectedLoginCountry?.let { country ->
+                    views.etLoginInput()?.setText(country.formattedCallingCode)
+                    views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+                }
+            }
+        }
+    }
+
+    private fun attachLoginPhonePrefixSync(applyCountryUi: (CountryEntry?) -> Unit) {
+        views.etLoginInput()?.addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) {}
+
+                override fun onTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) {}
+
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val current = s?.toString().orEmpty()
+                    val matched =
+                        CountryCatalog.matchPrefix(
+                            loginCountryCatalog,
+                            current,
+                            selectedLoginCountry,
+                        )
+                    if (matched != null && matched != selectedLoginCountry) {
+                        selectedLoginCountry = matched
+                        applyCountryUi(matched)
+                    }
+                }
+            },
+        )
+    }
+
+    private fun wireLoginCountryButton(
+        btnCountry: Button?,
+        applyCountryUi: (CountryEntry?) -> Unit,
+    ) {
+        btnCountry?.setOnClickListener {
+            views.loginInputEngine()?.commitCurrentChar()
+            CountrySelectDialog(
+                context = activity,
+                countries = loginCountryCatalog,
+                selectedCountry = selectedLoginCountry,
+                keypadTimeoutMs = telegramManager.keypadTimeoutMs,
+            ) { picked ->
+                val prev = selectedLoginCountry
+                selectedLoginCountry = picked
+                applyCountryUi(picked)
+                val replaced =
+                    CountryCatalog.replaceCallingCodePrefix(
+                        currentInput = views.etLoginInput()?.text?.toString().orEmpty(),
+                        previousCountry = prev,
+                        newCountry = picked,
+                        entries = loginCountryCatalog,
+                    )
+                val formatted = PhoneNumberNormalizer.formatForDisplay(replaced)
+                views.etLoginInput()?.setText(formatted)
+                views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+                views.etLoginInput()?.requestFocus()
+            }.show()
+        }
+    }
+}

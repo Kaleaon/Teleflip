@@ -131,6 +131,8 @@ import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.LocationFlow
+import com.teleflip.app.ui.LoginCountryPhoneFlow
+import com.teleflip.app.ui.LoginCountryPhoneViews
 import com.teleflip.app.ui.LoginFocusHost
 import com.teleflip.app.ui.LoginFocusSoftkeys
 import com.teleflip.app.ui.McpMessageAssistDialogs
@@ -1155,6 +1157,21 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 36: login country picker + phone
+    // prefill, extracted into ui/LoginCountryPhoneFlow.
+    private val loginCountryPhoneFlow by lazy {
+        LoginCountryPhoneFlow(
+            activity = this,
+            telegramManager = telegramManager,
+            devicePhoneHelpers = devicePhoneHelpers,
+            views =
+                LoginCountryPhoneViews(
+                    etLoginInput = { etLoginInput },
+                    loginInputEngine = { loginInputEngine },
+                ),
+        )
+    }
+
     // CODE-01 slice 31: chat-list tab strip (dynamic folder
     // tabs, focus chain, fixed-tab clicks), extracted into
     // ui/ChatFolderTabs.
@@ -1647,8 +1664,20 @@ class MainActivity : AppCompatActivity() {
     // Login State
     private var etLoginInput: EditText? = null
     private var loginInputEngine: KeypadInputEngine? = null
-    private var selectedLoginCountry: com.teleflip.app.ui.CountryEntry? = null
-    private var loginCountryCatalog: List<com.teleflip.app.ui.CountryEntry> = emptyList()
+
+    // CODE-01 slice 36: selected country + catalog live in
+    // ui/LoginCountryPhoneFlow; delegating properties keep
+    // the phone-submit reads unchanged.
+    private var selectedLoginCountry: com.teleflip.app.ui.CountryEntry?
+        get() = loginCountryPhoneFlow.selectedLoginCountry
+        set(value) {
+            loginCountryPhoneFlow.selectedLoginCountry = value
+        }
+    private var loginCountryCatalog: List<com.teleflip.app.ui.CountryEntry>
+        get() = loginCountryPhoneFlow.loginCountryCatalog
+        set(value) {
+            loginCountryPhoneFlow.loginCountryCatalog = value
+        }
     private var etRegisterFirstName: EditText? = null
     private var etRegisterLastName: EditText? = null
     private var registerFirstNameEngine: KeypadInputEngine? = null
@@ -4835,165 +4864,7 @@ class MainActivity : AppCompatActivity() {
         tvStatus: TextView,
         state: AuthState.WaitPhoneNumber,
     ) {
-        loginCountryCatalog = com.teleflip.app.ui.CountryCatalog.loadFromAssets(this)
-        if (selectedLoginCountry == null) {
-            selectedLoginCountry =
-                com.teleflip.app.ui.CountryCatalog.resolveDefaultCountry(
-                    entries = loginCountryCatalog,
-                    simCountryIso = getSimCountryIso(),
-                    phoneFormatDefaultCountry = getPhoneFormatDefaultCountry(),
-                    localeCountry = java.util.Locale.getDefault().country,
-                )
-        }
-
-        val applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit = { country ->
-            btnCountry?.text = country?.buttonLabel ?: "Select Country"
-            etLoginInput?.hint = country?.exampleHint ?: "+1 555 123 4567"
-        }
-
-        btnCountry?.visibility = View.VISIBLE
-        applyCountryUi(selectedLoginCountry)
-
-        if (state.initialPhoneNumber.isNotBlank()) {
-            etLoginInput?.setText(state.initialPhoneNumber)
-            etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-            com.teleflip.app.ui.CountryCatalog.matchPrefix(
-                loginCountryCatalog,
-                state.initialPhoneNumber,
-                selectedLoginCountry,
-            )?.let {
-                selectedLoginCountry = it
-                applyCountryUi(it)
-            }
-        }
-
-        val detected = getDevicePhoneNumber()
-        applyInitialLoginPhonePrefill(detected, btnUseSim, btnSubmit, applyCountryUi)
-        attachLoginPhonePrefixSync(applyCountryUi)
-        wireLoginCountryButton(btnCountry, applyCountryUi)
-
-        if (state.errorMessage != null) {
-            val errorMessage = "⚠️ Error: ${state.errorMessage}"
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else if (!detected.isNullOrBlank()) {
-            tvStatus.text = "Detected SIM phone number"
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
-        } else {
-            tvStatus.text = "Enter phone number linked to Telegram"
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-        }
-    }
-
-    private fun applyInitialLoginPhonePrefill(
-        detected: String?,
-        btnUseSim: Button?,
-        btnSubmit: Button,
-        applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit,
-    ) {
-        if (!detected.isNullOrBlank()) {
-            val formatted = com.teleflip.app.input.PhoneNumberNormalizer.formatForDisplay(detected)
-            if (etLoginInput?.text.isNullOrEmpty()) {
-                com.teleflip.app.ui.CountryCatalog.matchPrefix(
-                    loginCountryCatalog,
-                    formatted,
-                    selectedLoginCountry,
-                )?.let {
-                    selectedLoginCountry = it
-                    applyCountryUi(it)
-                }
-                etLoginInput?.setText(formatted)
-                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-            }
-            btnUseSim?.visibility = View.VISIBLE
-            btnUseSim?.text = "Use SIM ($formatted)"
-            btnUseSim?.setOnClickListener {
-                etLoginInput?.setText(formatted)
-                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                com.teleflip.app.ui.CountryCatalog.matchPrefix(
-                    loginCountryCatalog,
-                    formatted,
-                    selectedLoginCountry,
-                )?.let {
-                    selectedLoginCountry = it
-                    applyCountryUi(it)
-                }
-                btnSubmit.requestFocus()
-            }
-        } else {
-            btnUseSim?.visibility = View.GONE
-            if (etLoginInput?.text.isNullOrEmpty()) {
-                selectedLoginCountry?.let { country ->
-                    etLoginInput?.setText(country.formattedCallingCode)
-                    etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                }
-            }
-        }
-    }
-
-    private fun attachLoginPhonePrefixSync(applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit) {
-        etLoginInput?.addTextChangedListener(
-            object : android.text.TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {}
-
-                override fun onTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    before: Int,
-                    count: Int,
-                ) {}
-
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    val current = s?.toString().orEmpty()
-                    val matched =
-                        com.teleflip.app.ui.CountryCatalog.matchPrefix(
-                            loginCountryCatalog,
-                            current,
-                            selectedLoginCountry,
-                        )
-                    if (matched != null && matched != selectedLoginCountry) {
-                        selectedLoginCountry = matched
-                        applyCountryUi(matched)
-                    }
-                }
-            },
-        )
-    }
-
-    private fun wireLoginCountryButton(
-        btnCountry: Button?,
-        applyCountryUi: (com.teleflip.app.ui.CountryEntry?) -> Unit,
-    ) {
-        btnCountry?.setOnClickListener {
-            loginInputEngine?.commitCurrentChar()
-            com.teleflip.app.ui.CountrySelectDialog(
-                context = this,
-                countries = loginCountryCatalog,
-                selectedCountry = selectedLoginCountry,
-                keypadTimeoutMs = telegramManager.keypadTimeoutMs,
-            ) { picked ->
-                val prev = selectedLoginCountry
-                selectedLoginCountry = picked
-                applyCountryUi(picked)
-                val replaced =
-                    com.teleflip.app.ui.CountryCatalog.replaceCallingCodePrefix(
-                        currentInput = etLoginInput?.text?.toString().orEmpty(),
-                        previousCountry = prev,
-                        newCountry = picked,
-                        entries = loginCountryCatalog,
-                    )
-                val formatted = com.teleflip.app.input.PhoneNumberNormalizer.formatForDisplay(replaced)
-                etLoginInput?.setText(formatted)
-                etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
-                etLoginInput?.requestFocus()
-            }.show()
-        }
+        loginCountryPhoneFlow.setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
     }
 
     private fun getSimCountryIso(): String? = devicePhoneHelpers.getSimCountryIso()
