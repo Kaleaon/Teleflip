@@ -22,12 +22,17 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
        --input app/src/main/java/...
      ```
 
-3. **Pre-Commit Framework**:
-   - Commit guardrails are defined in `.pre-commit-config.yaml` to run Ktlint, Detekt, and Android Lint checks. Those hooks run the Gradle checks and are the CI / dev-machine route — they do not run on the maintainer VM (see 4).
-   - Install the Python `pre-commit` CLI:
+3. **Pre-Commit Framework & Secret Scanning**:
+   - Commit guardrails are defined in `.pre-commit-config.yaml` to run **Gitleaks** secret scanning alongside Ktlint, Detekt, and Android Lint checks. The Gradle hooks are the CI / dev-machine route — they do not run on the maintainer VM (see 4) — whereas Gitleaks runs independently of Gradle.
+   - Secret scanning rules and unit-test mock allowlists are configured in `.gitleaks.toml`.
+   - Install the Python `pre-commit` CLI (note: the official `gitleaks` pre-commit hook requires a Go toolchain to build `gitleaks` on first run, or install the standalone `gitleaks` CLI):
      ```bash
      pip install pre-commit
      pre-commit install
+     ```
+   - Execute secret scanning manually against the repository using:
+     ```bash
+     pre-commit run gitleaks --all-files
      ```
    - Execute all pre-commit hooks manually against the entire repository using:
      ```bash
