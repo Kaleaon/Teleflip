@@ -30,6 +30,7 @@ import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ContactsImportPolicy
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
@@ -345,7 +346,14 @@ class TelegramManager(
         status: TdApi.UserStatus?,
     ) {
         if (status == null) return
-        _userStatuses.update { it + (userId to status) }
+        // Heap slice 2 (Dec 12 OOM family): the connect-time status
+        // flood mostly re-reports what the map already holds, and
+        // each replacement copied the whole map. Skip the copy when
+        // nothing the app reads changed; the contacts refresh below
+        // still runs (it no-ops on its own when already current).
+        if (!PresenceUpdatePolicy.equivalent(_userStatuses.value[userId], status)) {
+            _userStatuses.update { it + (userId to status) }
+        }
         val current = _contacts.value
         val index = current.indexOfFirst { it.userId == userId }
         if (index < 0) return
@@ -7379,6 +7387,46 @@ class TelegramManager(
         }
     }
 
+    /**
+     * Heap slice 2 (Dec 12 OOM family): contact sync runs on every
+     * authorization Ready and used to re-send the whole phonebook
+     * (395 contacts on Joe's Schok) through ImportContacts in the
+     * same connect window where 1.1.6 kept dying. An unchanged
+     * phonebook is already imported server-side — skip the send,
+     * still load the contacts list, and report completion. The
+     * fingerprint is per account slot: another account has never
+     * imported this phonebook, whatever another slot stored.
+     *
+     * Returns the pref key + fingerprint to store after a successful
+     * import, or null when the import was skipped (completion
+     * already reported through [onComplete]).
+     */
+    private suspend fun skipUnchangedPhonebook(
+        importedList: List<TdApi.ImportedContact>,
+        force: Boolean,
+        onComplete: ((Boolean, Int) -> Unit)?,
+    ): Pair<String, String>? {
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val fingerprintKey = "pref_contacts_import_fingerprint_$slot"
+        val fingerprint =
+            ContactsImportPolicy.fingerprint(
+                importedList.map {
+                    ContactsImportPolicy.Entry(it.phoneNumber, it.firstName, it.lastName)
+                },
+            )
+        if (ContactsImportPolicy.shouldImport(prefs.getString(fingerprintKey, null), fingerprint, force)) {
+            return fingerprintKey to fingerprint
+        }
+        com.teleflip.app.report.AdbReporter.reportInfo(
+            tag,
+            "Phonebook unchanged (${importedList.size} contacts); skipping re-import",
+        )
+        withContext(Dispatchers.Main) {
+            loadContacts { onComplete?.invoke(true, importedList.size) }
+        }
+        return null
+    }
+
     fun syncContacts(
         force: Boolean = false,
         onComplete: ((Boolean, Int) -> Unit)? = null,
@@ -7450,16 +7498,17 @@ class TelegramManager(
                     withContext(Dispatchers.Main) { onComplete?.invoke(true, 0) }
                     return@launch
                 }
+                val (fingerprintKey, fingerprint) = skipUnchangedPhonebook(importedList, force, onComplete) ?: return@launch
                 val client = tdClient
                 if (client == null) {
                     com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib client null during contact sync")
                     withContext(Dispatchers.Main) { onComplete?.invoke(false, 0) }
                     return@launch
                 }
-                val req = TdApi.ImportContacts(importedList.toTypedArray())
-                client.send(req) { obj ->
+                client.send(TdApi.ImportContacts(importedList.toTypedArray())) { obj ->
                     scope.launch(Dispatchers.Main) {
                         if (obj is TdApi.ImportedContacts) {
+                            prefs.edit().putString(fingerprintKey, fingerprint).apply()
                             com.teleflip.app.report.AdbReporter.reportInfo(
                                 tag,
                                 "Successfully imported ${importedList.size} contacts to Telegram",

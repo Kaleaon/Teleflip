@@ -4935,6 +4935,8 @@ class MainActivity : AppCompatActivity() {
                         Manifest.permission.READ_CONTACTS,
                     ) == PackageManager.PERMISSION_GRANTED
                 if (hasPerm) {
+                    // Joe toggled sync on himself: always import, even
+                    // if the phonebook fingerprint is unchanged.
                     telegramManager.syncContacts(force = true)
                     showToast("Contact sync enabled")
                 } else {

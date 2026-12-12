@@ -315,7 +315,7 @@ class TelegramMediaDownloadTest {
     }
 
     @Test
-    fun chatAvatarFunnelUsesHighPriority() {
+    fun chatAvatarFunnelUsesLowPriorityWithoutPendingPrefsWrite() {
         val chat =
             TdApi.Chat().apply {
                 id = 10L
@@ -332,8 +332,11 @@ class TelegramMediaDownloadTest {
         verify(client, atLeastOnce()).send(captor.capture(), any())
         val downloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
         assertEquals(listOf(11), downloads.map { it.fileId })
-        assertEquals(listOf(32), downloads.map { it.priority })
-        assertTrue(pendingDownloadStore.contains("11"))
+        // Startup/heap bundle (Dec 12): avatar downloads are
+        // background fill-in — lowest priority, deduped in memory,
+        // no pending-download prefs write per avatar.
+        assertEquals(listOf(1), downloads.map { it.priority })
+        assertFalse(pendingDownloadStore.contains("11"))
     }
 
     @Test
