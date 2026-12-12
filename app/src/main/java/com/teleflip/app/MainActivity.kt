@@ -51,27 +51,9 @@ import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
-import com.teleflip.app.mcp.McpFailure
-import com.teleflip.app.mcp.McpSummarizeHelper
-import com.teleflip.app.mcp.McpTranslateHelper
-import com.teleflip.app.mcp.McpTtsHelper
 import com.teleflip.app.mcp.McpVoiceInputHelper
-import com.teleflip.app.mcp.SummarizeOutcome
-import com.teleflip.app.mcp.SummaryResult
 import com.teleflip.app.mcp.TranscribeOutcome
-import com.teleflip.app.mcp.TranslationOutcome
-import com.teleflip.app.mcp.TranslationResult
-import com.teleflip.app.mcp.TtsOutcome
-import com.teleflip.app.mcp.TtsResult
-import com.teleflip.app.mcp.TtsSource
-import com.teleflip.app.mcp.TtsSourceSelector
-import com.teleflip.app.mcp.VisionOutcome
-import com.teleflip.app.mcp.tools.describeImageFile
-import com.teleflip.app.mcp.tools.speakText
-import com.teleflip.app.mcp.tools.summarizeMessageText
-import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceStt
-import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.PlayerState
@@ -105,7 +87,6 @@ import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
@@ -152,11 +133,9 @@ import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
-import com.teleflip.app.ui.McpImageDescriptionDialog
+import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
-import com.teleflip.app.ui.McpSummaryDialog
 import com.teleflip.app.ui.McpTestDialog
-import com.teleflip.app.ui.McpTranslationDialog
 import com.teleflip.app.ui.MediaPickerBottomSheetDialog
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
@@ -167,12 +146,15 @@ import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.PaidMediaDialogs
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.ReadAloudDialogs
+import com.teleflip.app.ui.ReadAloudHost
 import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
@@ -211,7 +193,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -860,15 +841,15 @@ class MainActivity : AppCompatActivity() {
                         },
                     assist =
                         object : MessageAssistHost {
-                            override fun readAloud(msg: MessageModel) = readMessageAloud(msg)
+                            override fun readAloud(msg: MessageModel) = readAloudDialogs.readMessageAloud(msg)
 
-                            override fun translate(msg: MessageModel) = translateMessage(msg)
+                            override fun translate(msg: MessageModel) = mcpAssistDialogs.translateMessage(msg)
 
-                            override fun summarize(msg: MessageModel) = summarizeMessage(msg)
+                            override fun summarize(msg: MessageModel) = mcpAssistDialogs.summarizeMessage(msg)
 
-                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = this@MainActivity.hasLocalPhotoFile(msg)
+                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = mcpAssistDialogs.hasLocalPhotoFile(msg)
 
-                            override fun describeImage(msg: MessageModel) = describeMessageImage(msg)
+                            override fun describeImage(msg: MessageModel) = mcpAssistDialogs.describeMessageImage(msg)
                         },
                     media =
                         object : MessageMediaHost {
@@ -876,7 +857,7 @@ class MainActivity : AppCompatActivity() {
                                 this@MainActivity.openMediaViewer(msg)
                             }
 
-                            override fun handlePaidMedia(msg: MessageModel) = handlePaidMediaAction(msg)
+                            override fun handlePaidMedia(msg: MessageModel) = paidMediaDialogs.handlePaidMediaAction(msg)
 
                             override fun showPollVote(msg: MessageModel) = showPollVoteMenu(msg)
 
@@ -984,6 +965,54 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.openConversation(chat)
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 18: read-aloud (MCP/device TTS), extracted
+    // into ui/ReadAloudDialogs (same lazy-holder pattern).
+    private val readAloudDialogs by lazy {
+        ReadAloudDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            voicePlayer = { voicePlayer },
+            host =
+                object : ReadAloudHost {
+                    override fun clearPlayingMessage() {
+                        messageAdapter?.setPlayingMessageId(null)
+                    }
+
+                    override fun refreshMessageSoftkeys(msg: MessageModel) {
+                        activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 19: MCP message assist (describe/translate/
+    // summarize), extracted into ui/McpMessageAssistDialogs.
+    private val mcpAssistDialogs by lazy {
+        McpMessageAssistDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            readAloud = { readAloudDialogs },
+        )
+    }
+
+    // CODE-01 slice 20: paid-media unlock + Stars top-up recovery,
+    // extracted into ui/PaidMediaDialogs.
+    private val paidMediaDialogs by lazy {
+        PaidMediaDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            activeChat = { activeChat },
+            openConversation = { chat, targetMessageId ->
+                openConversation(chat, targetMessageId)
+            },
+            openMediaViewer = { msg -> openMediaViewer(msg) },
         )
     }
 
@@ -1097,15 +1126,6 @@ class MainActivity : AppCompatActivity() {
     internal var pendingTargetChatId: Long = 0L
     internal var pendingProxyItem: ProxyItem? = null
 
-    private data class PendingPaidMediaRecovery(
-        val quote: TelegramManager.PaidMediaQuote,
-        val message: MessageModel,
-        val sourceChat: ChatModel?,
-        val botChatId: Long? = null,
-    )
-
-    private var pendingPaidMediaRecovery: PendingPaidMediaRecovery? = null
-
     private var pendingTargetMessageId: Long? = null
     private var callTimerJob: Job? = null
     private var callDurationSec: Int = 0
@@ -1157,14 +1177,6 @@ class MainActivity : AppCompatActivity() {
     private var dictationEngine: DictationEnginePolicy.Engine? = null
     private var pcmRecorder: PcmRecorder? = null
     private var deviceStt: DeviceStt? = null
-    private var ttsJob: Job? = null
-    private var ttsFile: File? = null
-    private var ttsPlaying: Pair<Long, Long>? = null
-    private var visionJob: Job? = null
-    private var translateJob: Job? = null
-    private var summarizeJob: Job? = null
-    private var deviceTts: DeviceTts? = null
-    private var deviceTtsReady: Boolean? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -1367,7 +1379,7 @@ class MainActivity : AppCompatActivity() {
                         Screen.PASSCODE_LOCK -> finish()
                         Screen.CONVERSATION -> {
                             val chat = activeChat
-                            if (returnFromPaidMediaTopUpIfActive(chat)) {
+                            if (paidMediaDialogs.returnFromPaidMediaTopUpIfActive(chat)) {
                                 return
                             }
                             // Back from a forum topic returns to the
@@ -1601,12 +1613,7 @@ class MainActivity : AppCompatActivity() {
         liveLocationRefreshJob?.cancel()
         liveLocationRefreshJob = null
         unregisterReportFlushNetworkCallback()
-        visionJob?.cancel()
-        visionJob = null
-        translateJob?.cancel()
-        translateJob = null
-        summarizeJob?.cancel()
-        summarizeJob = null
+        mcpAssistDialogs.cancelAll()
         qrGenerationJob?.cancel()
         qrGenerationJob = null
         resendCountdownJob?.cancel()
@@ -1615,7 +1622,7 @@ class MainActivity : AppCompatActivity() {
         voiceRecorder.cancelRecording()
         pcmRecorder?.cancelRecording()
         voicePlayer.stop()
-        deviceTts?.shutdown()
+        readAloudDialogs.shutdownDeviceTts()
         deviceStt?.shutdown()
         deviceStt = null
         cleanupInCallAudio()
@@ -3082,7 +3089,7 @@ class MainActivity : AppCompatActivity() {
 
         etComposeInput?.requestFocus()
         updateActiveCallOverlay()
-        maybePromptPaidMediaRetry(chat)
+        paidMediaDialogs.maybePromptPaidMediaRetry(chat)
     }
 
     private fun startSlowModeTicker(chatId: Long) {
@@ -3211,24 +3218,24 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             MediaType.PHOTO, MediaType.STICKER -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Zoom/View",
                     right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
                     onRight = { handleConversationRightSoftkey() },
                 )
             }
             MediaType.VIDEO, MediaType.ANIMATION -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Play",
                     right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
                     onRight = { handleConversationRightSoftkey() },
                 )
             }
@@ -3259,7 +3266,7 @@ class MainActivity : AppCompatActivity() {
                         center = "Refresh",
                         right = rightLabel,
                         onLeft = { showMessageOptionsMenu(msg) },
-                        onCenter = { handlePaidMediaAction(msg) },
+                        onCenter = { paidMediaDialogs.handlePaidMediaAction(msg) },
                         onRight = { handleConversationRightSoftkey() },
                     )
                 } else {
@@ -3295,13 +3302,13 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             else -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Compose",
                     right = rightLabel,
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else etComposeInput?.requestFocus() },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else etComposeInput?.requestFocus() },
                     onRight = { handleConversationRightSoftkey() },
                 )
             }
@@ -3317,198 +3324,18 @@ class MainActivity : AppCompatActivity() {
             MediaType.LOCATION -> LocationHelper.openInOrganicMaps(this, msg.latitude, msg.longitude)
             MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER -> openMediaViewer(msg)
             MediaType.POLL -> showPollVoteMenu(msg)
-            MediaType.PAID_MEDIA -> handlePaidMediaAction(msg)
+            MediaType.PAID_MEDIA -> paidMediaDialogs.handlePaidMediaAction(msg)
             MediaType.INVOICE -> featureMenus.payments.openInvoice(msg)
             MediaType.PAYMENT_RECEIPT -> featureMenus.payments.showReceipt(msg)
             else -> showMessageOptionsMenu(msg)
         }
     }
 
-    private fun handlePaidMediaAction(msg: MessageModel) {
-        if (msg.isPaidMediaLocked) {
-            showPaidMediaUnlockConfirmation(msg)
-        } else {
-            openMediaViewer(msg)
-        }
-    }
-
+    // CODE-01 slice 20: paid-media unlock / Stars recovery lives in
+    // ui/PaidMediaDialogs. This delegating stub stays because
+    // MainActivityStarsRecoveryTest reaches it by reflection.
     private fun showPaidMediaUnlockConfirmation(msg: MessageModel) {
-        commitActiveInputEngines()
-        showToast("Checking Stars price…")
-        telegramManager.quotePaidMedia(msg.chatId, msg.id) { quote, error ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (quote == null) {
-                    showToast(error ?: "Unable to load payment", isError = true)
-                } else {
-                    val dialog =
-                        AlertDialog.Builder(this)
-                            .setTitle("Unlock paid media")
-                            .setMessage("Pay ${quote.stars} Telegram Stars to unlock this media?")
-                            .setPositiveButton("Pay ${quote.stars} Stars") { _, _ ->
-                                attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .create()
-                    configureDpadAlertDialog(dialog)
-                    dialog.show()
-                }
-            }
-        }
-    }
-
-    private fun attemptPaidMediaPurchase(
-        msg: MessageModel,
-        quote: TelegramManager.PaidMediaQuote,
-        isRecoveryRetry: Boolean,
-    ) {
-        showToast("Processing payment…")
-        telegramManager.purchasePaidMediaWithResult(quote) { result ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                when (result) {
-                    is TelegramManager.PaidMediaPurchaseResult.Success -> {
-                        clearPendingPaidMediaRecovery()
-                        showToast("Payment completed. Refreshing media…")
-                    }
-                    is TelegramManager.PaidMediaPurchaseResult.Failure -> {
-                        when (result.kind) {
-                            TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS -> {
-                                pendingPaidMediaRecovery =
-                                    PendingPaidMediaRecovery(
-                                        quote = quote,
-                                        message = msg,
-                                        sourceChat = activeChat,
-                                    )
-                                showInsufficientStarsDialog(msg, quote)
-                            }
-                            TelegramManager.PaidMediaPaymentErrorKind.QUOTE_EXPIRED -> {
-                                clearPendingPaidMediaRecovery()
-                                if (isRecoveryRetry) {
-                                    showPaidMediaUnlockConfirmation(msg)
-                                } else {
-                                    showToast(result.message, isError = true)
-                                }
-                            }
-                            else -> {
-                                showToast(result.message, isError = true)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun showInsufficientStarsDialog(
-        msg: MessageModel,
-        quote: TelegramManager.PaidMediaQuote,
-    ) {
-        val starUnit = if (quote.stars == 1L) "Star" else "Stars"
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle("Insufficient Stars Balance")
-                .setMessage(
-                    "Your Telegram Stars balance is too low to unlock this media.\n\n" +
-                        "Required: ${quote.stars} $starUnit.\n" +
-                        "Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}, then return here to complete the unlock.",
-                )
-                .setPositiveButton("Top Up Stars") { _, _ ->
-                    pendingPaidMediaRecovery =
-                        PendingPaidMediaRecovery(
-                            quote = quote,
-                            message = msg,
-                            sourceChat = activeChat,
-                        )
-                    openPremiumBotForStarsTopUp()
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingPaidMediaRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingPaidMediaRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
-    }
-
-    private fun openPremiumBotForStarsTopUp() {
-        showToast("Opening @${TelegramManager.PREMIUM_BOT_USERNAME}…")
-        telegramManager.openPremiumBotChat { botChat, error ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (botChat != null) {
-                    pendingPaidMediaRecovery = pendingPaidMediaRecovery?.copy(botChatId = botChat.id)
-                    openConversation(botChat)
-                } else {
-                    showToast(error ?: "Could not open @${TelegramManager.PREMIUM_BOT_USERNAME}", isError = true)
-                }
-            }
-        }
-    }
-
-    private fun returnFromPaidMediaTopUpIfActive(currentChat: ChatModel?): Boolean {
-        val recovery = pendingPaidMediaRecovery ?: return false
-        val sourceChat = recovery.sourceChat ?: return false
-        if (currentChat == null || recovery.botChatId == null || currentChat.id != recovery.botChatId) {
-            return false
-        }
-        openConversation(sourceChat, targetMessageId = recovery.quote.messageId)
-        return true
-    }
-
-    private fun maybePromptPaidMediaRetry(chat: ChatModel) {
-        val recovery = pendingPaidMediaRecovery ?: return
-        val botId = recovery.botChatId ?: return
-        if (chat.id != recovery.quote.chatId || chat.id == botId) return
-        pendingPaidMediaRecovery = recovery.copy(botChatId = null)
-        showPaidMediaRetryDialog(recovery.message, recovery.quote)
-    }
-
-    private fun showPaidMediaRetryDialog(
-        msg: MessageModel,
-        quote: TelegramManager.PaidMediaQuote,
-    ) {
-        val starUnit = if (quote.stars == 1L) "Star" else "Stars"
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle("Retry Paid Media Unlock")
-                .setMessage("Pay ${quote.stars} Telegram $starUnit to unlock this media?")
-                .setPositiveButton("Pay ${quote.stars} $starUnit") { _, _ ->
-                    attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = true)
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingPaidMediaRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingPaidMediaRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
-    }
-
-    private fun clearPendingPaidMediaRecovery() {
-        pendingPaidMediaRecovery = null
-    }
-
-    private fun configureDpadAlertDialog(dialog: AlertDialog) {
-        dialog.setOnShowListener {
-            val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val negativeBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            positiveBtn?.isFocusable = true
-            positiveBtn?.isFocusableInTouchMode = true
-            negativeBtn?.isFocusable = true
-            negativeBtn?.isFocusableInTouchMode = true
-            if (positiveBtn != null && negativeBtn != null) {
-                positiveBtn.nextFocusLeftId = negativeBtn.id
-                positiveBtn.nextFocusUpId = negativeBtn.id
-                negativeBtn.nextFocusRightId = positiveBtn.id
-                negativeBtn.nextFocusDownId = positiveBtn.id
-            }
-            positiveBtn?.requestFocus()
-        }
+        paidMediaDialogs.showPaidMediaUnlockConfirmation(msg)
     }
 
     private fun openMediaViewer(
@@ -3646,7 +3473,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePlayVoiceMessage(msg: MessageModel) {
-        stopTts()
+        readAloudDialogs.stopTts()
         val path = msg.mediaFilePath
         if (path.isNullOrBlank() || !File(path).isFile) {
             withDownloadedMedia(msg) { ready ->
@@ -3682,7 +3509,7 @@ class MainActivity : AppCompatActivity() {
         val vh = rvMessages?.findContainingViewHolder(focused) ?: return null
         val msg = messageAdapter?.getItemAt(vh.adapterPosition) ?: return null
         if (msg.mediaType != MediaType.VOICE && msg.mediaType != MediaType.AUDIO) return null
-        if (ttsPlaying == msg.chatId to msg.id) return null
+        if (readAloudDialogs.isReadingAloud(msg)) return null
         return msg
     }
 
@@ -3991,7 +3818,7 @@ class MainActivity : AppCompatActivity() {
         dictationJob = null
         dictationConfig = null
         dictationEngine = null
-        stopTts()
+        readAloudDialogs.stopTts()
         var needsUiRestore = false
         if (pcmRecorder?.isRecording() == true) {
             pcmRecorder?.cancelRecording()
@@ -4228,7 +4055,7 @@ class MainActivity : AppCompatActivity() {
                 showToast("Dictation inserted")
             }
             is TranscribeOutcome.Failure -> {
-                showToast(mcpFailureLine(outcome.failure), true)
+                showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
             }
         }
     }
@@ -4245,463 +4072,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             stopVoiceRecordingForReview(chat)
         }
-    }
-
-    // =========================================================================
-    // READ ALOUD (Phase 5a — MCP text-to-speech via the `speak_text` tool)
-    // =========================================================================
-    // One action: the message text (or its media caption) is sent to the
-    // configured MCP server, the returned WAV is written to a temp file and
-    // played through the shared VoicePlayer. Text on screen stays the
-    // source of truth; audio is a reading of it. The mic is never involved.
-
-    /** Plain-language line for an MCP failure, shared by dictation and read-aloud. */
-    private fun mcpFailureLine(failure: McpFailure): String =
-        when (failure) {
-            McpFailure.NotConfigured -> getString(R.string.mcp_not_configured)
-            McpFailure.Unreachable -> getString(R.string.mcp_server_unreachable)
-            is McpFailure.ServerError -> "Server error (${failure.status})"
-            is McpFailure.Protocol -> failure.message
-            is McpFailure.ToolError -> failure.text
-        }
-
-    private fun readMessageAloud(msg: MessageModel) {
-        val text = McpTtsHelper.selectSpeakableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_tts_nothing), true)
-            return
-        }
-        speakTextAloud(
-            text,
-            msg,
-            onError = { line -> showToast(line, true) },
-        )
-    }
-
-    /**
-     * Speak [text] through the configured read-aloud source (Phase 5c
-     * extraction). [msg] is the message being read, or null for
-     * free-standing text (an image description): with a message, playback
-     * is tracked in `ttsPlaying` and the message softkeys refresh;
-     * without one, only [onDone]/[onError] report back. The length guard
-     * and the source selection live here, so every read-aloud — message
-     * or description — behaves the same.
-     */
-    private fun speakTextAloud(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        if (McpTtsHelper.isTooLong(text)) {
-            onError(getString(R.string.mcp_tts_too_long))
-            return
-        }
-        val source = McpStorage.getTtsSource(this)
-        val configured = McpConfig.isConfigured(McpStorage.getConfig(this))
-        when (TtsSourceSelector.choose(source, configured, deviceTtsReady == true)) {
-            TtsSourceSelector.Choice.SERVER -> startServerSpeakAloud(text, msg, onDone, onError)
-            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
-            TtsSourceSelector.Choice.NONE -> {
-                // Readiness unknown or a stale false, and the source could
-                // use the device: probe once before giving up.
-                if (source != TtsSource.SERVER && deviceTtsReady != true) {
-                    getDeviceTts().ensureReady { available ->
-                        deviceTtsReady = available
-                        when (TtsSourceSelector.choose(source, configured, available)) {
-                            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
-                            else -> onTtsUnavailable(source, msg, onError)
-                        }
-                    }
-                } else {
-                    onTtsUnavailable(source, msg, onError)
-                }
-            }
-        }
-    }
-
-    /**
-     * No engine is usable for this source. A message read keeps the 5a
-     * behaviour (toast + settings dialog); free-standing text only
-     * reports the line to its caller.
-     */
-    private fun onTtsUnavailable(
-        source: TtsSource,
-        msg: MessageModel?,
-        onError: (String) -> Unit,
-    ) {
-        if (msg != null) {
-            showTtsUnavailable(source)
-        } else {
-            onError(ttsUnavailableLine(source))
-        }
-    }
-
-    private fun ttsUnavailableLine(source: TtsSource): String =
-        if (source == TtsSource.DEVICE) {
-            getString(R.string.mcp_tts_device_unavailable)
-        } else {
-            getString(R.string.mcp_not_configured)
-        }
-
-    /** The 5a server path, unchanged apart from the failure routing. */
-    private fun startServerSpeakAloud(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        val config = McpStorage.getConfig(this)
-        stopTts()
-        messageAdapter?.setPlayingMessageId(null)
-        showToast(getString(R.string.mcp_tts_reading))
-        ttsJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        speakText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                renderSpeakAloudOutcome(msg, text, outcome, onDone, onError)
-            }
-    }
-
-    private fun renderSpeakAloudOutcome(
-        msg: MessageModel?,
-        text: String,
-        outcome: TtsOutcome,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        ttsJob = null
-        when (outcome) {
-            is TtsOutcome.Success -> playSpokenAudio(msg, outcome.result, onDone, onError)
-            is TtsOutcome.Failure -> handleSpeakAloudFailure(msg, text, outcome.failure, onDone, onError)
-        }
-    }
-
-    /**
-     * In AUTO, a transport/protocol server failure falls back to the
-     * device engine when one is available; anything else reports the
-     * failure line exactly as 5a did.
-     */
-    private fun handleSpeakAloudFailure(
-        msg: MessageModel?,
-        text: String,
-        failure: McpFailure,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        val source = McpStorage.getTtsSource(this)
-        if (source != TtsSource.AUTO || !isTtsFallbackTrigger(failure)) {
-            onError(mcpFailureLine(failure))
-            return
-        }
-        getDeviceTts().ensureReady { available ->
-            deviceTtsReady = available
-            val choice = TtsSourceSelector.choose(TtsSource.AUTO, true, available, serverFailed = true)
-            if (choice == TtsSourceSelector.Choice.DEVICE) {
-                speakTextViaDevice(text, msg, onDone, onError)
-            } else {
-                onError(mcpFailureLine(failure))
-            }
-        }
-    }
-
-    /** Transport/protocol failures may fall back; input errors may not. */
-    private fun isTtsFallbackTrigger(failure: McpFailure): Boolean =
-        when (failure) {
-            McpFailure.NotConfigured -> true
-            McpFailure.Unreachable -> true
-            is McpFailure.ServerError -> true
-            is McpFailure.Protocol -> true
-            is McpFailure.ToolError -> false
-        }
-
-    /** Speak [text] live through the phone's own TTS engine. */
-    private fun speakTextViaDevice(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        getDeviceTts().ensureReady { available ->
-            deviceTtsReady = available
-            if (!available) {
-                onError(getString(R.string.mcp_tts_device_unavailable))
-                return@ensureReady
-            }
-            stopTts()
-            if (msg != null) {
-                ttsPlaying = msg.chatId to msg.id
-            }
-            showToast(getString(R.string.mcp_tts_reading_device))
-            getDeviceTts().speak(
-                text,
-                onDone = {
-                    stopTts(msg)
-                    onDone()
-                },
-                onError = {
-                    stopTts(msg)
-                    onError("Unable to play speech")
-                },
-            )
-            if (msg != null) {
-                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-            }
-        }
-    }
-
-    private fun getDeviceTts(): DeviceTts {
-        var engine = deviceTts
-        if (engine == null) {
-            engine = DeviceTts(this)
-            deviceTts = engine
-        }
-        return engine
-    }
-
-    /**
-     * No engine is usable for this source. DEVICE-only toasts the
-     * device line; anything else keeps the 5a behaviour (toast +
-     * settings dialog), which is only reachable when no device engine
-     * is available either.
-     */
-    private fun showTtsUnavailable(source: TtsSource) {
-        if (source == TtsSource.DEVICE) {
-            showToast(getString(R.string.mcp_tts_device_unavailable), true)
-        } else {
-            showToast(getString(R.string.mcp_not_configured), true)
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-        }
-    }
-
-    /** Write the returned WAV to a temp file and play it through the shared player. */
-    private fun playSpokenAudio(
-        msg: MessageModel?,
-        result: TtsResult,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        val dir = StorageManager.getCacheSubdirectory(this, "tts")
-        val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
-        try {
-            file.writeBytes(result.audioBytes)
-        } catch (ignored: IOException) {
-            onError("Unable to play speech")
-            return
-        }
-        val staleFiles =
-            dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
-        staleFiles?.forEach { stale -> stale.delete() }
-        ttsFile = file
-        if (msg != null) {
-            ttsPlaying = msg.chatId to msg.id
-        }
-        val success =
-            voicePlayer.play(
-                path = file.absolutePath,
-                onError = {
-                    stopTts(msg)
-                    onError("Unable to play speech")
-                },
-                onCompletion = {
-                    stopTts(msg)
-                    onDone()
-                },
-            )
-        if (!success) {
-            stopTts(msg)
-            onError("Unable to play speech")
-        } else if (msg != null) {
-            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-        }
-    }
-
-    /**
-     * Stop a read-aloud in progress: cancel the synthesis job, stop the
-     * player only when it is playing the TTS file (never a voice note the
-     * user started after the read), delete the temp file. [msg] refreshes
-     * that message's softkeys when the caller has it in scope.
-     */
-    private fun stopTts(msg: MessageModel? = null) {
-        ttsJob?.cancel()
-        ttsJob = null
-        val file = ttsFile
-        if (file != null && voicePlayer.isActivePath(file.absolutePath)) {
-            voicePlayer.stop()
-        }
-        deviceTts?.stop()
-        file?.delete()
-        ttsFile = null
-        ttsPlaying = null
-        if (msg != null) {
-            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-        }
-    }
-
-    // =========================================================================
-    // IMAGE DESCRIPTION (Phase 5c — MCP vision via the `describe_image` tool)
-    // =========================================================================
-    // A received photo is downscaled on the phone and sent to the
-    // configured MCP server; the description comes back in a dialog that
-    // can read it aloud through the same source as message read-aloud.
-    // PHOTO only in v1; the file must already be downloaded — a vision
-    // call never silently pulls megabytes on a flip-phone connection.
-
-    /** True when the photo file is already on the device. */
-    private fun hasLocalPhotoFile(msg: MessageModel): Boolean {
-        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath) ?: return false
-        return File(path).exists()
-    }
-
-    private fun describeMessageImage(msg: MessageModel) {
-        val config = McpStorage.getConfig(this)
-        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath)
-        val file = path?.let { File(it) }?.takeIf { it.exists() }
-        if (file == null) {
-            showToast(getString(R.string.mcp_image_not_downloaded), true)
-            return
-        }
-        showToast(getString(R.string.mcp_describing))
-        visionJob?.cancel()
-        visionJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        describeImageFile(McpClient(HttpUrlConnectionTransport(), config), file)
-                    }
-                visionJob = null
-                when (outcome) {
-                    is VisionOutcome.Success -> showImageDescription(outcome.result.description)
-                    is VisionOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showImageDescription(description: String) {
-        McpImageDescriptionDialog(
-            this,
-            description,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
-        ).show()
-    }
-
-    /**
-     * Translate a selected message to English (Phase 5d). One in-flight
-     * translation: starting a second cancels the first. A failure shows
-     * the shared plain-language line; an unconfigured server also opens
-     * the settings dialog, mirroring the read-aloud / describe paths.
-     */
-    private fun translateMessage(msg: MessageModel) {
-        val text = McpTranslateHelper.selectTranslatableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_translate_nothing), true)
-            return
-        }
-        if (McpTranslateHelper.isTooLong(text)) {
-            showToast(getString(R.string.mcp_translate_too_long), true)
-            return
-        }
-        val config = McpStorage.getConfig(this)
-        showToast(getString(R.string.mcp_translating))
-        translateJob?.cancel()
-        translateJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        translateMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                translateJob = null
-                when (outcome) {
-                    is TranslationOutcome.Success -> showTranslation(outcome.result)
-                    is TranslationOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showTranslation(result: TranslationResult) {
-        McpTranslationDialog(
-            this,
-            result,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
-        ).show()
-    }
-
-    /**
-     * Summarise a selected message to one short summary (Phase 5e). One
-     * in-flight summary: starting a second cancels the first. A failure
-     * shows the shared plain-language line; an unconfigured server also
-     * opens the settings dialog, mirroring the read-aloud / describe /
-     * translate paths.
-     */
-    private fun summarizeMessage(msg: MessageModel) {
-        val text = McpSummarizeHelper.selectSummarizableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_summarize_nothing), true)
-            return
-        }
-        if (McpSummarizeHelper.isTooLong(text)) {
-            showToast(getString(R.string.mcp_summarize_too_long), true)
-            return
-        }
-        val config = McpStorage.getConfig(this)
-        showToast(getString(R.string.mcp_summarizing))
-        summarizeJob?.cancel()
-        summarizeJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        summarizeMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                summarizeJob = null
-                when (outcome) {
-                    is SummarizeOutcome.Success -> showSummary(outcome.result)
-                    is SummarizeOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showSummary(result: SummaryResult) {
-        McpSummaryDialog(
-            this,
-            result,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
-        ).show()
-    }
-
-    /** Read free-standing text aloud (image descriptions and translations) — no message attached. */
-    private fun readTextAloud(
-        text: String,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        speakTextAloud(
-            text,
-            onDone = onDone,
-            onError = { line ->
-                showToast(line, true)
-                onError(line)
-            },
-        )
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
