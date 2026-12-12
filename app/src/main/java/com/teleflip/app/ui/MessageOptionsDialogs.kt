@@ -23,6 +23,8 @@ interface MessageComposeHost {
 
     fun startReply(msg: MessageModel)
 
+    fun jumpToQuotedMessage(quotedMessageId: Long)
+
     fun isCaptionableMedia(msg: MessageModel): Boolean
 
     fun startEditing(msg: MessageModel)
@@ -112,6 +114,13 @@ class MessageOptionsDialogs(
                 hosts.compose.startReply(msg)
             },
         )
+        if (msg.replyToMessageId != 0L) {
+            options.add(
+                MenuOption(options.size + 1, "⤴ Jump to Quoted Message") {
+                    hosts.compose.jumpToQuotedMessage(msg.replyToMessageId)
+                },
+            )
+        }
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(

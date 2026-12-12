@@ -156,6 +156,13 @@ class AccessibilityActionManagerTest {
         val textActions = provider.getActions(sampleMessage)
         assertTrue("Text message should have Copy Text action", textActions.any { it.id == R.id.action_message_copy })
         assertFalse("Text message should not have Transcribe Voice action", textActions.any { it.id == R.id.action_message_transcribe })
+        assertFalse("Non-reply message should not have Jump to Quoted Message action", textActions.any { it.id == R.id.action_message_jump_to_quoted })
+
+        val replyMessage = sampleMessage.copy(id = 458L, replyToMessageId = 456L, replyToPreview = "Alice: Hello accessibility")
+        val replyActions = provider.getActions(replyMessage)
+        val jumpQuoted = replyActions.find { it.id == R.id.action_message_jump_to_quoted }
+        assertNotNull("Reply message should have Jump to Quoted Message action", jumpQuoted)
+        assertEquals("Jump to Quoted Message", jumpQuoted?.label)
 
         val voiceActions = provider.getActions(sampleVoiceMessage)
         assertFalse("Empty voice message should not have Copy Text action", voiceActions.any { it.id == R.id.action_message_copy })

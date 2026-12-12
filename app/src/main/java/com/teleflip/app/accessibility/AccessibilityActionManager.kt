@@ -93,6 +93,18 @@ class DefaultChatActionProvider : AccessibilityActionProvider<ChatModel> {
  * Default action provider for [MessageModel].
  */
 class DefaultMessageActionProvider : AccessibilityActionProvider<MessageModel> {
+    private fun MutableList<AccessibilityAction<MessageModel>>.addMessageAction(
+        @IdRes id: Int,
+        label: String,
+        listener: AccessibilityActionListener<MessageModel>?,
+    ) {
+        add(
+            AccessibilityAction(id, label) { msg ->
+                listener?.onAccessibilityAction(id, msg) ?: false
+            },
+        )
+    }
+
     override fun getActions(
         item: MessageModel,
         listener: AccessibilityActionListener<MessageModel>?,
@@ -100,66 +112,39 @@ class DefaultMessageActionProvider : AccessibilityActionProvider<MessageModel> {
         val actions = mutableListOf<AccessibilityAction<MessageModel>>()
 
         // Reply to message
-        actions.add(
-            AccessibilityAction(R.id.action_message_reply, "Reply to Message") { msg ->
-                listener?.onAccessibilityAction(R.id.action_message_reply, msg) ?: false
-            },
-        )
+        actions.addMessageAction(R.id.action_message_reply, "Reply to Message", listener)
+
+        // Jump to quoted message (when this message is a reply)
+        if (item.replyToMessageId != 0L) {
+            actions.addMessageAction(R.id.action_message_jump_to_quoted, "Jump to Quoted Message", listener)
+        }
 
         // React to message
-        actions.add(
-            AccessibilityAction(R.id.action_message_react, "React to Message") { msg ->
-                listener?.onAccessibilityAction(R.id.action_message_react, msg) ?: false
-            },
-        )
+        actions.addMessageAction(R.id.action_message_react, "React to Message", listener)
 
         // Copy text (if message contains text)
         if (item.text.isNotBlank()) {
-            actions.add(
-                AccessibilityAction(R.id.action_message_copy, "Copy Text") { msg ->
-                    listener?.onAccessibilityAction(R.id.action_message_copy, msg) ?: false
-                },
-            )
+            actions.addMessageAction(R.id.action_message_copy, "Copy Text", listener)
         }
 
         // Delete message
-        actions.add(
-            AccessibilityAction(R.id.action_message_delete, "Delete Message") { msg ->
-                listener?.onAccessibilityAction(R.id.action_message_delete, msg) ?: false
-            },
-        )
+        actions.addMessageAction(R.id.action_message_delete, "Delete Message", listener)
 
         // Voice message actions
         if (item.mediaType == MediaType.VOICE) {
-            actions.add(
-                AccessibilityAction(R.id.action_message_transcribe, "Transcribe Voice Message") { msg ->
-                    listener?.onAccessibilityAction(R.id.action_message_transcribe, msg) ?: false
-                },
-            )
-            actions.add(
-                AccessibilityAction(R.id.action_message_play_voice, "Play Voice Note") { msg ->
-                    listener?.onAccessibilityAction(R.id.action_message_play_voice, msg) ?: false
-                },
-            )
+            actions.addMessageAction(R.id.action_message_transcribe, "Transcribe Voice Message", listener)
+            actions.addMessageAction(R.id.action_message_play_voice, "Play Voice Note", listener)
         }
 
         // Open a link in the message (if it contains one)
         if (item.formatting.orEmpty().any { it.kind == "url" }) {
-            actions.add(
-                AccessibilityAction(R.id.action_message_open_link, "Open Link") { msg ->
-                    listener?.onAccessibilityAction(R.id.action_message_open_link, msg) ?: false
-                },
-            )
+            actions.addMessageAction(R.id.action_message_open_link, "Open Link", listener)
         }
 
         // Pin / Unpin message
         val pinId = if (item.isPinned) R.id.action_message_unpin else R.id.action_message_pin
         val pinLabel = if (item.isPinned) "Unpin Message" else "Pin Message"
-        actions.add(
-            AccessibilityAction(pinId, pinLabel) { msg ->
-                listener?.onAccessibilityAction(pinId, msg) ?: false
-            },
-        )
+        actions.addMessageAction(pinId, pinLabel, listener)
 
         return actions
     }

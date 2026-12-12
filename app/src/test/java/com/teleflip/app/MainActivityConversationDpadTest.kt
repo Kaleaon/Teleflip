@@ -1,0 +1,463 @@
+package com.teleflip.app
+
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
+import org.mockito.Mockito
+import org.mockito.Mockito.atLeastOnce
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w320dp-h640dp")
+class MainActivityConversationDpadTest {
+    private lateinit var controller: ActivityController<MainActivity>
+    private lateinit var activity: MainActivity
+    private lateinit var telegramManager: TelegramManager
+    private lateinit var mockClient: Client
+
+    private val chatId = 2001L
+    private val sampleMessages =
+        listOf(
+            MessageModel(
+                id = 101L,
+                chatId = chatId,
+                senderName = "Alice",
+                text = "First pinned message",
+                time = "10:00",
+                isOutbound = false,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.NONE,
+                isPinned = true,
+            ),
+            MessageModel(
+                id = 102L,
+                chatId = chatId,
+                senderName = "Bob",
+                text = "Second pinned message",
+                time = "10:01",
+                isOutbound = true,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.NONE,
+                isPinned = true,
+            ),
+            MessageModel(
+                id = 103L,
+                chatId = chatId,
+                senderName = "Alice",
+                text = "Replying to first",
+                time = "10:02",
+                isOutbound = false,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.NONE,
+                replyToMessageId = 101L,
+                replyToPreview = "Alice: First pinned message",
+            ),
+        )
+
+    @Before
+    fun setUp() {
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        activity = controller.get()
+        mockClient = mock(Client::class.java)
+
+        val tgField = MainActivity::class.java.getDeclaredField("telegramManager")
+        tgField.isAccessible = true
+        telegramManager = tgField.get(activity) as TelegramManager
+        telegramManager.setTdClientForTesting(mockClient)
+    }
+
+    @After
+    fun tearDown() {
+        controller.pause().stop().destroy()
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun openTestConversation(
+        pinnedIds: List<Long> = listOf(101L, 102L),
+        messages: List<MessageModel> = sampleMessages,
+    ): ChatModel {
+        val chat =
+            ChatModel(
+                id = chatId,
+                title = "Alice",
+                lastMessage = messages.lastOrNull()?.text.orEmpty(),
+                time = "10:02",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "AL",
+                pinnedMessageIds = pinnedIds,
+            )
+
+        val messagesField = TelegramManager::class.java.getDeclaredField("_messages")
+        messagesField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val messagesFlow = messagesField.get(telegramManager) as MutableStateFlow<Map<Long, List<MessageModel>>>
+        messagesFlow.value = mapOf(chatId to messages)
+
+        val renderMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "renderConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+            )
+        renderMethod.isAccessible = true
+        renderMethod.invoke(activity, chat, null)
+        ShadowLooper.idleMainLooper()
+
+        // Lay out conversation views so RecyclerView ViewHolders exist and can take focus.
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 320, 800)
+        ShadowLooper.idleMainLooper()
+
+        return chat
+    }
+
+    private fun dispatchDown(keyCode: Int): Boolean {
+        val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ShadowLooper.idleMainLooper()
+        return handled
+    }
+
+    private fun getField(name: String): Any? {
+        val f = MainActivity::class.java.getDeclaredField(name)
+        f.isAccessible = true
+        return f.get(activity)
+    }
+
+    private fun focusMessage(pos: Int) {
+        val method =
+            MainActivity::class.java.getDeclaredMethod(
+                "focusMessageAt",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
+        method.isAccessible = true
+        method.invoke(activity, pos, 0)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun getDialogOptions(dialog: OptionsMenuDialog): List<MenuOption> {
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+        optionsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        return optionsField.get(dialog) as List<MenuOption>
+    }
+
+    @Test
+    fun testDpadUpAtRowZeroLoadsHistoryAndFocusesPinnedBannerAndCenterCyclesPins() {
+        openTestConversation(pinnedIds = listOf(101L, 102L))
+        Mockito.reset(mockClient)
+
+        val pinnedBanner = activity.findViewById<View>(R.id.layout_pinned_banner)
+        val pinnedText = activity.findViewById<TextView>(R.id.tv_pinned_banner_text)
+        val tvCenterSoftkey = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertEquals(View.VISIBLE, pinnedBanner.visibility)
+        assertTrue(pinnedText.text.toString().contains("First pinned message"))
+
+        focusMessage(0)
+        assertEquals(101L, getField("focusedMessageId"))
+
+        // D-pad Up at row 0 triggers older history load AND focuses visible pinned banner
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("Pinned banner should receive focus", pinnedBanner.hasFocus())
+        assertEquals("Jump", tvCenterSoftkey.text.toString())
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), Mockito.any())
+        assertTrue(
+            "D-pad Up at row 0 must request older history via GetChatHistory",
+            captor.allValues.any { it is TdApi.GetChatHistory && it.fromMessageId == 101L },
+        )
+
+        // Pressing Center on pinned banner jumps to first pin and cycles banner text to second pin
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(101L, getField("focusedMessageId"))
+        assertTrue(pinnedText.text.toString().contains("Second pinned message"))
+
+        // D-pad Up again reaches banner, Center jumps to second pin
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(pinnedBanner.hasFocus())
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(102L, getField("focusedMessageId"))
+        assertTrue(pinnedText.text.toString().contains("First pinned message"))
+
+        // D-pad Down from pinned banner returns to row 0
+        pinnedBanner.requestFocus()
+        ShadowLooper.idleMainLooper()
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(101L, getField("focusedMessageId"))
+    }
+
+    @Test
+    fun testVerticalAndHorizontalDpadRoutingAcrossBottomZones() {
+        openTestConversation()
+
+        val etCompose = activity.findViewById<EditText>(R.id.et_message_input)
+        val btnSend = activity.findViewById<Button>(R.id.btn_send)
+        val btnJumpToBottom = activity.findViewById<Button>(R.id.btn_jump_to_bottom)
+        val replyBar = activity.findViewById<View>(R.id.layout_reply_edit_bar)
+        val btnCancelReply = activity.findViewById<Button>(R.id.btn_cancel_reply_edit)
+        val tvCenterSoftkey = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Make bottom controls visible
+        val startReplyMethod =
+            MainActivity::class.java.getDeclaredMethod("startReplyToMessage", MessageModel::class.java)
+        startReplyMethod.isAccessible = true
+        startReplyMethod.invoke(activity, sampleMessages[0])
+        ShadowLooper.idleMainLooper()
+        btnJumpToBottom.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("Compose input should have focus after startReplyToMessage", etCompose.hasFocus())
+        assertEquals(View.VISIBLE, btnJumpToBottom.visibility)
+
+        // Horizontal: compose (empty/at end) -> DPAD_RIGHT -> btn_send -> DPAD_LEFT -> compose
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Send button should receive focus", btnSend.hasFocus())
+        assertEquals("Send", tvCenterSoftkey.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("Compose input should regain focus", etCompose.hasFocus())
+
+        // Vertical Up: compose -> reply bar -> jump to bottom -> rv_messages
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("Reply bar should receive focus", replyBar.isFocused)
+        assertEquals("Jump", tvCenterSoftkey.text.toString())
+
+        // Horizontal on reply bar: reply bar -> DPAD_RIGHT -> btn_cancel_reply_edit -> DPAD_LEFT -> reply bar
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Cancel reply button should receive focus", btnCancelReply.isFocused)
+        assertEquals("Cancel", tvCenterSoftkey.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("Reply bar should regain focus", replyBar.isFocused)
+
+        // Continue Up: reply bar -> btn_jump_to_bottom -> rv_messages
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("Jump to bottom button should receive focus", btnJumpToBottom.isFocused)
+        assertEquals("Bottom", tvCenterSoftkey.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertNotNull("Message list should receive focus", getField("focusedMessageId"))
+
+        // Vertical Down from bottom-most message: rv_messages -> btn_jump_to_bottom -> reply bar -> compose
+        focusMessage(sampleMessages.size - 1)
+        btnJumpToBottom.visibility = View.VISIBLE
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue("Jump to bottom should be focused stepping down from messages", btnJumpToBottom.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue("Reply bar should be focused stepping down from jump to bottom", replyBar.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue("Compose input should be focused stepping down from reply bar", etCompose.hasFocus())
+
+        // Center on reply bar jumps to replied message
+        replyBar.requestFocus()
+        ShadowLooper.idleMainLooper()
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(101L, getField("focusedMessageId"))
+
+        // Center on btn_cancel_reply_edit clears reply mode and focuses compose
+        btnCancelReply.requestFocus()
+        ShadowLooper.idleMainLooper()
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertNull(getField("activeReplyMessage"))
+        assertEquals(View.GONE, replyBar.visibility)
+        assertTrue(etCompose.hasFocus())
+    }
+
+    @Test
+    fun testRightSoftkeyShowsCancelAndClearsReplyAndEditModesBeforeExitingChat() {
+        openTestConversation()
+
+        val tvRightSoftkey = activity.findViewById<TextView>(R.id.tv_softkey_right)
+        val replyBar = activity.findViewById<View>(R.id.layout_reply_edit_bar)
+        val etCompose = activity.findViewById<EditText>(R.id.et_message_input)
+
+        assertEquals("Back", tvRightSoftkey.text.toString())
+
+        // Enter reply mode -> right softkey updates to Cancel
+        val startReplyMethod =
+            MainActivity::class.java.getDeclaredMethod("startReplyToMessage", MessageModel::class.java)
+        startReplyMethod.isAccessible = true
+        startReplyMethod.invoke(activity, sampleMessages[0])
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("Cancel", tvRightSoftkey.text.toString())
+        assertEquals(View.VISIBLE, replyBar.visibility)
+
+        // Pressing right softkey cancels reply mode without leaving CONVERSATION
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertNull("Reply mode should be cleared", getField("activeReplyMessage"))
+        assertEquals(View.GONE, replyBar.visibility)
+        assertEquals("Back", tvRightSoftkey.text.toString())
+        assertEquals("CONVERSATION", getField("currentScreen").toString())
+
+        // Enter edit mode -> right softkey updates to Cancel
+        activity.startEditingMessage(sampleMessages[1])
+        ShadowLooper.idleMainLooper()
+        assertEquals("Cancel", tvRightSoftkey.text.toString())
+        assertEquals("Second pinned message", etCompose.text.toString())
+
+        // Pressing right softkey cancels edit mode without leaving CONVERSATION
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertNull("Edit mode should be cleared", getField("activeEditMessage"))
+        assertEquals("", etCompose.text.toString())
+        assertEquals("Back", tvRightSoftkey.text.toString())
+        assertEquals("CONVERSATION", getField("currentScreen").toString())
+
+        // Pressing right softkey again (no active reply/edit) leaves CONVERSATION
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertEquals("CHAT_LIST", getField("currentScreen").toString())
+    }
+
+    @Test
+    fun testHidingFocusedPinnedBannerRestoresFocusToMessages() {
+        val chat = openTestConversation(pinnedIds = listOf(101L))
+        val pinnedBanner = activity.findViewById<View>(R.id.layout_pinned_banner)
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_messages)
+
+        pinnedBanner.requestFocus()
+        ShadowLooper.idleMainLooper()
+        assertTrue(pinnedBanner.hasFocus())
+
+        // Unpin all messages so updatePinnedMessageBanner hides the focused banner
+        val updatePinnedMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "updatePinnedMessageBanner",
+                ChatModel::class.java,
+                List::class.java,
+            )
+        updatePinnedMethod.isAccessible = true
+        updatePinnedMethod.invoke(activity, chat.copy(pinnedMessageIds = emptyList()), sampleMessages)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.GONE, pinnedBanner.visibility)
+        assertFalse(pinnedBanner.hasFocus())
+        assertTrue("Focus should return to rv_messages when pinned banner hides", rv.hasFocus())
+    }
+
+    @Test
+    fun testQuotedMessageJumpInMessageOptionsMenuAndAccessibilityAction() {
+        openTestConversation()
+        val replyMsg = sampleMessages[2]
+        val plainMsg = sampleMessages[0]
+
+        val showOptionsMenuMethod =
+            MainActivity::class.java.getDeclaredMethod("showMessageOptionsMenu", MessageModel::class.java)
+        showOptionsMenuMethod.isAccessible = true
+
+        // Plain message should NOT expose Jump to Quoted Message
+        showOptionsMenuMethod.invoke(activity, plainMsg)
+        ShadowLooper.idleMainLooper()
+        val plainDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        assertNull(
+            "Non-reply message should not show Jump to Quoted Message",
+            getDialogOptions(plainDialog).find { it.title == "⤴ Jump to Quoted Message" },
+        )
+        plainDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Reply message SHOULD expose Jump to Quoted Message and focus target message 101L
+        showOptionsMenuMethod.invoke(activity, replyMsg)
+        ShadowLooper.idleMainLooper()
+        val replyDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        val jumpOption = getDialogOptions(replyDialog).find { it.title == "⤴ Jump to Quoted Message" }
+        assertNotNull("Reply message should show Jump to Quoted Message", jumpOption)
+
+        focusMessage(2)
+        assertEquals(103L, getField("focusedMessageId"))
+        jumpOption!!.action.invoke()
+        ShadowLooper.idleMainLooper()
+        assertEquals("Selecting menu jump option should focus quoted message 101L", 101L, getField("focusedMessageId"))
+
+        // Accessibility action should also jump to quoted message 101L
+        focusMessage(2)
+        assertEquals(103L, getField("focusedMessageId"))
+        val handleA11yMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "handleMessageAccessibilityAction",
+                Int::class.javaPrimitiveType,
+                MessageModel::class.java,
+            )
+        handleA11yMethod.isAccessible = true
+        val handled = handleA11yMethod.invoke(activity, R.id.action_message_jump_to_quoted, replyMsg) as Boolean
+        ShadowLooper.idleMainLooper()
+        assertTrue("Accessibility jump action should return true for reply message", handled)
+        assertEquals("Accessibility jump action should focus quoted message 101L", 101L, getField("focusedMessageId"))
+    }
+
+    @Test
+    fun testTouchscreenClicksOnBannersAndButtonsWorkWithoutRegression() {
+        openTestConversation(pinnedIds = listOf(101L, 102L))
+
+        val pinnedBanner = activity.findViewById<View>(R.id.layout_pinned_banner)
+        val btnJumpToBottom = activity.findViewById<Button>(R.id.btn_jump_to_bottom)
+        val replyBar = activity.findViewById<View>(R.id.layout_reply_edit_bar)
+        val btnCancelReply = activity.findViewById<Button>(R.id.btn_cancel_reply_edit)
+
+        // Touch click on pinned banner jumps to first pinned message
+        assertTrue(pinnedBanner.performClick())
+        ShadowLooper.idleMainLooper()
+        assertEquals(101L, getField("focusedMessageId"))
+
+        // Touch click on jump to bottom jumps to last message
+        btnJumpToBottom.visibility = View.VISIBLE
+        assertTrue(btnJumpToBottom.performClick())
+        ShadowLooper.idleMainLooper()
+        assertEquals(103L, getField("focusedMessageId"))
+
+        // Touch click on reply bar jumps to replied message, cancel button clears reply mode
+        val startReplyMethod =
+            MainActivity::class.java.getDeclaredMethod("startReplyToMessage", MessageModel::class.java)
+        startReplyMethod.isAccessible = true
+        startReplyMethod.invoke(activity, sampleMessages[0])
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(replyBar.performClick())
+        ShadowLooper.idleMainLooper()
+        assertEquals(101L, getField("focusedMessageId"))
+
+        assertTrue(btnCancelReply.performClick())
+        ShadowLooper.idleMainLooper()
+        assertNull(getField("activeReplyMessage"))
+        assertEquals(View.GONE, replyBar.visibility)
+    }
+}
