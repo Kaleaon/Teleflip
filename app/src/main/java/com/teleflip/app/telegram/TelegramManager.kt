@@ -253,13 +253,18 @@ class TelegramManager(
     internal var chatActionThrottleMs: Long = 5_000L
     internal var chatActionClockMs: () -> Long = { System.currentTimeMillis() }
 
-    private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
+    // Heap slice 5 (Dec 12 OOM family): these id maps/sets were
+    // unbounded ConcurrentHashMaps retained for the process life.
+    // Every entry is re-derivable (chat updates re-record the
+    // supergroup mapping; an evicted forum check just re-queries
+    // GetSupergroup once), so both are LRU-bounded like the heap
+    // slice 3 / perf round 2 caches.
+    private val supergroupToChatIdMap = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
 
     // Supergroups already asked about forum state this session, so
     // addOrUpdateChat does not re-query GetSupergroup on every
     // chat refresh. UpdateSupergroup keeps the state current.
-    private val forumCheckedSupergroups: MutableSet<Long> =
-        java.util.Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
+    private val forumCheckedSupergroups = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
 
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -1003,6 +1008,15 @@ class TelegramManager(
 
         /** Downloaded file id -> path resolutions kept resident. */
         const val DOWNLOADED_PATH_CACHE_LIMIT = 2048
+
+        /** Reply-preview dedupe entries kept resident (heap slice 5). */
+        const val REPLY_PREVIEW_CACHE_LIMIT = 2048
+
+        /** Replaced (old -> new) message ids kept resident (heap slice 5). */
+        const val REPLACED_MESSAGE_CACHE_LIMIT = 4096
+
+        /** Poll message -> poll id entries kept resident (heap slice 5). */
+        const val POLL_MESSAGE_CACHE_LIMIT = 1024
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(
@@ -5946,13 +5960,17 @@ class TelegramManager(
         }
     }
 
-    private val requestedReplyPreviews = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+    // Heap slice 5: dedupe set for reply-preview fetches, LRU-bounded;
+    // an evicted entry only risks one repeat GetMessage if that old
+    // reply row re-renders with a blank preview.
+    private val requestedReplyPreviews =
+        BoundedCache<Pair<Long, Long>, Boolean>(REPLY_PREVIEW_CACHE_LIMIT)
 
     private fun resolveReplyPreviewAsync(
         chatId: Long,
         replyToId: Long,
     ) {
-        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId)) return
+        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId, true)) return
         tdClient?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
             val msg = result as? TdApi.Message ?: return@send
             val sender = getSenderDisplayName(msg)
@@ -10213,7 +10231,7 @@ class TelegramManager(
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
             supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
             if (!supergroupType.isChannel &&
-                forumCheckedSupergroups.add(supergroupType.supergroupId)
+                forumCheckedSupergroups.add(supergroupType.supergroupId, true)
             ) {
                 tdClient?.send(TdApi.GetSupergroup(supergroupType.supergroupId), this)
             }
@@ -10691,9 +10709,16 @@ class TelegramManager(
             else -> MessageStatus.SENT
         }
 
-    private val lastReadOutboxIds = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    // Heap slice 5: per-chat read watermarks and old->new message
+    // id reconciliation, LRU-bounded. Chat updates refresh the
+    // watermark for every live chat, so eviction only drops chats
+    // untouched for thousands of others; a replaced-id eviction
+    // only matters if that stale id is re-delivered after 4096
+    // newer replacements.
+    private val lastReadOutboxIds = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
 
-    private val replacedMessageIds = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Long>()
+    private val replacedMessageIds =
+        BoundedCache<Pair<Long, Long>, Long>(REPLACED_MESSAGE_CACHE_LIMIT)
 
     private fun reconcileSentMessage(
         oldMessageId: Long,
@@ -10712,7 +10737,10 @@ class TelegramManager(
         }
     }
 
-    private val pollMessageIds = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Long>()
+    // Heap slice 5: LRU-bounded; an evicted entry only means a
+    // live UpdatePoll no longer patches that ancient poll row.
+    private val pollMessageIds =
+        BoundedCache<Pair<Long, Long>, Long>(POLL_MESSAGE_CACHE_LIMIT)
 
     private fun pollOptions(poll: TdApi.Poll): List<PollOption> =
         poll.options.map { option ->

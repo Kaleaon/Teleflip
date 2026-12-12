@@ -61,6 +61,18 @@ class BoundedCacheTest {
         assertEquals(0, cache.size())
     }
 
+    @Test
+    fun `add reports first insert and refreshes existing keys`() {
+        val cache = BoundedCache<Long, Boolean>(2)
+        org.junit.Assert.assertTrue(cache.add(1L, true))
+        org.junit.Assert.assertTrue(cache.add(2L, true))
+        org.junit.Assert.assertFalse(cache.add(1L, true))
+        cache.add(3L, true)
+        org.junit.Assert.assertTrue(cache.containsKey(1L))
+        org.junit.Assert.assertFalse(cache.containsKey(2L))
+        assertEquals(2, cache.size())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `non-positive cap is rejected`() {
         BoundedCache<Long, String>(0)
