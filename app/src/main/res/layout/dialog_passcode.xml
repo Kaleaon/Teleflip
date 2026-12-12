@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:padding="12dp">
+
+            <com.teleflip.app.ui.SectionHeaderView
+                android:id="@+id/tv_passcode_dialog_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Passcode"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:paddingBottom="4dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/tfSoftkeyDivider"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tv_passcode_dialog_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Enter 4-digit PIN"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tv_passcode_dialog_dots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="○   ○   ○   ○"
+                android:textColor="?attr/tfAccent"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.2"
+                android:accessibilityLiveRegion="polite"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tv_passcode_dialog_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="?attr/tfTextError"
+                android:textSize="13sp"
+                android:gravity="center"
+                android:accessibilityLiveRegion="assertive"
+                android:visibility="gone"
+                android:layout_marginBottom="6dp" />
+
+            <LinearLayout
+                android:id="@+id/layout_dialog_passcode_keypad"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_1"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="1"
+                        android:contentDescription="1"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_2"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="2"
+                        android:contentDescription="2"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_3"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="3"
+                        android:contentDescription="3"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_4"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="4"
+                        android:contentDescription="4"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_5"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="5"
+                        android:contentDescription="5"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_6"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="6"
+                        android:contentDescription="6"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_7"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="7"
+                        android:contentDescription="7"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_8"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="8"
+                        android:contentDescription="8"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_9"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="9"
+                        android:contentDescription="9"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_0"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="0"
+                        android:contentDescription="0"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                    <Button
+                        android:id="@+id/btn_dialog_pin_clear"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:layout_margin="2dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:padding="2dp"
+                        android:text="Clear"
+                        android:contentDescription="Clear"
+                        android:textColor="?attr/tfTextSecondary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:clickable="true" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

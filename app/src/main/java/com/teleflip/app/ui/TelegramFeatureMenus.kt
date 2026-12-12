@@ -41,6 +41,9 @@ class TelegramFeatureMenus(
     // Bot invoices & Stars checkout: confirmation menus, unsupported checkout summaries, receipts.
     val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify) }
 
+    // Star channel subscriptions: paid invite checkout + Settings renewal management.
+    val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat) }
+
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,
@@ -306,8 +309,8 @@ class TelegramFeatureMenus(
     private fun inviteLink(link: String) {
         api.checkInvite(link) { result ->
             display(result) { info ->
-                if (info.subscriptionInfo != null) {
-                    notify("This invite requires a subscription checkout", true)
+                if (info.chatId != 0L || info.subscriptionInfo != null) {
+                    starSubscriptions.handleInvite(link, info)
                     return@display
                 }
                 confirm(if (info.createsJoinRequest) "Request to join?" else "Join chat?", "${info.title}\n${info.memberCount} members\n${info.description.orEmpty().take(120)}") {

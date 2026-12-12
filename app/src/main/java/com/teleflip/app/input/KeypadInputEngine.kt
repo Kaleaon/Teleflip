@@ -35,7 +35,13 @@ class KeypadInputEngine(
         private set
 
     var isModeSwitchingEnabled: Boolean = true
+        set(value) {
+            field = value
+            updateModeIndicatorVisibility()
+        }
     var isSymbolPickerEnabled: Boolean = true
+
+    private val focusChangeListeners = mutableListOf<View.OnFocusChangeListener>()
 
     private var lastKeyCode = -1
 
@@ -73,6 +79,7 @@ class KeypadInputEngine(
                     commitCurrentChar()
                 }
                 externalFocusListener?.onFocusChange(v, hasFocus)
+                focusChangeListeners.toList().forEach { it.onFocusChange(v, hasFocus) }
             }
 
         editText.addOnAttachStateChangeListener(
@@ -338,8 +345,25 @@ class KeypadInputEngine(
         insertText(symbol)
     }
 
+    fun addOnFocusChangeListener(listener: View.OnFocusChangeListener) {
+        if (!focusChangeListeners.contains(listener)) {
+            focusChangeListeners.add(listener)
+        }
+    }
+
+    fun removeOnFocusChangeListener(listener: View.OnFocusChangeListener) {
+        focusChangeListeners.remove(listener)
+    }
+
+    private fun updateModeIndicatorVisibility() {
+        modeIndicator?.visibility = if (isModeSwitchingEnabled) View.VISIBLE else View.GONE
+    }
+
     private fun updateModeIndicator() {
+        updateModeIndicatorVisibility()
         modeIndicator?.text = "[#] ${currentMode.label}"
-        modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+        if (isModeSwitchingEnabled) {
+            modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+        }
     }
 }

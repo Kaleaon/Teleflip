@@ -110,4 +110,50 @@ class McpSettingsDialogTest {
         assertEquals("A", etServer.text.toString())
         dialog.dismiss()
     }
+
+    @Test
+    fun testFocusFinderTraversesServerTokenAndButtonsBidirectionally() {
+        val dialog = McpSettingsDialog(context)
+        dialog.show()
+
+        val root = dialog.window!!.decorView as android.view.ViewGroup
+        val finder = android.view.FocusFinder.getInstance()
+        val livServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server)
+        val livToken = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_token)
+        val btnTtsSource = dialog.findViewById<Button>(R.id.btn_mcp_tts_source)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_mcp_save)
+        val btnDisable = dialog.findViewById<Button>(R.id.btn_mcp_disable)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_mcp_close)
+
+        // Unbound LabeledInputView modeView badges must remain View.GONE
+        assertEquals(View.GONE, livServer.modeView.visibility)
+        assertEquals(View.GONE, livToken.modeView.visibility)
+
+        fun stepFocus(
+            from: View,
+            direction: Int,
+        ): View? {
+            val next = finder.findNextFocus(root, from, direction)
+            next?.requestFocus(direction)
+            return root.findFocus()
+        }
+
+        // Forward (DPAD_DOWN)
+        livServer.requestFocus()
+        assertEquals(livToken.editText, stepFocus(livServer.editText, View.FOCUS_DOWN))
+        assertEquals(btnTtsSource, stepFocus(livToken.editText, View.FOCUS_DOWN))
+        assertEquals(btnSave, stepFocus(btnTtsSource, View.FOCUS_DOWN))
+        assertEquals(btnDisable, stepFocus(btnSave, View.FOCUS_DOWN))
+        assertEquals(btnClose, stepFocus(btnDisable, View.FOCUS_DOWN))
+
+        // Backward (DPAD_UP) — must reach token and server without looping only in buttons
+        assertEquals(btnDisable, stepFocus(btnClose, View.FOCUS_UP))
+        assertEquals(btnSave, stepFocus(btnDisable, View.FOCUS_UP))
+        assertEquals(btnTtsSource, stepFocus(btnSave, View.FOCUS_UP))
+        assertEquals(livToken.editText, stepFocus(btnTtsSource, View.FOCUS_UP))
+        assertEquals(livServer.editText, stepFocus(livToken.editText, View.FOCUS_UP))
+        assertEquals(btnClose, stepFocus(livServer.editText, View.FOCUS_UP))
+
+        dialog.dismiss()
+    }
 }
