@@ -126,6 +126,8 @@ class ChatExportProgressDialog : BaseDialog {
             }
         }
 
+        setOnCancelListener { cancelExportAndDismiss() }
+
         setupSoftkeys(
             left = "",
             center = "",
