@@ -92,6 +92,8 @@ import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.ChatDeletionPolicy
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
+import com.teleflip.app.ui.ChatFolderTabs
+import com.teleflip.app.ui.ChatFolderTabsHost
 import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
@@ -1086,6 +1088,46 @@ class MainActivity : AppCompatActivity() {
                     override fun stopTts() = readAloudDialogs.stopTts()
 
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
+                },
+        )
+    }
+
+    // CODE-01 slice 31: chat-list tab strip (dynamic folder
+    // tabs, focus chain, fixed-tab clicks), extracted into
+    // ui/ChatFolderTabs.
+    private val chatFolderTabs by lazy {
+        ChatFolderTabs(
+            activity = this,
+            host =
+                object : ChatFolderTabsHost {
+                    override fun isFoldersTabSelected(): Boolean = this@MainActivity.isFoldersTabSelected
+
+                    override fun activeFolderId(): Int? = this@MainActivity.activeFolderId
+
+                    override fun activeFolderFilter(): String? = this@MainActivity.activeFolderFilter
+
+                    override fun selectFolder(
+                        folderId: Int,
+                        folderTitle: String,
+                    ) {
+                        activeFolderId = folderId
+                        activeFolderFilter = folderTitle
+                        telegramManager.loadFolderChats(folderId)
+                        applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+
+                    override fun selectTab(
+                        filter: ChatType?,
+                        archivedMode: Boolean,
+                    ) {
+                        activeFolderId = null
+                        activeFolderFilter = null
+                        applyChatFilterAndDebounce(filter, archivedMode = archivedMode)
+                    }
+
+                    override fun showFolderFilterMenu() {
+                        chatFolderAppearanceDialogs.showFolderFilterMenu()
+                    }
                 },
         )
     }
@@ -2618,149 +2660,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun dpToPx(dp: Int): Int {
-        return (dp * resources.displayMetrics.density).toInt()
-    }
-
     private fun renderChatFolderTabs(
         rootView: View,
         folders: List<com.teleflip.app.model.ChatFolderModel>,
     ) {
-        val layoutTabs = rootView.findViewById<LinearLayout>(R.id.layout_tabs) ?: return
-        val tabArchived = rootView.findViewById<View>(R.id.tab_archived) ?: return
-        val tabFolders = rootView.findViewById<View>(R.id.tab_folders)
-
-        for (i in layoutTabs.childCount - 1 downTo 0) {
-            val child = layoutTabs.getChildAt(i)
-            if (child.tag == "dynamic_folder_tab") {
-                layoutTabs.removeViewAt(i)
-            }
-        }
-
-        var insertIdx = layoutTabs.indexOfChild(tabArchived)
-        if (insertIdx < 0) insertIdx = layoutTabs.childCount
-
-        if (folders.isNotEmpty()) {
-            tabFolders?.visibility = View.GONE
-        } else {
-            tabFolders?.visibility = View.VISIBLE
-        }
-
-        folders.forEach { folder ->
-            val tabView =
-                TextView(this).apply {
-                    id = View.generateViewId()
-                    tag = "dynamic_folder_tab"
-                    text = "📁 ${folder.title}"
-                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                    textSize = 13f
-                    gravity = android.view.Gravity.CENTER
-                    minWidth = dpToPx(48)
-                    minHeight = dpToPx(48)
-                    setPadding(dpToPx(12), dpToPx(4), dpToPx(12), dpToPx(4))
-                    background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    isSelected =
-                        isFoldersTabSelected &&
-                        (activeFolderId == folder.id || activeFolderFilter.equals(folder.title, ignoreCase = true))
-
-                    setOnClickListener {
-                        activeFolderId = folder.id
-                        activeFolderFilter = folder.title
-                        telegramManager.loadFolderChats(folder.id)
-                        applyChatFilterAndDebounce(null, foldersMode = true)
-                    }
-
-                    // No OnFocusChangeListener here either (1.0.8 bug (i)):
-                    // focus gain must not change the filter — see setupTabs.
-                }
-
-            val lp =
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    marginEnd = dpToPx(6)
-                }
-
-            layoutTabs.addView(tabView, insertIdx, lp)
-            insertIdx++
-        }
-
-        relinkTabFocusChain(layoutTabs)
-    }
-
-    private fun relinkTabFocusChain(layoutTabs: LinearLayout) {
-        val visibleTabs = mutableListOf<View>()
-        for (i in 0 until layoutTabs.childCount) {
-            val child = layoutTabs.getChildAt(i)
-            if (child.visibility == View.VISIBLE) {
-                visibleTabs.add(child)
-            }
-        }
-        if (visibleTabs.isEmpty()) return
-
-        for (i in visibleTabs.indices) {
-            val current = visibleTabs[i]
-            val prev = visibleTabs[(i - 1 + visibleTabs.size) % visibleTabs.size]
-            val next = visibleTabs[(i + 1) % visibleTabs.size]
-
-            current.nextFocusLeftId = prev.id
-            current.nextFocusRightId = next.id
-            current.nextFocusDownId = R.id.rv_chats
-        }
+        chatFolderTabs.renderChatFolderTabs(rootView, folders)
     }
 
     private fun setupTabs(rootView: View) {
-        val tabAll = rootView.findViewById<TextView>(R.id.tab_all)
-        val tabDirect = rootView.findViewById<TextView>(R.id.tab_direct)
-        val tabGroups = rootView.findViewById<TextView>(R.id.tab_groups)
-        val tabChannels = rootView.findViewById<TextView>(R.id.tab_channels)
-        val tabBots = rootView.findViewById<TextView>(R.id.tab_bots)
-        val tabFolders = rootView.findViewById<TextView>(R.id.tab_folders)
-        val tabArchived = rootView.findViewById<TextView>(R.id.tab_archived)
-
-        tabAll?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(null)
-        }
-        tabDirect?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(ChatType.DIRECT)
-        }
-        tabGroups?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(ChatType.GROUP)
-        }
-        tabChannels?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(ChatType.CHANNEL)
-        }
-        tabBots?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(ChatType.BOT)
-        }
-        tabFolders?.setOnClickListener { chatFolderAppearanceDialogs.showFolderFilterMenu() }
-        tabArchived?.setOnClickListener {
-            activeFolderId = null
-            activeFolderFilter = null
-            applyChatFilterAndDebounce(null, archivedMode = true)
-        }
-
-        // Deliberately NO OnFocusChangeListener on any tab (Joe-reported
-        // 1.0.8 bug (i)): a tab gaining focus must not change the filter.
-        // Cycling the filter from the list swaps the list contents, the
-        // focused chat item is detached by the DiffUtil swap, and the
-        // framework restores focus onto a tab — the old listeners then
-        // re-applied that tab's filter (in practice All) and the view
-        // snapped straight back. Only explicit actions change the filter:
-        // click above, Center, and cycleTabs in dispatchKeyEvent.
+        chatFolderTabs.setupTabs(rootView)
     }
 
     private fun showChatFoldersManagerDialog(
