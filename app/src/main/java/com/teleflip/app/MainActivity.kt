@@ -713,7 +713,7 @@ class MainActivity : AppCompatActivity() {
 
                     override fun pickPhotoAlbum(chat: ChatModel) = pickerResultHandlers.pickPhotoAlbum(chat)
 
-                    override fun sendFormattedDraft(chat: ChatModel) = this@MainActivity.sendFormattedDraft(chat)
+                    override fun showFormattingMenu() = this@MainActivity.showFormattingMenu()
 
                     override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
 
@@ -1504,13 +1504,8 @@ class MainActivity : AppCompatActivity() {
                         draftSyncJob = null
                     }
 
-                    override fun formatting(
-                        chatId: Long,
-                        text: String,
-                        replyToId: Long,
-                        accepted: () -> Unit,
-                    ) {
-                        featureMenus.formatting(chatId, text, replyToId, accepted)
+                    override fun showFormattingMenu(onInsertTag: (prefix: String, suffix: String) -> Unit) {
+                        featureMenus.formatting(onInsertTag)
                     }
                 },
         )
@@ -3639,8 +3634,9 @@ class MainActivity : AppCompatActivity() {
         attachMenuDialogs.showAttachMenu(chat)
     }
 
-    private fun sendFormattedDraft(chat: ChatModel) {
-        replyEditComposeFlow.sendFormattedDraft(chat)
+    @androidx.annotation.VisibleForTesting
+    internal fun showFormattingMenu() {
+        replyEditComposeFlow.showFormattingMenu()
     }
 
     private fun dispatchOutboundMessageWithOptions(
