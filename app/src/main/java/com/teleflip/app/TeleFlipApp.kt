@@ -8,7 +8,9 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.teleflip.app.media.TgsDecoder
+import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
@@ -64,10 +66,20 @@ class TeleFlipApp : Application() {
         val imageLoader =
             ImageLoader
                 .Builder(this)
-                .diskCache {
+                // Heap family #145/#146 (Dec 12 2026): Coil's defaults
+                // retain 25% of the heap (~12 MiB of the SC3218's
+                // 48 MiB) and 2% of the volume on disk. Cap both —
+                // see ImageCachePolicy.
+                .memoryCache {
+                    MemoryCache
+                        .Builder(this)
+                        .maxSizeBytes(ImageCachePolicy.memoryCacheBytes(Runtime.getRuntime().maxMemory()).toInt())
+                        .build()
+                }.diskCache {
                     DiskCache
                         .Builder()
                         .directory(imageCacheDir)
+                        .maxSizeBytes(ImageCachePolicy.DISK_CACHE_BYTES)
                         .build()
                 }.components {
                     add(TgsDecoder.Factory())
@@ -82,5 +94,15 @@ class TeleFlipApp : Application() {
         // Crash-report port (P-04, spec §5.3): the trail's closing
         // line — the run reached a ready app.
         AdbReporter.recordBreadcrumb("lifecycle", "app ready")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Heap family #145/#146: under memory pressure the bitmap
+        // cache goes first — avatars/thumbnails re-decode from the
+        // disk cache; a dead process does not come back.
+        if (ImageCachePolicy.shouldClearOnTrim(level)) {
+            Coil.imageLoader(this).memoryCache?.clear()
+        }
     }
 }
