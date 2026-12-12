@@ -1,15 +1,14 @@
 package com.teleflip.app.security
 
 import android.content.Context
-import android.content.DialogInterface
 import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.ui.PasscodeResetConfirmDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +53,7 @@ class PasscodeLockFocusTest {
         assertTrue("Forgot Passcode button should be focusable", btnForgot.isFocusable)
         assertFalse("Forgot Passcode button should not hold initial focus", btnForgot.hasFocus())
         assertEquals("Forgot", tvLeft.text.toString())
-        assertEquals("Refresh", tvCenter.text.toString())
+        assertEquals("", tvCenter.text.toString())
         assertEquals("Clear", tvRight.text.toString())
 
         // Press digit '1' (incomplete PIN)
@@ -68,8 +67,8 @@ class PasscodeLockFocusTest {
         assertTrue("Center key press should be handled and consumed", handled)
 
         // Confirm logout dialog was NOT triggered by D-pad center
-        val latestDialog = ShadowAlertDialog.getLatestDialog()
-        assertTrue("No alert dialog should be displayed on center key press with incomplete passcode", latestDialog == null || !latestDialog.isShowing)
+        val latestDialog = ShadowDialog.getLatestDialog()
+        assertTrue("No dialog should be displayed on center key press with incomplete passcode", latestDialog == null || !latestDialog.isShowing)
     }
 
     @Test
@@ -84,9 +83,9 @@ class PasscodeLockFocusTest {
         ShadowLooper.idleMainLooper()
 
         assertTrue("KEYCODE_SOFT_LEFT should be handled", handled)
-        val latestDialog = ShadowAlertDialog.getLatestDialog()
-        assertNotNull("Dialog should be displayed on KEYCODE_SOFT_LEFT", latestDialog)
-        assertTrue("Dialog should be showing", latestDialog.isShowing)
+        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
+        assertNotNull("PasscodeResetConfirmDialog should be displayed on KEYCODE_SOFT_LEFT", latestDialog)
+        assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 
     @Test
@@ -107,7 +106,7 @@ class PasscodeLockFocusTest {
 
         assertTrue("D-pad up should be handled", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
         assertTrue("Dots view should hold focus after D-pad up", tvDots.hasFocus())
-        assertEquals("Refresh", tvCenter.text.toString())
+        assertEquals("", tvCenter.text.toString())
 
         // Navigate back down and confirm with center key
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
@@ -115,9 +114,9 @@ class PasscodeLockFocusTest {
         assertTrue("Center key should be handled", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
         ShadowLooper.idleMainLooper()
 
-        val latestDialog = ShadowAlertDialog.getLatestDialog()
-        assertNotNull("Dialog should be displayed on D-pad down + center", latestDialog)
-        assertTrue("Dialog should be showing", latestDialog.isShowing)
+        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
+        assertNotNull("PasscodeResetConfirmDialog should be displayed on D-pad down + center", latestDialog)
+        assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 
     @Test
@@ -137,14 +136,14 @@ class PasscodeLockFocusTest {
 
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         assertTrue("Digit press should return focus to dots", tvDots.hasFocus())
-        assertEquals("Refresh", tvCenter.text.toString())
+        assertEquals("", tvCenter.text.toString())
 
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
         assertTrue("Forgot button should hold focus again", btnForgot.hasFocus())
 
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
         assertTrue("Delete press should return focus to dots", tvDots.hasFocus())
-        assertEquals("Refresh", tvCenter.text.toString())
+        assertEquals("", tvCenter.text.toString())
     }
 
     @Test
@@ -162,19 +161,19 @@ class PasscodeLockFocusTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val dialog = ShadowDialog.getLatestDialog() as PasscodeResetConfirmDialog
         assertTrue("Dialog should be showing", dialog.isShowing)
-        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
         ShadowLooper.idleMainLooper()
 
         assertFalse("Dialog should be dismissed", dialog.isShowing)
         assertTrue("Focus should return to dots after cancel", tvDots.hasFocus())
-        assertEquals("Refresh", tvCenter.text.toString())
+        assertEquals("", tvCenter.text.toString())
 
         // Subsequent center press should not reopen the logout dialog
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
-        val afterDialog = ShadowAlertDialog.getLatestDialog()
+        val afterDialog = ShadowDialog.getLatestDialog()
         assertTrue("Center press after cancel should not reopen dialog", afterDialog == null || !afterDialog.isShowing)
     }
 
@@ -194,9 +193,9 @@ class PasscodeLockFocusTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val dialog = ShadowDialog.getLatestDialog() as PasscodeResetConfirmDialog
         assertTrue("Dialog should be showing", dialog.isShowing)
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         ShadowLooper.idleMainLooper()
 
         assertEquals(0L, activity.pendingTargetChatId)
@@ -223,9 +222,9 @@ class PasscodeLockFocusTest {
         // Direct touch/click on the button should still present the dialog
         btnForgot.performClick()
 
-        val latestDialog = ShadowAlertDialog.getLatestDialog()
-        assertNotNull("Dialog should be displayed when forgot button is clicked directly", latestDialog)
-        assertTrue("Dialog should be showing", latestDialog.isShowing)
+        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
+        assertNotNull("PasscodeResetConfirmDialog should be displayed when forgot button is clicked directly", latestDialog)
+        assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 
     @Test

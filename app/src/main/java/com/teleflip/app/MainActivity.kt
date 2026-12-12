@@ -5536,21 +5536,12 @@ class MainActivity : AppCompatActivity() {
             keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 passcodeLockDialogs.focusPasscodeDots()
                 val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                if (passcodeEntry.length < PASSCODE_PIN_LENGTH) {
-                    passcodeEntry += digit
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                    if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                        attemptPasscodeUnlock()
-                    }
-                }
+                passcodeLockDialogs.onDigitPressed(digit)
                 true
             }
             keyCode == KeyEvent.KEYCODE_DEL -> {
                 passcodeLockDialogs.focusPasscodeDots()
-                if (passcodeEntry.isNotEmpty()) {
-                    passcodeEntry = passcodeEntry.dropLast(1)
-                    passcodeLockDialogs.updatePasscodeDotsDisplay()
-                }
+                passcodeLockDialogs.onBackspacePressed()
                 true
             }
             SoftkeyUtils.isCenterKey(keyCode) -> {
