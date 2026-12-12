@@ -134,6 +134,9 @@ class ConversationMenus(
             ImageBrowserDialog(
                 context = activity,
                 onOpenImage = { _, _, _ -> },
+                // Device-wide, not SD-only: internal DCIM/Pictures/
+                // Downloads pictures get previews too.
+                scanEntries = { ImageBrowserDialog.scanDeviceImages(activity) },
                 onPickImage = { entry ->
                     telegramManager.sendPhoto(chat.id, entry.path, caption)
                     notify("Sending photo: ${entry.name}", false)

@@ -2382,7 +2382,12 @@ class TelegramManager(
             val existing = chatMap[chatId]
             if (existing != null) chatMap[chatId] = existing.copy(draftText = trimmed)
         }
-        scheduleChatListFlush()
+        // Immediate emission, unlike saveChatDraft's coalesced
+        // flush: a cloud draft sync is a rare remote event, not a
+        // per-keystroke local save, and chats.value must carry the
+        // synced draft at once (CI #1005: coalescing here left the
+        // published list stale and broke draft-sync semantics).
+        _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
     }
 
     fun getChatDraft(chatId: Long): String = chatDrafts[chatId] ?: ""
