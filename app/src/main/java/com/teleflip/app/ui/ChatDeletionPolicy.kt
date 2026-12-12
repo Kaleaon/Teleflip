@@ -41,6 +41,27 @@ object ChatDeletionPolicy {
             DeletionActionType.DELETE_CHAT -> buildDeleteChatSpec(chat)
         }
 
+    fun buildDeleteFolderSpec(folderTitle: String): DeletionPromptSpec {
+        val cleanTitle = folderTitle.trim().ifBlank { "this folder" }
+        return DeletionPromptSpec(
+            title = "Delete Folder?",
+            message =
+                "Delete folder \"$cleanTitle\"? All chats in this folder will stay in your chat list. " +
+                    "You will have 5 seconds to undo.",
+            confirmLabel = "Delete Folder",
+            cancelLabel = "Cancel",
+            scopes =
+                listOf(
+                    DeletionScopeOption(
+                        label = "Delete folder only",
+                        description = "Removes \"$cleanTitle\" from your folders. Member chats remain untouched.",
+                        revoke = false,
+                    ),
+                ),
+            defaultScopeIndex = 0,
+        )
+    }
+
     private fun buildClearHistorySpec(chat: ChatModel): DeletionPromptSpec {
         val scopes = mutableListOf<DeletionScopeOption>()
         val allowSelf = chat.canBeDeletedOnlyForSelf || !chat.canBeDeletedForAllUsers

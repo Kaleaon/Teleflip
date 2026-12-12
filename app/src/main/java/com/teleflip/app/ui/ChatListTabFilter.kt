@@ -26,6 +26,7 @@ class ChatListTabFilter(
     private val activity: AppCompatActivity,
     private val telegramManager: () -> TelegramManager,
     private val isChatHidden: (Long) -> Boolean,
+    private val isFolderHidden: (Int) -> Boolean = { false },
 ) {
     var currentChatTypeFilter: ChatType? = null
     var isArchivedTabSelected: Boolean = false
@@ -46,7 +47,7 @@ class ChatListTabFilter(
             return true
         }
 
-        return focused.tag == "dynamic_folder_tab"
+        return focused.tag == ChatFolderTabs.DYNAMIC_FOLDER_TAB_TAG
     }
 
     fun loadMoreChatsForActiveTab() {
@@ -64,7 +65,7 @@ class ChatListTabFilter(
         return when {
             isArchivedTabSelected -> visibleChats.filter { it.isArchived }
             isFoldersTabSelected -> {
-                val folders = telegramManager().chatFolders.value
+                val folders = telegramManager().chatFolders.value.filterNot { isFolderHidden(it.id) }
                 val folderChatIdsMap = telegramManager().folderChatIds.value
                 val folderModel =
                     activeFolderId?.let { id -> folders.find { it.id == id } }
@@ -128,9 +129,15 @@ class ChatListTabFilter(
         if (layoutTabs != null) {
             for (i in 0 until layoutTabs.childCount) {
                 val child = layoutTabs.getChildAt(i)
-                if (child.tag == "dynamic_folder_tab" && child is TextView) {
-                    val folderTitle = child.text.toString().removePrefix("📁 ").trim()
-                    child.isSelected = (foldersMode && activeFolderFilter.equals(folderTitle, ignoreCase = true))
+                if (child.tag == ChatFolderTabs.DYNAMIC_FOLDER_TAB_TAG && child is TextView) {
+                    val tabFolderId = child.getTag(R.id.tag_folder_tab_id) as? Int
+                    val tabFolderTitle = child.getTag(R.id.tag_folder_tab_title) as? String
+                    child.isSelected =
+                        foldersMode &&
+                        (
+                            (activeFolderId != null && tabFolderId == activeFolderId) ||
+                                (activeFolderId == null && tabFolderTitle != null && activeFolderFilter.equals(tabFolderTitle, ignoreCase = true))
+                        )
                 }
             }
         }
@@ -140,7 +147,7 @@ class ChatListTabFilter(
         val activeTabView: View? =
             when {
                 archivedMode -> tabArchived
-                foldersMode && !activeFolderFilter.isNullOrBlank() ->
+                foldersMode && (activeFolderId != null || !activeFolderFilter.isNullOrBlank()) ->
                     layoutTabs?.let { layout ->
                         (0 until layout.childCount)
                             .map { layout.getChildAt(it) }

@@ -103,4 +103,19 @@ class ChatDeletionPolicyTest {
         assertEquals(1, spec.scopes.size)
         assertFalse(spec.scopes[0].revoke)
     }
+
+    @Test
+    fun buildDeleteFolderSpecReturnsSingleScopeKeepingMemberChatsAndNotingUndo() {
+        val spec = ChatDeletionPolicy.buildDeleteFolderSpec("Work")
+
+        assertEquals("Delete Folder?", spec.title)
+        assertEquals("Cancel", spec.cancelLabel)
+        assertEquals("Delete Folder", spec.confirmLabel)
+        assertEquals(1, spec.scopes.size)
+        assertEquals(0, spec.defaultScopeIndex)
+        assertFalse(spec.scopes[0].revoke)
+        assertTrue("Prompt message must name the folder", spec.message.contains("Work"))
+        assertTrue("Prompt message must state chats stay in chat list", spec.message.contains("stay in your chat list"))
+        assertTrue("Prompt message must note 5-second undo window", spec.message.contains("5 seconds to undo"))
+    }
 }
