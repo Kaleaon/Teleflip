@@ -15,7 +15,6 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
-import android.webkit.MimeTypeMap
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -143,6 +142,7 @@ import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
+import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
@@ -188,7 +188,6 @@ import com.teleflip.app.ui.ThemePalettes
 import com.teleflip.app.ui.UndoFlow
 import com.teleflip.app.ui.UndoHost
 import com.teleflip.app.ui.UndoViews
-import com.teleflip.app.ui.VideoNoteRecordDialog
 import com.teleflip.app.ui.VoiceModelSettings
 import com.teleflip.app.ui.VoicePlaybackFlow
 import com.teleflip.app.ui.VoicePlaybackHost
@@ -204,7 +203,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 import java.net.URI
 import java.util.Locale
 
@@ -1277,6 +1275,21 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 40: media message actions, extracted
+    // into ui/MediaMessageActions.
+    private val mediaMessageActions by lazy {
+        MediaMessageActions(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { msg, isError -> showToast(msg, isError) },
+            commitInputEngines = { commitActiveInputEngines() },
+            saveMessageToDevice = { msg -> forwardSaveDialogs.saveMessageToDevice(msg) },
+            requestVideoNotePermissions = {
+                ActivityCompat.requestPermissions(this, VideoNoteRecorder.requiredPermissions, REQ_VIDEO_NOTE_PERM)
+            },
         )
     }
 
@@ -3531,138 +3544,34 @@ class MainActivity : AppCompatActivity() {
         paidMediaDialogs.showPaidMediaUnlockConfirmation(msg)
     }
 
+    // CODE-01 slice 40: media message actions (viewer, poll
+    // vote, transcribe, download-then-open, document, video
+    // note) live in ui/MediaMessageActions; these delegating
+    // stubs keep the existing call sites unchanged.
     private fun openMediaViewer(
         msg: MessageModel,
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
-    ): MediaViewerDialog {
-        commitActiveInputEngines()
-        val dialog =
-            MediaViewerDialog(
-                context = this,
-                message = msg,
-                messageUpdates = telegramManager.messages,
-                playlist = playlist,
-                playlistPosition = playlistPosition,
-                onStepAdjacent = onStepAdjacent,
-                onSaveMedia = { targetMsg ->
-                    if (targetMsg.mediaType == MediaType.STICKER) {
-                        telegramManager.saveSticker(
-                            fileId = targetMsg.mediaFileId,
-                            emoji = targetMsg.stickerEmoji,
-                            filePath = targetMsg.mediaFilePath,
-                        )
-                    } else if (targetMsg.mediaType == MediaType.ANIMATION) {
-                        telegramManager.saveGif(
-                            fileId = targetMsg.mediaFileId,
-                            duration = targetMsg.durationSeconds,
-                            caption = targetMsg.mediaCaption.ifBlank { targetMsg.text },
-                            filePath = targetMsg.mediaFilePath,
-                        )
-                    }
-                    forwardSaveDialogs.saveMessageToDevice(targetMsg)
-                },
-                onRequestDownload = { fileId ->
-                    telegramManager.downloadFilePriority(fileId)
-                    showToast("Prioritizing media download...")
-                },
-            )
-        dialog.show()
-        return dialog
-    }
+    ): MediaViewerDialog = mediaMessageActions.openMediaViewer(msg, playlist, playlistPosition, onStepAdjacent)
 
     private fun showPollVoteMenu(msg: MessageModel) {
-        commitActiveInputEngines()
-        if (msg.pollIsClosed) {
-            showToast("This poll is closed")
-            return
-        }
-        val options = mutableListOf<MenuOption>()
-        msg.pollOptions.forEachIndexed { idx, opt ->
-            val mark = if (opt.isChosen) "✓ " else ""
-            options.add(
-                MenuOption(idx + 1, "${mark}Vote: ${opt.text} (${opt.votePercentage}%)") {
-                    telegramManager.votePoll(msg.chatId, msg.id, idx)
-                    showToast("Voted for '${opt.text}'")
-                },
-            )
-        }
-        if (msg.isOutbound) {
-            options.add(
-                MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
-                    telegramManager.stopPoll(msg.chatId, msg.id)
-                    showToast("Poll closed")
-                },
-            )
-        }
-        OptionsMenuDialog(this, msg.pollQuestion.ifBlank { "Poll Options" }, options).show()
+        mediaMessageActions.showPollVoteMenu(msg)
     }
 
     private fun handleTranscribeVoiceMessage(msg: MessageModel) {
-        showToast("Transcribing voice note...")
-        telegramManager.recognizeSpeech(msg.chatId, msg.id) { success, errorMsg ->
-            if (!success) {
-                showToast(errorMsg ?: "Speech recognition failed", true)
-            }
-        }
+        mediaMessageActions.handleTranscribeVoiceMessage(msg)
     }
-
-    private val pendingMediaActions = mutableSetOf<Pair<Long, Long>>()
 
     private fun withDownloadedMedia(
         msg: MessageModel,
         onReady: (MessageModel) -> Unit,
     ) {
-        val existing = msg.mediaFilePath
-        if (!existing.isNullOrBlank() && File(existing).isFile) {
-            onReady(msg)
-            return
-        }
-        if (msg.mediaFileId <= 0) {
-            showToast("This attachment has no downloadable file", isError = true)
-            return
-        }
-        val key = msg.chatId to msg.id
-        if (!pendingMediaActions.add(key)) return
-        showToast("Downloading attachment…")
-        lifecycleScope.launch {
-            try {
-                val path = telegramManager.downloadFileSuspending(msg.mediaFileId)
-                if (path != null) onReady(msg.copy(mediaFilePath = path)) else showToast("Download did not complete. Try again.", isError = true)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                showToast(e.message ?: "Media download failed", isError = true)
-            } finally {
-                pendingMediaActions.remove(key)
-            }
-        }
+        mediaMessageActions.withDownloadedMedia(msg, onReady)
     }
 
     private fun openDocument(msg: MessageModel) {
-        withDownloadedMedia(msg) { ready ->
-            // A GIF sent as a document gets the in-app popup viewer like every
-            // other GIF, not a hand-off to an external app that may not exist.
-            val readyPath = ready.mediaFilePath
-            if (ready.mediaMimeType.equals("image/gif", ignoreCase = true) ||
-                (readyPath != null && File(readyPath).extension.equals("gif", ignoreCase = true))
-            ) {
-                openMediaViewer(ready)
-                return@withDownloadedMedia
-            }
-            try {
-                val file = File(requireNotNull(ready.mediaFilePath))
-                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
-                val mimeType =
-                    ready.mediaMimeType.ifBlank {
-                        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
-                    }
-                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            } catch (e: Exception) {
-                showToast("No app can open this attachment. Use Save to Device.", isError = true)
-            }
-        }
+        mediaMessageActions.openDocument(msg)
     }
 
     // CODE-01 slice 28: voice-note recording (record, review,
@@ -3694,22 +3603,8 @@ class MainActivity : AppCompatActivity() {
 
     internal fun voiceRecorderErrorMessage(error: VoiceRecorderError): String = voiceRecordingFlow.voiceRecorderErrorMessage(error)
 
-    // Round video notes (parity A3 step 3): permission first, then the
-    // D-pad record dialog; stop (or the 60 s auto-stop) sends.
     private fun startVideoNoteFlow(chat: ChatModel) {
-        if (!VideoNoteRecorder.hasPermissions(this)) {
-            ActivityCompat.requestPermissions(this, VideoNoteRecorder.requiredPermissions, REQ_VIDEO_NOTE_PERM)
-            return
-        }
-        VideoNoteRecordDialog(
-            context = this,
-            chatTitle = chat.title,
-            onSend = { recording ->
-                telegramManager.sendVideoNote(chat.id, recording.file.absolutePath, recording.durationSeconds, recording.length)
-                showToast("Sending video note (${recording.durationSeconds}s)…")
-            },
-            onStatus = { message, isError -> showToast(message, isError) },
-        ).show()
+        mediaMessageActions.startVideoNoteFlow(chat)
     }
 
     // CODE-01 slice 21: dictation (record -> transcribe -> insert)
