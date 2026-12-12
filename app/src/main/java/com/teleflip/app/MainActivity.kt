@@ -9,8 +9,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.telephony.SubscriptionManager
-import android.telephony.TelephonyManager
 import android.text.InputType
 import android.text.format.DateFormat
 import android.view.KeyEvent
@@ -28,7 +26,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -111,6 +108,7 @@ import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
 import com.teleflip.app.ui.DeletionActionType
 import com.teleflip.app.ui.DestructiveActionDialog
+import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DictationFlow
 import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
@@ -1092,6 +1090,14 @@ class MainActivity : AppCompatActivity() {
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
                 },
         )
+    }
+
+    // CODE-01 slice 33: device telephony lookups for login
+    // prefill (SIM country, PhoneFormat default country, own
+    // number across API levels), extracted into
+    // ui/DevicePhoneHelpers.
+    private val devicePhoneHelpers by lazy {
+        DevicePhoneHelpers(activity = this)
     }
 
     // CODE-01 slice 32: login focus chain + center-softkey
@@ -5133,23 +5139,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun getSimCountryIso(): String? {
-        return try {
-            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            tm?.simCountryIso?.takeIf { it.isNotBlank() }
-                ?: tm?.networkCountryIso?.takeIf { it.isNotBlank() }
-        } catch (ignored: Throwable) {
-            null
-        }
-    }
+    private fun getSimCountryIso(): String? = devicePhoneHelpers.getSimCountryIso()
 
-    private fun getPhoneFormatDefaultCountry(): String? {
-        return try {
-            org.telegram.PhoneFormat.PhoneFormat.getInstance().defaultCountry?.takeIf { it.isNotBlank() }
-        } catch (ignored: Throwable) {
-            null
-        }
-    }
+    private fun getPhoneFormatDefaultCountry(): String? = devicePhoneHelpers.getPhoneFormatDefaultCountry()
 
     private fun isLoginControlVisible(view: View): Boolean = loginFocusSoftkeys.isLoginControlVisible(view)
 
@@ -5181,152 +5173,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun hasTelephonyPermission(): Boolean {
-        val hasPhoneState = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        val hasPhoneNumbers = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED
-        return hasPhoneState || hasPhoneNumbers
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun getDevicePhoneNumberApi33(): String? {
-        try {
-            val sm = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
-            if (sm != null) {
-                try {
-                    @Suppress("MissingPermission")
-                    val activeList = sm.activeSubscriptionInfoList
-                    if (!activeList.isNullOrEmpty()) {
-                        for (sub in activeList) {
-                            try {
-                                @Suppress("MissingPermission", "NewApi", "InlinedApi")
-                                val raw = sm.getPhoneNumber(sub.subscriptionId)
-                                val formatted = cleanAndFormatPhoneNumber(raw)
-                                if (formatted != null) return formatted
-                            } catch (e: SecurityException) {
-                                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ sub SecurityException: ${e.message}")
-                            } catch (e: Throwable) {
-                                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ sub getPhoneNumber failed: ${e.message}")
-                            }
-                        }
-                    }
-                } catch (e: SecurityException) {
-                    org.telegram.messenger.FileLog.e(
-                        "getDevicePhoneNumber API 33+ activeSubscriptionInfoList SecurityException: ${e.message}",
-                    )
-                } catch (e: Throwable) {
-                    org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ activeSubscriptionInfoList failed: ${e.message}")
-                }
-
-                // Fallback to DEFAULT_SUBSCRIPTION_ID on API 33+
-                try {
-                    @Suppress("MissingPermission", "NewApi", "InlinedApi")
-                    val raw = sm.getPhoneNumber(SubscriptionManager.DEFAULT_SUBSCRIPTION_ID)
-                    val formatted = cleanAndFormatPhoneNumber(raw)
-                    if (formatted != null) return formatted
-                } catch (e: SecurityException) {
-                    org.telegram.messenger.FileLog.e(
-                        "getDevicePhoneNumber API 33+ DEFAULT_SUBSCRIPTION_ID SecurityException: ${e.message}",
-                    )
-                } catch (e: Throwable) {
-                    org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ DEFAULT_SUBSCRIPTION_ID failed: ${e.message}")
-                }
-            }
-        } catch (e: SecurityException) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ SubscriptionManager SecurityException: ${e.message}")
-        } catch (e: Throwable) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 33+ failed: ${e.message}")
-        }
-        return null
-    }
-
-    @android.annotation.SuppressLint("NewApi", "InlinedApi")
-    private fun getDevicePhoneNumber(): String? {
-        if (!hasTelephonyPermission()) {
-            return null
-        }
-
-        // Branch 1: API Level 33 and newer (Android 13+ / TIRAMISU+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return getDevicePhoneNumberApi33()
-        }
-
-        // Branch 2: API Level 30 to 32 (Android 11 to Android 12L / R..S_V2)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val sm = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
-                if (sm != null) {
-                    @Suppress("MissingPermission", "DEPRECATION")
-                    val activeList = sm.activeSubscriptionInfoList
-                    if (!activeList.isNullOrEmpty()) {
-                        for (sub in activeList) {
-                            @Suppress("DEPRECATION")
-                            val raw = sub.number
-                            val formatted = cleanAndFormatPhoneNumber(raw)
-                            if (formatted != null) return formatted
-                        }
-                    }
-                }
-            } catch (e: SecurityException) {
-                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 30-32 SubscriptionManager SecurityException: ${e.message}")
-            } catch (e: Throwable) {
-                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 30-32 SubscriptionManager failed: ${e.message}")
-            }
-
-            // Fallback to TelephonyManager for API 30-32
-            try {
-                val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-                if (tm != null) {
-                    @Suppress("MissingPermission", "DEPRECATION")
-                    val raw = tm.line1Number
-                    val formatted = cleanAndFormatPhoneNumber(raw)
-                    if (formatted != null) return formatted
-                }
-            } catch (e: SecurityException) {
-                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 30-32 TelephonyManager SecurityException: ${e.message}")
-            } catch (e: Throwable) {
-                org.telegram.messenger.FileLog.e("getDevicePhoneNumber API 30-32 TelephonyManager failed: ${e.message}")
-            }
-
-            return null
-        }
-
-        // Branch 3: API Level below 30 (Legacy API levels < 30)
-        try {
-            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            if (tm != null) {
-                @Suppress("MissingPermission", "DEPRECATION")
-                val raw = tm.line1Number
-                val formatted = cleanAndFormatPhoneNumber(raw)
-                if (formatted != null) return formatted
-            }
-        } catch (e: SecurityException) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber legacy TelephonyManager SecurityException: ${e.message}")
-        } catch (e: Throwable) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber legacy TelephonyManager failed: ${e.message}")
-        }
-
-        try {
-            val sm = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
-            if (sm != null) {
-                @Suppress("MissingPermission", "DEPRECATION")
-                val activeList = sm.activeSubscriptionInfoList
-                if (!activeList.isNullOrEmpty()) {
-                    for (sub in activeList) {
-                        @Suppress("DEPRECATION")
-                        val raw = sub.number
-                        val formatted = cleanAndFormatPhoneNumber(raw)
-                        if (formatted != null) return formatted
-                    }
-                }
-            }
-        } catch (e: SecurityException) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber legacy SubscriptionManager SecurityException: ${e.message}")
-        } catch (e: Throwable) {
-            org.telegram.messenger.FileLog.e("getDevicePhoneNumber legacy SubscriptionManager failed: ${e.message}")
-        }
-
-        return null
-    }
+    private fun getDevicePhoneNumber(): String? = devicePhoneHelpers.getDevicePhoneNumber()
 
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION

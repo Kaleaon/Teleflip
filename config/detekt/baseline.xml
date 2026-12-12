@@ -39,7 +39,7 @@
     <ID>CyclomaticComplexMethod:FallbackMediaResolver.kt$FallbackMediaResolver$fun resolvePath( context: Context?, path: String?, ): String?</ID>
     <ID>CyclomaticComplexMethod:KeypadInputEngine.kt$KeypadInputEngine$fun handleKeyEvent( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$@android.annotation.SuppressLint("NewApi", "InlinedApi") private fun getDevicePhoneNumber(): String?</ID>
+    <ID>CyclomaticComplexMethod:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onRequestPermissionsResult( requestCode: Int, permissions: Array&lt;out String&gt;, grantResults: IntArray, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onWindowFocusChanged(hasFocus: Boolean)</ID>
@@ -163,8 +163,8 @@
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$}</ID>
     <ID>NestedBlockDepth:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
-    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$@RequiresApi(Build.VERSION_CODES.TIRAMISU) private fun getDevicePhoneNumberApi33(): String?</ID>
-    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$@android.annotation.SuppressLint("NewApi", "InlinedApi") private fun getDevicePhoneNumber(): String?</ID>
+    <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@RequiresApi(Build.VERSION_CODES.TIRAMISU) private fun getDevicePhoneNumberApi33(): String?</ID>
+    <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
     <ID>NestedBlockDepth:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>NestedBlockDepth:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>NestedBlockDepth:SearchDialog.kt$SearchDialog$private fun handleCenterPress(): Boolean</ID>
