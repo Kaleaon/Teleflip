@@ -98,6 +98,91 @@ class TelegramManagerTest {
         // Test checkPassword when client is unavailable
         manager.checkPassword("secret")
         assertFalse("isAuthQueryInProgress must remain false for password submission without active client", manager.isAuthQueryInProgress)
+
+        // Test resendAuthenticationCode when client is unavailable
+        manager.resendAuthenticationCode()
+        assertFalse("isAuthQueryInProgress must remain false for code resend without active client", manager.isAuthQueryInProgress)
+    }
+
+    @Test
+    fun testAuthorizationStateWaitCodeMapsCodeInfoAndPreservesPhoneOnEdit() {
+        val manager = TelegramManager(mockContext)
+        val codeInfo =
+            TdApi.AuthenticationCodeInfo(
+                "+15551234567",
+                TdApi.AuthenticationCodeTypeTelegramMessage(5),
+                TdApi.AuthenticationCodeTypeSms(5),
+                60,
+            )
+
+        manager.onResult(TdApi.UpdateAuthorizationState(TdApi.AuthorizationStateWaitCode(codeInfo)))
+
+        val waitCode = manager.authState.value as? AuthState.WaitCode
+        assertNotNull("Expected AuthState.WaitCode", waitCode)
+        assertEquals("+15551234567", waitCode!!.phoneNumber)
+        assertEquals("Telegram", waitCode.deliveryMethod)
+        assertEquals("SMS", waitCode.nextDeliveryMethod)
+        assertEquals(60, waitCode.timeoutSeconds)
+        assertTrue("Resend deadline should be in the future", waitCode.resendAvailableAtMs > 0L)
+        assertFalse("Telegram numeric code should not be alphanumeric", waitCode.isAlphanumeric)
+
+        // Returning to phone login should preserve the phone number for editing
+        manager.showPhoneNumberLogin()
+        val waitPhone = manager.authState.value as? AuthState.WaitPhoneNumber
+        assertNotNull("Expected AuthState.WaitPhoneNumber after showPhoneNumberLogin", waitPhone)
+        assertEquals("+15551234567", waitPhone!!.initialPhoneNumber)
+    }
+
+    @Test
+    fun testMapWaitCodeStateAlphanumericAndNullNextType() {
+        val manager = TelegramManager(mockContext)
+        val wordInfo =
+            TdApi.AuthenticationCodeInfo(
+                "+15559876543",
+                TdApi.AuthenticationCodeTypeSmsWord("a"),
+                null,
+                0,
+            )
+        val wordState = manager.mapWaitCodeState(wordInfo, nowMs = 10_000L)
+        assertEquals("SMS", wordState.deliveryMethod)
+        assertEquals(null, wordState.nextDeliveryMethod)
+        assertEquals(0L, wordState.resendAvailableAtMs)
+        assertTrue("SmsWord code should enable alphanumeric input", wordState.isAlphanumeric)
+
+        val phraseInfo =
+            TdApi.AuthenticationCodeInfo(
+                "+15559876543",
+                TdApi.AuthenticationCodeTypeSmsPhrase("a"),
+                TdApi.AuthenticationCodeTypeCall(5),
+                30,
+            )
+        val phraseState = manager.mapWaitCodeState(phraseInfo, nowMs = 10_000L)
+        assertEquals("SMS", phraseState.deliveryMethod)
+        assertEquals("Phone Call", phraseState.nextDeliveryMethod)
+        assertEquals(40_000L, phraseState.resendAvailableAtMs)
+        assertTrue("SmsPhrase code should enable alphanumeric input", phraseState.isAlphanumeric)
+    }
+
+    @Test
+    fun testShowPhoneNumberLoginBlockedDuringInFlightWaitCodeQuery() {
+        val manager = TelegramManager(mockContext)
+        val waitCode =
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "Telegram",
+                nextDeliveryMethod = "SMS",
+            )
+        manager.setAuthStateForTesting(waitCode)
+        manager.setAuthQueryInProgressForTesting(true)
+
+        manager.showPhoneNumberLogin()
+        assertTrue("WaitCode should remain active while auth query is in progress", manager.authState.value is AuthState.WaitCode)
+
+        manager.setAuthQueryInProgressForTesting(false)
+        manager.showPhoneNumberLogin()
+        val waitPhone = manager.authState.value as? AuthState.WaitPhoneNumber
+        assertNotNull("WaitPhoneNumber should be shown once query is no longer in progress", waitPhone)
+        assertEquals("+15551234567", waitPhone!!.initialPhoneNumber)
     }
 
     @Test

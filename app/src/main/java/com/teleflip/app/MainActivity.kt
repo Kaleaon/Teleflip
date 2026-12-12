@@ -104,6 +104,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -568,6 +569,13 @@ class MainActivity : AppCompatActivity() {
                             rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
                         }
                         return true
+                    }
+
+                    override fun openConversation(
+                        chat: ChatModel,
+                        targetMessageId: Long?,
+                    ) {
+                        this@MainActivity.openConversation(chat, targetMessageId = targetMessageId)
                     }
 
                     override fun refreshImportedMessages(chatId: Long) {
@@ -1309,6 +1317,7 @@ class MainActivity : AppCompatActivity() {
     private var currentChatTypeFilter: ChatType? = null
     private var isArchivedTabSelected: Boolean = false
     private var isFoldersTabSelected: Boolean = false
+    private var activeFolderId: Int? = null
     private var activeFolderFilter: String? = null
     private var chatListAdapter: ChatListAdapter? = null
     private var rvChats: RecyclerView? = null
@@ -1368,6 +1377,10 @@ class MainActivity : AppCompatActivity() {
     private var pendingRegisterFirstName: String = ""
     private var pendingRegisterLastName: String = ""
     private var qrGenerationJob: Job? = null
+    private var resendCountdownJob: Job? = null
+
+    @VisibleForTesting
+    internal var loginClockMs: () -> Long = { System.currentTimeMillis() }
 
     // Settings State
     private val settingsInputEngines = mutableMapOf<Int, KeypadInputEngine>()
@@ -1432,6 +1445,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
+                R.id.btn_chat_folders to "Open",
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
                 R.id.btn_two_step to "Open",
@@ -1514,6 +1528,7 @@ class MainActivity : AppCompatActivity() {
         val tvCenter = findViewById<TextView>(R.id.tv_softkey_center)
         val tvRsk = findViewById<TextView>(R.id.tv_softkey_right)
         softkeyManager = SoftkeyManager(softkeyBar, tvLsk, tvCenter, tvRsk)
+        setupActiveCallOverlay()
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -1565,7 +1580,16 @@ class MainActivity : AppCompatActivity() {
                                 showLoginScreen(telegramManager.authState.value)
                             }
                         }
-                        Screen.LOGIN, Screen.CHAT_LIST -> finish()
+                        Screen.LOGIN -> {
+                            if (telegramManager.authState.value is AuthState.WaitCode) {
+                                if (!telegramManager.isAuthQueryInProgress) {
+                                    telegramManager.showPhoneNumberLogin()
+                                }
+                            } else {
+                                finish()
+                            }
+                        }
+                        Screen.CHAT_LIST -> finish()
                     }
                 }
             },
@@ -1710,7 +1734,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
+        if (!hasFocus || isActiveCallOverlayFocused()) return
         if (currentScreen == Screen.CHAT_LIST && !isTabViewFocused()) {
             val rv = rvChats ?: return
             val hasItemFocus = currentFocus?.let { rv.findContainingViewHolder(it) } != null
@@ -1762,6 +1786,10 @@ class MainActivity : AppCompatActivity() {
         translateJob = null
         summarizeJob?.cancel()
         summarizeJob = null
+        qrGenerationJob?.cancel()
+        qrGenerationJob = null
+        resendCountdownJob?.cancel()
+        resendCountdownJob = null
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
         pcmRecorder?.cancelRecording()
@@ -1907,6 +1935,27 @@ class MainActivity : AppCompatActivity() {
                     if (view != null) {
                         renderChatFolderTabs(view, folders)
                     }
+                    if (isFoldersTabSelected && activeFolderId != null) {
+                        val activeFolder = folders.find { it.id == activeFolderId }
+                        if (activeFolder != null) {
+                            activeFolderFilter = activeFolder.title
+                            applyChatFilterAndDebounce(null, foldersMode = true)
+                        } else {
+                            activeFolderId = null
+                            activeFolderFilter = null
+                            applyChatFilterAndDebounce(null)
+                        }
+                    } else if (isFoldersTabSelected) {
+                        applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            telegramManager.folderChatIds.collectLatest {
+                if (currentScreen == Screen.CHAT_LIST && isFoldersTabSelected) {
+                    applyChatFilterAndDebounce(null, foldersMode = true)
                 }
             }
         }
@@ -2247,7 +2296,7 @@ class MainActivity : AppCompatActivity() {
                         val totalItemCount = lm.itemCount
                         val firstVisibleItem = lm.findFirstVisibleItemPosition()
                         if ((visibleItemCount + firstVisibleItem) >= totalItemCount - 2 && totalItemCount >= 10) {
-                            telegramManager.loadMoreChats()
+                            loadMoreChatsForActiveTab()
                         }
                     }
                 }
@@ -2257,30 +2306,7 @@ class MainActivity : AppCompatActivity() {
         setupTabs(view)
         renderChatFolderTabs(view, telegramManager.chatFolders.value)
 
-        softkeyManager.update(
-            left = "Options",
-            center = "Open",
-            right = "Exit",
-            onLeft = { showChatListOptionsMenu() },
-            onCenter = {
-                val focusedView = currentFocus
-                val rv = rvChats
-                if (focusedView != null && rv != null) {
-                    val itemView = rv.findContainingItemView(focusedView)
-                    if (itemView != null) {
-                        val pos = rv.getChildAdapterPosition(itemView)
-                        if (pos != RecyclerView.NO_POSITION) {
-                            val item = chatListAdapter?.getItemAt(pos)
-                            if (item != null) openConversation(item)
-                        }
-                    } else if ((chatListAdapter?.itemCount ?: 0) > 0) {
-                        val item = chatListAdapter?.getItemAt(0)
-                        if (item != null) openConversation(item)
-                    }
-                }
-            },
-            onRight = { finish() },
-        )
+        applyChatListSoftkeys()
 
         applyChatFilterAndDebounce(
             currentChatTypeFilter,
@@ -2304,7 +2330,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isTabViewFocused(): Boolean {
-        val focusId = currentFocus?.id ?: return false
+        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
+        val focusId = focused.id
         if (focusId == R.id.tab_all || focusId == R.id.tab_direct ||
             focusId == R.id.tab_groups || focusId == R.id.tab_channels ||
             focusId == R.id.tab_bots || focusId == R.id.tab_folders ||
@@ -2313,7 +2340,17 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        return currentFocus?.tag == "dynamic_folder_tab"
+        return focused.tag == "dynamic_folder_tab"
+    }
+
+    private fun loadMoreChatsForActiveTab() {
+        val folderId = activeFolderId
+        if (isFoldersTabSelected && folderId != null) {
+            val nextLimit = ((chatListAdapter?.itemCount ?: 0) + 50).coerceAtLeast(100)
+            telegramManager.loadFolderChats(folderId, nextLimit)
+        } else {
+            telegramManager.loadMoreChats()
+        }
     }
 
     private fun filterChatsForCurrentTab(allChats: List<ChatModel>): List<ChatModel> {
@@ -2321,19 +2358,33 @@ class MainActivity : AppCompatActivity() {
         return when {
             isArchivedTabSelected -> visibleChats.filter { it.isArchived }
             isFoldersTabSelected -> {
-                val targetFolder = activeFolderFilter
-                if (!targetFolder.isNullOrBlank()) {
-                    val folderModel = telegramManager.chatFolders.value.find { it.title.equals(targetFolder, ignoreCase = true) }
-                    if (folderModel != null && folderModel.includedChatIds.isNotEmpty()) {
-                        visibleChats.filter {
-                            !it.isArchived &&
-                                (folderModel.includedChatIds.contains(it.id) || it.folderName.equals(targetFolder, ignoreCase = true))
+                val folders = telegramManager.chatFolders.value
+                val folderChatIdsMap = telegramManager.folderChatIds.value
+                val folderModel =
+                    activeFolderId?.let { id -> folders.find { it.id == id } }
+                        ?: activeFolderFilter?.takeIf { it.isNotBlank() }?.let { title ->
+                            folders.find { it.title.equals(title, ignoreCase = true) }
                         }
-                    } else {
-                        visibleChats.filter { !it.isArchived && it.folderName.equals(targetFolder, ignoreCase = true) }
-                    }
-                } else {
-                    visibleChats.filter { !it.isArchived && it.folderName.isNotBlank() }
+                when {
+                    folderModel != null ->
+                        com.teleflip.app.model.ChatFolderPolicy.filterAndSortForFolder(
+                            allChats = visibleChats,
+                            folder = folderModel,
+                            serverFolderChatIds = folderChatIdsMap[folderModel.id].orEmpty(),
+                        )
+                    !activeFolderFilter.isNullOrBlank() ->
+                        visibleChats.filter { !it.isArchived && it.folderName.equals(activeFolderFilter, ignoreCase = true) }
+                    else ->
+                        visibleChats.filter { chat ->
+                            chat.folderName.isNotBlank() ||
+                                folders.any { folder ->
+                                    com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
+                                        chat = chat,
+                                        folder = folder,
+                                        serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
+                                    )
+                                }
+                        }
                 }
             }
             currentChatTypeFilter != null -> visibleChats.filter { !it.isArchived && it.chatType == currentChatTypeFilter }
@@ -2477,9 +2528,14 @@ class MainActivity : AppCompatActivity() {
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
+                    isSelected =
+                        isFoldersTabSelected &&
+                        (activeFolderId == folder.id || activeFolderFilter.equals(folder.title, ignoreCase = true))
 
                     setOnClickListener {
+                        activeFolderId = folder.id
                         activeFolderFilter = folder.title
+                        telegramManager.loadFolderChats(folder.id)
                         applyChatFilterAndDebounce(null, foldersMode = true)
                     }
 
@@ -2533,27 +2589,33 @@ class MainActivity : AppCompatActivity() {
         val tabArchived = rootView.findViewById<TextView>(R.id.tab_archived)
 
         tabAll?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(null)
         }
         tabDirect?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.DIRECT)
         }
         tabGroups?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.GROUP)
         }
         tabChannels?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.CHANNEL)
         }
         tabBots?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.BOT)
         }
         tabFolders?.setOnClickListener { showFolderFilterMenu() }
         tabArchived?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(null, archivedMode = true)
         }
@@ -2569,49 +2631,101 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFolderFilterMenu() {
-        val presetFolders = listOf("Work", "Personal", "Family", "News")
-        val dynamicFolders = telegramManager.chatFolders.value.map { it.title }
-        val allFolderNames = (dynamicFolders + presetFolders).distinct()
-
+        val openerView = savedFocusView ?: currentFocus
+        val syncedFolders = telegramManager.chatFolders.value
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "📁 All Folder Chats") {
+                activeFolderId = null
                 activeFolderFilter = null
                 applyChatFilterAndDebounce(null, foldersMode = true)
             },
         )
-        allFolderNames.forEach { folderName ->
+        syncedFolders.forEach { folder ->
+            val selectedPrefix = if (isFoldersTabSelected && activeFolderId == folder.id) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "📁 Folder: $folderName") {
-                    activeFolderFilter = folderName
+                MenuOption(options.size + 1, "$selectedPrefix📁 ${folder.title}") {
+                    activeFolderId = folder.id
+                    activeFolderFilter = folder.title
+                    telegramManager.loadFolderChats(folder.id)
                     applyChatFilterAndDebounce(null, foldersMode = true)
                 },
             )
         }
-        OptionsMenuDialog(this, "Select Chat Folder", options).show()
+        options.add(
+            MenuOption(options.size + 1, "➕ Create New Folder...") {
+                showChatFoldersManagerDialog(startInCreateMode = true, openerView = openerView)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+                showChatFoldersManagerDialog(openerView = openerView)
+            },
+        )
+        OptionsMenuDialog(this, "Chat Folders", options).show()
     }
 
     private fun showAssignChatFolderMenu(chat: ChatModel) {
-        val folders = listOf("Work", "Personal", "Family", "News", "VIP")
+        val openerView = savedFocusView ?: currentFocus
+        val syncedFolders = telegramManager.chatFolders.value
+        val folderChatIdsMap = telegramManager.folderChatIds.value
         val options = mutableListOf<MenuOption>()
-        folders.forEachIndexed { idx, name ->
-            val prefix = if (chat.folderName.equals(name, ignoreCase = true)) "✓ " else ""
+        syncedFolders.forEach { folder ->
+            val isMember =
+                com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
+                    chat = chat,
+                    folder = folder,
+                    serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
+                )
+            val prefix = if (isMember) "✓ " else ""
             options.add(
-                MenuOption(idx + 1, "$prefix📁 Move to $name") {
-                    telegramManager.assignChatToFolder(chat.id, name)
-                    showToast("Moved ${chat.title} to folder '$name'")
+                MenuOption(options.size + 1, "$prefix📁 ${folder.title}") {
+                    val include = !isMember
+                    telegramManager.toggleChatInFolder(chat.id, folder.id, include = include) { ok, err ->
+                        if (ok) {
+                            val verb = if (include) "Added to" else "Removed from"
+                            showToast("$verb '${folder.title}'")
+                        } else {
+                            showToast(err ?: "Could not update folder", isError = true)
+                        }
+                    }
                 },
             )
         }
-        if (chat.folderName.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "✕ Remove from '${chat.folderName}'") {
-                    telegramManager.assignChatToFolder(chat.id, "")
-                    showToast("Removed ${chat.title} from folder")
-                },
-            )
+        options.add(
+            MenuOption(options.size + 1, "➕ Create New Folder...") {
+                showChatFoldersManagerDialog(
+                    startInCreateMode = true,
+                    initialIncludedChatId = chat.id,
+                    openerView = openerView,
+                )
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+                showChatFoldersManagerDialog(openerView = openerView)
+            },
+        )
+        OptionsMenuDialog(this, "Folders for ${chat.title}", options).show()
+    }
+
+    private fun showChatFoldersManagerDialog(
+        startInCreateMode: Boolean = false,
+        initialIncludedChatId: Long? = null,
+        openerView: View? = null,
+        onChanged: (() -> Unit)? = null,
+    ) {
+        if (openerView != null && activeDialogCount == 0 && savedFocusView == null) {
+            savedFocusView = openerView
         }
-        OptionsMenuDialog(this, "Chat Folder for ${chat.title}", options).show()
+        com.teleflip.app.ui.ChatFoldersDialog(
+            context = this,
+            telegramManager = telegramManager,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            startInCreateMode = startInCreateMode,
+            initialIncludedChatId = initialIncludedChatId,
+            onFoldersChanged = onChanged,
+        ).show()
     }
 
     private fun showToast(
@@ -2795,6 +2909,12 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 showSettingsScreen()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📁 Chat Folders") {
+                val openerView = savedFocusView ?: currentFocus
+                showChatFoldersManagerDialog(openerView = openerView)
             },
         )
         options.add(
@@ -3518,6 +3638,7 @@ class MainActivity : AppCompatActivity() {
         readMarkChatId = 0L
         readMarkWatermark = 0L
         markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
+        var needsTargetHistoryFetch = false
         if (targetMessageId != null) {
             val pos = messageAdapter?.getPositionForMessageId(targetMessageId) ?: -1
             if (pos != -1) {
@@ -3527,17 +3648,26 @@ class MainActivity : AppCompatActivity() {
                 }
                 pendingTargetMessageId = null
                 initialConversationScrollDone = true
-            } else if (currentMsgs.isNotEmpty()) {
-                rvMessages?.scrollToPosition(currentMsgs.size - 1)
+            } else {
+                pendingTargetMessageId = targetMessageId
                 initialConversationScrollDone = true
+                needsTargetHistoryFetch = true
             }
         } else if (currentMsgs.isNotEmpty()) {
             rvMessages?.scrollToPosition(currentMsgs.size - 1)
             initialConversationScrollDone = true
         }
 
-        // Fetch live chat history from TDLib
-        telegramManager.loadMessages(chat.id)
+        // Fetch live chat history from TDLib (or surrounding window when jumping to an uncached message)
+        if (needsTargetHistoryFetch && targetMessageId != null) {
+            telegramManager.jumpToMessage(chat.id, targetMessageId) { found ->
+                if (!found && activeChat?.id == chat.id && currentScreen == Screen.CONVERSATION) {
+                    telegramManager.loadMessages(chat.id)
+                }
+            }
+        } else {
+            telegramManager.loadMessages(chat.id)
+        }
 
         // Lazy load older messages when scrolling up to the top
         rvMessages?.addOnScrollListener(
@@ -3859,6 +3989,27 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+            MediaType.INVOICE -> {
+                val isPaid = msg.invoiceReceiptMessageId != 0L
+                softkeyManager.update(
+                    left = "Options",
+                    center = if (isPaid) "Receipt" else "Pay",
+                    right = "Back",
+                    onLeft = { showMessageOptionsMenu(msg) },
+                    onCenter = { featureMenus.payments.openInvoice(msg) },
+                    onRight = { showChatListScreen() },
+                )
+            }
+            MediaType.PAYMENT_RECEIPT -> {
+                softkeyManager.update(
+                    left = "Options",
+                    center = "Receipt",
+                    right = "Back",
+                    onLeft = { showMessageOptionsMenu(msg) },
+                    onCenter = { featureMenus.payments.showReceipt(msg) },
+                    onRight = { showChatListScreen() },
+                )
+            }
             else -> {
                 val isReadingAloud = ttsPlaying == msg.chatId to msg.id
                 softkeyManager.update(
@@ -3883,6 +4034,8 @@ class MainActivity : AppCompatActivity() {
             MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER -> openMediaViewer(msg)
             MediaType.POLL -> showPollVoteMenu(msg)
             MediaType.PAID_MEDIA -> handlePaidMediaAction(msg)
+            MediaType.INVOICE -> featureMenus.payments.openInvoice(msg)
+            MediaType.PAYMENT_RECEIPT -> featureMenus.payments.showReceipt(msg)
             else -> showMessageOptionsMenu(msg)
         }
     }
@@ -6342,6 +6495,26 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        if (msg.mediaType == MediaType.INVOICE) {
+            val invoiceActionLabel =
+                if (msg.invoiceReceiptMessageId != 0L) {
+                    "🧾 View Payment Receipt"
+                } else {
+                    "💳 Pay Invoice"
+                }
+            options.add(
+                MenuOption(options.size + 1, invoiceActionLabel) {
+                    featureMenus.payments.openInvoice(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.PAYMENT_RECEIPT) {
+            options.add(
+                MenuOption(options.size + 1, "🧾 View Payment Receipt") {
+                    featureMenus.payments.showReceipt(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
@@ -6381,7 +6554,7 @@ class MainActivity : AppCompatActivity() {
                 },
             )
         }
-        if (msg.mediaType != MediaType.NONE && msg.mediaType != MediaType.CONTACT) {
+        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT)) {
             options.add(
                 MenuOption(options.size + 1, "💾 Save Media to Device") {
                     forwardSaveDialogs.saveMessageToDevice(msg)
@@ -6641,6 +6814,8 @@ class MainActivity : AppCompatActivity() {
         etRegisterFirstName = livRegisterFirstName?.editText
         etRegisterLastName = livRegisterLastName?.editText
         val btnSubmit = view.findViewById<Button>(R.id.btn_login_submit)
+        val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
 
         if (state !is AuthState.WaitRegistration) {
             pendingRegisterFirstName = ""
@@ -6717,11 +6892,14 @@ class MainActivity : AppCompatActivity() {
             telegramManager.retryConnection()
         }
         btnCountry?.visibility = View.GONE
+        btnResendCode?.visibility = View.GONE
+        btnEditPhone?.visibility = View.GONE
         btnForgotPassword?.visibility = View.GONE
         btnResetAccount?.visibility = View.GONE
         loginInputEngine?.isPhonePlusEnabled = false
 
         qrGenerationJob?.cancel()
+        resendCountdownJob?.cancel()
 
         when (state) {
             is AuthState.WaitPhoneNumber -> {
@@ -6769,32 +6947,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             is AuthState.WaitCode -> {
-                livLoginInput?.let { liv ->
-                    liv.visibility = View.VISIBLE
-                    liv.labelText = "Verification Code (numbers only):"
-                    liv.modeView.visibility = View.GONE
-                }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
-                val tf = etLoginInput?.typeface
-                etLoginInput?.inputType = InputType.TYPE_CLASS_NUMBER
-                etLoginInput?.typeface = tf
-                loginInputEngine?.isModeSwitchingEnabled = false
-                loginInputEngine?.isSymbolPickerEnabled = false
-                loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
                 btnUseSim?.visibility = View.GONE
-                etLoginInput?.hint = "12345"
-                btnSubmit.text = "Verify Code"
-                if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                    tvStatus.announceForAccessibility(errorMessage)
-                } else {
-                    tvStatus.text = "Enter code sent via Telegram or SMS"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
+                renderWaitCodeState(state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone)
             }
             is AuthState.WaitPassword -> {
                 livLoginInput?.let { liv ->
@@ -6999,8 +7156,9 @@ class MainActivity : AppCompatActivity() {
         btnPaste?.visibility = if (inputVisible && clipboardText.isNotBlank()) View.VISIBLE else View.GONE
         btnPaste?.setOnClickListener {
             val (digitsOnly, allowLeadingPlus) =
-                when (telegramManager.authState.value) {
-                    is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> true to false
+                when (val currentAuth = telegramManager.authState.value) {
+                    is AuthState.WaitCode -> (!currentAuth.isAlphanumeric) to false
+                    is AuthState.WaitPasswordRecoveryCode -> true to false
                     is AuthState.WaitPhoneNumber -> true to true
                     else -> false to false
                 }
@@ -7039,10 +7197,18 @@ class MainActivity : AppCompatActivity() {
             softkeyManager.update(
                 left = if (isPasswordScreen || isRegistrationScreen) "Symbols" else "Settings",
                 center = centerLabel,
-                right = "Exit",
+                right = if (state is AuthState.WaitCode) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
                 onCenter = centerAction,
-                onRight = { finish() },
+                onRight = {
+                    if (state is AuthState.WaitCode) {
+                        if (!telegramManager.isAuthQueryInProgress) {
+                            telegramManager.showPhoneNumberLogin()
+                        }
+                    } else {
+                        finish()
+                    }
+                },
             )
         }
 
@@ -7065,6 +7231,136 @@ class MainActivity : AppCompatActivity() {
             }
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
+    }
+
+    private fun renderWaitCodeState(
+        state: AuthState.WaitCode,
+        livLoginInput: LabeledInputView?,
+        tvStatus: TextView,
+        btnSubmit: Button,
+        btnResendCode: Button?,
+        btnEditPhone: Button?,
+    ) {
+        val tf = etLoginInput?.typeface
+        if (state.isAlphanumeric) {
+            livLoginInput?.let { liv ->
+                liv.visibility = View.VISIBLE
+                liv.labelText = "Verification Code:"
+                liv.modeView.visibility = View.VISIBLE
+            }
+            etLoginInput?.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            loginInputEngine?.isModeSwitchingEnabled = true
+            loginInputEngine?.isSymbolPickerEnabled = true
+            loginInputEngine?.setMode(com.teleflip.app.input.InputMode.LOWER)
+            etLoginInput?.hint = "Enter code word/phrase"
+        } else {
+            livLoginInput?.let { liv ->
+                liv.visibility = View.VISIBLE
+                liv.labelText = "Verification Code (numbers only):"
+                liv.modeView.visibility = View.GONE
+            }
+            etLoginInput?.inputType = InputType.TYPE_CLASS_NUMBER
+            loginInputEngine?.isModeSwitchingEnabled = false
+            loginInputEngine?.isSymbolPickerEnabled = false
+            loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
+            etLoginInput?.hint = "12345"
+        }
+        etLoginInput?.typeface = tf
+        btnSubmit.text = "Verify Code"
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else {
+            tvStatus.text = formatWaitCodeStatus(state)
+            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+
+        btnEditPhone?.visibility = View.VISIBLE
+        btnEditPhone?.setOnClickListener {
+            if (!telegramManager.isAuthQueryInProgress) {
+                telegramManager.showPhoneNumberLogin()
+            }
+        }
+
+        val nextMethod = state.nextDeliveryMethod
+        if (nextMethod != null && btnResendCode != null) {
+            btnResendCode.visibility = View.VISIBLE
+            updateResendButtonState(btnResendCode, state, nextMethod)
+            btnResendCode.setOnClickListener {
+                handleResendCodeClick(state, nextMethod)
+            }
+            startResendCountdown(btnResendCode, state, nextMethod)
+        } else {
+            btnResendCode?.visibility = View.GONE
+        }
+    }
+
+    private fun formatWaitCodeStatus(state: AuthState.WaitCode): String {
+        val method = state.deliveryMethod
+        val phone = state.phoneNumber
+        return when {
+            method.isNotBlank() && phone.isNotBlank() -> "Code sent via $method ($phone)"
+            method.isNotBlank() -> "Code sent via $method"
+            phone.isNotBlank() -> "Enter code sent to $phone"
+            else -> "Enter code sent via Telegram or SMS"
+        }
+    }
+
+    private fun remainingResendSeconds(state: AuthState.WaitCode): Long {
+        if (state.resendAvailableAtMs <= 0L) return 0L
+        val remainingMs = state.resendAvailableAtMs - loginClockMs()
+        if (remainingMs <= 0L) return 0L
+        return (remainingMs + 999L) / 1000L
+    }
+
+    private fun updateResendButtonState(
+        btnResendCode: Button,
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        val remaining = remainingResendSeconds(state)
+        if (remaining > 0L) {
+            btnResendCode.text = "Resend via $nextMethod (${remaining}s)"
+            btnResendCode.isEnabled = false
+        } else {
+            btnResendCode.text = "Resend via $nextMethod"
+            btnResendCode.isEnabled = !telegramManager.isAuthQueryInProgress
+        }
+    }
+
+    private fun startResendCountdown(
+        btnResendCode: Button,
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        resendCountdownJob?.cancel()
+        if (remainingResendSeconds(state) <= 0L) return
+        resendCountdownJob =
+            lifecycleScope.launch {
+                while (currentScreen == Screen.LOGIN && isActive) {
+                    updateResendButtonState(btnResendCode, state, nextMethod)
+                    if (remainingResendSeconds(state) <= 0L) break
+                    delay(1000L)
+                }
+            }
+    }
+
+    private fun handleResendCodeClick(
+        state: AuthState.WaitCode,
+        nextMethod: String,
+    ) {
+        if (telegramManager.isAuthQueryInProgress) return
+        val remaining = remainingResendSeconds(state)
+        if (remaining > 0L) {
+            showToast("Resend via $nextMethod available in ${remaining}s")
+            return
+        }
+        showToast("Requesting code via $nextMethod...")
+        updateLoginProgressState(true)
+        telegramManager.resendAuthenticationCode()
     }
 
     private fun configureRegistrationLoginViews(
@@ -7242,16 +7538,25 @@ class MainActivity : AppCompatActivity() {
     private fun updateLoginProgressState(inProgress: Boolean) {
         val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
         val progressLogin = findViewById<View>(R.id.progress_login) ?: return
+        val btnResendCode = findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = findViewById<Button>(R.id.btn_edit_phone)
 
         if (inProgress) {
             btnSubmit.isEnabled = false
             btnSubmit.text = "Sending..."
+            btnResendCode?.isEnabled = false
+            btnEditPhone?.isEnabled = false
             progressLogin.visibility = View.VISIBLE
         } else {
             btnSubmit.isEnabled = true
+            btnEditPhone?.isEnabled = true
             progressLogin.visibility = View.GONE
+            val currentAuth = telegramManager.authState.value
+            if (currentAuth is AuthState.WaitCode && btnResendCode != null && currentAuth.nextDeliveryMethod != null) {
+                updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
+            }
             val defaultText =
-                when (telegramManager.authState.value) {
+                when (currentAuth) {
                     is AuthState.WaitCode -> "Verify Code"
                     is AuthState.WaitPassword -> "Submit Password"
                     is AuthState.WaitRegistration -> "Register"
@@ -7288,6 +7593,19 @@ class MainActivity : AppCompatActivity() {
         btnCountry?.visibility = View.VISIBLE
         applyCountryUi(selectedLoginCountry)
 
+        if (state.initialPhoneNumber.isNotBlank()) {
+            etLoginInput?.setText(state.initialPhoneNumber)
+            etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
+            com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                loginCountryCatalog,
+                state.initialPhoneNumber,
+                selectedLoginCountry,
+            )?.let {
+                selectedLoginCountry = it
+                applyCountryUi(it)
+            }
+        }
+
         val detected = getDevicePhoneNumber()
         applyInitialLoginPhonePrefill(detected, btnUseSim, btnSubmit, applyCountryUi)
         attachLoginPhonePrefixSync(applyCountryUi)
@@ -7315,15 +7633,15 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (!detected.isNullOrBlank()) {
             val formatted = com.teleflip.app.input.PhoneNumberNormalizer.formatForDisplay(detected)
-            com.teleflip.app.ui.CountryCatalog.matchPrefix(
-                loginCountryCatalog,
-                formatted,
-                selectedLoginCountry,
-            )?.let {
-                selectedLoginCountry = it
-                applyCountryUi(it)
-            }
             if (etLoginInput?.text.isNullOrEmpty()) {
+                com.teleflip.app.ui.CountryCatalog.matchPrefix(
+                    loginCountryCatalog,
+                    formatted,
+                    selectedLoginCountry,
+                )?.let {
+                    selectedLoginCountry = it
+                    applyCountryUi(it)
+                }
                 etLoginInput?.setText(formatted)
                 etLoginInput?.setSelection(etLoginInput?.text?.length ?: 0)
             }
@@ -7457,6 +7775,8 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btn_paste_login),
             findViewById<Button>(R.id.btn_phone_login),
             findViewById<Button>(R.id.btn_login_submit),
+            findViewById<Button>(R.id.btn_resend_code),
+            findViewById<Button>(R.id.btn_edit_phone),
             findViewById<Button>(R.id.btn_retry_connection),
             findViewById<Button>(R.id.btn_forgot_password),
             findViewById<Button>(R.id.btn_reset_account),
@@ -7474,6 +7794,22 @@ class MainActivity : AppCompatActivity() {
             is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
             else -> "Send"
         }
+
+    private fun loginButtonSoftkeyLabel(viewId: Int?): String? =
+        mapOf(
+            R.id.btn_login_country to "Country",
+            R.id.btn_paste_login to "Paste",
+            R.id.btn_phone_login to "Phone Login",
+            R.id.btn_resend_code to "Resend",
+            R.id.btn_edit_phone to "Edit Phone",
+            R.id.btn_retry_connection to "Retry",
+            R.id.btn_forgot_password to "Forgot",
+            R.id.btn_reset_account to "Reset",
+            R.id.btn_use_sim_number to "Use SIM",
+            R.id.btn_qr_login to "QR Login",
+            R.id.btn_login_proxy to "Proxy",
+            R.id.btn_config_credentials to "Settings",
+        )[viewId]
 
     private fun loginCenterSoftkeyForView(
         focusedView: View?,
@@ -7493,19 +7829,17 @@ class MainActivity : AppCompatActivity() {
         val clickFocused: () -> Unit = {
             focusedView?.performClick()
         }
-        return when (focusedView?.id) {
-            R.id.btn_login_country -> "Country" to clickFocused
-            R.id.btn_paste_login -> "Paste" to clickFocused
-            R.id.btn_phone_login -> "Phone Login" to clickFocused
-            R.id.btn_login_submit -> defaultLabel to clickFocused
-            R.id.btn_retry_connection -> "Retry" to clickFocused
-            R.id.btn_forgot_password -> "Forgot" to clickFocused
-            R.id.btn_reset_account -> "Reset" to clickFocused
-            R.id.btn_use_sim_number -> "Use SIM" to clickFocused
-            R.id.btn_qr_login -> "QR Login" to clickFocused
-            R.id.btn_login_proxy -> "Proxy" to clickFocused
-            R.id.btn_config_credentials -> "Settings" to clickFocused
-            else -> defaultLabel to defaultAction
+        val focusedId = focusedView?.id
+        val buttonLabel =
+            if (focusedId == R.id.btn_login_submit) {
+                defaultLabel
+            } else {
+                loginButtonSoftkeyLabel(focusedId)
+            }
+        return if (buttonLabel != null) {
+            buttonLabel to clickFocused
+        } else {
+            defaultLabel to defaultAction
         }
     }
 
@@ -7976,6 +8310,7 @@ class MainActivity : AppCompatActivity() {
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
+        val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
@@ -8070,6 +8405,17 @@ class MainActivity : AppCompatActivity() {
                     ),
             )
         btnAccounts?.setOnClickListener { accountSwitchDialogs.showAccountsDialog() }
+
+        fun updateChatFoldersLabel() {
+            val count = telegramManager.chatFolders.value.size
+            btnChatFolders?.text = if (count > 0) "📁 Chat Folders ($count)" else "📁 Chat Folders"
+        }
+        updateChatFoldersLabel()
+        btnChatFolders?.setOnClickListener {
+            showChatFoldersManagerDialog {
+                updateChatFoldersLabel()
+            }
+        }
         btnActiveSessions?.setOnClickListener { showActiveSessionsMenu() }
         btnBlockedUsers?.setOnClickListener { chatMuteBlockedUsersDialogs.showBlockedUsersDialog() }
 
@@ -8389,6 +8735,7 @@ class MainActivity : AppCompatActivity() {
                 btnProfilePhoto,
                 btnChangePhone,
                 btnAccounts,
+                btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
                 btnTwoStep,
@@ -8417,6 +8764,10 @@ class MainActivity : AppCompatActivity() {
                 btnBack,
             )
 
+        settingsFocusControls = focusableControls
+        settingsSoftkeyUpdater = ::updateSettingsSoftkeysForView
+
+        updateActiveCallOverlay()
         rebuildProfileFocusChain(focusableControls)
 
         focusableControls.forEach { control ->
@@ -8689,30 +9040,185 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var settingsSoftkeyUpdater: ((View?) -> Unit)? = null
+    private var settingsFocusControls: List<View> = emptyList()
+    private var profileSoftkeyUpdater: ((View?) -> Unit)? = null
+    private var profileFocusControls: List<View> = emptyList()
+
+    private fun setupActiveCallOverlay() {
+        val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return
+        overlayView.setOnClickListener {
+            returnToCall()
+        }
+        overlayView.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                val call = telegramManager.activeCall.value
+                if (isCallOverlayEligible(call)) {
+                    applyActiveCallOverlaySoftkeys(call!!)
+                }
+            } else if (isHostScreenForOverlay()) {
+                syncCurrentScreenSoftkeys()
+            }
+        }
+    }
+
+    private fun isHostScreenForOverlay(): Boolean =
+        activeDialogCount <= 0 &&
+            currentScreen != Screen.IN_CALL &&
+            currentScreen != Screen.PASSCODE_LOCK &&
+            currentScreen != Screen.LOGIN
+
+    private fun isCallOverlayEligible(call: ActiveCall?): Boolean =
+        call != null &&
+            call.state != CallState.DISCARDED &&
+            call.state != CallState.ERROR &&
+            isHostScreenForOverlay()
+
+    private fun isActiveCallOverlayVisible(): Boolean = findViewById<View>(R.id.layout_active_call_overlay)?.visibility == View.VISIBLE
+
+    private fun isActiveCallOverlayFocused(): Boolean = findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
+
+    private fun focusActiveCallOverlayIfVisible(): Boolean {
+        val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return false
+        return overlayView.visibility == View.VISIBLE &&
+            (overlayView.requestFocus() || overlayView.requestFocusFromTouch())
+    }
+
+    private fun applyActiveCallOverlaySoftkeys(call: ActiveCall) {
+        val isIncomingPending = !call.isOutgoing && call.state == CallState.PENDING
+        if (isIncomingPending) {
+            softkeyManager.update(
+                left = "Accept",
+                center = "Return to Call",
+                right = "Decline",
+                onLeft = { acceptAudioCall(call.callId) },
+                onCenter = { returnToCall() },
+                onRight = { telegramManager.discardCall(call.callId, 0) },
+            )
+        } else {
+            softkeyManager.update(
+                left = "Return to Call",
+                center = if (call.isMuted) "Unmute" else "Mute",
+                right = "End Call",
+                onLeft = { returnToCall() },
+                onCenter = { toggleInCallMute() },
+                onRight = { telegramManager.endCurrentCall() },
+            )
+        }
+    }
+
+    private fun applyChatListSoftkeys() {
+        softkeyManager.update(
+            left = "Options",
+            center = "Open",
+            right = "Exit",
+            onLeft = { showChatListOptionsMenu() },
+            onCenter = {
+                val focusedView = currentFocus
+                val rv = rvChats
+                if (focusedView != null && rv != null) {
+                    val itemView = rv.findContainingItemView(focusedView)
+                    if (itemView != null) {
+                        val pos = rv.getChildAdapterPosition(itemView)
+                        if (pos != RecyclerView.NO_POSITION) {
+                            val item = chatListAdapter?.getItemAt(pos)
+                            if (item != null) openConversation(item)
+                        }
+                    } else if ((chatListAdapter?.itemCount ?: 0) > 0) {
+                        val item = chatListAdapter?.getItemAt(0)
+                        if (item != null) openConversation(item)
+                    }
+                }
+            },
+            onRight = { finish() },
+        )
+    }
+
+    private fun syncConversationSoftkeys(chat: ChatModel) {
+        if (voiceRecorder.isRecording()) return
+        val pending = pendingVoiceRecording
+        if (pending != null) {
+            updateVoiceReviewSoftkeys(chat, isPlaying = voicePlayer.isPlayingPath(pending.file.absolutePath))
+            return
+        }
+        val focusedMsg =
+            focusedMessageId?.let { id ->
+                messageAdapter?.currentList?.firstOrNull { it.id == id }
+            }
+        if (focusedMsg != null && etComposeInput?.hasFocus() != true) {
+            updateSoftkeysForFocusedMessage(chat, focusedMsg)
+        } else {
+            softkeyManager.update(
+                left = "Attach",
+                center = "Send",
+                right = "Back",
+                onLeft = { showAttachMenu(chat) },
+                onCenter = { dispatchOutboundMessageWithOptions(chat) },
+                onRight = { showChatListScreen() },
+            )
+        }
+    }
+
+    private fun syncCurrentScreenSoftkeys() {
+        if (!isHostScreenForOverlay() || isActiveCallOverlayFocused()) return
+        when (currentScreen) {
+            Screen.CHAT_LIST -> applyChatListSoftkeys()
+            Screen.CONVERSATION -> activeChat?.let { syncConversationSoftkeys(it) }
+            Screen.SETTINGS -> settingsSoftkeyUpdater?.invoke(currentFocus ?: window?.decorView?.findFocus())
+            Screen.PROFILE -> profileSoftkeyUpdater?.invoke(currentFocus ?: window?.decorView?.findFocus())
+            else -> {}
+        }
+    }
+
+    private fun focusCurrentScreenTopTarget() {
+        when (currentScreen) {
+            Screen.CHAT_LIST -> {
+                focusSelectedTabView()
+                if (!isTabViewFocused() && (chatListAdapter?.itemCount ?: 0) > 0) {
+                    focusChatAt(0)
+                }
+            }
+            Screen.CONVERSATION -> {
+                val count = messageAdapter?.itemCount ?: 0
+                if (count > 0) {
+                    focusMessageAt(0, fromDirection = 1)
+                } else {
+                    etComposeInput?.requestFocus()
+                }
+            }
+            Screen.PROFILE -> {
+                profileFocusControls.firstOrNull { it.visibility == View.VISIBLE }?.requestFocus()
+            }
+            Screen.SETTINGS -> {
+                val topTarget =
+                    settingsFocusControls.firstOrNull { it.visibility == View.VISIBLE }
+                        ?: findViewById<View>(R.id.liv_api_id)
+                        ?: findViewById<View>(R.id.btn_edit_profile)
+                        ?: mainContainer
+                topTarget.requestFocus()
+            }
+            else -> {}
+        }
+    }
+
     private fun updateActiveCallOverlay() {
         val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return
         val call = telegramManager.activeCall.value
 
-        if (call != null &&
-            call.state != CallState.DISCARDED &&
-            call.state != CallState.ERROR &&
-            currentScreen != Screen.IN_CALL &&
-            activeDialogCount <= 0 &&
-            currentScreen != Screen.PASSCODE_LOCK &&
-            currentScreen != Screen.LOGIN
-        ) {
+        if (isCallOverlayEligible(call)) {
+            val activeCall = call!!
             overlayView.visibility = View.VISIBLE
             val tvName = overlayView.findViewById<TextView>(R.id.tv_overlay_name)
             val tvStatus = overlayView.findViewById<TextView>(R.id.tv_overlay_status)
 
-            tvName?.text = call.userName
+            tvName?.text = activeCall.userName
             val statusText =
-                when (call.state) {
-                    CallState.PENDING -> CallLabels.pendingStatus(call.isOutgoing, call.isVideo)
+                when (activeCall.state) {
+                    CallState.PENDING -> CallLabels.pendingStatus(activeCall.isOutgoing, activeCall.isVideo)
                     CallState.EXCHANGING_KEYS -> "Exchanging encryption keys..."
                     CallState.CONNECTING -> "Connecting audio..."
                     CallState.READY ->
-                        CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
+                        CallLabels.inCallStatus(activeCall.isVideo, formatCallDuration(activeCall.durationSec))
                     CallState.HANGING_UP -> "Hanging up..."
                     CallState.DISCARDED -> "Call Ended"
                     CallState.ERROR -> "Call Failed"
@@ -8723,36 +9229,26 @@ class MainActivity : AppCompatActivity() {
                 returnToCall()
             }
 
-            softkeyManager.update(
-                left = "Return to Call",
-                center = if (call.isMuted) "Unmute" else "Mute",
-                right = "End Call",
-                onLeft = { returnToCall() },
-                onCenter = { toggleInCallMute() },
-                onRight = { telegramManager.discardCall(call.callId, callDurationSec) },
-            )
+            if (overlayView.hasFocus()) {
+                applyActiveCallOverlaySoftkeys(activeCall)
+            }
         } else {
+            val hadFocus = overlayView.hasFocus()
             overlayView.visibility = View.GONE
+            if (hadFocus && isHostScreenForOverlay()) {
+                focusCurrentScreenTopTarget()
+                syncCurrentScreenSoftkeys()
+            }
+        }
+        if (currentScreen == Screen.PROFILE && profileFocusControls.isNotEmpty()) {
+            rebuildProfileFocusChain(profileFocusControls)
+        } else if (currentScreen == Screen.SETTINGS && settingsFocusControls.isNotEmpty()) {
+            rebuildProfileFocusChain(settingsFocusControls)
         }
     }
 
     private fun restoreCurrentScreenSoftkeys() {
-        if (activeDialogCount > 0) return
-        when (currentScreen) {
-            Screen.CHAT_LIST -> {
-                showChatListScreen()
-            }
-            Screen.CONVERSATION -> {
-                activeChat?.let { restoreConversationSoftkeys(it) }
-            }
-            Screen.SETTINGS -> {
-                showSettingsScreen()
-            }
-            Screen.PROFILE -> {
-                activeChat?.let { showProfileScreen(it) }
-            }
-            else -> {}
-        }
+        syncCurrentScreenSoftkeys()
     }
 
     // =========================================================================
@@ -8766,11 +9262,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun rebuildProfileFocusChain(allViews: List<View>) {
         val visibleViews = allViews.filter { it.visibility == View.VISIBLE }
+        val overlayVisible = isActiveCallOverlayVisible()
         for (i in visibleViews.indices) {
             val curr = visibleViews[i]
             val prev = visibleViews.getOrNull(i - 1)
             val next = visibleViews.getOrNull(i + 1)
-            curr.nextFocusUpId = prev?.id ?: curr.id
+            curr.nextFocusUpId =
+                when {
+                    prev != null -> prev.id
+                    overlayVisible -> R.id.layout_active_call_overlay
+                    else -> curr.id
+                }
             curr.nextFocusDownId = next?.id ?: curr.id
         }
     }
@@ -8812,8 +9314,25 @@ class MainActivity : AppCompatActivity() {
         val btnSendMsg = view.findViewById<Button>(R.id.btn_profile_send_msg)
         val btnToggleMute = view.findViewById<Button>(R.id.btn_profile_toggle_mute)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
+        val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
+        val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
+        val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
+        val btnMediaMusic = view.findViewById<Button>(R.id.btn_profile_media_music)
+        val btnMediaVoice = view.findViewById<Button>(R.id.btn_profile_media_voice)
         val btnSearch = view.findViewById<Button>(R.id.btn_profile_search)
         val btnExportHistory = view.findViewById<Button>(R.id.btn_profile_export_history)
+
+        val sharedMediaButtons =
+            listOf(
+                btnMediaPhotosVideos to SearchFilterPolicy.AttachmentFilter.MEDIA,
+                btnMediaFiles to SearchFilterPolicy.AttachmentFilter.FILES,
+                btnMediaLinks to SearchFilterPolicy.AttachmentFilter.LINKS,
+                btnMediaMusic to SearchFilterPolicy.AttachmentFilter.MUSIC,
+                btnMediaVoice to SearchFilterPolicy.AttachmentFilter.VOICE,
+            )
+        sharedMediaButtons.forEach { (button, filter) ->
+            button?.setOnClickListener { chatHistoryDialogs.showSearchInChatDialog(chat, filter) }
+        }
 
         var currentProfile: ChatProfile? = null
 
@@ -8863,9 +9382,16 @@ class MainActivity : AppCompatActivity() {
                 btnSendMsg,
                 btnToggleMute,
                 btnBlock,
+                btnMediaPhotosVideos,
+                btnMediaFiles,
+                btnMediaLinks,
+                btnMediaMusic,
+                btnMediaVoice,
                 btnSearch,
                 btnExportHistory,
             )
+
+        profileFocusControls = focusableControls
 
         fun updateProfileFocusChaining() {
             rebuildProfileFocusChain(focusableControls)
@@ -8921,6 +9447,12 @@ class MainActivity : AppCompatActivity() {
                         ProfileSoftkeyAction(label, label, { btnToggleMute.performClick() })
                     }
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
+                    R.id.btn_profile_media_photos_videos,
+                    R.id.btn_profile_media_files,
+                    R.id.btn_profile_media_links,
+                    R.id.btn_profile_media_music,
+                    R.id.btn_profile_media_voice,
+                    -> ProfileSoftkeyAction("Open", "Open", { focusedView.performClick() })
                     R.id.btn_profile_search -> ProfileSoftkeyAction("Search", "Search", { btnSearch.performClick() })
                     R.id.btn_profile_export_history -> ProfileSoftkeyAction("Export", "Export", { btnExportHistory.performClick() })
                     else -> {
@@ -8977,7 +9509,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSearch?.setOnClickListener {
-            showSearchDialog()
+            chatHistoryDialogs.showSearchInChatDialog(chat)
         }
 
         btnToggleMute?.setOnClickListener {
@@ -9032,8 +9564,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        updateProfileFocusChaining()
+        profileSoftkeyUpdater = ::updateProfileSoftkeysForView
+
         updateActiveCallOverlay()
+        updateProfileFocusChaining()
 
         val initialFocus =
             if (btnSendMsg?.visibility == View.VISIBLE) {
@@ -9107,7 +9641,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             btnSearch.setOnClickListener {
-                showSearchDialog()
+                chatHistoryDialogs.showSearchInChatDialog(chat)
             }
 
             updateProfileFocusChaining()
@@ -9240,6 +9774,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        if (handleCallOverlayDpad(keyCode, event)) {
+            return true
+        }
+
         // In Conversation: D-Pad navigation between message list and compose input
         if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN) {
             val count = messageAdapter?.itemCount ?: 0
@@ -9252,6 +9790,9 @@ class MainActivity : AppCompatActivity() {
                     val isAtTopLine = (etComposeInput?.layout?.getLineForOffset(cursor) ?: 0) == 0
                     if (isAtTopLine && count > 0) {
                         focusMessageAt(count - 1, fromDirection = -1)
+                        return true
+                    }
+                    if (isAtTopLine && count == 0 && focusActiveCallOverlayIfVisible()) {
                         return true
                     }
                 } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -9304,6 +9845,9 @@ class MainActivity : AppCompatActivity() {
                             if (msgs.isNotEmpty()) {
                                 telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
                             }
+                        }
+                        if (focusActiveCallOverlayIfVisible()) {
+                            return true
                         }
                         vh.itemView.requestFocus()
                         return true
@@ -9433,6 +9977,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     return true
                 }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && focusActiveCallOverlayIfVisible()) {
+                    return true
+                }
             } else {
                 // Left/Right D-pad keys cycle filter tabs when list is focused
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -9450,12 +9997,12 @@ class MainActivity : AppCompatActivity() {
                         val pos = vh.adapterPosition
                         if (pos in 0 until (total - 1)) {
                             if (pos + 1 >= total - 4 && total >= 10) {
-                                telegramManager.loadMoreChats()
+                                loadMoreChatsForActiveTab()
                             }
                             focusChatAt(pos + 1)
                             return true
                         } else if (pos >= total - 1) {
-                            telegramManager.loadMoreChats()
+                            loadMoreChatsForActiveTab()
                             vh.itemView.requestFocus()
                             return true
                         }
@@ -9474,12 +10021,57 @@ class MainActivity : AppCompatActivity() {
                             focusSelectedTabView()
                             return true
                         }
+                    } else if (focusActiveCallOverlayIfVisible()) {
+                        return true
                     }
                 }
             }
         }
 
+        if (handleTopControlUpToCallOverlay(keyCode, event)) {
+            return true
+        }
+
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleCallOverlayDpad(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (!isActiveCallOverlayFocused() || event.action != KeyEvent.ACTION_DOWN) return false
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                focusCurrentScreenTopTarget()
+                syncCurrentScreenSoftkeys()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> true
+            else -> false
+        }
+    }
+
+    private fun handleTopControlUpToCallOverlay(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
+        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
+        val shouldFocusOverlay =
+            when (currentScreen) {
+                Screen.PROFILE -> focused == profileFocusControls.firstOrNull { it.visibility == View.VISIBLE }
+                Screen.SETTINGS -> {
+                    val nextUp = focused.focusSearch(View.FOCUS_UP)
+                    focused == settingsFocusControls.firstOrNull { it.visibility == View.VISIBLE } ||
+                        nextUp == null ||
+                        nextUp.id == R.id.layout_active_call_overlay
+                }
+                else -> false
+            }
+        return shouldFocusOverlay && focusActiveCallOverlayIfVisible()
     }
 
     private fun focusSelectedTabView() {

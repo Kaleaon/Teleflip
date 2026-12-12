@@ -115,14 +115,15 @@ class MainActivityProxyTest {
         setLoginState(activity, AuthState.WaitCode())
         var etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         var btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
         var btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
         var btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
         var btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone, btnProxy, btnConfig))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone, btnRetry, btnProxy, btnConfig))
 
         // 2. WaitPassword
         setLoginState(activity, AuthState.WaitPassword(hint = "hint"), "Offline")

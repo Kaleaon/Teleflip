@@ -311,8 +311,90 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_toggle_mute"
-            android:nextFocusDown="@id/btn_profile_search"
+            android:nextFocusDown="@id/btn_profile_media_photos_videos"
             android:visibility="gone"
+            android:layout_marginBottom="6dp" />
+
+        <!-- Shared Media Section -->
+        <com.teleflip.app.ui.SectionHeaderView
+            android:id="@+id/tv_profile_shared_media_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Shared Media"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_media_photos_videos"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="🖼️ Photos &amp; Videos"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusDown="@id/btn_profile_media_files"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_media_files"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="📄 Files"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_media_photos_videos"
+            android:nextFocusDown="@id/btn_profile_media_links"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_media_links"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="🔗 Links"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_media_files"
+            android:nextFocusDown="@id/btn_profile_media_music"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_media_music"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="🎵 Music"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_media_links"
+            android:nextFocusDown="@id/btn_profile_media_voice"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_media_voice"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="🎤 Voice Notes"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_media_music"
+            android:nextFocusDown="@id/btn_profile_search"
             android:layout_marginBottom="6dp" />
 
         <Button
@@ -325,7 +407,7 @@
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusUp="@id/btn_profile_media_voice"
             android:nextFocusDown="@id/btn_profile_export_history"
             android:layout_marginBottom="6dp" />
 

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.JumpToDatePolicy
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
 import com.teleflip.app.storage.StorageLocationType
@@ -22,6 +23,11 @@ interface ChatHistoryHost {
     fun focusConversationMessage(messageId: Long)
 
     fun focusSearchResult(messageId: Long): Boolean
+
+    fun openConversation(
+        chat: ChatModel,
+        targetMessageId: Long? = null,
+    )
 
     fun refreshImportedMessages(chatId: Long)
 
@@ -118,30 +124,43 @@ class ChatHistoryDialogs(
         }
     }
 
-    fun showSearchInChatDialog(chat: ChatModel) {
+    fun showSearchInChatDialog(
+        chat: ChatModel,
+        initialFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
+    ) {
         commitInputEngines()
-        SearchInChatDialog(
+        SearchDialog(
             context = activity,
-            chatTitle = chat.title,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-        ) { query ->
-            telegramManager.searchChatMessages(chat.id, query) { results ->
-                if (results.isEmpty()) {
-                    notify("No messages found matching \"$query\"", false)
+            telegramManager = telegramManager,
+            onChatSelected = { selectedChat ->
+                host.openConversation(selectedChat)
+            },
+            onMessageSelected = { chatId, messageId ->
+                if (host.isActiveConversation(chatId)) {
+                    if (!host.focusSearchResult(messageId)) {
+                        jumpConversationToMessage(chatId, messageId)
+                    }
                 } else {
-                    val options =
-                        results.mapIndexed { idx, res ->
-                            val snippet = if (res.text.length > 50) "${res.text.take(50)}..." else res.text
-                            MenuOption(idx + 1, "[${res.time}] ${res.senderName}: $snippet") {
-                                if (!host.focusSearchResult(res.messageId)) {
-                                    notify("Jumped to message #${res.messageId}", false)
-                                }
-                            }
-                        }
-                    OptionsMenuDialog(activity, "Results for \"$query\" (${results.size})", options).show()
+                    host.openConversation(chat, targetMessageId = messageId)
                 }
-            }
-        }.show()
+            },
+            scopedChat = chat,
+            initialAttachmentFilter = initialFilter,
+            onJumpToDate = { epochSec ->
+                if (host.isActiveConversation(chat.id)) {
+                    jumpConversationToDate(chat, epochSec)
+                } else {
+                    notify("Jumping to date...", false)
+                    telegramManager.jumpToDate(chat.id, epochSec) { messageId ->
+                        if (messageId == null) {
+                            notify("No messages at that date", true)
+                        } else {
+                            host.openConversation(chat, targetMessageId = messageId)
+                        }
+                    }
+                }
+            },
+        ).show()
     }
 
     fun showClearChatHistoryDialog(chat: ChatModel) {
