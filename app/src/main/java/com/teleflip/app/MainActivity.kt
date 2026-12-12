@@ -48,14 +48,9 @@ import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.location.LocationHelper
-import com.teleflip.app.mcp.HttpUrlConnectionTransport
-import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
-import com.teleflip.app.mcp.McpVoiceInputHelper
-import com.teleflip.app.mcp.TranscribeOutcome
-import com.teleflip.app.media.DeviceStt
+import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.media.ImageBrowserHelper
-import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
@@ -69,7 +64,6 @@ import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
-import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.LiveLocationSharePolicy
@@ -118,6 +112,9 @@ import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.DeletionActionType
 import com.teleflip.app.ui.DestructiveActionDialog
+import com.teleflip.app.ui.DictationFlow
+import com.teleflip.app.ui.DictationHost
+import com.teleflip.app.ui.DictationViews
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FontSizeApplier
@@ -453,7 +450,7 @@ class MainActivity : AppCompatActivity() {
 
                     override fun startVideoNote(chat: ChatModel) = startVideoNoteFlow(chat)
 
-                    override fun startDictation(chat: ChatModel) = startDictationFlow(chat)
+                    override fun startDictation(chat: ChatModel) = dictationFlow.startDictationFlow(chat)
 
                     override fun showSendMediaPicker(
                         chat: ChatModel,
@@ -1012,6 +1009,46 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 21: dictation, extracted into ui/DictationFlow.
+    private val dictationFlow by lazy {
+        DictationFlow(
+            activity = this,
+            notify = { text, error -> showToast(text, error) },
+            keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
+            reqAudioPerm = REQ_AUDIO_PERM,
+            voiceRecorder = { voiceRecorder },
+            softkeyManager = { softkeyManager },
+            views =
+                DictationViews(
+                    layoutCompose = { layoutCompose },
+                    layoutVoiceRecording = { layoutVoiceRecording },
+                    tvRecordTimer = { tvRecordTimer },
+                    tvRecordStatus = { tvRecordStatus },
+                    etComposeInput = { etComposeInput },
+                    composeInputEngine = { composeInputEngine },
+                ),
+            host =
+                object : DictationHost {
+                    override fun handleVoiceRecordingError(
+                        chat: ChatModel,
+                        error: VoiceRecorderError,
+                    ) {
+                        this@MainActivity.handleVoiceRecordingError(chat, error)
+                    }
+
+                    override fun cancelActiveVoiceOperations(chat: ChatModel) {
+                        this@MainActivity.cancelActiveVoiceOperations(chat)
+                    }
+
+                    override fun restoreConversationSoftkeys(chat: ChatModel) {
+                        this@MainActivity.restoreConversationSoftkeys(chat)
+                    }
+
+                    override fun mcpFailureLine(failure: McpFailure): String = readAloudDialogs.mcpFailureLine(failure)
+                },
+        )
+    }
+
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption ->
@@ -1168,11 +1205,6 @@ class MainActivity : AppCompatActivity() {
     private var draftSyncJob: Job? = null
     private var conversationStatusJob: Job? = null
     private var tvConvSubtitle: TextView? = null
-    private var dictationJob: Job? = null
-    private var dictationConfig: McpConfig? = null
-    private var dictationEngine: DictationEnginePolicy.Engine? = null
-    private var pcmRecorder: PcmRecorder? = null
-    private var deviceStt: DeviceStt? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -1613,11 +1645,10 @@ class MainActivity : AppCompatActivity() {
         resendCountdownJob = null
         cancelActiveVoiceOperations()
         voiceRecorder.cancelRecording()
-        pcmRecorder?.cancelRecording()
+        dictationFlow.cancelPcmIfRecording()
         voicePlayer.stop()
         readAloudDialogs.shutdownDeviceTts()
-        deviceStt?.shutdown()
-        deviceStt = null
+        dictationFlow.shutdownDeviceStt()
         cleanupInCallAudio()
         pendingUndoController.commitPendingImmediately()
         if (isFinishing && !telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
@@ -3825,14 +3856,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun cancelActiveVoiceOperations(targetChat: ChatModel? = activeChat) {
-        dictationJob?.cancel()
-        dictationJob = null
-        dictationConfig = null
-        dictationEngine = null
+        dictationFlow.cancelDictation()
         readAloudDialogs.stopTts()
         var needsUiRestore = false
-        if (pcmRecorder?.isRecording() == true) {
-            pcmRecorder?.cancelRecording()
+        if (dictationFlow.cancelPcmIfRecording()) {
             needsUiRestore = true
         }
         if (voiceRecorder.isRecording()) {
@@ -3904,182 +3931,13 @@ class MainActivity : AppCompatActivity() {
         ).show()
     }
 
-    // =========================================================================
-    // DICTATION (Phase 4a — MCP speech-to-text into the compose box)
-    // =========================================================================
-    // Same recording screen as a voice note, new stop action: the clip is
-    // transcribed on the configured MCP server and the transcript is inserted
-    // at the compose-box cursor. Never auto-sends; the user reviews + Sends.
-    // The Call and Center keys route here while dictating via stopRecordingFlow
-    // because their key dispatch intercepts recording before the softkeys run.
-    private fun startDictationFlow(chat: ChatModel) {
-        if (dictationJob?.isActive == true) {
-            showToast("Already transcribing…")
-            return
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO_PERM)
-            return
-        }
-        val config = McpStorage.getConfig(this)
-        // B10: engine choice lives in DictationEnginePolicy — MCP server
-        // when configured, on-device Vosk when its model is downloaded,
-        // otherwise explain and open settings as before. The engine is
-        // decided at record start because the clip format differs:
-        // server clips are AAC, on-device clips are raw PCM.
-        val modelDir =
-            java.io.File(
-                filesDir,
-                "${DictationEnginePolicy.MODEL_DIR}/${DictationEnginePolicy.MODEL_NAME}",
-            )
-        val modelReady =
-            DictationEnginePolicy.modelReady(
-                DictationEnginePolicy.MODEL_MARKERS
-                    .filter { java.io.File(modelDir, it).isFile }
-                    .toSet(),
-            )
-        val unavailable =
-            DictationEnginePolicy.unavailableMessage(
-                mcpConfigured = McpConfig.isConfigured(config),
-                onDeviceModelReady = modelReady,
-            )
-        if (unavailable != null) {
-            showToast(unavailable, true)
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-            return
-        }
-        val engine =
-            DictationEnginePolicy.decide(
-                mcpConfigured = McpConfig.isConfigured(config),
-                onDeviceModelReady = modelReady,
-            )
-
-        layoutCompose?.visibility = View.GONE
-        layoutVoiceRecording?.visibility = View.VISIBLE
-        tvRecordTimer?.text = "00:00"
-        tvRecordStatus?.text = "Recording… (Press OK to Transcribe)"
-
-        val onTick: (Int) -> Unit = { elapsedSec ->
-            val min = elapsedSec / 60
-            val sec = elapsedSec % 60
-            tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
-        }
-        var errorHandled = false
-        val started =
-            if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                val recorder = pcmRecorder ?: PcmRecorder(this).also { pcmRecorder = it }
-                recorder.startRecording(onTick)
-            } else {
-                voiceRecorder.startRecording(
-                    onTick = onTick,
-                    onError = { error, _ ->
-                        errorHandled = true
-                        handleVoiceRecordingError(chat, error)
-                    },
-                )
-            }
-
-        if (!started) {
-            if (!errorHandled) {
-                handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
-            }
-            return
-        }
-        dictationEngine = engine
-        dictationConfig = if (engine == DictationEnginePolicy.Engine.MCP_SERVER) config else null
-
-        layoutVoiceRecording?.announceForAccessibility("Recording for dictation started")
-
-        softkeyManager.update(
-            left = "Cancel",
-            center = "Stop & Transcribe",
-            right = "Discard",
-            onLeft = { cancelDictationUI(chat) },
-            onCenter = { stopAndTranscribe(chat) },
-            onRight = { cancelDictationUI(chat) },
-        )
-    }
-
-    private fun stopAndTranscribe(chat: ChatModel) {
-        val engine = dictationEngine ?: return
-        val config = dictationConfig
-        dictationEngine = null
-        dictationConfig = null
-        val recording =
-            if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                pcmRecorder?.stopRecording()
-            } else {
-                voiceRecorder.stopRecording()
-            }
-        layoutVoiceRecording?.visibility = View.GONE
-        layoutCompose?.visibility = View.VISIBLE
-        restoreConversationSoftkeys(chat)
-        if (recording == null || !recording.file.exists()) {
-            showToast("Recording was too short or empty", true)
-            return
-        }
-        showToast("Transcribing…")
-        dictationJob?.cancel()
-        dictationJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                            val modelDir =
-                                java.io.File(
-                                    filesDir,
-                                    "${DictationEnginePolicy.MODEL_DIR}/${DictationEnginePolicy.MODEL_NAME}",
-                                )
-                            val stt = deviceStt ?: DeviceStt(modelDir).also { deviceStt = it }
-                            McpVoiceInputHelper.transcribeClipOffline(stt, recording.file)
-                        } else {
-                            McpVoiceInputHelper.transcribeClip(
-                                McpClient(HttpUrlConnectionTransport(), config!!),
-                                recording.file,
-                            )
-                        }
-                    }
-                insertDictationOutcome(outcome)
-            }
-    }
-
-    private fun insertDictationOutcome(outcome: TranscribeOutcome) {
-        when (outcome) {
-            is TranscribeOutcome.Success -> {
-                val transcript = outcome.result.transcript
-                if (transcript.isBlank()) {
-                    showToast("Nothing heard — try again", true)
-                    return
-                }
-                val engine = composeInputEngine
-                if (engine == null) {
-                    showToast("Could not insert dictation", true)
-                    return
-                }
-                val existing = etComposeInput?.text?.toString().orEmpty()
-                val start = etComposeInput?.selectionStart ?: existing.length
-                val end = etComposeInput?.selectionEnd ?: existing.length
-                val plan = McpVoiceInputHelper.planInsert(existing, start, end, transcript)
-                engine.insertText(plan.text)
-                etComposeInput?.setSelection(plan.cursorOffset.coerceIn(0, etComposeInput?.text?.length ?: plan.cursorOffset))
-                etComposeInput?.announceForAccessibility(transcript)
-                showToast("Dictation inserted")
-            }
-            is TranscribeOutcome.Failure -> {
-                showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
-            }
-        }
-    }
-
-    private fun cancelDictationUI(chat: ChatModel) {
-        cancelActiveVoiceOperations(chat)
-        showToast("Recording discarded")
-    }
+    // CODE-01 slice 21: dictation (record -> transcribe -> insert)
+    // lives in ui/DictationFlow; stopRecordingFlow routes into it.
 
     /** Stop the live recording: transcribe it when dictating, enter review mode otherwise. */
     private fun stopRecordingFlow(chat: ChatModel) {
-        if (dictationEngine != null) {
-            stopAndTranscribe(chat)
+        if (dictationFlow.isDictating()) {
+            dictationFlow.stopAndTranscribe(chat)
         } else {
             stopVoiceRecordingForReview(chat)
         }

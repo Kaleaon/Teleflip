@@ -1,6 +1,6 @@
 package com.teleflip.app.ui
 
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
