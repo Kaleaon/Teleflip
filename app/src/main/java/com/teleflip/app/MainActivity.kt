@@ -104,6 +104,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -568,6 +569,13 @@ class MainActivity : AppCompatActivity() {
                             rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
                         }
                         return true
+                    }
+
+                    override fun openConversation(
+                        chat: ChatModel,
+                        targetMessageId: Long?,
+                    ) {
+                        this@MainActivity.openConversation(chat, targetMessageId = targetMessageId)
                     }
 
                     override fun refreshImportedMessages(chatId: Long) {
@@ -3516,6 +3524,7 @@ class MainActivity : AppCompatActivity() {
         readMarkChatId = 0L
         readMarkWatermark = 0L
         markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
+        var needsTargetHistoryFetch = false
         if (targetMessageId != null) {
             val pos = messageAdapter?.getPositionForMessageId(targetMessageId) ?: -1
             if (pos != -1) {
@@ -3525,17 +3534,26 @@ class MainActivity : AppCompatActivity() {
                 }
                 pendingTargetMessageId = null
                 initialConversationScrollDone = true
-            } else if (currentMsgs.isNotEmpty()) {
-                rvMessages?.scrollToPosition(currentMsgs.size - 1)
+            } else {
+                pendingTargetMessageId = targetMessageId
                 initialConversationScrollDone = true
+                needsTargetHistoryFetch = true
             }
         } else if (currentMsgs.isNotEmpty()) {
             rvMessages?.scrollToPosition(currentMsgs.size - 1)
             initialConversationScrollDone = true
         }
 
-        // Fetch live chat history from TDLib
-        telegramManager.loadMessages(chat.id)
+        // Fetch live chat history from TDLib (or surrounding window when jumping to an uncached message)
+        if (needsTargetHistoryFetch && targetMessageId != null) {
+            telegramManager.jumpToMessage(chat.id, targetMessageId) { found ->
+                if (!found && activeChat?.id == chat.id && currentScreen == Screen.CONVERSATION) {
+                    telegramManager.loadMessages(chat.id)
+                }
+            }
+        } else {
+            telegramManager.loadMessages(chat.id)
+        }
 
         // Lazy load older messages when scrolling up to the top
         rvMessages?.addOnScrollListener(
@@ -8632,8 +8650,25 @@ class MainActivity : AppCompatActivity() {
         val btnSendMsg = view.findViewById<Button>(R.id.btn_profile_send_msg)
         val btnToggleMute = view.findViewById<Button>(R.id.btn_profile_toggle_mute)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
+        val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
+        val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
+        val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
+        val btnMediaMusic = view.findViewById<Button>(R.id.btn_profile_media_music)
+        val btnMediaVoice = view.findViewById<Button>(R.id.btn_profile_media_voice)
         val btnSearch = view.findViewById<Button>(R.id.btn_profile_search)
         val btnExportHistory = view.findViewById<Button>(R.id.btn_profile_export_history)
+
+        val sharedMediaButtons =
+            listOf(
+                btnMediaPhotosVideos to SearchFilterPolicy.AttachmentFilter.MEDIA,
+                btnMediaFiles to SearchFilterPolicy.AttachmentFilter.FILES,
+                btnMediaLinks to SearchFilterPolicy.AttachmentFilter.LINKS,
+                btnMediaMusic to SearchFilterPolicy.AttachmentFilter.MUSIC,
+                btnMediaVoice to SearchFilterPolicy.AttachmentFilter.VOICE,
+            )
+        sharedMediaButtons.forEach { (button, filter) ->
+            button?.setOnClickListener { chatHistoryDialogs.showSearchInChatDialog(chat, filter) }
+        }
 
         var currentProfile: ChatProfile? = null
 
@@ -8683,6 +8718,11 @@ class MainActivity : AppCompatActivity() {
                 btnSendMsg,
                 btnToggleMute,
                 btnBlock,
+                btnMediaPhotosVideos,
+                btnMediaFiles,
+                btnMediaLinks,
+                btnMediaMusic,
+                btnMediaVoice,
                 btnSearch,
                 btnExportHistory,
             )
@@ -8741,6 +8781,12 @@ class MainActivity : AppCompatActivity() {
                         ProfileSoftkeyAction(label, label, { btnToggleMute.performClick() })
                     }
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
+                    R.id.btn_profile_media_photos_videos,
+                    R.id.btn_profile_media_files,
+                    R.id.btn_profile_media_links,
+                    R.id.btn_profile_media_music,
+                    R.id.btn_profile_media_voice,
+                    -> ProfileSoftkeyAction("Open", "Open", { focusedView.performClick() })
                     R.id.btn_profile_search -> ProfileSoftkeyAction("Search", "Search", { btnSearch.performClick() })
                     R.id.btn_profile_export_history -> ProfileSoftkeyAction("Export", "Export", { btnExportHistory.performClick() })
                     else -> {
@@ -8797,7 +8843,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSearch?.setOnClickListener {
-            showSearchDialog()
+            chatHistoryDialogs.showSearchInChatDialog(chat)
         }
 
         btnToggleMute?.setOnClickListener {
@@ -8927,7 +8973,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             btnSearch.setOnClickListener {
-                showSearchDialog()
+                chatHistoryDialogs.showSearchInChatDialog(chat)
             }
 
             updateProfileFocusChaining()
