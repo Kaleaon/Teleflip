@@ -17,6 +17,7 @@ data class PollOption(
 data class GroupMember(
     val userId: Long,
     val name: String,
+    val username: String = "",
     val role: String = "Member",
     val status: String = "offline",
     val isAdmin: Boolean = false,

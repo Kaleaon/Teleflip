@@ -107,6 +107,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_add_contact.xml",
             "app/src/main/res/layout/dialog_chat_folders.xml",
             "app/src/main/res/layout/dialog_destructive_action.xml",
+            "app/src/main/res/layout/dialog_mention_picker.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
         )
 

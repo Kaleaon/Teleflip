@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface"
+    android:padding="12dp">
+
+    <com.teleflip.app.ui.SectionHeaderView
+        android:id="@+id/tv_mention_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Mention Member"
+        android:textColor="?attr/tfFocusGold"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:paddingBottom="6dp" />
+
+    <com.teleflip.app.ui.LabeledInputView
+        android:id="@+id/liv_mention_filter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingBottom="6dp"
+        app:inputLabel="Filter members:"
+        app:inputHint="Type name or username..."
+        app:inputSingleLine="true"
+        app:inputMaxLines="1" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider"
+        android:layout_marginBottom="6dp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_mention_members"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tv_mention_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="Searching members…"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_mention_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="6dp" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

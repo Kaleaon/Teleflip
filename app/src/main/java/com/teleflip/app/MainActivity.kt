@@ -52,6 +52,7 @@ import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
+import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
@@ -140,6 +141,9 @@ import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
+import com.teleflip.app.ui.MentionDraftTracker
+import com.teleflip.app.ui.MentionPickerDialog
+import com.teleflip.app.ui.MentionTrigger
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
 import com.teleflip.app.ui.MessageAssistHost
@@ -604,6 +608,7 @@ class MainActivity : AppCompatActivity() {
                     override fun isEditing(): Boolean = activeEditMessage != null
 
                     override fun clearDraft() {
+                        mentionDraftTracker.clear()
                         etComposeInput?.setText("")
                     }
 
@@ -683,6 +688,8 @@ class MainActivity : AppCompatActivity() {
                     override fun showBotCommands(chat: ChatModel) = showBotCommandsMenu(chat)
 
                     override fun showQuickReplies(chat: ChatModel) = showQuickRepliesMenu(chat)
+
+                    override fun showMentionPicker(chat: ChatModel) = openMentionPicker(chat, initialQuery = "", trigger = null)
 
                     override fun showGroupMembers(chat: ChatModel) = groupAdminDialogs.showGroupMembersMenu(chat)
 
@@ -1513,6 +1520,7 @@ class MainActivity : AppCompatActivity() {
                         featureMenus.formatting(chatId, text, replyToId, accepted)
                     }
                 },
+            mentionDraftTracker = mentionDraftTracker,
         )
     }
 
@@ -2002,6 +2010,9 @@ class MainActivity : AppCompatActivity() {
     private var rvMessages: RecyclerView? = null
     private var etComposeInput: EditText? = null
     private var composeInputEngine: KeypadInputEngine? = null
+    private val mentionDraftTracker = MentionDraftTracker()
+    private var isApplyingMentionInsertion = false
+    private var activeMentionPickerDialog: MentionPickerDialog? = null
     private var draftSyncJob: Job? = null
     private var tvConvSubtitle: TextView? = null
     private var activeReplyMessage: MessageModel? = null
@@ -2916,6 +2927,9 @@ class MainActivity : AppCompatActivity() {
         }
         activeReplyMessage = null
         activeEditMessage = null
+        mentionDraftTracker.clear()
+        activeMentionPickerDialog?.dismiss()
+        activeMentionPickerDialog = null
         currentScreen = Screen.CHAT_LIST
         activeChat?.let { telegramManager.closeChat(it.id) }
         activeChat = null
@@ -3182,6 +3196,9 @@ class MainActivity : AppCompatActivity() {
         targetMessageId: Long? = null,
     ) {
         commitActiveInputEngines()
+        mentionDraftTracker.clear()
+        activeMentionPickerDialog?.dismiss()
+        activeMentionPickerDialog = null
         activeChat = chat
         pendingTargetMessageId = targetMessageId
         currentScreen = Screen.CONVERSATION
@@ -3410,6 +3427,7 @@ class MainActivity : AppCompatActivity() {
                 modeIndicator = tvMode,
                 timeoutMs = telegramManager.keypadTimeoutMs,
                 onSymbolRequested = { showSymbolsDialog { symbol -> composeInputEngine?.insertSymbol(symbol) } },
+                onCharCommitted = { maybeOpenMentionPickerForCompose(chat) },
             )
 
         val savedDraft = telegramManager.getChatDraft(chat.id)
@@ -3439,6 +3457,9 @@ class MainActivity : AppCompatActivity() {
                     before: Int,
                     count: Int,
                 ) {
+                    if (!isApplyingMentionInsertion) {
+                        mentionDraftTracker.onTextChanged(start, before, count, s)
+                    }
                     if (!s.isNullOrEmpty()) {
                         telegramManager.sendTypingAction(chat.id)
                     }
@@ -3452,6 +3473,9 @@ class MainActivity : AppCompatActivity() {
                             val text = s?.toString()?.trim().orEmpty()
                             telegramManager.saveChatDraft(chat.id, text)
                         }
+                    if (!isApplyingMentionInsertion && composeInputEngine?.hasPendingInput != true) {
+                        maybeOpenMentionPickerForCompose(chat)
+                    }
                 }
             },
         )
@@ -3488,6 +3512,67 @@ class MainActivity : AppCompatActivity() {
         etComposeInput?.requestFocus()
         updateActiveCallOverlay()
         paidMediaDialogs.maybePromptPaidMediaRetry(chat)
+    }
+
+    private fun maybeOpenMentionPickerForCompose(chat: ChatModel) {
+        if (chat.chatType != ChatType.GROUP || activeEditMessage != null) return
+        if (activeMentionPickerDialog?.isShowing == true) return
+        val input = etComposeInput ?: return
+        if (!input.hasFocus() || composeInputEngine?.hasPendingInput == true) return
+        val text = input.text ?: return
+        val cursor = input.selectionEnd.coerceIn(0, text.length)
+        val trigger = mentionDraftTracker.findMentionTrigger(text, cursor) ?: return
+        openMentionPicker(chat, initialQuery = trigger.query, trigger = trigger)
+    }
+
+    private fun openMentionPicker(
+        chat: ChatModel,
+        initialQuery: String,
+        trigger: MentionTrigger?,
+    ) {
+        if (chat.chatType != ChatType.GROUP) return
+        if (activeMentionPickerDialog?.isShowing == true) return
+        commitActiveInputEngines()
+        val dialog =
+            MentionPickerDialog(
+                context = this,
+                initialQuery = initialQuery,
+                keypadTimeoutMs = telegramManager.keypadTimeoutMs,
+                searchMembers = { query, onResult ->
+                    telegramManager.searchChatMembersForMention(chat.id, query, onResult = onResult)
+                },
+                onMemberSelected = { member ->
+                    activeMentionPickerDialog = null
+                    applyMentionSelection(member, trigger)
+                },
+                onCancel = {
+                    activeMentionPickerDialog = null
+                    if (trigger != null) {
+                        mentionDraftTracker.suppressTriggerAt(trigger.startIndex)
+                    }
+                    etComposeInput?.requestFocus()
+                },
+            )
+        activeMentionPickerDialog = dialog
+        dialog.show()
+    }
+
+    private fun applyMentionSelection(
+        member: GroupMember,
+        trigger: MentionTrigger?,
+    ) {
+        val input = etComposeInput ?: return
+        val currentText = input.text?.toString().orEmpty()
+        val cursor = input.selectionEnd.coerceIn(0, currentText.length)
+        val insertion = mentionDraftTracker.insertMention(currentText, cursor, member, trigger)
+        isApplyingMentionInsertion = true
+        try {
+            input.setText(insertion.newText)
+            input.setSelection(insertion.newCursor.coerceIn(0, insertion.newText.length))
+        } finally {
+            isApplyingMentionInsertion = false
+        }
+        input.requestFocus()
     }
 
     // CODE-01 slice 46: slow-mode ticker + resend live in

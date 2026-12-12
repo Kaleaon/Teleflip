@@ -182,4 +182,33 @@ class TelegramManagerSendOptionsTest {
         assertEquals(futureSec, replySched.sendDate)
         assertEquals(42L, sendReq.options.effectId)
     }
+
+    @Test
+    fun testSendMessageSerializesMentionNameEntities() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        val entities =
+            listOf(
+                TdApi.TextEntity(4, 9, TdApi.TextEntityTypeMentionName(998877L)),
+            )
+        manager.sendMessage(
+            chatId = 123L,
+            text = "Hey Bob Jones!",
+            entities = entities,
+        )
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val sendReq = captor.allValues.filterIsInstance<TdApi.SendMessage>().first()
+        val inputText = sendReq.inputMessageContent as TdApi.InputMessageText
+        assertEquals("Hey Bob Jones!", inputText.text.text)
+        assertEquals(1, inputText.text.entities.size)
+        val entity = inputText.text.entities[0]
+        assertEquals(4, entity.offset)
+        assertEquals(9, entity.length)
+        assertTrue(entity.type is TdApi.TextEntityTypeMentionName)
+        assertEquals(998877L, (entity.type as TdApi.TextEntityTypeMentionName).userId)
+    }
 }

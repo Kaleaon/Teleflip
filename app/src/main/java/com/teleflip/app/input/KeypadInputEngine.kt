@@ -30,6 +30,7 @@ class KeypadInputEngine(
     private val modeIndicator: TextView? = null,
     var timeoutMs: Long = 500L,
     private val onSymbolRequested: (() -> Unit)? = null,
+    private val onCharCommitted: (() -> Unit)? = null,
 ) {
     var currentMode = InputMode.CAP_FIRST
         private set
@@ -54,7 +55,7 @@ class KeypadInputEngine(
     private var lastKeyTime = 0L
     private var expectedSelection = -1
     private val handler = Handler(Looper.getMainLooper())
-    private val commitRunnable = Runnable { commitCurrentChar() }
+    private val commitRunnable = Runnable { commitCurrentChar(notifyCommitted = true) }
 
     private val keyMap =
         mapOf(
@@ -265,11 +266,15 @@ class KeypadInputEngine(
         handler.postDelayed(commitRunnable, timeoutMs)
     }
 
-    fun commitCurrentChar() {
+    fun commitCurrentChar(notifyCommitted: Boolean = false) {
+        val hadPending = lastKeyCode != -1
         lastKeyCode = -1
         charIndex = 0
         expectedSelection = -1
         handler.removeCallbacks(commitRunnable)
+        if (notifyCommitted && hadPending) {
+            onCharCommitted?.invoke()
+        }
     }
 
     // D-Pad Right doubles as the multi-tap commit key, but only while a
@@ -283,7 +288,7 @@ class KeypadInputEngine(
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
             keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
         ) {
-            commitCurrentChar()
+            commitCurrentChar(notifyCommitted = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
         }
     }
 

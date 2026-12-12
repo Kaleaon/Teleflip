@@ -42,10 +42,13 @@ interface AttachComposeHost {
  * Host seam for [AttachMenuDialogs] chat rows: bot, group, profile,
  * search, and mute-state flows that still live in `MainActivity`.
  */
+@Suppress("ComplexInterface")
 interface AttachChatHost {
     fun showBotCommands(chat: ChatModel)
 
     fun showQuickReplies(chat: ChatModel)
+
+    fun showMentionPicker(chat: ChatModel)
 
     fun showGroupMembers(chat: ChatModel)
 
@@ -249,6 +252,13 @@ class AttachMenuDialogs(
                 chatHost.showQuickReplies(chat)
             },
         )
+        if (chat.chatType == ChatType.GROUP) {
+            options.add(
+                MenuOption(options.size + 1, "@ Mention Member") {
+                    chatHost.showMentionPicker(chat)
+                },
+            )
+        }
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(
                 MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
