@@ -81,6 +81,8 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.userStatusText
+import com.teleflip.app.ui.AccessibilityActions
+import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
 import com.teleflip.app.ui.AttachChatHost
 import com.teleflip.app.ui.AttachComposeHost
@@ -1084,6 +1086,48 @@ class MainActivity : AppCompatActivity() {
                     override fun stopTts() = readAloudDialogs.stopTts()
 
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
+                },
+        )
+    }
+
+    // CODE-01 slice 30: chat/message accessibility actions,
+    // extracted into ui/AccessibilityActions.
+    private val accessibilityActions by lazy {
+        AccessibilityActions(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            host =
+                object : AccessibilityActionsHost {
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun archiveOrUnarchiveChat(chat: ChatModel) {
+                        undoFlow.archiveOrUnarchiveChatWithUndo(chat)
+                    }
+
+                    override fun startReply(msg: MessageModel) {
+                        startReplyToMessage(msg)
+                    }
+
+                    override fun jumpToQuotedMessage(quotedMessageId: Long): Boolean = this@MainActivity.jumpToQuotedMessage(quotedMessageId)
+
+                    override fun showReactionPicker(msg: MessageModel) {
+                        showReactionPickerDialog(msg)
+                    }
+
+                    override fun transcribeVoice(msg: MessageModel) {
+                        handleTranscribeVoiceMessage(msg)
+                    }
+
+                    override fun playVoice(msg: MessageModel) {
+                        voicePlaybackFlow.handlePlayVoiceMessage(msg)
+                    }
+
+                    override fun openLinks(msg: MessageModel) {
+                        featureMenus.links(msg)
+                    }
                 },
         )
     }
@@ -4183,89 +4227,12 @@ class MainActivity : AppCompatActivity() {
     private fun handleChatAccessibilityAction(
         actionId: Int,
         chat: ChatModel,
-    ): Boolean {
-        return when (actionId) {
-            R.id.action_chat_open -> {
-                openConversation(chat)
-                true
-            }
-            R.id.action_chat_pin, R.id.action_chat_unpin -> {
-                telegramManager.toggleChatPin(chat.id, chat.isPinned) { isPinned ->
-                    showToast(if (isPinned) "Chat pinned" else "Chat unpinned")
-                }
-                true
-            }
-            R.id.action_chat_mute, R.id.action_chat_unmute -> {
-                telegramManager.toggleChatMute(chat.id, chat.isMuted) { isMuted ->
-                    showToast(if (isMuted) "Chat muted" else "Chat unmuted")
-                }
-                true
-            }
-            R.id.action_chat_archive, R.id.action_chat_unarchive -> {
-                undoFlow.archiveOrUnarchiveChatWithUndo(chat)
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean = accessibilityActions.handleChatAccessibilityAction(actionId, chat)
 
     private fun handleMessageAccessibilityAction(
         actionId: Int,
         msg: MessageModel,
-    ): Boolean {
-        return when (actionId) {
-            R.id.action_message_reply -> {
-                startReplyToMessage(msg)
-                true
-            }
-            R.id.action_message_jump_to_quoted -> {
-                if (msg.replyToMessageId != 0L) {
-                    jumpToQuotedMessage(msg.replyToMessageId)
-                    true
-                } else {
-                    false
-                }
-            }
-            R.id.action_message_react -> {
-                showReactionPickerDialog(msg)
-                true
-            }
-            R.id.action_message_copy -> {
-                if (msg.text.isNotBlank()) {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", msg.text))
-                    showToast("Copied to clipboard")
-                    true
-                } else {
-                    false
-                }
-            }
-            R.id.action_message_delete -> {
-                telegramManager.deleteMessage(msg.chatId, msg.id)
-                showToast("Message deleted")
-                true
-            }
-            R.id.action_message_transcribe -> {
-                handleTranscribeVoiceMessage(msg)
-                true
-            }
-            R.id.action_message_play_voice -> {
-                voicePlaybackFlow.handlePlayVoiceMessage(msg)
-                true
-            }
-            R.id.action_message_open_link -> {
-                featureMenus.links(msg)
-                true
-            }
-            R.id.action_message_pin, R.id.action_message_unpin -> {
-                telegramManager.togglePinMessage(msg.chatId, msg.id, msg.isPinned) { isNowPinned ->
-                    showToast(if (isNowPinned) "Message pinned" else "Message unpinned")
-                }
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean = accessibilityActions.handleMessageAccessibilityAction(actionId, msg)
 
     private fun showQuickRepliesMenu(chat: ChatModel) {
         commitActiveInputEngines()
