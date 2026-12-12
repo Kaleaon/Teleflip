@@ -165,6 +165,8 @@ class TelegramManagerFolderSyncTest {
         m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, order = 500L)))
 
         m.onResult(TdApi.UpdateChatPosition(42L, TdApi.ChatPosition(TdApi.ChatListFolder(3), 900L, true, null)))
+        // Chat-list publication is coalesced (120 ms flush).
+        Thread.sleep(400)
 
         val updated = m.chats.value.first { it.id == 42L }
         assertFalse(updated.isPinned)
@@ -173,6 +175,7 @@ class TelegramManagerFolderSyncTest {
 
         // TDLib removes chat from folder via order == 0
         m.onResult(TdApi.UpdateChatPosition(42L, TdApi.ChatPosition(TdApi.ChatListFolder(3), 0L, false, null)))
+        Thread.sleep(400)
         val removed = m.chats.value.first { it.id == 42L }
         assertFalse(removed.folderPositions.containsKey(3))
     }

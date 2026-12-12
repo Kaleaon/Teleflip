@@ -4935,7 +4935,7 @@ class MainActivity : AppCompatActivity() {
                         Manifest.permission.READ_CONTACTS,
                     ) == PackageManager.PERMISSION_GRANTED
                 if (hasPerm) {
-                    telegramManager.syncContacts()
+                    telegramManager.syncContacts(force = true)
                     showToast("Contact sync enabled")
                 } else {
                     ActivityCompat.requestPermissions(
@@ -6705,7 +6705,7 @@ class MainActivity : AppCompatActivity() {
                 telegramManager.authState.value is AuthState.Ready &&
                 telegramManager.syncContactsEnabled
             ) {
-                telegramManager.syncContacts()
+                telegramManager.syncContacts(force = true)
             }
             if (currentScreen == Screen.LOGIN) {
                 showLoginScreen(telegramManager.authState.value)

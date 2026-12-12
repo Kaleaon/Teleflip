@@ -41,6 +41,14 @@ class BoundedListDiffer<T : Any>(
         generation++
         val generationAtSubmit = generation
         val oldList = currentList
+        // Equal resubmission (common during sync, when a flush
+        // lands with no visible change): skip the copy + diff
+        // entirely. The generation bump above already superseded
+        // any pending diff.
+        if (newItems != null && newItems == oldList) {
+            commitCallback?.run()
+            return
+        }
         val newList: List<T> =
             if (newItems.isNullOrEmpty()) {
                 emptyList()

@@ -96,6 +96,39 @@ class ChatCacheWiringTest {
     }
 
     @Test
+    fun restoreBoundsRestoredMessages() {
+        // Startup/heap bound (Dec 12 2026): only the first
+        // RESTORE_MESSAGE_CHAT_LIMIT chats get messages back,
+        // each capped at the tail limit; the chat list itself
+        // restores whole.
+        val chats =
+            (1..20).map { i ->
+                ChatModel(i.toLong(), "Chat $i", "Hi", "10:00", 0, ChatType.GROUP, "G")
+            }
+        store().saveChats(chats.map { CachedChat.fromModel(it) })
+        for (chat in chats) {
+            val msgs =
+                (1..80).map { j ->
+                    MessageModel(j.toLong(), chat.id, "A", "m$j", "10:01", false, MessageStatus.READ)
+                }
+            store().saveMessages(chat.id, msgs.map { CachedMessage.fromModel(it) })
+        }
+
+        val manager = manager()
+        manager.restoreChatCache()
+
+        assertEquals(20, manager.chats.value.size)
+        assertEquals(TelegramManager.RESTORE_MESSAGE_CHAT_LIMIT, manager.messages.value.size)
+        assertEquals(
+            TelegramManager.RESTORE_MESSAGE_PER_CHAT_LIMIT,
+            manager.messages.value[1L]?.size,
+        )
+        // Tail, not head: the newest cached message survives.
+        assertEquals(80L, manager.messages.value.getValue(1L).last().id)
+        assertFalse(manager.messages.value.containsKey(20L))
+    }
+
+    @Test
     fun restoreSkipsWhenLiveChatsPresent() {
         val live = listOf(ChatModel(201L, "Live", "Now", "11:00", 0, ChatType.GROUP, "L"))
         store().saveChats(seedChats().map { CachedChat.fromModel(it) })

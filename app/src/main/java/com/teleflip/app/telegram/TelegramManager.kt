@@ -385,7 +385,7 @@ class TelegramManager(
         set(value) {
             prefs.edit().putBoolean("pref_sync_contacts", value).apply()
             if (value && authState.value is AuthState.Ready) {
-                syncContacts()
+                syncContacts(force = true)
             }
         }
 
@@ -792,22 +792,38 @@ class TelegramManager(
                 com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot
             ) {
                 val models = cachedChats.map { it.toModel() }
-                synchronized(chatMap) {
-                    models.forEach { chatMap[it.id] = it }
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-                val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
-                for (chat in models) {
-                    val cached = store.loadMessages(chat.id)
-                    if (cached.isNotEmpty()) {
-                        restoredMessages[chat.id] = cached.map { it.toModel() }
+                // Restore now runs beside TDLib client creation (see
+                // start()), so live chats may have landed while the
+                // cache was loading: re-check under the lock and
+                // never overwrite them.
+                val applied =
+                    synchronized(chatMap) {
+                        if (chatMap.isEmpty()) {
+                            models.forEach { chatMap[it.id] = it }
+                            true
+                        } else {
+                            false
+                        }
                     }
+                if (applied) {
+                    _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                    // Bounded restore (Joe-reported 1.1.6 startup,
+                    // Dec 12 2026): this used to load EVERY cached
+                    // chat's messages into _messages, where they
+                    // stayed retained for the whole process on a
+                    // 48 MiB heap — minutes of sync later the heap
+                    // was pinned and few-KB allocations OOM'd
+                    // (fingerprints 57a137c2 / 9d3e0035). Only the
+                    // most recent chats get their tail restored;
+                    // the rest load from TDLib when opened, and
+                    // their cache files stay on disk untouched.
+                    val restoredMessages = restoreBoundedMessages(store, models)
+                    if (restoredMessages.isNotEmpty() && _messages.value.isEmpty()) {
+                        _messages.value = restoredMessages
+                    }
+                    lastSavedChats = models
+                    lastSavedMessages = restoredMessages
                 }
-                if (restoredMessages.isNotEmpty()) {
-                    _messages.value = restoredMessages
-                }
-                lastSavedChats = models
-                lastSavedMessages = restoredMessages
             }
         }
         // Live data already present (reconnect, or a test seeded it):
@@ -817,6 +833,28 @@ class TelegramManager(
         if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
             chatCacheRestored = true
         }
+    }
+
+    private fun restoreBoundedMessages(
+        store: com.teleflip.app.storage.ChatCacheStore,
+        models: List<ChatModel>,
+    ): Map<Long, List<MessageModel>> {
+        val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
+        try {
+            for (chat in models.take(RESTORE_MESSAGE_CHAT_LIMIT)) {
+                val cached = store.loadMessages(chat.id)
+                if (cached.isNotEmpty()) {
+                    restoredMessages[chat.id] =
+                        cached.takeLast(RESTORE_MESSAGE_PER_CHAT_LIMIT).map { it.toModel() }
+                }
+            }
+        } catch (_: OutOfMemoryError) {
+            // The chat list is the instant-open win; restored
+            // messages are a convenience. Drop them rather than
+            // die before TDLib connects.
+            restoredMessages.clear()
+        }
+        return restoredMessages
     }
 
     @androidx.annotation.VisibleForTesting
@@ -897,6 +935,15 @@ class TelegramManager(
 
     companion object {
         const val DEFAULT_CHAT_BATCH_SIZE = 10
+
+        /** Chats whose cached messages restore at startup (see restoreChatCache). */
+        const val RESTORE_MESSAGE_CHAT_LIMIT = 15
+
+        /** Cached messages restored per chat at startup (the tail). */
+        const val RESTORE_MESSAGE_PER_CHAT_LIMIT = 50
+
+        /** Delay before the automatic contact sync after Ready. */
+        const val AUTO_CONTACT_SYNC_DELAY_MS = 30_000L
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(
@@ -1248,13 +1295,23 @@ class TelegramManager(
             }
             isStartingClient = true
         }
+        // Cache restore runs BESIDE client creation, not before
+        // it (Joe-reported 1.1.6 startup, Dec 12 2026): parsing
+        // the whole cache first delayed TDLib connect by however
+        // long the SD-card JSON took, on every cold start.
+        // restoreChatCache re-checks for live data before
+        // applying, so the race is safe.
         scope.launch(Dispatchers.IO) {
             try {
                 restoreChatCache()
                 startChatCacheSnapshotCollectors()
             } catch (e: Exception) {
                 com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache restore failed: ${e.message}")
+            } catch (_: OutOfMemoryError) {
+                // Restore is a convenience; never let it kill start.
             }
+        }
+        scope.launch(Dispatchers.IO) {
             try {
                 _connectionState.value = "Connecting..."
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "Creating TDLib Client...")
@@ -7302,7 +7359,30 @@ class TelegramManager(
         }
     }
 
-    fun syncContacts(onComplete: ((Boolean, Int) -> Unit)? = null) {
+    @Volatile
+    private var autoContactSyncDone = false
+
+    /**
+     * Automatic contact sync, deferred off the startup path
+     * (Joe-reported 1.1.6 startup, Dec 12 2026): Ready used to
+     * read the whole phonebook and ImportContacts (~395 entries
+     * on Joe's Schok) in the same breath as initial chat sync,
+     * on every reconnect. Contacts do not need to land in the
+     * first seconds; explicit Settings/permission syncs still
+     * run immediately via force.
+     */
+    private fun scheduleAutoContactSync() {
+        if (autoContactSyncDone) return
+        scope.launch {
+            delay(AUTO_CONTACT_SYNC_DELAY_MS)
+            syncContacts()
+        }
+    }
+
+    fun syncContacts(
+        force: Boolean = false,
+        onComplete: ((Boolean, Int) -> Unit)? = null,
+    ) {
         if (!syncContactsEnabled) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "Contact sync disabled in settings")
             onComplete?.invoke(false, 0)
@@ -7317,6 +7397,11 @@ class TelegramManager(
             onComplete?.invoke(false, 0)
             return
         }
+        if (!force && autoContactSyncDone) {
+            onComplete?.invoke(false, 0)
+            return
+        }
+        autoContactSyncDone = true
         scope.launch(Dispatchers.IO) {
             try {
                 val contentResolver = context.contentResolver
@@ -8179,9 +8264,14 @@ class TelegramManager(
         }
     }
 
+    private val avatarDownloadsInFlight =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet<Int>()
+
     private fun requestFileDownload(
         fileId: Int,
         priority: Int = 32,
+        recordPending: Boolean = true,
     ) {
         val client = tdClient
         if (client == null) {
@@ -8189,7 +8279,7 @@ class TelegramManager(
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             return
         }
-        recordPendingDownload(fileId)
+        if (recordPending) recordPendingDownload(fileId)
         if (pausedDownloadIds.remove(fileId)) {
             try {
                 client.send(TdApi.ToggleDownloadIsPaused(fileId, false)) { }
@@ -8202,6 +8292,7 @@ class TelegramManager(
                 when (result) {
                     is TdApi.File -> handleFileUpdate(result)
                     is TdApi.Error -> {
+                        avatarDownloadsInFlight.remove(fileId)
                         clearPendingDownload(fileId)
                         downloadProgressSizes.remove(fileId)
                         removeDownloadProgress(fileId)
@@ -9673,7 +9764,7 @@ class TelegramManager(
                 loadCurrentUser()
                 loadChatFolders()
                 loadScopeNotificationSettings()
-                syncContacts()
+                scheduleAutoContactSync()
                 scope.launch { resumePendingDownloads() }
             }
             TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
@@ -9762,7 +9853,7 @@ class TelegramManager(
             }
         }
         if (updated) {
-            _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            scheduleChatListFlush()
         }
         synchronized(pendingChats) {
             for ((id, chat) in pendingChats) {
@@ -9875,7 +9966,13 @@ class TelegramManager(
             if (resolvedAvatar != null) {
                 avatarPath = resolvedAvatar
             } else if (small.local.canBeDownloaded && !small.local.isDownloadingActive) {
-                requestFileDownload(small.id, 32)
+                // Avatars are decoration: lowest priority, no
+                // pending-download record (that prefs set copy +
+                // apply per chat was part of the startup storm),
+                // and never twice for the same file.
+                if (avatarDownloadsInFlight.add(small.id)) {
+                    requestFileDownload(small.id, 1, recordPending = false)
+                }
             }
         }
 
@@ -9950,18 +10047,51 @@ class TelegramManager(
         synchronized(pendingChats) {
             pendingChats[chat.id] = newModel
         }
+        scheduleChatListFlush()
+    }
 
-        if (batchJob?.isActive != true) {
+    private var chatListFlushRequested = false
+    private val chatListFlushLock = Any()
+
+    /**
+     * Coalesced chat-list publication (Joe-reported 1.1.6
+     * startup, Dec 12 2026). addOrUpdateChat already batched at
+     * 120 ms, but updateChatLastMessage / updateChatPosition /
+     * updateUserCache each did a full sort + full list copy +
+     * StateFlow emission per TDLib update — hundreds of them
+     * during initial sync, each one re-filtering and
+     * re-submitting the whole list on the main thread. That is
+     * the 15-30 s hang and a steady allocation stream against
+     * the 48 MiB heap. Every mutation now just marks the list
+     * dirty; one flush per 120 ms window sorts and emits once.
+     */
+    private fun scheduleChatListFlush() {
+        synchronized(chatListFlushLock) {
+            chatListFlushRequested = true
+            if (batchJob?.isActive == true) return
             batchJob =
                 scope.launch {
                     while (true) {
                         delay(120)
                         val updates: List<ChatModel>
                         synchronized(pendingChats) {
-                            if (pendingChats.isEmpty()) return@launch
                             updates = pendingChats.values.toList()
                             pendingChats.clear()
                         }
+                        // Exit only under the same lock schedule
+                        // takes, so a mutation landing as the loop
+                        // idles out can never be lost.
+                        val idle =
+                            synchronized(chatListFlushLock) {
+                                if (updates.isEmpty() && !chatListFlushRequested) {
+                                    batchJob = null
+                                    true
+                                } else {
+                                    chatListFlushRequested = false
+                                    false
+                                }
+                            }
+                        if (idle) return@launch
                         synchronized(chatMap) {
                             for (model in updates) {
                                 chatMap[model.id] = model
@@ -10001,12 +10131,9 @@ class TelegramManager(
                         isPinned = resolveLastMessagePinned(old.isPinned, mainPosition?.isPinned),
                         folderPositions = ChatFolderPolicy.mergeFolderPositions(old.folderPositions, positions),
                     )
-                val sortedList = sortChatList(chatMap.values.toList())
-                chatMap.clear()
-                sortedList.forEach { chatMap[it.id] = it }
             }
         }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        scheduleChatListFlush()
     }
 
     private fun updateChatPosition(
@@ -10019,12 +10146,9 @@ class TelegramManager(
                     val old = chatMap[chatId]
                     if (old != null) {
                         chatMap[chatId] = old.copy(order = position.order, isPinned = position.isPinned)
-                        val sortedList = sortChatList(chatMap.values.toList())
-                        chatMap.clear()
-                        sortedList.forEach { chatMap[it.id] = it }
                     }
                 }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                scheduleChatListFlush()
             }
             is TdApi.ChatListFolder -> {
                 val folderId = list.chatFolderId
@@ -10041,7 +10165,7 @@ class TelegramManager(
                         chatMap[chatId] = old.copy(folderPositions = updatedPositions)
                     }
                 }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                scheduleChatListFlush()
             }
             else -> return
         }
@@ -10691,6 +10815,7 @@ class TelegramManager(
     }
 
     private fun handleFileUpdate(file: TdApi.File) {
+        if (localFilePath(file) != null) avatarDownloadsInFlight.remove(file.id)
         fileUpdateListeners.forEach { listener ->
             try {
                 listener(file)

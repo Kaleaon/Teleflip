@@ -122,6 +122,8 @@ class ChatPinPersistenceTest {
                     )
             }
         manager.onResult(update)
+        // Chat-list publication is coalesced (120 ms flush).
+        Thread.sleep(400)
 
         val updated = manager.chats.value.first { it.id == 103L }
         assertTrue(updated.isPinned)
