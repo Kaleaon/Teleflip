@@ -54,24 +54,17 @@ import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.McpSummarizeHelper
 import com.teleflip.app.mcp.McpTranslateHelper
-import com.teleflip.app.mcp.McpTtsHelper
 import com.teleflip.app.mcp.McpVoiceInputHelper
 import com.teleflip.app.mcp.SummarizeOutcome
 import com.teleflip.app.mcp.SummaryResult
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.mcp.TranslationOutcome
 import com.teleflip.app.mcp.TranslationResult
-import com.teleflip.app.mcp.TtsOutcome
-import com.teleflip.app.mcp.TtsResult
-import com.teleflip.app.mcp.TtsSource
-import com.teleflip.app.mcp.TtsSourceSelector
 import com.teleflip.app.mcp.VisionOutcome
 import com.teleflip.app.mcp.tools.describeImageFile
-import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.summarizeMessageText
 import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceStt
-import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.PlayerState
@@ -173,6 +166,8 @@ import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.ReadAloudDialogs
+import com.teleflip.app.ui.ReadAloudHost
 import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
@@ -211,7 +206,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -856,7 +850,7 @@ class MainActivity : AppCompatActivity() {
                         },
                     assist =
                         object : MessageAssistHost {
-                            override fun readAloud(msg: MessageModel) = readMessageAloud(msg)
+                            override fun readAloud(msg: MessageModel) = readAloudDialogs.readMessageAloud(msg)
 
                             override fun translate(msg: MessageModel) = translateMessage(msg)
 
@@ -978,6 +972,27 @@ class MainActivity : AppCompatActivity() {
 
                     override fun openConversation(chat: ChatModel) {
                         this@MainActivity.openConversation(chat)
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 18: read-aloud (MCP/device TTS), extracted
+    // into ui/ReadAloudDialogs (same lazy-holder pattern).
+    private val readAloudDialogs by lazy {
+        ReadAloudDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            voicePlayer = { voicePlayer },
+            host =
+                object : ReadAloudHost {
+                    override fun clearPlayingMessage() {
+                        messageAdapter?.setPlayingMessageId(null)
+                    }
+
+                    override fun refreshMessageSoftkeys(msg: MessageModel) {
+                        activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                     }
                 },
         )
@@ -1153,14 +1168,9 @@ class MainActivity : AppCompatActivity() {
     private var dictationEngine: DictationEnginePolicy.Engine? = null
     private var pcmRecorder: PcmRecorder? = null
     private var deviceStt: DeviceStt? = null
-    private var ttsJob: Job? = null
-    private var ttsFile: File? = null
-    private var ttsPlaying: Pair<Long, Long>? = null
     private var visionJob: Job? = null
     private var translateJob: Job? = null
     private var summarizeJob: Job? = null
-    private var deviceTts: DeviceTts? = null
-    private var deviceTtsReady: Boolean? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -1608,7 +1618,7 @@ class MainActivity : AppCompatActivity() {
         voiceRecorder.cancelRecording()
         pcmRecorder?.cancelRecording()
         voicePlayer.stop()
-        deviceTts?.shutdown()
+        readAloudDialogs.shutdownDeviceTts()
         deviceStt?.shutdown()
         deviceStt = null
         cleanupInCallAudio()
@@ -3222,24 +3232,24 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             MediaType.PHOTO, MediaType.STICKER -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Zoom/View",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
                     onRight = { showChatListScreen() },
                 )
             }
             MediaType.VIDEO, MediaType.ANIMATION -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Play",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else openMediaViewer(msg) },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
                     onRight = { showChatListScreen() },
                 )
             }
@@ -3306,13 +3316,13 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             else -> {
-                val isReadingAloud = ttsPlaying == msg.chatId to msg.id
+                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
                 softkeyManager.update(
                     left = "Options",
                     center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Compose",
                     right = "Back",
                     onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) stopTts(msg) else etComposeInput?.requestFocus() },
+                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else etComposeInput?.requestFocus() },
                     onRight = { showChatListScreen() },
                 )
             }
@@ -3657,7 +3667,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePlayVoiceMessage(msg: MessageModel) {
-        stopTts()
+        readAloudDialogs.stopTts()
         val path = msg.mediaFilePath
         if (path.isNullOrBlank() || !File(path).isFile) {
             withDownloadedMedia(msg) { ready ->
@@ -3693,7 +3703,7 @@ class MainActivity : AppCompatActivity() {
         val vh = rvMessages?.findContainingViewHolder(focused) ?: return null
         val msg = messageAdapter?.getItemAt(vh.adapterPosition) ?: return null
         if (msg.mediaType != MediaType.VOICE && msg.mediaType != MediaType.AUDIO) return null
-        if (ttsPlaying == msg.chatId to msg.id) return null
+        if (readAloudDialogs.isReadingAloud(msg)) return null
         return msg
     }
 
@@ -4002,7 +4012,7 @@ class MainActivity : AppCompatActivity() {
         dictationJob = null
         dictationConfig = null
         dictationEngine = null
-        stopTts()
+        readAloudDialogs.stopTts()
         var needsUiRestore = false
         if (pcmRecorder?.isRecording() == true) {
             pcmRecorder?.cancelRecording()
@@ -4239,7 +4249,7 @@ class MainActivity : AppCompatActivity() {
                 showToast("Dictation inserted")
             }
             is TranscribeOutcome.Failure -> {
-                showToast(mcpFailureLine(outcome.failure), true)
+                showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
             }
         }
     }
@@ -4255,299 +4265,6 @@ class MainActivity : AppCompatActivity() {
             stopAndTranscribe(chat)
         } else {
             stopVoiceRecordingForReview(chat)
-        }
-    }
-
-    // =========================================================================
-    // READ ALOUD (Phase 5a — MCP text-to-speech via the `speak_text` tool)
-    // =========================================================================
-    // One action: the message text (or its media caption) is sent to the
-    // configured MCP server, the returned WAV is written to a temp file and
-    // played through the shared VoicePlayer. Text on screen stays the
-    // source of truth; audio is a reading of it. The mic is never involved.
-
-    /** Plain-language line for an MCP failure, shared by dictation and read-aloud. */
-    private fun mcpFailureLine(failure: McpFailure): String =
-        when (failure) {
-            McpFailure.NotConfigured -> getString(R.string.mcp_not_configured)
-            McpFailure.Unreachable -> getString(R.string.mcp_server_unreachable)
-            is McpFailure.ServerError -> "Server error (${failure.status})"
-            is McpFailure.Protocol -> failure.message
-            is McpFailure.ToolError -> failure.text
-        }
-
-    private fun readMessageAloud(msg: MessageModel) {
-        val text = McpTtsHelper.selectSpeakableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_tts_nothing), true)
-            return
-        }
-        speakTextAloud(
-            text,
-            msg,
-            onError = { line -> showToast(line, true) },
-        )
-    }
-
-    /**
-     * Speak [text] through the configured read-aloud source (Phase 5c
-     * extraction). [msg] is the message being read, or null for
-     * free-standing text (an image description): with a message, playback
-     * is tracked in `ttsPlaying` and the message softkeys refresh;
-     * without one, only [onDone]/[onError] report back. The length guard
-     * and the source selection live here, so every read-aloud — message
-     * or description — behaves the same.
-     */
-    private fun speakTextAloud(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        if (McpTtsHelper.isTooLong(text)) {
-            onError(getString(R.string.mcp_tts_too_long))
-            return
-        }
-        val source = McpStorage.getTtsSource(this)
-        val configured = McpConfig.isConfigured(McpStorage.getConfig(this))
-        when (TtsSourceSelector.choose(source, configured, deviceTtsReady == true)) {
-            TtsSourceSelector.Choice.SERVER -> startServerSpeakAloud(text, msg, onDone, onError)
-            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
-            TtsSourceSelector.Choice.NONE -> {
-                // Readiness unknown or a stale false, and the source could
-                // use the device: probe once before giving up.
-                if (source != TtsSource.SERVER && deviceTtsReady != true) {
-                    getDeviceTts().ensureReady { available ->
-                        deviceTtsReady = available
-                        when (TtsSourceSelector.choose(source, configured, available)) {
-                            TtsSourceSelector.Choice.DEVICE -> speakTextViaDevice(text, msg, onDone, onError)
-                            else -> onTtsUnavailable(source, msg, onError)
-                        }
-                    }
-                } else {
-                    onTtsUnavailable(source, msg, onError)
-                }
-            }
-        }
-    }
-
-    /**
-     * No engine is usable for this source. A message read keeps the 5a
-     * behaviour (toast + settings dialog); free-standing text only
-     * reports the line to its caller.
-     */
-    private fun onTtsUnavailable(
-        source: TtsSource,
-        msg: MessageModel?,
-        onError: (String) -> Unit,
-    ) {
-        if (msg != null) {
-            showTtsUnavailable(source)
-        } else {
-            onError(ttsUnavailableLine(source))
-        }
-    }
-
-    private fun ttsUnavailableLine(source: TtsSource): String =
-        if (source == TtsSource.DEVICE) {
-            getString(R.string.mcp_tts_device_unavailable)
-        } else {
-            getString(R.string.mcp_not_configured)
-        }
-
-    /** The 5a server path, unchanged apart from the failure routing. */
-    private fun startServerSpeakAloud(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        val config = McpStorage.getConfig(this)
-        stopTts()
-        messageAdapter?.setPlayingMessageId(null)
-        showToast(getString(R.string.mcp_tts_reading))
-        ttsJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        speakText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                renderSpeakAloudOutcome(msg, text, outcome, onDone, onError)
-            }
-    }
-
-    private fun renderSpeakAloudOutcome(
-        msg: MessageModel?,
-        text: String,
-        outcome: TtsOutcome,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        ttsJob = null
-        when (outcome) {
-            is TtsOutcome.Success -> playSpokenAudio(msg, outcome.result, onDone, onError)
-            is TtsOutcome.Failure -> handleSpeakAloudFailure(msg, text, outcome.failure, onDone, onError)
-        }
-    }
-
-    /**
-     * In AUTO, a transport/protocol server failure falls back to the
-     * device engine when one is available; anything else reports the
-     * failure line exactly as 5a did.
-     */
-    private fun handleSpeakAloudFailure(
-        msg: MessageModel?,
-        text: String,
-        failure: McpFailure,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        val source = McpStorage.getTtsSource(this)
-        if (source != TtsSource.AUTO || !isTtsFallbackTrigger(failure)) {
-            onError(mcpFailureLine(failure))
-            return
-        }
-        getDeviceTts().ensureReady { available ->
-            deviceTtsReady = available
-            val choice = TtsSourceSelector.choose(TtsSource.AUTO, true, available, serverFailed = true)
-            if (choice == TtsSourceSelector.Choice.DEVICE) {
-                speakTextViaDevice(text, msg, onDone, onError)
-            } else {
-                onError(mcpFailureLine(failure))
-            }
-        }
-    }
-
-    /** Transport/protocol failures may fall back; input errors may not. */
-    private fun isTtsFallbackTrigger(failure: McpFailure): Boolean =
-        when (failure) {
-            McpFailure.NotConfigured -> true
-            McpFailure.Unreachable -> true
-            is McpFailure.ServerError -> true
-            is McpFailure.Protocol -> true
-            is McpFailure.ToolError -> false
-        }
-
-    /** Speak [text] live through the phone's own TTS engine. */
-    private fun speakTextViaDevice(
-        text: String,
-        msg: MessageModel? = null,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        getDeviceTts().ensureReady { available ->
-            deviceTtsReady = available
-            if (!available) {
-                onError(getString(R.string.mcp_tts_device_unavailable))
-                return@ensureReady
-            }
-            stopTts()
-            if (msg != null) {
-                ttsPlaying = msg.chatId to msg.id
-            }
-            showToast(getString(R.string.mcp_tts_reading_device))
-            getDeviceTts().speak(
-                text,
-                onDone = {
-                    stopTts(msg)
-                    onDone()
-                },
-                onError = {
-                    stopTts(msg)
-                    onError("Unable to play speech")
-                },
-            )
-            if (msg != null) {
-                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-            }
-        }
-    }
-
-    private fun getDeviceTts(): DeviceTts {
-        var engine = deviceTts
-        if (engine == null) {
-            engine = DeviceTts(this)
-            deviceTts = engine
-        }
-        return engine
-    }
-
-    /**
-     * No engine is usable for this source. DEVICE-only toasts the
-     * device line; anything else keeps the 5a behaviour (toast +
-     * settings dialog), which is only reachable when no device engine
-     * is available either.
-     */
-    private fun showTtsUnavailable(source: TtsSource) {
-        if (source == TtsSource.DEVICE) {
-            showToast(getString(R.string.mcp_tts_device_unavailable), true)
-        } else {
-            showToast(getString(R.string.mcp_not_configured), true)
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-        }
-    }
-
-    /** Write the returned WAV to a temp file and play it through the shared player. */
-    private fun playSpokenAudio(
-        msg: MessageModel?,
-        result: TtsResult,
-        onDone: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        val dir = StorageManager.getCacheSubdirectory(this, "tts")
-        val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
-        try {
-            file.writeBytes(result.audioBytes)
-        } catch (ignored: IOException) {
-            onError("Unable to play speech")
-            return
-        }
-        val staleFiles =
-            dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
-        staleFiles?.forEach { stale -> stale.delete() }
-        ttsFile = file
-        if (msg != null) {
-            ttsPlaying = msg.chatId to msg.id
-        }
-        val success =
-            voicePlayer.play(
-                path = file.absolutePath,
-                onError = {
-                    stopTts(msg)
-                    onError("Unable to play speech")
-                },
-                onCompletion = {
-                    stopTts(msg)
-                    onDone()
-                },
-            )
-        if (!success) {
-            stopTts(msg)
-            onError("Unable to play speech")
-        } else if (msg != null) {
-            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-        }
-    }
-
-    /**
-     * Stop a read-aloud in progress: cancel the synthesis job, stop the
-     * player only when it is playing the TTS file (never a voice note the
-     * user started after the read), delete the temp file. [msg] refreshes
-     * that message's softkeys when the caller has it in scope.
-     */
-    private fun stopTts(msg: MessageModel? = null) {
-        ttsJob?.cancel()
-        ttsJob = null
-        val file = ttsFile
-        if (file != null && voicePlayer.isActivePath(file.absolutePath)) {
-            voicePlayer.stop()
-        }
-        deviceTts?.stop()
-        file?.delete()
-        ttsFile = null
-        ttsPlaying = null
-        if (msg != null) {
-            activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
         }
     }
 
@@ -4586,7 +4303,7 @@ class MainActivity : AppCompatActivity() {
                 when (outcome) {
                     is VisionOutcome.Success -> showImageDescription(outcome.result.description)
                     is VisionOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
+                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
                         if (outcome.failure is McpFailure.NotConfigured) {
                             McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
                         }
@@ -4599,8 +4316,8 @@ class MainActivity : AppCompatActivity() {
         McpImageDescriptionDialog(
             this,
             description,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
+            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
+            onStopReading = { readAloudDialogs.stopTts() },
         ).show()
     }
 
@@ -4633,7 +4350,7 @@ class MainActivity : AppCompatActivity() {
                 when (outcome) {
                     is TranslationOutcome.Success -> showTranslation(outcome.result)
                     is TranslationOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
+                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
                         if (outcome.failure is McpFailure.NotConfigured) {
                             McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
                         }
@@ -4646,8 +4363,8 @@ class MainActivity : AppCompatActivity() {
         McpTranslationDialog(
             this,
             result,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
+            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
+            onStopReading = { readAloudDialogs.stopTts() },
         ).show()
     }
 
@@ -4681,7 +4398,7 @@ class MainActivity : AppCompatActivity() {
                 when (outcome) {
                     is SummarizeOutcome.Success -> showSummary(outcome.result)
                     is SummarizeOutcome.Failure -> {
-                        showToast(mcpFailureLine(outcome.failure), true)
+                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
                         if (outcome.failure is McpFailure.NotConfigured) {
                             McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
                         }
@@ -4694,25 +4411,9 @@ class MainActivity : AppCompatActivity() {
         McpSummaryDialog(
             this,
             result,
-            onReadAloud = { text, onDone, onError -> readTextAloud(text, onDone, onError) },
-            onStopReading = { stopTts() },
+            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
+            onStopReading = { readAloudDialogs.stopTts() },
         ).show()
-    }
-
-    /** Read free-standing text aloud (image descriptions and translations) — no message attached. */
-    private fun readTextAloud(
-        text: String,
-        onDone: () -> Unit = {},
-        onError: (String) -> Unit = {},
-    ) {
-        speakTextAloud(
-            text,
-            onDone = onDone,
-            onError = { line ->
-                showToast(line, true)
-                onError(line)
-            },
-        )
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
