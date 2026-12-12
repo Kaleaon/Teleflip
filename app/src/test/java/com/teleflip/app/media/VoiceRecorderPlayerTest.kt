@@ -279,7 +279,17 @@ class VoiceRecorderPlayerTest {
             assertEquals("Send", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
 
             val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
-            Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
+            verify(mockClient, atLeastOnce()).send(captor.capture(), Mockito.any())
+            assertTrue(
+                "Stopping recording for review should not send a message",
+                captor.allValues.none { it is TdApi.SendMessage },
+            )
+            assertTrue(
+                "Stopping recording for review should cancel recording chat action",
+                captor.allValues.filterIsInstance<TdApi.SendChatAction>().any {
+                    it.chatId == chat.id && it.action is TdApi.ChatActionCancel
+                },
+            )
         } finally {
             activity.cancelActiveVoiceOperations(chat)
             tempFile.delete()
