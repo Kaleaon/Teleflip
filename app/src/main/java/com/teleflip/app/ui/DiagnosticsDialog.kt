@@ -8,42 +8,76 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.report.CoroutineFailureHandler
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class DiagnosticsDialog(context: Context) : BaseDialog(context) {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.dialog_diagnostics)
-        setupSoftkeys(
-            left = "",
-            center = "",
-            right = "Close",
-            onLeft = null,
-            onCenter = null,
-            onRight = { dismiss() },
-        )
+class DiagnosticsDialog
+    @JvmOverloads
+    constructor(
+        context: Context,
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val loadLogs: (Int) -> List<String> = { maxLines -> AdbReporter.getRecentLogs(maxLines) },
+    ) : BaseDialog(context) {
+        private val dialogJob = SupervisorJob()
+        private val dialogScope =
+            CoroutineScope(
+                Dispatchers.Main + dialogJob +
+                    CoroutineFailureHandler.handler("DiagnosticsDialog"),
+            )
 
-        val tvLogs = findViewById<TextView>(R.id.tv_diag_logs)
-        val btnClose = findViewById<Button>(R.id.btn_close_diag)
-        val scrollLogs = findViewById<ScrollView>(R.id.scroll_diag_logs)
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            setContentView(R.layout.dialog_diagnostics)
+            setupSoftkeys(
+                left = "",
+                center = "",
+                right = "Close",
+                onLeft = null,
+                onCenter = null,
+                onRight = { dismiss() },
+            )
 
-        val logs = AdbReporter.getRecentLogs(30)
-        tvLogs?.text = logs.joinToString("\n")
+            val tvLogs = findViewById<TextView>(R.id.tv_diag_logs)
+            val btnClose = findViewById<Button>(R.id.btn_close_diag)
+            val scrollLogs = findViewById<ScrollView>(R.id.scroll_diag_logs)
 
-        btnClose?.setOnClickListener {
+            tvLogs?.text = LOADING_LOGS_TEXT
+            dialogScope.launch {
+                val logs = withContext(ioDispatcher) { loadLogs(MAX_LOG_LINES) }
+                tvLogs?.text = logs.joinToString("\n")
+            }
+
+            btnClose?.setOnClickListener {
+                dismiss()
+            }
+
+            scrollLogs?.requestFocus()
+        }
+
+        override fun onStop() {
+            dialogJob.cancelChildren()
+            super.onStop()
+        }
+
+        override fun onBackPressed() {
             dismiss()
         }
 
-        scrollLogs?.requestFocus()
-    }
+        override fun onKeyDown(
+            keyCode: Int,
+            event: KeyEvent,
+        ): Boolean {
+            return super.onKeyDown(keyCode, event)
+        }
 
-    override fun onBackPressed() {
-        dismiss()
+        companion object {
+            private const val MAX_LOG_LINES = 30
+            private const val LOADING_LOGS_TEXT = "Loading logs..."
+        }
     }
-
-    override fun onKeyDown(
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        return super.onKeyDown(keyCode, event)
-    }
-}
