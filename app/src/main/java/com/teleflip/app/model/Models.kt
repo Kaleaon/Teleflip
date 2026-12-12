@@ -221,7 +221,20 @@ data class MessageModel(
     val paymentReceiptInvoiceMessageId: Long = 0L,
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
-)
+) {
+    @Transient
+    @Volatile
+    var formattedText: CharSequence? = null
+
+    @Transient
+    @Volatile
+    var formattedCaption: CharSequence? = null
+
+    fun invalidateFormattedText() {
+        formattedText = null
+        formattedCaption = null
+    }
+}
 
 data class MessageSearchResult(
     val messageId: Long,

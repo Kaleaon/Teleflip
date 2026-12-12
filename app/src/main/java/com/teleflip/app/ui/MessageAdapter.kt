@@ -421,7 +421,7 @@ class MessageAdapter(
         ): CharSequence =
             SpannableStringBuilder()
                 .append(prefix)
-                .append(MessageTextFormatter.formatCaption(message.mediaCaption, message.formatting.orEmpty()))
+                .append(MessageTextFormatter.formatCaption(message))
                 .append(suffix)
 
         fun bind(message: MessageModel) {
