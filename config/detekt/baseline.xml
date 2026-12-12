@@ -52,7 +52,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showMessageOptionsMenu(msg: MessageModel)</ID>
+    <ID>CyclomaticComplexMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSendMediaPicker( chat: ChatModel, isPhoto: Boolean, isSticker: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun updateActiveCallOverlay()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun updateInCallUI(call: ActiveCall)</ID>
@@ -102,7 +102,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showMessageOptionsMenu(msg: MessageModel)</ID>
+    <ID>LongMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
     <ID>LongMethod:MessageAdapter.kt$MessageAdapter.MessageViewHolder$fun bind(message: MessageModel)</ID>
     <ID>LongMethod:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
