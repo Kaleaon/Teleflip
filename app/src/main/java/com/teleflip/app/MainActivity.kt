@@ -54,7 +54,6 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.SearchFilterPolicy
@@ -181,6 +180,7 @@ import com.teleflip.app.ui.SessionBackupDialogs
 import com.teleflip.app.ui.ShareDeepLinkDialogs
 import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
+import com.teleflip.app.ui.SlowModeResendFlow
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StorageSettingsDialogs
@@ -210,7 +210,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.URI
-import java.util.Locale
 
 enum class Screen {
     LOGIN,
@@ -427,6 +426,21 @@ class MainActivity : AppCompatActivity() {
             currentScreen = { currentScreen },
             activeChat = { activeChat },
             tvConvSubtitle = { tvConvSubtitle },
+        )
+    }
+
+    // CODE-01 slice 46: slow-mode ticker + failed-message resend,
+    // extracted into ui/SlowModeResendFlow (providers force nothing
+    // early; banner views stay here, assigned on render).
+    private val slowModeResendFlow by lazy {
+        SlowModeResendFlow(
+            telegramManager = { telegramManager },
+            scope = { lifecycleScope },
+            currentScreen = { currentScreen },
+            activeChat = { activeChat },
+            layoutSlowModeBanner = { layoutSlowModeBanner },
+            tvSlowModeBannerText = { tvSlowModeBannerText },
+            notify = { text, error -> showToast(text, error) },
         )
     }
 
@@ -1990,7 +2004,6 @@ class MainActivity : AppCompatActivity() {
     private var tvPinnedBannerText: TextView? = null
     private var layoutSlowModeBanner: View? = null
     private var tvSlowModeBannerText: TextView? = null
-    private var slowModeTickerJob: Job? = null
 
     // Voice Recording State
     private var layoutVoiceRecording: LinearLayout? = null
@@ -3471,63 +3484,15 @@ class MainActivity : AppCompatActivity() {
         paidMediaDialogs.maybePromptPaidMediaRetry(chat)
     }
 
+    // CODE-01 slice 46: slow-mode ticker + resend live in
+    // ui/SlowModeResendFlow; these delegating stubs keep the
+    // call sites unchanged.
     private fun startSlowModeTicker(chatId: Long) {
-        slowModeTickerJob?.cancel()
-        slowModeTickerJob =
-            lifecycleScope.launch {
-                var wasVisible = false
-                var keepRunning = true
-                while (isActive && keepRunning) {
-                    if (currentScreen != Screen.CONVERSATION || activeChat?.id != chatId) {
-                        layoutSlowModeBanner?.visibility = View.GONE
-                        keepRunning = false
-                    } else {
-                        val remainingSec = telegramManager.getSlowModeRemainingSeconds(chatId)
-                        if (remainingSec > 0) {
-                            val minutes = remainingSec / 60
-                            val secs = remainingSec % 60
-                            val formattedTime = String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
-                            val bannerText = "Slow mode active: wait $formattedTime to send next message"
-
-                            tvSlowModeBannerText?.text = bannerText
-                            if (layoutSlowModeBanner?.visibility != View.VISIBLE) {
-                                layoutSlowModeBanner?.visibility = View.VISIBLE
-                                tvSlowModeBannerText?.contentDescription = bannerText
-                                layoutSlowModeBanner?.announceForAccessibility(bannerText)
-                            }
-                            wasVisible = true
-                            delay(1000L)
-                        } else {
-                            if (wasVisible || layoutSlowModeBanner?.visibility == View.VISIBLE) {
-                                layoutSlowModeBanner?.visibility = View.GONE
-                            }
-                            keepRunning = false
-                        }
-                    }
-                }
-            }
+        slowModeResendFlow.startSlowModeTicker(chatId)
     }
 
-    private var lastResendTimestamp = 0L
-
     private fun handleResendMessage(msg: MessageModel) {
-        val now = System.currentTimeMillis()
-        if (now - lastResendTimestamp < 1000L) {
-            return
-        }
-        lastResendTimestamp = now
-
-        val isOffline =
-            telegramManager.connectionState.value == "Offline" || telegramManager.connectionState.value == "Waiting for network"
-
-        if (isOffline) {
-            telegramManager.updateMessageStatus(msg.chatId, msg.id, MessageStatus.FAILED)
-            showToast("Offline: Unable to resend message", isError = true)
-            return
-        }
-
-        showToast("Retrying message delivery...")
-        telegramManager.resendMessage(msg.chatId, msg.id)
+        slowModeResendFlow.handleResendMessage(msg)
     }
 
     // CODE-01 slice 39: focused-message softkeys + center
