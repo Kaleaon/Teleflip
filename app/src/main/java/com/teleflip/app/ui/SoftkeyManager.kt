@@ -16,6 +16,10 @@ class SoftkeyManager(
         tvRight: TextView,
     ) : this(null, tvLeft, tvCenter, tvRight)
 
+    private var baseRightLabel: String = ""
+    private var rightOverrideLabel: String? = null
+    private var rightOverrideClick: (() -> Unit)? = null
+
     private var onLeftClick: (() -> Unit)? = null
     private var onCenterClick: (() -> Unit)? = null
     private var onRightClick: (() -> Unit)? = null
@@ -23,11 +27,32 @@ class SoftkeyManager(
     init {
         tvLeft.setOnClickListener { onLeftClick?.invoke() }
         tvCenter.setOnClickListener { onCenterClick?.invoke() }
-        tvRight.setOnClickListener { onRightClick?.invoke() }
+        tvRight.setOnClickListener { (rightOverrideClick ?: onRightClick)?.invoke() }
     }
 
     fun setSoftkeyBarVisible(visible: Boolean) {
         softkeyBar?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun setRightOverride(
+        label: String,
+        onClick: () -> Unit,
+    ) {
+        rightOverrideLabel = label
+        rightOverrideClick = onClick
+        applyRightSoftkey()
+    }
+
+    fun clearRightOverride() {
+        rightOverrideLabel = null
+        rightOverrideClick = null
+        applyRightSoftkey()
+    }
+
+    private fun applyRightSoftkey() {
+        val effectiveRight = rightOverrideLabel ?: baseRightLabel
+        tvRight.text = effectiveRight
+        tvRight.contentDescription = if (effectiveRight.isNotBlank()) "$effectiveRight softkey" else ""
     }
 
     fun update(
@@ -40,11 +65,11 @@ class SoftkeyManager(
     ) {
         tvLeft.text = left
         tvCenter.text = center
-        tvRight.text = right
+        baseRightLabel = right
 
         tvLeft.contentDescription = if (left.isNotBlank()) "$left softkey" else ""
         tvCenter.contentDescription = if (center.isNotBlank()) "$center softkey" else ""
-        tvRight.contentDescription = if (right.isNotBlank()) "$right softkey" else ""
+        applyRightSoftkey()
 
         this.onLeftClick = onLeft
         this.onCenterClick = onCenter
@@ -67,7 +92,7 @@ class SoftkeyManager(
 
         // Top Right Button (Soft Right)
         if (SoftkeyUtils.isSoftRightKey(keyCode)) {
-            onRightClick?.let {
+            (rightOverrideClick ?: onRightClick)?.let {
                 it.invoke()
                 return true
             }

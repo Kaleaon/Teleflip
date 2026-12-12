@@ -91,6 +91,8 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_mcp_translation.xml",
             "app/src/main/res/layout/dialog_media_picker.xml",
             "app/src/main/res/layout/dialog_option_item.xml",
+            "app/src/main/res/layout/dialog_passcode.xml",
+            "app/src/main/res/layout/dialog_passcode_reset_confirm.xml",
             "app/src/main/res/layout/dialog_search.xml",
             "app/src/main/res/layout/dialog_search_in_chat.xml",
             "app/src/main/res/layout/dialog_symbol_item.xml",
@@ -102,6 +104,8 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/layout_softkeys.xml",
             "app/src/main/res/layout/dialog_add_contact.xml",
             "app/src/main/res/layout/dialog_chat_folders.xml",
+            "app/src/main/res/layout/dialog_destructive_action.xml",
+            "app/src/main/res/layout/view_undo_banner.xml",
         )
 
     /**
@@ -267,6 +271,14 @@ class TextSizeDriftTest {
                     "@+id/btn_folder_cancel" to minPrimarySp,
                     "@+id/btn_chat_picker_done" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_destructive_action.xml" to
+                listOf(
+                    "@+id/tv_destructive_message" to minPrimarySp,
+                    "@+id/btn_destructive_cancel" to minPrimarySp,
+                    "@+id/btn_destructive_confirm" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/view_undo_banner.xml" to
+                listOf("@+id/tv_undo_banner_text" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

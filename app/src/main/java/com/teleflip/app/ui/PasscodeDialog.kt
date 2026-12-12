@@ -1,0 +1,142 @@
+package com.teleflip.app.ui
+
+import android.content.Context
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import com.teleflip.app.R
+
+class PasscodeDialog(
+    context: Context,
+    private val title: String,
+    private val subtitle: String,
+    private val confirmLabel: String = "OK",
+    private val pinLength: Int = DEFAULT_PIN_LENGTH,
+    private val validate: (String) -> String? = { null },
+    private val onConfirmed: (String) -> Unit,
+) : BaseDialog(context) {
+    private var entry: String = ""
+    private var tvDots: TextView? = null
+    private var tvError: TextView? = null
+
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.dialog_passcode)
+
+        findViewById<TextView>(R.id.tv_passcode_dialog_title)?.text = title
+        findViewById<TextView>(R.id.tv_passcode_dialog_subtitle)?.text = subtitle
+        tvDots = findViewById(R.id.tv_passcode_dialog_dots)
+        tvError = findViewById(R.id.tv_passcode_dialog_error)
+
+        bindTouchKeypad()
+        updateDots()
+
+        setupSoftkeys(
+            left = confirmLabel,
+            center = confirmLabel,
+            right = "Cancel",
+            onLeft = { attemptConfirm() },
+            onCenter = { attemptConfirm() },
+            onRight = { dismiss() },
+        )
+    }
+
+    override fun getErrorTextView(): TextView? = tvError
+
+    private fun bindTouchKeypad() {
+        val digitButtonIds =
+            listOf(
+                R.id.btn_dialog_pin_0 to "0",
+                R.id.btn_dialog_pin_1 to "1",
+                R.id.btn_dialog_pin_2 to "2",
+                R.id.btn_dialog_pin_3 to "3",
+                R.id.btn_dialog_pin_4 to "4",
+                R.id.btn_dialog_pin_5 to "5",
+                R.id.btn_dialog_pin_6 to "6",
+                R.id.btn_dialog_pin_7 to "7",
+                R.id.btn_dialog_pin_8 to "8",
+                R.id.btn_dialog_pin_9 to "9",
+            )
+        for ((buttonId, digit) in digitButtonIds) {
+            findViewById<Button>(buttonId)?.apply {
+                isFocusable = false
+                setOnClickListener { appendDigit(digit) }
+            }
+        }
+        findViewById<Button>(R.id.btn_dialog_pin_clear)?.apply {
+            isFocusable = false
+            setOnClickListener { deleteLastDigit() }
+        }
+    }
+
+    private fun appendDigit(digit: String) {
+        if (entry.length < pinLength) {
+            if (entry.isEmpty()) {
+                clearDialogError()
+            }
+            entry += digit
+            updateDots()
+        }
+    }
+
+    private fun deleteLastDigit() {
+        if (entry.isNotEmpty()) {
+            entry = entry.dropLast(1)
+            updateDots()
+        }
+    }
+
+    private fun updateDots() {
+        val dots = StringBuilder()
+        for (i in 0 until pinLength) {
+            if (i > 0) dots.append("   ")
+            dots.append(if (i < entry.length) "●" else "○")
+        }
+        tvDots?.text = dots.toString()
+        tvDots?.contentDescription = "${entry.length} of $pinLength digits entered"
+    }
+
+    private fun attemptConfirm() {
+        val error =
+            if (entry.length != pinLength) {
+                "Passcode must be exactly $pinLength digits"
+            } else {
+                validate(entry)
+            }
+        if (error != null) {
+            entry = ""
+            updateDots()
+            showDialogError(error)
+            return
+        }
+        clearDialogError()
+        val confirmedPin = entry
+        dismiss()
+        onConfirmed(confirmedPin)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+                appendDigit((event.keyCode - KeyEvent.KEYCODE_0).toString())
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DEL) {
+                deleteLastDigit()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    companion object {
+        const val DEFAULT_PIN_LENGTH = 4
+    }
+}

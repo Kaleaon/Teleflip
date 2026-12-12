@@ -56,14 +56,22 @@ class LabeledInputView
                 modeView.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
 
+        private var isEditTextInitialized = false
+        private val focusChangeListeners = mutableListOf<OnFocusChangeListener>()
+
         init {
             orientation = VERTICAL
+            descendantFocusability = FOCUS_AFTER_DESCENDANTS
+            isFocusable = true
+            isFocusableInTouchMode = true
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             LayoutInflater.from(context).inflate(R.layout.view_labeled_input, this, true)
 
             labelView = findViewById(R.id.tv_labeled_input_label)
             modeView = findViewById(R.id.tv_labeled_input_mode)
             editText = findViewById(R.id.et_labeled_input_field)
             errorView = findViewById(R.id.tv_labeled_input_error)
+            isEditTextInitialized = true
 
             if (labelView.id == View.NO_ID || labelView.id == R.id.tv_labeled_input_label) {
                 labelView.id = View.generateViewId()
@@ -73,6 +81,17 @@ class LabeledInputView
             }
 
             labelView.labelFor = editText.id
+
+            editText.nextFocusUpId = nextFocusUpId
+            editText.nextFocusDownId = nextFocusDownId
+            editText.nextFocusLeftId = nextFocusLeftId
+            editText.nextFocusRightId = nextFocusRightId
+            editText.nextFocusForwardId = nextFocusForwardId
+
+            editText.onFocusChangeListener =
+                OnFocusChangeListener { v, hasFocus ->
+                    focusChangeListeners.toList().forEach { it.onFocusChange(v, hasFocus) }
+                }
 
             if (attrs != null) {
                 val a = context.theme.obtainStyledAttributes(attrs, R.styleable.LabeledInputView, defStyleAttr, 0)
@@ -99,6 +118,41 @@ class LabeledInputView
             }
         }
 
+        override fun setNextFocusUpId(nextFocusUpId: Int) {
+            super.setNextFocusUpId(nextFocusUpId)
+            if (isEditTextInitialized) {
+                editText.nextFocusUpId = nextFocusUpId
+            }
+        }
+
+        override fun setNextFocusDownId(nextFocusDownId: Int) {
+            super.setNextFocusDownId(nextFocusDownId)
+            if (isEditTextInitialized) {
+                editText.nextFocusDownId = nextFocusDownId
+            }
+        }
+
+        override fun setNextFocusLeftId(nextFocusLeftId: Int) {
+            super.setNextFocusLeftId(nextFocusLeftId)
+            if (isEditTextInitialized) {
+                editText.nextFocusLeftId = nextFocusLeftId
+            }
+        }
+
+        override fun setNextFocusRightId(nextFocusRightId: Int) {
+            super.setNextFocusRightId(nextFocusRightId)
+            if (isEditTextInitialized) {
+                editText.nextFocusRightId = nextFocusRightId
+            }
+        }
+
+        override fun setNextFocusForwardId(nextFocusForwardId: Int) {
+            super.setNextFocusForwardId(nextFocusForwardId)
+            if (isEditTextInitialized) {
+                editText.nextFocusForwardId = nextFocusForwardId
+            }
+        }
+
         override fun requestFocus(
             direction: Int,
             previouslyFocusedRect: Rect?,
@@ -108,6 +162,16 @@ class LabeledInputView
 
         override fun hasFocus(): Boolean {
             return editText.hasFocus() || super.hasFocus()
+        }
+
+        fun addOnFocusChangeListener(listener: OnFocusChangeListener) {
+            if (!focusChangeListeners.contains(listener)) {
+                focusChangeListeners.add(listener)
+            }
+        }
+
+        fun removeOnFocusChangeListener(listener: OnFocusChangeListener) {
+            focusChangeListeners.remove(listener)
         }
 
         fun addTextChangedListener(watcher: TextWatcher) {

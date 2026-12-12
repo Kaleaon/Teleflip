@@ -54,6 +54,7 @@ import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SavedGifItem
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.model.SlowModeState
@@ -6141,6 +6142,7 @@ class TelegramManager(
         fromMessageId: Long = 0,
         limit: Int = 30,
         wholeChatHistory: Boolean = false,
+        offset: Int = 0,
     ) {
         if (fromMessageId == 0L) requestPinnedMessageSeed(chatId)
         // Forum slice 2: a chosen topic fetches its own history
@@ -6164,11 +6166,11 @@ class TelegramManager(
             }
         if (topicId != 0L) {
             tdClient?.send(
-                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, 0, limit),
+                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, offset, limit),
                 this,
             )
         } else {
-            tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, limit, false), this)
+            tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false), this)
         }
     }
 
@@ -6618,23 +6620,25 @@ class TelegramManager(
         query: String,
         offset: String = "",
         limit: Int = 20,
+        attachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
+        minDate: Int = 0,
+        maxDate: Int = 0,
         onResult: (totalCount: Int, results: List<MessageSearchResult>, nextOffset: String) -> Unit,
     ) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
+        if (!SearchFilterPolicy.canExecuteSearch(trimmed, attachmentFilter, null, minDate, maxDate)) {
             onResult(0, emptyList(), "")
             return
         }
 
         val client = tdClient
         if (client == null) {
-            val lowerQuery = trimmed.lowercase()
             val results = mutableListOf<MessageSearchResult>()
             val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
             for ((cId, msgList) in _messages.value) {
                 val chatTitle = chatTitleMap[cId] ?: "Chat #$cId"
                 for (msg in msgList) {
-                    if (msg.text.lowercase().contains(lowerQuery) || msg.mediaCaption.lowercase().contains(lowerQuery)) {
+                    if (SearchFilterPolicy.matchesOfflineMessage(msg, trimmed, attachmentFilter)) {
                         results.add(
                             MessageSearchResult(
                                 messageId = msg.id,
@@ -6643,6 +6647,7 @@ class TelegramManager(
                                 senderName = msg.senderName,
                                 text = msg.text.ifBlank { msg.mediaCaption },
                                 time = msg.time,
+                                attachmentSummary = SearchFilterPolicy.offlineAttachmentSummary(msg),
                             ),
                         )
                     }
@@ -6659,38 +6664,21 @@ class TelegramManager(
                 this.query = trimmed
                 this.offset = offset
                 this.limit = limit.coerceAtMost(50)
-                this.filter = null
+                this.filter = searchMessagesFilter(attachmentFilter)
                 this.chatTypeFilter = null
-                this.minDate = 0
-                this.maxDate = 0
+                this.minDate = minDate
+                this.maxDate = maxDate
             }
 
         client.send(req) { obj ->
             if (obj is TdApi.FoundMessages) {
                 val nextOff = obj.nextOffset
                 val total = obj.totalCount
-                val list = mutableListOf<MessageSearchResult>()
                 val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-                for (msg in obj.messages) {
-                    val cId = msg.chatId
-                    val mId = msg.id
-                    val text = extractMessageText(msg.content)
-                    val time = formatTime(msg.date.toLong() * 1000)
-                    val chatTitle = chatTitleMap[cId] ?: "Chat #$cId"
-                    val sender = getSenderDisplayName(msg)
-
-                    list.add(
-                        MessageSearchResult(
-                            messageId = mId,
-                            chatId = cId,
-                            chatTitle = chatTitle,
-                            senderName = sender,
-                            text = text,
-                            time = time,
-                            dateMillis = msg.date.toLong() * 1000,
-                        ),
-                    )
-                }
+                val list =
+                    obj.messages.map { msg ->
+                        buildTdSearchResult(msg, chatTitleMap[msg.chatId] ?: "Chat #${msg.chatId}")
+                    }
                 scope.launch(Dispatchers.Main) {
                     onResult(total, list.take(50), nextOff)
                 }
@@ -6702,10 +6690,85 @@ class TelegramManager(
         }
     }
 
+    private fun searchMessagesFilter(filter: SearchFilterPolicy.AttachmentFilter): TdApi.SearchMessagesFilter? =
+        when (filter) {
+            SearchFilterPolicy.AttachmentFilter.ALL -> null
+            SearchFilterPolicy.AttachmentFilter.MEDIA -> TdApi.SearchMessagesFilterPhotoAndVideo()
+            SearchFilterPolicy.AttachmentFilter.FILES -> TdApi.SearchMessagesFilterDocument()
+            SearchFilterPolicy.AttachmentFilter.LINKS -> TdApi.SearchMessagesFilterUrl()
+            SearchFilterPolicy.AttachmentFilter.MUSIC -> TdApi.SearchMessagesFilterAudio()
+            SearchFilterPolicy.AttachmentFilter.VOICE -> TdApi.SearchMessagesFilterVoiceNote()
+        }
+
+    private fun buildTdSearchResult(
+        msg: TdApi.Message,
+        chatTitle: String,
+    ): MessageSearchResult {
+        val dateMillis = msg.date.toLong() * 1000L
+        return MessageSearchResult(
+            messageId = msg.id,
+            chatId = msg.chatId,
+            chatTitle = chatTitle,
+            senderName = getSenderDisplayName(msg),
+            text = extractMessageText(msg.content),
+            time = formatTime(dateMillis),
+            dateMillis = dateMillis,
+            dateLabel = SearchFilterPolicy.formatCalendarDate(dateMillis),
+            attachmentSummary = searchAttachmentSummary(msg.content),
+        )
+    }
+
+    private fun searchAttachmentSummary(content: TdApi.MessageContent?): String =
+        when (content) {
+            is TdApi.MessagePhoto -> "📷 Photo"
+            is TdApi.MessageVideo -> formatTimedAttachment("📹 Video", content.video.duration)
+            is TdApi.MessageDocument -> formatDocumentAttachment(content.document)
+            is TdApi.MessageAudio -> formatAudioAttachment(content.audio)
+            is TdApi.MessageVoiceNote -> formatTimedAttachment("🎤 Voice note", content.voiceNote.duration)
+            is TdApi.MessageAnimation -> "🎞️ GIF"
+            is TdApi.MessageVideoNote -> "🎥 Video note"
+            is TdApi.MessageText -> formatTextLinkAttachment(content)
+            else -> ""
+        }
+
+    private fun formatTimedAttachment(
+        prefix: String,
+        durationSec: Int,
+    ): String {
+        val dur = SharedMediaPolicy.durationLabel(durationSec)
+        return if (dur.isEmpty()) prefix else "$prefix · $dur"
+    }
+
+    private fun formatDocumentAttachment(doc: TdApi.Document): String {
+        val size = SharedMediaPolicy.sizeLabel(doc.document.size)
+        return listOf("📄 ${doc.fileName.ifBlank { "File" }}", size)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
+
+    private fun formatAudioAttachment(audio: TdApi.Audio): String {
+        val label =
+            listOf(audio.performer, audio.title)
+                .filter { it.isNotBlank() }
+                .joinToString(" — ")
+                .ifBlank { audio.fileName }
+                .ifBlank { "Audio" }
+        return formatTimedAttachment("🎵 $label", audio.duration)
+    }
+
+    private fun formatTextLinkAttachment(content: TdApi.MessageText): String {
+        val url = content.linkPreview?.url?.takeIf { it.isNotBlank() }
+        return when {
+            url != null -> "🔗 $url"
+            SearchFilterPolicy.containsLink(content.text.text) -> "🔗 Link"
+            else -> ""
+        }
+    }
+
     /**
      * Jump-to-date (parity queue B7): resolve the message TDLib
-     * places at [dateEpochSec] in [chatId], merge it and a page of
-     * history ending at it into the message flow, and report its
+     * places at [dateEpochSec] in [chatId], merge it and a bounded
+     * surrounding history window into the message flow, and report its
      * id so the conversation can scroll to it. The merge is by id
      * (handleMessagesList), so the old page slots into the loaded
      * list sorted; the gap between it and recent history fills in
@@ -6725,7 +6788,7 @@ class TelegramManager(
         client.send(TdApi.GetChatMessageByDate(chatId, dateEpochSec)) { obj ->
             if (obj is TdApi.Message) {
                 handleMessagesList(arrayOf(obj))
-                loadMessages(chatId, fromMessageId = obj.id, limit = 30)
+                loadMessages(chatId, fromMessageId = obj.id, limit = 30, wholeChatHistory = true, offset = -15)
                 scope.launch(Dispatchers.Main) { onResult(obj.id) }
             } else {
                 scope.launch(Dispatchers.Main) { onResult(null) }
@@ -6748,6 +6811,18 @@ class TelegramManager(
         tdClient?.send(TdApi.CloseChat(chatId), this)
     }
 
+    data class ChatMessageSearchParams(
+        val chatId: Long,
+        val query: String = "",
+        val attachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
+        val senderUserId: Long? = null,
+        val senderNameFilter: String? = null,
+        val minDate: Int = 0,
+        val maxDate: Int = 0,
+        val fromMessageId: Long = 0L,
+        val limit: Int = 20,
+    )
+
     // =========================================================================
     // In-Chat Message Search
     // =========================================================================
@@ -6756,21 +6831,43 @@ class TelegramManager(
         query: String,
         onResult: (List<MessageSearchResult>) -> Unit,
     ) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            onResult(emptyList())
+        searchChatMessagesFiltered(
+            ChatMessageSearchParams(chatId = chatId, query = query, limit = 50),
+        ) { _, results, _ ->
+            onResult(results)
+        }
+    }
+
+    fun searchChatMessagesFiltered(
+        params: ChatMessageSearchParams,
+        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+    ) {
+        val trimmed = params.query.trim()
+        if (!SearchFilterPolicy.canExecuteSearch(
+                trimmed,
+                params.attachmentFilter,
+                params.senderUserId,
+                params.minDate,
+                params.maxDate,
+            )
+        ) {
+            onResult(0, emptyList(), 0L)
             return
         }
 
         val client = tdClient
         if (client == null) {
-            val lower = trimmed.lowercase()
-            val localMsgs = _messages.value[chatId].orEmpty()
+            val localMsgs = _messages.value[params.chatId].orEmpty()
             val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-            val chatTitle = chatTitleMap[chatId] ?: "Chat"
+            val chatTitle = chatTitleMap[params.chatId] ?: "Chat"
             val matches =
                 localMsgs.filter {
-                    it.text.lowercase().contains(lower) || it.mediaCaption.lowercase().contains(lower)
+                    SearchFilterPolicy.matchesOfflineMessage(
+                        it,
+                        trimmed,
+                        params.attachmentFilter,
+                        params.senderNameFilter,
+                    )
                 }.map {
                     MessageSearchResult(
                         messageId = it.id,
@@ -6779,49 +6876,63 @@ class TelegramManager(
                         senderName = it.senderName,
                         text = it.text.ifBlank { it.mediaCaption },
                         time = it.time,
+                        attachmentSummary = SearchFilterPolicy.offlineAttachmentSummary(it),
                     )
-                }
-            onResult(matches)
+                }.take(params.limit.coerceAtMost(50))
+            onResult(matches.size, matches, 0L)
             return
         }
 
+        if (params.maxDate > 0 && params.fromMessageId == 0L) {
+            client.send(TdApi.GetChatMessageByDate(params.chatId, params.maxDate)) { anchorObj ->
+                val anchorId = (anchorObj as? TdApi.Message)?.id ?: 0L
+                sendTdChatMessageSearch(client, params.copy(fromMessageId = anchorId), trimmed, onResult)
+            }
+        } else {
+            sendTdChatMessageSearch(client, params, trimmed, onResult)
+        }
+    }
+
+    private fun sendTdChatMessageSearch(
+        client: Client,
+        params: ChatMessageSearchParams,
+        trimmed: String,
+        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+    ) {
         val req =
             TdApi.SearchChatMessages().apply {
-                this.chatId = chatId
+                this.chatId = params.chatId
                 this.query = trimmed
-                this.fromMessageId = 0L
+                this.senderId = params.senderUserId?.let { TdApi.MessageSenderUser(it) }
+                this.fromMessageId = params.fromMessageId
                 this.offset = 0
-                this.limit = 50
-                this.filter = null
+                this.limit = params.limit.coerceAtMost(50)
+                this.filter = searchMessagesFilter(params.attachmentFilter)
             }
 
         client.send(req) { obj ->
             if (obj is TdApi.FoundChatMessages) {
-                val list = mutableListOf<MessageSearchResult>()
                 val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-                val chatTitle = chatTitleMap[chatId] ?: "Chat"
-                for (msg in obj.messages) {
-                    val text = extractMessageText(msg.content)
-                    val time = formatTime(msg.date.toLong() * 1000)
-                    val sender = getSenderDisplayName(msg)
-                    list.add(
-                        MessageSearchResult(
-                            messageId = msg.id,
-                            chatId = chatId,
-                            chatTitle = chatTitle,
-                            senderName = sender,
-                            text = text,
-                            time = time,
-                            dateMillis = msg.date.toLong() * 1000,
-                        ),
-                    )
-                }
+                val chatTitle = chatTitleMap[params.chatId] ?: "Chat"
+                val bounded =
+                    obj.messages.filter { msg ->
+                        (params.minDate <= 0 || msg.date >= params.minDate) &&
+                            (params.maxDate <= 0 || msg.date <= params.maxDate)
+                    }
+                val list = bounded.map { msg -> buildTdSearchResult(msg, chatTitle) }
+                val oldestDate = obj.messages.lastOrNull()?.date ?: 0
+                val nextCursor =
+                    if (params.minDate > 0 && oldestDate in 1 until params.minDate) {
+                        0L
+                    } else {
+                        obj.nextFromMessageId
+                    }
                 scope.launch(Dispatchers.Main) {
-                    onResult(list)
+                    onResult(obj.totalCount, list, nextCursor)
                 }
             } else {
                 scope.launch(Dispatchers.Main) {
-                    onResult(emptyList())
+                    onResult(0, emptyList(), 0L)
                 }
             }
         }
@@ -6955,7 +7066,7 @@ class TelegramManager(
         client.send(TdApi.GetMessage(chatId, messageId)) { obj ->
             if (obj is TdApi.Message) {
                 handleMessagesList(arrayOf(obj))
-                loadMessages(chatId, fromMessageId = obj.id, limit = 30)
+                loadMessages(chatId, fromMessageId = obj.id, limit = 30, wholeChatHistory = true, offset = -15)
                 scope.launch(Dispatchers.Main) { onResult(true) }
             } else {
                 scope.launch(Dispatchers.Main) { onResult(false) }
@@ -6964,11 +7075,12 @@ class TelegramManager(
     }
 
     // =========================================================================
-    // Chat History Management (Clear History)
+    // Chat History Management (Clear History & Delete Chat)
     // =========================================================================
     fun deleteChatHistory(
         chatId: Long,
-        revoke: Boolean = true,
+        revoke: Boolean = false,
+        removeFromChatList: Boolean = false,
         onComplete: (() -> Unit)? = null,
     ) {
         scope.launch {
@@ -6976,15 +7088,69 @@ class TelegramManager(
                 sendQuery(
                     TdApi.DeleteChatHistory().apply {
                         this.chatId = chatId
-                        this.removeFromChatList = false
+                        this.removeFromChatList = removeFromChatList
                         this.revoke = revoke
                     },
                 )
-                _messages.update { it + (chatId to emptyList()) }
+                purgeChatLocalState(chatId, removeFromChatList = removeFromChatList)
                 withContext(Dispatchers.Main) { onComplete?.invoke() }
             } catch (e: Exception) {
                 reportOperationError(e.message ?: "Could not clear chat history")
             }
+        }
+    }
+
+    fun deleteChat(
+        chatId: Long,
+        chatType: ChatType,
+        isSecretChat: Boolean = false,
+        secretChatId: Int = 0,
+        revoke: Boolean = false,
+        deleteForAllMembers: Boolean = false,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                when {
+                    isSecretChat && secretChatId != 0 -> {
+                        sendQuery(TdApi.CloseSecretChat(secretChatId))
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, false))
+                    }
+                    chatType == ChatType.GROUP || chatType == ChatType.CHANNEL -> {
+                        if (deleteForAllMembers) {
+                            sendQuery(TdApi.DeleteChat(chatId))
+                        } else {
+                            sendQuery(TdApi.LeaveChat(chatId))
+                        }
+                    }
+                    else -> {
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, revoke))
+                    }
+                }
+                purgeChatLocalState(chatId, removeFromChatList = true)
+                withContext(Dispatchers.Main) { onComplete?.invoke() }
+            } catch (e: Exception) {
+                reportOperationError(e.message ?: "Could not delete chat")
+            }
+        }
+    }
+
+    private fun purgeChatLocalState(
+        chatId: Long,
+        removeFromChatList: Boolean,
+    ) {
+        activeChatCacheStore().deleteChat(chatId)
+        if (removeFromChatList) {
+            synchronized(chatMap) {
+                chatMap.remove(chatId)
+            }
+            synchronized(pendingChats) {
+                pendingChats.remove(chatId)
+            }
+            _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
+            _messages.update { it - chatId }
+        } else {
+            _messages.update { it + (chatId to emptyList()) }
         }
     }
 
@@ -9648,6 +9814,8 @@ class TelegramManager(
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
+                canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
+                canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
             )
 
         synchronized(pendingChats) {
@@ -10658,6 +10826,98 @@ class TelegramManager(
                 is TdApi.Chat -> onResult(cacheCreatedChat(result), null)
                 is TdApi.Error -> onResult(null, result.message.ifBlank { "Could not open @$PREMIUM_BOT_USERNAME" })
                 else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
+            }
+        }
+    }
+
+    data class SubscriptionInviteQuote(
+        val token: String,
+        val inviteLink: String,
+        val stars: Long,
+        val periodSeconds: Int,
+        val formId: Long,
+        val createdAt: Long,
+    )
+
+    private val subscriptionInviteQuotes = java.util.concurrent.ConcurrentHashMap<String, SubscriptionInviteQuote>()
+
+    internal var subscriptionQuoteClock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    fun quoteSubscriptionInvite(
+        inviteLink: String,
+        callback: (SubscriptionInviteQuote?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        val normalizedLink = inviteLink.trim()
+        if (normalizedLink.isEmpty()) {
+            callback(null, "Invalid invite link")
+            return
+        }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(normalizedLink))
+        client.send(TdApi.GetPaymentForm(invoice, null)) { result ->
+            val form = result as? TdApi.PaymentForm
+            val starSubscription = form?.type as? TdApi.PaymentFormTypeStarSubscription
+            val starPayment = form?.type as? TdApi.PaymentFormTypeStars
+            val stars = starSubscription?.pricing?.starCount ?: starPayment?.starCount
+            val period =
+                starSubscription?.pricing?.period?.takeIf { it > 0 }
+                    ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
+            if (form != null && stars != null && stars > 0) {
+                val now = subscriptionQuoteClock()
+                val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+                subscriptionInviteQuotes.entries.removeAll { now - it.value.createdAt > expiry }
+                val quote =
+                    SubscriptionInviteQuote(
+                        token = java.util.UUID.randomUUID().toString(),
+                        inviteLink = normalizedLink,
+                        stars = stars,
+                        periodSeconds = period,
+                        formId = form.id,
+                        createdAt = now,
+                    )
+                subscriptionInviteQuotes[quote.token] = quote
+                callback(quote, null)
+            } else {
+                callback(
+                    null,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(
+                        (result as? TdApi.Error)?.message
+                            ?: "This invite has no supported Stars subscription payment form",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun purchaseSubscriptionInvite(
+        quote: SubscriptionInviteQuote,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(false, "TDLib is not initialized")
+                return
+            }
+        val now = subscriptionQuoteClock()
+        val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+        if (!subscriptionInviteQuotes.remove(quote.token, quote) || now - quote.createdAt > expiry) {
+            callback(false, "Payment confirmation expired. Please check the price again.")
+            return
+        }
+        subscriptionInviteQuotes.entries.removeAll { it.value.inviteLink == quote.inviteLink }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(quote.inviteLink))
+        client.send(TdApi.SendPaymentForm(invoice, quote.formId, "", "", null, 0L)) { result ->
+            if (result is TdApi.PaymentResult && result.success) {
+                callback(true, null)
+            } else {
+                callback(
+                    false,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError((result as? TdApi.Error)?.message),
+                )
             }
         }
     }
