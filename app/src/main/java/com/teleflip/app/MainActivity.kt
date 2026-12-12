@@ -127,8 +127,8 @@ import com.teleflip.app.ui.GroupAdminHost
 import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
-import com.teleflip.app.ui.InCallStateHost
 import com.teleflip.app.ui.InCallScreen
+import com.teleflip.app.ui.InCallStateHost
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
@@ -151,7 +151,6 @@ import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
-import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.PickerResultHandlers
 import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.ProxySettingsDialog
@@ -174,6 +173,9 @@ import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
+import com.teleflip.app.ui.UndoFlow
+import com.teleflip.app.ui.UndoHost
+import com.teleflip.app.ui.UndoViews
 import com.teleflip.app.ui.UpdateDialog
 import com.teleflip.app.ui.VideoNoteRecordDialog
 import com.teleflip.app.ui.VoiceModelSettings
@@ -230,16 +232,41 @@ class MainActivity : AppCompatActivity() {
         }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
     }
 
-    @VisibleForTesting
-    internal val pendingUndoController: PendingActionUndoController by lazy {
-        PendingActionUndoController(
-            scope = lifecycleScope,
-            onCommit = { action -> executePendingUndoCommit(action) },
-            onUndo = { action -> handlePendingUndoCancel(action) },
+    // CODE-01 slice 25: pending-action undo (archive-with-undo,
+    // commit/cancel, banner + softkey, focus restore) lives in
+    // ui/UndoFlow; the controller is reached through the delegating
+    // property below so existing call sites are unchanged.
+    private val undoFlow by lazy {
+        UndoFlow(
+            activity = this,
+            telegramManager = telegramManager,
+            softkeyManager = { softkeyManager },
+            scope = { lifecycleScope },
+            host =
+                object : UndoHost {
+                    override fun currentScreen(): Screen = this@MainActivity.currentScreen
+
+                    override fun activeDialogCount(): Int = this@MainActivity.activeDialogCount
+
+                    override fun showToast(msg: String) = this@MainActivity.showToast(msg)
+
+                    override fun refreshVisibleChats() = this@MainActivity.refreshVisibleChats()
+
+                    override fun refreshVisibleConversationMessages(chatId: Long) = this@MainActivity.refreshVisibleConversationMessages(chatId)
+                },
+            views =
+                UndoViews(
+                    rvChats = { rvChats },
+                    rvMessages = { rvMessages },
+                    etComposeInput = { etComposeInput },
+                    mainContainer = { mainContainer },
+                ),
         )
     }
 
-    private var lastAnnouncedUndoAction: PendingUndoAction? = null
+    @VisibleForTesting
+    internal val pendingUndoController: PendingActionUndoController
+        get() = undoFlow.controller
 
     // CODE-01 slice 1: storage / media settings dialogs, extracted from
     // this class into ui/StorageSettingsDialogs (same lazy-holder pattern
@@ -930,7 +957,7 @@ class MainActivity : AppCompatActivity() {
                     chat =
                         object : ChatListChatHost {
                             override fun archiveOrUnarchive(chat: ChatModel) {
-                                archiveOrUnarchiveChatWithUndo(chat)
+                                undoFlow.archiveOrUnarchiveChatWithUndo(chat)
                             }
 
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
@@ -1955,19 +1982,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        lifecycleScope.launch {
-            pendingUndoController.state.collectLatest { state ->
-                updateUndoBannerAndSoftkey(state)
-                if (state != null && state.action != lastAnnouncedUndoAction) {
-                    lastAnnouncedUndoAction = state.action
-                    val announceTarget = findViewById<View>(R.id.layout_undo_banner) ?: mainContainer
-                    announceTarget.announceForAccessibility(state.initialAnnouncement)
-                } else if (state == null && lastAnnouncedUndoAction != null) {
-                    lastAnnouncedUndoAction = null
-                    restoreFocusAfterUndoIfNeeded()
-                }
-            }
-        }
+        undoFlow.startCollecting()
 
         lifecycleScope.launch {
             telegramManager.chats.collectLatest { chats ->
@@ -2644,7 +2659,7 @@ class MainActivity : AppCompatActivity() {
         activeDialogCount++
         softkeyManager.setSoftkeyBarVisible(false)
         updateActiveCallOverlay()
-        updateUndoBannerAndSoftkey()
+        undoFlow.updateUndoBannerAndSoftkey()
     }
 
     fun onDialogDismissed() {
@@ -2671,7 +2686,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         updateActiveCallOverlay()
-        updateUndoBannerAndSoftkey()
+        undoFlow.updateUndoBannerAndSoftkey()
     }
 
     private fun getFocusedOrTopChat(): ChatModel? {
@@ -4241,95 +4256,6 @@ class MainActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun archiveOrUnarchiveChatWithUndo(chat: ChatModel) {
-        val wasArchived = chat.isArchived
-        val wasPinned = chat.isPinned
-        telegramManager.toggleChatArchived(chat.id, wasArchived) { isNowArchived ->
-            if (!wasArchived && isNowArchived) {
-                pendingUndoController.schedule(
-                    PendingUndoAction.ArchiveChat(
-                        chatId = chat.id,
-                        chatTitle = chat.title,
-                        wasPinned = wasPinned,
-                    ),
-                )
-            } else if (wasArchived && !isNowArchived) {
-                showToast("Unarchived ${chat.title}")
-            }
-        }
-    }
-
-    private fun executePendingUndoCommit(action: PendingUndoAction) {
-        when (action) {
-            is PendingUndoAction.DeleteChat -> {
-                telegramManager.deleteChat(
-                    chatId = action.chatId,
-                    chatType = action.chatType,
-                    isSecretChat = action.isSecretChat,
-                    secretChatId = action.secretChatId,
-                    revoke = action.revoke,
-                    deleteForAllMembers = action.deleteForAllMembers,
-                )
-            }
-            is PendingUndoAction.ClearHistory -> {
-                telegramManager.deleteChatHistory(
-                    chatId = action.chatId,
-                    revoke = action.revoke,
-                    removeFromChatList = false,
-                )
-            }
-            is PendingUndoAction.ArchiveChat -> {
-                // Already archived when scheduled; countdown expiry confirms archive.
-            }
-        }
-    }
-
-    private fun handlePendingUndoCancel(action: PendingUndoAction) {
-        when (action) {
-            is PendingUndoAction.DeleteChat -> {
-                refreshVisibleChats()
-                showToast("Deletion of ${action.chatTitle} cancelled")
-            }
-            is PendingUndoAction.ClearHistory -> {
-                refreshVisibleConversationMessages(action.chatId)
-                showToast("History clearing for ${action.chatTitle} cancelled")
-            }
-            is PendingUndoAction.ArchiveChat -> {
-                telegramManager.toggleChatArchived(action.chatId, currentArchived = true) { isStillArchived ->
-                    if (!isStillArchived) {
-                        showToast("Unarchived ${action.chatTitle}")
-                    }
-                }
-            }
-        }
-        restoreFocusAfterUndoIfNeeded()
-    }
-
-    private fun updateUndoBannerAndSoftkey(state: PendingUndoState? = pendingUndoController.state.value) {
-        val banner = findViewById<View>(R.id.layout_undo_banner)
-        val tvText = findViewById<TextView>(R.id.tv_undo_banner_text)
-        val shouldShow =
-            state != null &&
-                activeDialogCount <= 0 &&
-                currentScreen != Screen.PASSCODE_LOCK &&
-                currentScreen != Screen.LOGIN
-
-        if (shouldShow && state != null) {
-            banner?.visibility = View.VISIBLE
-            tvText?.text = state.bannerText
-            banner?.contentDescription = state.initialAnnouncement
-            banner?.setOnClickListener { pendingUndoController.undo() }
-            softkeyManager.setRightOverride(state.undoSoftkeyLabel) {
-                pendingUndoController.undo()
-            }
-        } else {
-            banner?.visibility = View.GONE
-            if (state == null) {
-                softkeyManager.clearRightOverride()
-            }
-        }
-    }
-
     private fun refreshVisibleChats() {
         if (currentScreen != Screen.CHAT_LIST) return
         val filtered = filterChatsForCurrentTab(telegramManager.chats.value)
@@ -4354,15 +4280,6 @@ class MainActivity : AppCompatActivity() {
                 rawList
             }
         messageAdapter?.submitList(list)
-    }
-
-    private fun restoreFocusAfterUndoIfNeeded() {
-        if (activeDialogCount > 0 || currentFocus != null) return
-        when (currentScreen) {
-            Screen.CHAT_LIST -> rvChats?.requestFocus()
-            Screen.CONVERSATION -> (etComposeInput ?: rvMessages)?.requestFocus()
-            else -> mainContainer.requestFocus()
-        }
     }
 
     private fun performLogout() {
@@ -4796,7 +4713,7 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_chat_archive, R.id.action_chat_unarchive -> {
-                archiveOrUnarchiveChatWithUndo(chat)
+                undoFlow.archiveOrUnarchiveChatWithUndo(chat)
                 true
             }
             else -> false

@@ -1,0 +1,181 @@
+package com.teleflip.app.ui
+
+import android.view.View
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/** Host seams back into `MainActivity` for [UndoFlow]. */
+interface UndoHost {
+    fun currentScreen(): Screen
+
+    fun activeDialogCount(): Int
+
+    fun showToast(msg: String)
+
+    fun refreshVisibleChats()
+
+    fun refreshVisibleConversationMessages(chatId: Long)
+}
+
+/**
+ * Live views for [UndoFlow]; getters because `MainActivity` rebinds
+ * them on every screen render.
+ */
+class UndoViews(
+    val rvChats: () -> View?,
+    val rvMessages: () -> View?,
+    val etComposeInput: () -> View?,
+    val mainContainer: () -> View,
+)
+
+/**
+ * Pending-action undo: archive-with-undo scheduling, commit/cancel
+ * execution for delete-chat / clear-history / archive, the undo
+ * banner + softkey override, accessibility announcement, and focus
+ * restore after the banner clears. Extracted verbatim from
+ * `MainActivity` (CODE-01 slice 25); the controller and the
+ * last-announced stamp live here, `MainActivity` reaches the
+ * controller through its delegating `pendingUndoController`
+ * property and starts the state collector via [startCollecting].
+ * The softkey manager and scope arrive as lambdas because both are
+ * only ready after `onCreate` wiring.
+ */
+class UndoFlow(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val softkeyManager: () -> SoftkeyManager,
+    private val scope: () -> CoroutineScope,
+    private val host: UndoHost,
+    private val views: UndoViews,
+) {
+    val controller: PendingActionUndoController by lazy {
+        PendingActionUndoController(
+            scope = scope(),
+            onCommit = { action -> executePendingUndoCommit(action) },
+            onUndo = { action -> handlePendingUndoCancel(action) },
+        )
+    }
+
+    private var lastAnnouncedUndoAction: PendingUndoAction? = null
+
+    fun startCollecting() {
+        scope().launch {
+            controller.state.collectLatest { state ->
+                updateUndoBannerAndSoftkey(state)
+                if (state != null && state.action != lastAnnouncedUndoAction) {
+                    lastAnnouncedUndoAction = state.action
+                    val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
+                    announceTarget.announceForAccessibility(state.initialAnnouncement)
+                } else if (state == null && lastAnnouncedUndoAction != null) {
+                    lastAnnouncedUndoAction = null
+                    restoreFocusAfterUndoIfNeeded()
+                }
+            }
+        }
+    }
+
+    fun archiveOrUnarchiveChatWithUndo(chat: ChatModel) {
+        val wasArchived = chat.isArchived
+        val wasPinned = chat.isPinned
+        telegramManager.toggleChatArchived(chat.id, wasArchived) { isNowArchived ->
+            if (!wasArchived && isNowArchived) {
+                controller.schedule(
+                    PendingUndoAction.ArchiveChat(
+                        chatId = chat.id,
+                        chatTitle = chat.title,
+                        wasPinned = wasPinned,
+                    ),
+                )
+            } else if (wasArchived && !isNowArchived) {
+                host.showToast("Unarchived ${chat.title}")
+            }
+        }
+    }
+
+    private fun executePendingUndoCommit(action: PendingUndoAction) {
+        when (action) {
+            is PendingUndoAction.DeleteChat -> {
+                telegramManager.deleteChat(
+                    chatId = action.chatId,
+                    chatType = action.chatType,
+                    isSecretChat = action.isSecretChat,
+                    secretChatId = action.secretChatId,
+                    revoke = action.revoke,
+                    deleteForAllMembers = action.deleteForAllMembers,
+                )
+            }
+            is PendingUndoAction.ClearHistory -> {
+                telegramManager.deleteChatHistory(
+                    chatId = action.chatId,
+                    revoke = action.revoke,
+                    removeFromChatList = false,
+                )
+            }
+            is PendingUndoAction.ArchiveChat -> {
+                // Already archived when scheduled; countdown expiry confirms archive.
+            }
+        }
+    }
+
+    private fun handlePendingUndoCancel(action: PendingUndoAction) {
+        when (action) {
+            is PendingUndoAction.DeleteChat -> {
+                host.refreshVisibleChats()
+                host.showToast("Deletion of ${action.chatTitle} cancelled")
+            }
+            is PendingUndoAction.ClearHistory -> {
+                host.refreshVisibleConversationMessages(action.chatId)
+                host.showToast("History clearing for ${action.chatTitle} cancelled")
+            }
+            is PendingUndoAction.ArchiveChat -> {
+                telegramManager.toggleChatArchived(action.chatId, currentArchived = true) { isStillArchived ->
+                    if (!isStillArchived) {
+                        host.showToast("Unarchived ${action.chatTitle}")
+                    }
+                }
+            }
+        }
+        restoreFocusAfterUndoIfNeeded()
+    }
+
+    fun updateUndoBannerAndSoftkey(state: PendingUndoState? = controller.state.value) {
+        val banner = activity.findViewById<View>(R.id.layout_undo_banner)
+        val tvText = activity.findViewById<TextView>(R.id.tv_undo_banner_text)
+        val shouldShow =
+            state != null &&
+                host.activeDialogCount() <= 0 &&
+                host.currentScreen() != Screen.PASSCODE_LOCK &&
+                host.currentScreen() != Screen.LOGIN
+
+        if (shouldShow && state != null) {
+            banner?.visibility = View.VISIBLE
+            tvText?.text = state.bannerText
+            banner?.contentDescription = state.initialAnnouncement
+            banner?.setOnClickListener { controller.undo() }
+            softkeyManager().setRightOverride(state.undoSoftkeyLabel) {
+                controller.undo()
+            }
+        } else {
+            banner?.visibility = View.GONE
+            if (state == null) {
+                softkeyManager().clearRightOverride()
+            }
+        }
+    }
+
+    private fun restoreFocusAfterUndoIfNeeded() {
+        if (host.activeDialogCount() > 0 || activity.currentFocus != null) return
+        when (host.currentScreen()) {
+            Screen.CHAT_LIST -> views.rvChats()?.requestFocus()
+            Screen.CONVERSATION -> (views.etComposeInput() ?: views.rvMessages())?.requestFocus()
+            else -> views.mainContainer().requestFocus()
+        }
+    }
+}
