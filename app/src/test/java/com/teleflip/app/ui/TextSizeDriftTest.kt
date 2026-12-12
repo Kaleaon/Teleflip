@@ -103,6 +103,8 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
             "app/src/main/res/layout/dialog_add_contact.xml",
+            "app/src/main/res/layout/dialog_destructive_action.xml",
+            "app/src/main/res/layout/view_undo_banner.xml",
         )
 
     /**
@@ -249,6 +251,14 @@ class TextSizeDriftTest {
                     "@+id/btn_contact_save" to minPrimarySp,
                     "@+id/btn_contact_cancel" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_destructive_action.xml" to
+                listOf(
+                    "@+id/tv_destructive_message" to minPrimarySp,
+                    "@+id/btn_destructive_cancel" to minPrimarySp,
+                    "@+id/btn_destructive_confirm" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/view_undo_banner.xml" to
+                listOf("@+id/tv_undo_banner_text" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

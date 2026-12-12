@@ -24,6 +24,11 @@ interface ChatHistoryHost {
     fun focusSearchResult(messageId: Long): Boolean
 
     fun refreshImportedMessages(chatId: Long)
+
+    fun scheduleClearChatHistory(
+        chat: ChatModel,
+        revoke: Boolean,
+    )
 }
 
 /**
@@ -141,17 +146,14 @@ class ChatHistoryDialogs(
 
     fun showClearChatHistoryDialog(chat: ChatModel) {
         commitInputEngines()
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("Clear Chat History?")
-            .setMessage("Are you sure you want to delete all messages in \"${chat.title}\"? This action cannot be undone.")
-            .setPositiveButton("Clear History") { dialog, _ ->
-                dialog.dismiss()
-                telegramManager.deleteChatHistory(chat.id, revoke = true) {
-                    notify("Chat history cleared", false)
-                }
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
+        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.CLEAR_HISTORY)
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = { scope ->
+                host.scheduleClearChatHistory(chat, scope.revoke)
+            },
+        ).show()
     }
 
     fun showImportCloudHistoryDialog(chat: ChatModel) {

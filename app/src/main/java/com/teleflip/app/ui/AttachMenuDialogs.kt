@@ -83,6 +83,8 @@ interface AttachHistoryHost {
 
     fun sendFormattedDraft(chat: ChatModel)
 
+    fun showDeleteChat(chat: ChatModel)
+
     fun showReportChat(chat: ChatModel)
 }
 
@@ -338,9 +340,11 @@ class AttachMenuDialogs(
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(MenuOption(options.size + 1, "Join group / channel") { menus.featureMenus.join(chat) })
         }
-        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
-            options.add(MenuOption(options.size + 1, "Leave group / channel") { menus.featureMenus.leave(chat) })
-        }
+        options.add(
+            MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(chat)) {
+                historyHost.showDeleteChat(chat)
+            },
+        )
         if (!chat.isSecretChat) {
             options.add(
                 MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {

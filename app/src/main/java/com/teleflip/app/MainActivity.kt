@@ -128,6 +128,7 @@ import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
+import com.teleflip.app.ui.ChatDeletionPolicy
 import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
@@ -136,6 +137,8 @@ import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
+import com.teleflip.app.ui.DeletionActionType
+import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FontSizeApplier
@@ -164,6 +167,9 @@ import com.teleflip.app.ui.NewChatDialog
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
+import com.teleflip.app.ui.PendingActionUndoController
+import com.teleflip.app.ui.PendingUndoAction
+import com.teleflip.app.ui.PendingUndoState
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SendOptionsDialogs
@@ -236,6 +242,17 @@ class MainActivity : AppCompatActivity() {
             }?.let { sendLocationFlow(it) }
         }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
     }
+
+    @VisibleForTesting
+    internal val pendingUndoController: PendingActionUndoController by lazy {
+        PendingActionUndoController(
+            scope = lifecycleScope,
+            onCommit = { action -> executePendingUndoCommit(action) },
+            onUndo = { action -> handlePendingUndoCancel(action) },
+        )
+    }
+
+    private var lastAnnouncedUndoAction: PendingUndoAction? = null
 
     // CODE-01 slice 1: storage / media settings dialogs, extracted from
     // this class into ui/StorageSettingsDialogs (same lazy-holder pattern
@@ -506,6 +523,8 @@ class MainActivity : AppCompatActivity() {
 
                     override fun sendFormattedDraft(chat: ChatModel) = this@MainActivity.sendFormattedDraft(chat)
 
+                    override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
+
                     override fun showReportChat(chat: ChatModel) {
                         reportStatsDialogs.showReportChatMenu(chat, longArrayOf())
                     }
@@ -557,6 +576,20 @@ class MainActivity : AppCompatActivity() {
                         if (updated.isNotEmpty()) {
                             rvMessages?.scrollToPosition(updated.size - 1)
                         }
+                    }
+
+                    override fun scheduleClearChatHistory(
+                        chat: ChatModel,
+                        revoke: Boolean,
+                    ) {
+                        pendingUndoController.schedule(
+                            PendingUndoAction.ClearHistory(
+                                chatId = chat.id,
+                                chatTitle = chat.title,
+                                revoke = revoke,
+                            ),
+                        )
+                        refreshVisibleConversationMessages(chat.id)
                     }
                 },
         )
@@ -1734,6 +1767,7 @@ class MainActivity : AppCompatActivity() {
         deviceStt?.shutdown()
         deviceStt = null
         cleanupInCallAudio()
+        pendingUndoController.commitPendingImmediately()
         if (isFinishing && !telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
             // Crash-report port (P-06, spec §5.4): this is a clean
             // exit — the activity is finishing and nothing (no
@@ -1903,6 +1937,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
+            pendingUndoController.state.collectLatest { state ->
+                updateUndoBannerAndSoftkey(state)
+                if (state != null && state.action != lastAnnouncedUndoAction) {
+                    lastAnnouncedUndoAction = state.action
+                    val announceTarget = findViewById<View>(R.id.layout_undo_banner) ?: mainContainer
+                    announceTarget.announceForAccessibility(state.initialAnnouncement)
+                } else if (state == null && lastAnnouncedUndoAction != null) {
+                    lastAnnouncedUndoAction = null
+                    restoreFocusAfterUndoIfNeeded()
+                }
+            }
+        }
+
+        lifecycleScope.launch {
             telegramManager.chats.collectLatest { chats ->
                 if (currentScreen == Screen.CONVERSATION && activeChat != null) {
                     val updatedActive = chats.find { it.id == activeChat?.id }
@@ -1988,7 +2036,12 @@ class MainActivity : AppCompatActivity() {
             telegramManager.messages.collectLatest { map ->
                 activeChat?.let { chat ->
                     if (currentScreen == Screen.CONVERSATION) {
-                        val rawList = map[chat.id] ?: emptyList()
+                        val rawList =
+                            if (pendingUndoController.isHistoryHidden(chat.id)) {
+                                emptyList()
+                            } else {
+                                map[chat.id] ?: emptyList()
+                            }
                         val list =
                             if (chat.isForum && chat.activeTopicId != 0L) {
                                 rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
@@ -2261,26 +2314,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun filterChatsForCurrentTab(allChats: List<ChatModel>): List<ChatModel> {
+        val visibleChats = allChats.filterNot { pendingUndoController.isChatHidden(it.id) }
         return when {
-            isArchivedTabSelected -> allChats.filter { it.isArchived }
+            isArchivedTabSelected -> visibleChats.filter { it.isArchived }
             isFoldersTabSelected -> {
                 val targetFolder = activeFolderFilter
                 if (!targetFolder.isNullOrBlank()) {
                     val folderModel = telegramManager.chatFolders.value.find { it.title.equals(targetFolder, ignoreCase = true) }
                     if (folderModel != null && folderModel.includedChatIds.isNotEmpty()) {
-                        allChats.filter {
+                        visibleChats.filter {
                             !it.isArchived &&
                                 (folderModel.includedChatIds.contains(it.id) || it.folderName.equals(targetFolder, ignoreCase = true))
                         }
                     } else {
-                        allChats.filter { !it.isArchived && it.folderName.equals(targetFolder, ignoreCase = true) }
+                        visibleChats.filter { !it.isArchived && it.folderName.equals(targetFolder, ignoreCase = true) }
                     }
                 } else {
-                    allChats.filter { !it.isArchived && it.folderName.isNotBlank() }
+                    visibleChats.filter { !it.isArchived && it.folderName.isNotBlank() }
                 }
             }
-            currentChatTypeFilter != null -> allChats.filter { !it.isArchived && it.chatType == currentChatTypeFilter }
-            else -> allChats.filter { !it.isArchived }
+            currentChatTypeFilter != null -> visibleChats.filter { !it.isArchived && it.chatType == currentChatTypeFilter }
+            else -> visibleChats.filter { !it.isArchived }
         }
     }
 
@@ -2585,6 +2639,7 @@ class MainActivity : AppCompatActivity() {
         activeDialogCount++
         softkeyManager.setSoftkeyBarVisible(false)
         updateActiveCallOverlay()
+        updateUndoBannerAndSoftkey()
     }
 
     fun onDialogDismissed() {
@@ -2611,6 +2666,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         updateActiveCallOverlay()
+        updateUndoBannerAndSoftkey()
     }
 
     private fun getFocusedOrTopChat(): ChatModel? {
@@ -2726,7 +2782,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "🚪 Log Out") {
-                telegramManager.logOut()
+                performLogout()
             },
         )
         OptionsMenuDialog(this, "Chat Options", options).show()
@@ -2884,9 +2940,12 @@ class MainActivity : AppCompatActivity() {
         val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
         options.add(
             MenuOption(options.size + 1, archiveLabel) {
-                telegramManager.toggleChatArchived(focusedChat.id, focusedChat.isArchived) { isNowArchived ->
-                    showToast(if (isNowArchived) "Archived ${focusedChat.title}" else "Unarchived ${focusedChat.title}")
-                }
+                archiveOrUnarchiveChatWithUndo(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(focusedChat)) {
+                showDeleteChatDialog(focusedChat)
             },
         )
         options.add(
@@ -5618,6 +5677,161 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showDeleteChatDialog(chat: ChatModel) {
+        commitActiveInputEngines()
+        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.DELETE_CHAT)
+        DestructiveActionDialog(
+            context = this,
+            spec = spec,
+            onConfirm = { scope ->
+                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
+                    showChatListScreen()
+                }
+                pendingUndoController.schedule(
+                    PendingUndoAction.DeleteChat(
+                        chatId = chat.id,
+                        chatTitle = chat.title,
+                        chatType = chat.chatType,
+                        isSecretChat = chat.isSecretChat,
+                        secretChatId = chat.secretChatId,
+                        revoke = scope.revoke,
+                        deleteForAllMembers = scope.deleteForAllMembers,
+                    ),
+                )
+                refreshVisibleChats()
+            },
+        ).show()
+    }
+
+    private fun archiveOrUnarchiveChatWithUndo(chat: ChatModel) {
+        val wasArchived = chat.isArchived
+        val wasPinned = chat.isPinned
+        telegramManager.toggleChatArchived(chat.id, wasArchived) { isNowArchived ->
+            if (!wasArchived && isNowArchived) {
+                pendingUndoController.schedule(
+                    PendingUndoAction.ArchiveChat(
+                        chatId = chat.id,
+                        chatTitle = chat.title,
+                        wasPinned = wasPinned,
+                    ),
+                )
+            } else if (wasArchived && !isNowArchived) {
+                showToast("Unarchived ${chat.title}")
+            }
+        }
+    }
+
+    private fun executePendingUndoCommit(action: PendingUndoAction) {
+        when (action) {
+            is PendingUndoAction.DeleteChat -> {
+                telegramManager.deleteChat(
+                    chatId = action.chatId,
+                    chatType = action.chatType,
+                    isSecretChat = action.isSecretChat,
+                    secretChatId = action.secretChatId,
+                    revoke = action.revoke,
+                    deleteForAllMembers = action.deleteForAllMembers,
+                )
+            }
+            is PendingUndoAction.ClearHistory -> {
+                telegramManager.deleteChatHistory(
+                    chatId = action.chatId,
+                    revoke = action.revoke,
+                    removeFromChatList = false,
+                )
+            }
+            is PendingUndoAction.ArchiveChat -> {
+                // Already archived when scheduled; countdown expiry confirms archive.
+            }
+        }
+    }
+
+    private fun handlePendingUndoCancel(action: PendingUndoAction) {
+        when (action) {
+            is PendingUndoAction.DeleteChat -> {
+                refreshVisibleChats()
+                showToast("Deletion of ${action.chatTitle} cancelled")
+            }
+            is PendingUndoAction.ClearHistory -> {
+                refreshVisibleConversationMessages(action.chatId)
+                showToast("History clearing for ${action.chatTitle} cancelled")
+            }
+            is PendingUndoAction.ArchiveChat -> {
+                telegramManager.toggleChatArchived(action.chatId, currentArchived = true) { isStillArchived ->
+                    if (!isStillArchived) {
+                        showToast("Unarchived ${action.chatTitle}")
+                    }
+                }
+            }
+        }
+        restoreFocusAfterUndoIfNeeded()
+    }
+
+    private fun updateUndoBannerAndSoftkey(state: PendingUndoState? = pendingUndoController.state.value) {
+        val banner = findViewById<View>(R.id.layout_undo_banner)
+        val tvText = findViewById<TextView>(R.id.tv_undo_banner_text)
+        val shouldShow =
+            state != null &&
+                activeDialogCount <= 0 &&
+                currentScreen != Screen.PASSCODE_LOCK &&
+                currentScreen != Screen.LOGIN
+
+        if (shouldShow && state != null) {
+            banner?.visibility = View.VISIBLE
+            tvText?.text = state.bannerText
+            banner?.contentDescription = state.initialAnnouncement
+            banner?.setOnClickListener { pendingUndoController.undo() }
+            softkeyManager.setRightOverride(state.undoSoftkeyLabel) {
+                pendingUndoController.undo()
+            }
+        } else {
+            banner?.visibility = View.GONE
+            if (state == null) {
+                softkeyManager.clearRightOverride()
+            }
+        }
+    }
+
+    private fun refreshVisibleChats() {
+        if (currentScreen != Screen.CHAT_LIST) return
+        val filtered = filterChatsForCurrentTab(telegramManager.chats.value)
+        chatListAdapter?.submitList(filtered)
+        val emptyView = findViewById<View>(R.id.layout_empty_state)
+        emptyView?.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshVisibleConversationMessages(chatId: Long) {
+        if (currentScreen != Screen.CONVERSATION || activeChat?.id != chatId) return
+        val chat = activeChat ?: return
+        val rawList =
+            if (pendingUndoController.isHistoryHidden(chatId)) {
+                emptyList()
+            } else {
+                telegramManager.messages.value[chatId] ?: emptyList()
+            }
+        val list =
+            if (chat.isForum && chat.activeTopicId != 0L) {
+                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+            } else {
+                rawList
+            }
+        messageAdapter?.submitList(list)
+    }
+
+    private fun restoreFocusAfterUndoIfNeeded() {
+        if (activeDialogCount > 0 || currentFocus != null) return
+        when (currentScreen) {
+            Screen.CHAT_LIST -> rvChats?.requestFocus()
+            Screen.CONVERSATION -> (etComposeInput ?: rvMessages)?.requestFocus()
+            else -> mainContainer.requestFocus()
+        }
+    }
+
+    private fun performLogout() {
+        pendingUndoController.commitPendingImmediately()
+        telegramManager.logOut()
+    }
+
     // MainActivitySessionsTest reaches this by reflection; the menu
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
@@ -5701,7 +5915,7 @@ class MainActivity : AppCompatActivity() {
         pendingTargetChatId = 0L
         pendingNavigationAction = null
         PasscodeManager.disablePasscode(this)
-        telegramManager.logOut()
+        performLogout()
         showLoginScreen(AuthState.WaitPhoneNumber())
     }
 
@@ -6315,9 +6529,7 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_chat_archive, R.id.action_chat_unarchive -> {
-                telegramManager.toggleChatArchived(chat.id, chat.isArchived) { isArchived ->
-                    showToast(if (isArchived) "Chat archived" else "Chat unarchived")
-                }
+                archiveOrUnarchiveChatWithUndo(chat)
                 true
             }
             else -> false
@@ -7952,7 +8164,7 @@ class MainActivity : AppCompatActivity() {
 
         btnSave.setOnClickListener { doSave() }
         btnLogout.setOnClickListener {
-            telegramManager.logOut()
+            performLogout()
             showLoginScreen(AuthState.WaitPhoneNumber())
         }
         btnBack.setOnClickListener { onBack() }
