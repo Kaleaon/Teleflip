@@ -79,6 +79,8 @@ import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
+import com.teleflip.app.ui.CallsScreen
+import com.teleflip.app.ui.CallsScreenHost
 import com.teleflip.app.ui.ChatDeletionPolicy
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
@@ -214,6 +216,7 @@ import java.net.URI
 enum class Screen {
     LOGIN,
     CHAT_LIST,
+    CALLS,
     CONVERSATION,
     SETTINGS,
     PROFILE,
@@ -1140,6 +1143,7 @@ class MainActivity : AppCompatActivity() {
 
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
                         },
+                    showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                 ),
         )
     }
@@ -1816,6 +1820,47 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    internal val callsScreen by lazy {
+        CallsScreen(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            softkeyManager = { softkeyManager },
+            host =
+                object : CallsScreenHost {
+                    override fun navigateToCalls(render: () -> Unit) {
+                        navigateTo(Screen.CALLS, render)
+                    }
+
+                    override fun setCurrentScreen(screen: Screen) {
+                        currentScreen = screen
+                    }
+
+                    override fun mainContainer(): FrameLayout = this@MainActivity.mainContainer
+
+                    override fun showChatList() {
+                        showChatListScreen()
+                    }
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun showProfile(chat: ChatModel) {
+                        showProfileScreen(chat)
+                    }
+
+                    override fun initiateAudioCall(userId: Long) {
+                        inCallScreen.initiateAudioCall(userId)
+                    }
+
+                    override fun commitInputEngines() {
+                        commitActiveInputEngines()
+                    }
+                },
+        )
+    }
+
     // CODE-01 slice 24: location flows (send-location menu, venue
     // entry, GPS send, live-share refresh loop), extracted into
     // ui/LocationFlow. Permission-result handling stays here.
@@ -1932,6 +1977,7 @@ class MainActivity : AppCompatActivity() {
     internal var activeChat: ChatModel? = null
 
     internal var pendingTargetChatId: Long = 0L
+    internal var pendingOpenMissedCalls: Boolean = false
     internal var pendingProxyItem: ProxyItem? = null
 
     private var pendingTargetMessageId: Long? = null
@@ -2258,6 +2304,7 @@ class MainActivity : AppCompatActivity() {
                                 finish()
                             }
                         }
+                        Screen.CALLS -> showChatListScreen()
                         Screen.CHAT_LIST -> finish()
                     }
                 }
@@ -2282,28 +2329,11 @@ class MainActivity : AppCompatActivity() {
         shareDeepLinkDialogs.handleShareIntent(intent)
 
         pendingTargetChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
+        pendingOpenMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
 
         intent?.data?.let { uri -> shareDeepLinkDialogs.handleTelegramDeepLink(uri) }
 
-        val hadPendingChatTarget = pendingTargetChatId != 0L
-        if (PasscodeManager.isLocked(this)) {
-            passcodeLockDialogs.showPasscodeUnlockScreen()
-        } else if (pendingTargetChatId != 0L) {
-            val targetId = pendingTargetChatId
-            pendingTargetChatId = 0L
-            val targetChat =
-                telegramManager.chats.value.find { it.id == targetId }
-                    ?: ChatModel(
-                        id = targetId,
-                        title = "Chat #$targetId",
-                        lastMessage = "",
-                        time = "",
-                        unreadCount = 0,
-                        chatType = ChatType.DIRECT,
-                        avatarLetters = "TG",
-                    )
-            openConversation(targetChat)
-        }
+        val hadPendingChatTarget = handleInitialNotificationTargets()
 
         // Theme change (1.1.0 scope, bug (f)): recreate() drops the
         // activity back to its default screen, so re-open Settings
@@ -2317,6 +2347,34 @@ class MainActivity : AppCompatActivity() {
                 showSettingsScreen()
             }
         }
+    }
+
+    private fun handleInitialNotificationTargets(): Boolean {
+        val hadPendingTarget = pendingTargetChatId != 0L || pendingOpenMissedCalls
+        when {
+            PasscodeManager.isLocked(this) -> passcodeLockDialogs.showPasscodeUnlockScreen()
+            pendingTargetChatId != 0L -> {
+                val targetId = pendingTargetChatId
+                pendingTargetChatId = 0L
+                val targetChat =
+                    telegramManager.chats.value.find { it.id == targetId }
+                        ?: ChatModel(
+                            id = targetId,
+                            title = "Chat #$targetId",
+                            lastMessage = "",
+                            time = "",
+                            unreadCount = 0,
+                            chatType = ChatType.DIRECT,
+                            avatarLetters = "TG",
+                        )
+                openConversation(targetChat)
+            }
+            pendingOpenMissedCalls -> {
+                pendingOpenMissedCalls = false
+                showCallsScreen(onlyMissed = true)
+            }
+        }
+        return hadPendingTarget
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -2344,6 +2402,14 @@ class MainActivity : AppCompatActivity() {
                 openConversation(targetChat)
             }
         }
+        val openMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
+        if (openMissedCalls) {
+            pendingOpenMissedCalls = true
+            if (!PasscodeManager.isLocked(this) && telegramManager.authState.value is AuthState.Ready) {
+                pendingOpenMissedCalls = false
+                showCallsScreen(onlyMissed = true)
+            }
+        }
     }
 
     override fun onStart() {
@@ -2363,6 +2429,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     Screen.SETTINGS -> {
                         { renderSettingsScreen() }
+                    }
+                    Screen.CALLS -> {
+                        { callsScreen.renderCallsScreen(callsScreen.isOnlyMissedTab) }
                     }
                     Screen.LOGIN -> {
                         { renderLoginScreen(telegramManager.authState.value) }
@@ -2417,6 +2486,8 @@ class MainActivity : AppCompatActivity() {
                     focusChatAt(targetPos)
                 }
             }
+        } else if (currentScreen == Screen.CALLS) {
+            callsScreen.restoreFocusIfNeeded()
         } else if (currentScreen == Screen.CONVERSATION) {
             val rv = rvMessages
             val hasMsgFocus = currentFocus?.let { rv?.findContainingViewHolder(it) } != null
@@ -2536,6 +2607,9 @@ class MainActivity : AppCompatActivity() {
                                             avatarLetters = "TG",
                                         )
                                 openConversation(targetChat)
+                            } else if (pendingOpenMissedCalls) {
+                                pendingOpenMissedCalls = false
+                                showCallsScreen(onlyMissed = true)
                             } else {
                                 showChatListScreen()
                             }
@@ -2900,6 +2974,10 @@ class MainActivity : AppCompatActivity() {
         navigateTo(Screen.CHAT_LIST) {
             renderChatListScreen()
         }
+    }
+
+    internal fun showCallsScreen(onlyMissed: Boolean = false) {
+        callsScreen.showCallsScreen(onlyMissed)
     }
 
     private fun renderChatListScreen() {
@@ -3793,6 +3871,10 @@ class MainActivity : AppCompatActivity() {
                         avatarLetters = "TG",
                     )
             openConversation(targetChat)
+        } else if (pendingOpenMissedCalls) {
+            pendingOpenMissedCalls = false
+            pendingNavigationAction = null
+            showCallsScreen(onlyMissed = true)
         } else {
             val pending = pendingNavigationAction
             pendingNavigationAction = null
@@ -3819,6 +3901,7 @@ class MainActivity : AppCompatActivity() {
     // navigation state, clear the passcode, sign out, and show login.
     private fun handlePasscodeReset() {
         pendingTargetChatId = 0L
+        pendingOpenMissedCalls = false
         pendingNavigationAction = null
         PasscodeManager.disablePasscode(this)
         performLogout()
@@ -5567,6 +5650,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 return true
+            } else if (currentScreen == Screen.CHAT_LIST) {
+                showCallsScreen(onlyMissed = false)
+                return true
+            } else if (currentScreen == Screen.CALLS) {
+                callsScreen.redialFocusedCall()
+                return true
             } else if (currentScreen == Screen.LOGIN && softkeyManager.handleKeyEvent(keyCode, event)) {
                 return true
             }
@@ -5607,6 +5696,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (handleCallOverlayDpad(keyCode, event)) {
+            return true
+        }
+
+        if (currentScreen == Screen.CALLS && event.action == KeyEvent.ACTION_DOWN && callsScreen.handleKeyDown(keyCode)) {
             return true
         }
 

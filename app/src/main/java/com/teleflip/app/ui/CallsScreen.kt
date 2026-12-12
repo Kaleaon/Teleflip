@@ -1,0 +1,451 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.ui
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.calls.CallLogEntry
+import com.teleflip.app.calls.CallLogPage
+import com.teleflip.app.calls.CallLogPagination
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.telegram.TelegramManager
+
+/** Host seams back into `MainActivity` for [CallsScreen]. */
+interface CallsScreenHost {
+    fun navigateToCalls(render: () -> Unit)
+
+    fun setCurrentScreen(screen: Screen)
+
+    fun mainContainer(): FrameLayout
+
+    fun showChatList()
+
+    fun openConversation(chat: ChatModel)
+
+    fun showProfile(chat: ChatModel)
+
+    fun initiateAudioCall(userId: Long)
+
+    fun commitInputEngines()
+}
+
+/**
+ * Dedicated keypad-first call history screen (`Screen.CALLS`) with All and
+ * Missed tabs, cursor-paginated `SearchCallMessages`, one-key redial, and
+ * Left-softkey row actions.
+ *
+ * Follows the `TabCycle` focus guard: tab switches happen only on explicit
+ * actions (D-pad Left/Right, `*`/`#`, or click), never in an
+ * `OnFocusChangeListener`.
+ */
+class CallsScreen(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val softkeyManager: () -> SoftkeyManager,
+    private val host: CallsScreenHost,
+) {
+    private companion object {
+        const val PAGE_SIZE = 30
+        const val PREFETCH_THRESHOLD = 4
+    }
+
+    var isOnlyMissedTab: Boolean = false
+        private set
+
+    private var rvCalls: RecyclerView? = null
+    private var tabAll: TextView? = null
+    private var tabMissed: TextView? = null
+    private var emptyLayout: View? = null
+    private var emptyTitle: TextView? = null
+    private var progressView: ProgressBar? = null
+    private var adapter: CallLogAdapter? = null
+
+    private var loadedEntries: List<CallLogEntry> = emptyList()
+    private var nextOffset: String = ""
+    private var hasMorePages: Boolean = true
+    private var isLoadingPage: Boolean = false
+    private var requestGeneration: Int = 0
+    private var focusedMessageId: Long? = null
+
+    fun showCallsScreen(onlyMissed: Boolean = false) {
+        host.navigateToCalls {
+            renderCallsScreen(onlyMissed)
+        }
+    }
+
+    fun renderCallsScreen(onlyMissed: Boolean = false) {
+        host.commitInputEngines()
+        host.setCurrentScreen(Screen.CALLS)
+        isOnlyMissedTab = onlyMissed
+        loadedEntries = emptyList()
+        nextOffset = ""
+        hasMorePages = true
+        isLoadingPage = false
+        focusedMessageId = null
+
+        telegramManager.clearMissedCallCount()
+
+        val container = host.mainContainer()
+        container.removeAllViews()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_calls, container, true)
+
+        tabAll = view.findViewById(R.id.tab_calls_all)
+        tabMissed = view.findViewById(R.id.tab_calls_missed)
+        emptyLayout = view.findViewById(R.id.layout_calls_empty)
+        emptyTitle = view.findViewById(R.id.tv_calls_empty_title)
+        progressView = view.findViewById(R.id.progress_calls)
+
+        // Explicit click only — no OnFocusChangeListener tab-switch handlers.
+        tabAll?.setOnClickListener { switchTab(onlyMissed = false) }
+        tabMissed?.setOnClickListener { switchTab(onlyMissed = true) }
+        updateTabHighlight()
+
+        val rv = view.findViewById<RecyclerView>(R.id.rv_calls)
+        rvCalls = rv
+        rv.layoutManager = LinearLayoutManager(activity)
+        rv.itemAnimator = null
+        val callAdapter =
+            CallLogAdapter(
+                onCallFocused = { entry -> focusedMessageId = entry.messageId },
+                onCallSelected = { entry -> redialEntry(entry) },
+            )
+        adapter = callAdapter
+        rv.adapter = callAdapter
+
+        rv.addOnScrollListener(
+            object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(
+                    recyclerView: RecyclerView,
+                    dx: Int,
+                    dy: Int,
+                ) {
+                    if (dy <= 0) return
+                    val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                    val visible = lm.childCount
+                    val total = lm.itemCount
+                    val first = lm.findFirstVisibleItemPosition()
+                    if (total > 0 && (visible + first) >= total - PREFETCH_THRESHOLD) {
+                        loadNextPageIfNeeded()
+                    }
+                }
+            },
+        )
+
+        applySoftkeys()
+        loadCallsPage(reset = true)
+    }
+
+    fun applySoftkeys() {
+        softkeyManager().update(
+            left = "Options",
+            center = "Call",
+            right = "Back",
+            onLeft = { showFocusedCallOptions() },
+            onCenter = { redialFocusedCall() },
+            onRight = { host.showChatList() },
+        )
+    }
+
+    fun switchTab(onlyMissed: Boolean) {
+        if (isOnlyMissedTab == onlyMissed && loadedEntries.isNotEmpty()) return
+        isOnlyMissedTab = onlyMissed
+        if (onlyMissed) {
+            telegramManager.clearMissedCallCount()
+        }
+        loadedEntries = emptyList()
+        nextOffset = ""
+        hasMorePages = true
+        isLoadingPage = false
+        focusedMessageId = null
+        updateTabHighlight()
+        loadCallsPage(reset = true)
+    }
+
+    fun toggleTab() {
+        switchTab(!isOnlyMissedTab)
+    }
+
+    fun handleKeyDown(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_STAR,
+            KeyEvent.KEYCODE_POUND,
+            -> {
+                toggleTab()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> handleDpadDown()
+            KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()
+            else -> false
+        }
+
+    fun restoreFocusIfNeeded() {
+        val rv = rvCalls ?: return
+        if (isTabFocused()) return
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        val hasRowFocus = focused?.let { rv.findContainingViewHolder(it) } != null
+        val count = adapter?.itemCount ?: 0
+        if (!hasRowFocus && count > 0) {
+            val pos =
+                focusedMessageId?.let { id ->
+                    adapter?.getPositionForMessageId(id)?.takeIf { it in 0 until count }
+                } ?: 0
+            focusCallAt(pos)
+        }
+    }
+
+    fun redialFocusedCall() {
+        val entry = focusedOrTopCall()
+        if (entry == null) {
+            notify("No call selected", false)
+            return
+        }
+        redialEntry(entry)
+    }
+
+    fun showFocusedCallOptions() {
+        val entry = focusedOrTopCall()
+        if (entry == null) {
+            val emptyOptions =
+                listOf(
+                    MenuOption(1, "🔄 Refresh Calls") {
+                        loadCallsPage(reset = true)
+                    },
+                )
+            OptionsMenuDialog(activity, "Call Options", emptyOptions).show()
+            return
+        }
+        val phoneNumber = telegramManager.getUserPhoneNumber(entry.userId)
+        val dialerLabel =
+            if (!phoneNumber.isNullOrBlank()) {
+                "📞 Cellular Dialer ($phoneNumber)"
+            } else {
+                "📞 Cellular Dialer"
+            }
+        val options =
+            listOf(
+                MenuOption(1, "📱 Telegram Call") {
+                    redialEntry(entry)
+                },
+                MenuOption(2, dialerLabel) {
+                    launchCellularDialer(phoneNumber)
+                },
+                MenuOption(3, "💬 Open Chat") {
+                    host.openConversation(resolveChatModel(entry))
+                },
+                MenuOption(4, "👤 View Profile") {
+                    host.showProfile(resolveChatModel(entry))
+                },
+            )
+        OptionsMenuDialog(activity, entry.peerName, options).show()
+    }
+
+    internal fun focusedOrTopCall(): CallLogEntry? {
+        val rv = rvCalls
+        val currentAdapter = adapter ?: return null
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        val vh = if (rv != null && focused != null) rv.findContainingViewHolder(focused) else null
+        val focusedEntry = vh?.adapterPosition?.let { currentAdapter.getItemAt(it) }
+        val byId =
+            focusedMessageId?.let { id ->
+                val pos = currentAdapter.getPositionForMessageId(id)
+                if (pos >= 0) currentAdapter.getItemAt(pos) else null
+            }
+        return focusedEntry ?: byId ?: currentAdapter.getItemAt(0)
+    }
+
+    private fun handleDpadDown(): Boolean {
+        val total = adapter?.itemCount ?: 0
+        if (isTabFocused()) {
+            if (total > 0) {
+                focusCallAt(0)
+            }
+            return true
+        }
+        val rv = rvCalls ?: return false
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        val vh = focused?.let { rv.findContainingViewHolder(it) }
+        val pos = vh?.adapterPosition ?: -1
+        if (pos in 0 until (total - 1)) {
+            if (pos + 1 >= total - PREFETCH_THRESHOLD) {
+                loadNextPageIfNeeded()
+            }
+            focusCallAt(pos + 1)
+            return true
+        }
+        if (pos >= total - 1 && total > 0) {
+            loadNextPageIfNeeded()
+            return true
+        }
+        if (total > 0) {
+            focusCallAt(0)
+            return true
+        }
+        return false
+    }
+
+    private fun handleDpadUp(): Boolean {
+        if (isTabFocused()) return false
+        val rv = rvCalls ?: return false
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        val vh = focused?.let { rv.findContainingViewHolder(it) }
+        val pos = vh?.adapterPosition ?: -1
+        if (pos > 0) {
+            focusCallAt(pos - 1)
+            return true
+        }
+        if (pos == 0) {
+            focusSelectedTab()
+            return true
+        }
+        return false
+    }
+
+    private fun isTabFocused(): Boolean = tabAll?.hasFocus() == true || tabMissed?.hasFocus() == true
+
+    private fun focusSelectedTab() {
+        val tab = if (isOnlyMissedTab) tabMissed else tabAll
+        tab?.let { it.requestFocus() || it.requestFocusFromTouch() }
+    }
+
+    private fun updateTabHighlight() {
+        tabAll?.isSelected = !isOnlyMissedTab
+        tabMissed?.isSelected = isOnlyMissedTab
+        tabAll?.setTypeface(null, if (!isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
+        tabMissed?.setTypeface(null, if (isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+    private fun loadNextPageIfNeeded() {
+        if (isLoadingPage || !hasMorePages || nextOffset.isBlank()) return
+        loadCallsPage(reset = false)
+    }
+
+    private fun loadCallsPage(reset: Boolean) {
+        if (!reset && (isLoadingPage || !hasMorePages)) return
+        if (reset) {
+            requestGeneration += 1
+        }
+        val generation = requestGeneration
+        isLoadingPage = true
+        if (reset && loadedEntries.isEmpty()) {
+            progressView?.visibility = View.VISIBLE
+            emptyLayout?.visibility = View.GONE
+        }
+
+        val offsetToRequest = if (reset) "" else nextOffset
+        telegramManager.searchCallMessages(
+            offset = offsetToRequest,
+            limit = PAGE_SIZE,
+            onlyMissed = isOnlyMissedTab,
+        ) { page, error ->
+            if (generation != requestGeneration) return@searchCallMessages
+            handlePageResult(page, error, reset)
+        }
+    }
+
+    private fun handlePageResult(
+        page: CallLogPage?,
+        error: String?,
+        reset: Boolean,
+    ) {
+        isLoadingPage = false
+        progressView?.visibility = View.GONE
+
+        if (page == null) {
+            if (error != null) {
+                notify(error, true)
+            }
+            updateEmptyState()
+            return
+        }
+
+        loadedEntries =
+            if (reset) {
+                page.entries.distinctBy { it.messageId }
+            } else {
+                CallLogPagination.mergePage(loadedEntries, page.entries)
+            }
+        nextOffset = page.nextOffset
+        hasMorePages = page.nextOffset.isNotBlank() && page.entries.isNotEmpty()
+
+        adapter?.submitList(loadedEntries) {
+            if (reset && loadedEntries.isNotEmpty()) {
+                focusedMessageId = loadedEntries.first().messageId
+                focusCallAt(0)
+            }
+        }
+        updateEmptyState()
+    }
+
+    private fun updateEmptyState() {
+        val isEmpty = loadedEntries.isEmpty()
+        emptyLayout?.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        rvCalls?.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        emptyTitle?.text = if (isOnlyMissedTab) "No missed calls" else "No calls yet"
+    }
+
+    private fun focusCallAt(position: Int) {
+        val rv = rvCalls ?: return
+        val count = adapter?.itemCount ?: 0
+        if (position !in 0 until count) return
+        rv.scrollToPosition(position)
+        val vh = rv.findViewHolderForAdapterPosition(position)
+        if (vh != null) {
+            vh.itemView.requestFocus() || vh.itemView.requestFocusFromTouch()
+            return
+        }
+        rv.post {
+            val delayedVh = rv.findViewHolderForAdapterPosition(position)
+            if (delayedVh != null) {
+                delayedVh.itemView.requestFocus() || delayedVh.itemView.requestFocusFromTouch()
+            }
+        }
+    }
+
+    private fun redialEntry(entry: CallLogEntry) {
+        notify("Calling ${entry.peerName}...", false)
+        host.initiateAudioCall(entry.userId)
+    }
+
+    private fun launchCellularDialer(phoneNumber: String?) {
+        val dialIntent =
+            if (!phoneNumber.isNullOrBlank()) {
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+            } else {
+                Intent(Intent.ACTION_DIAL)
+            }
+        try {
+            activity.startActivity(dialIntent)
+        } catch (e: Exception) {
+            notify("Could not open phone dialer: ${e.message}", true)
+        }
+    }
+
+    private fun resolveChatModel(entry: CallLogEntry): ChatModel =
+        telegramManager.chats.value.find { it.id == entry.chatId }
+            ?: ChatModel(
+                id = entry.chatId,
+                title = entry.peerName,
+                lastMessage = "",
+                time = entry.timeLabel,
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = entry.avatarLetters,
+                avatarPath = entry.avatarFilePath,
+            )
+}

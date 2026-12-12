@@ -115,4 +115,30 @@ class NotificationHelperTest {
         assertEquals("Telegram Voice Calls", channelCalls.name)
         assertEquals("Background Flip-Closed Push Sync", channelSync.name)
     }
+
+    @Test
+    fun testShowAndCancelMissedCallNotifications() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowNm = org.robolectric.Shadows.shadowOf(notificationManager)
+
+        NotificationHelper.showMissedCallNotification(context, callId = 42, callerName = "Alice", isVideo = false)
+        NotificationHelper.showMissedCallNotification(context, callId = 43, callerName = "Bob", isVideo = true)
+
+        val posted = shadowNm.allNotifications
+        assertEquals(2, posted.size)
+        val first = shadowNm.getNotification(950042)
+        assertNotNull(first)
+        assertEquals("📞 Missed Telegram Call", first.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("Missed call from Alice", first.extras.getString(android.app.Notification.EXTRA_TEXT))
+        val firstIntent = org.robolectric.Shadows.shadowOf(first.contentIntent).savedIntent
+        assertTrue(firstIntent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false))
+
+        val second = shadowNm.getNotification(950043)
+        assertNotNull(second)
+        assertEquals("📹 Missed Video Call (audio only)", second.extras.getString(android.app.Notification.EXTRA_TITLE))
+
+        NotificationHelper.cancelMissedCallNotifications(context)
+        assertEquals(0, shadowNm.allNotifications.size)
+    }
 }

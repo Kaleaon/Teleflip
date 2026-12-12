@@ -1,0 +1,313 @@
+package com.teleflip.app.ui
+
+import android.Manifest
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.MainActivity
+import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.any
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], qualifiers = "w320dp-h640dp")
+class CallsScreenTest {
+    private lateinit var context: Context
+    private lateinit var controller: ActivityController<MainActivity>
+    private lateinit var activity: MainActivity
+    private lateinit var tdClient: Client
+    private val sentFunctions = mutableListOf<TdApi.Function<*>>()
+    private val sentHandlers = mutableListOf<Client.ResultHandler>()
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        shadowOf(context as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        PasscodeManager.disablePasscode(context)
+        NotificationHelper.resetChannelsCreatedForTests()
+        sentFunctions.clear()
+        sentHandlers.clear()
+
+        tdClient = mock(Client::class.java)
+        `when`(tdClient.send(any(), any())).thenAnswer { invocation ->
+            sentFunctions.add(invocation.getArgument(0))
+            sentHandlers.add(invocation.getArgument(1))
+            Unit
+        }
+    }
+
+    @After
+    fun tearDown() {
+        if (::controller.isInitialized) {
+            runCatching {
+                controller.get().telegramManager.clearMissedCallCount()
+                controller.pause().stop().destroy()
+            }
+        }
+        PasscodeManager.disablePasscode(context)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun launchMainActivity(intent: Intent = Intent(context, MainActivity::class.java)): MainActivity {
+        val tm = TelegramManager.getInstance(context)
+        tm.setTdClientForTesting(tdClient)
+        tm.setAuthStateForTesting(AuthState.Ready)
+        tm.setConnectionStateForTesting("Ready")
+        tm.setAuthQueryInProgressForTesting(false)
+
+        controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        activity = controller.get()
+        activity.telegramManager.setTdClientForTesting(tdClient)
+        ShadowLooper.idleMainLooper()
+        return activity
+    }
+
+    private fun respondLatestCallSearch(
+        messages: Array<TdApi.Message>,
+        nextOffset: String = "",
+    ) {
+        val idx = sentFunctions.indexOfLast { it is TdApi.SearchCallMessages }
+        assertTrue("Expected a SearchCallMessages request", idx >= 0)
+        sentHandlers[idx].onResult(TdApi.FoundMessages(messages.size, messages, nextOffset))
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun awaitAdapterCount(
+        rv: RecyclerView,
+        expected: Int,
+    ) {
+        repeat(40) {
+            ShadowLooper.idleMainLooper()
+            if (rv.adapter?.itemCount == expected) return
+            Thread.sleep(15)
+        }
+        ShadowLooper.idleMainLooper()
+        assertEquals(expected, rv.adapter?.itemCount)
+    }
+
+    private fun callMessage(
+        id: Long,
+        chatId: Long,
+        isOutgoing: Boolean,
+        reason: TdApi.CallDiscardReason,
+        duration: Int = 0,
+    ): TdApi.Message =
+        TdApi.Message().apply {
+            this.id = id
+            this.chatId = chatId
+            this.isOutgoing = isOutgoing
+            this.date = 1_700_000_000 + id.toInt()
+            this.content = TdApi.MessageCall(id, false, reason, duration)
+        }
+
+    @Test
+    fun callKeyOnChatListOpensCallsScreenAndBackReturnsToChatList() {
+        launchMainActivity()
+        assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)))
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(Screen.CALLS, activity.currentScreen)
+        assertFalse(activity.callsScreen.isOnlyMissedTab)
+        val req = sentFunctions.lastOrNull { it is TdApi.SearchCallMessages } as? TdApi.SearchCallMessages
+        assertNotNull(req)
+        assertEquals(false, req!!.onlyMissed)
+
+        // Right softkey returns to CHAT_LIST
+        activity.findViewById<TextView>(R.id.tv_softkey_right).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+    }
+
+    @Test
+    fun tabSwitchingQueriesOnlyMissedAndPreservesFocus() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+
+        respondLatestCallSearch(
+            arrayOf(
+                callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30),
+                callMessage(2L, 20L, false, TdApi.CallDiscardReasonMissed(), 0),
+            ),
+        )
+
+        // Press D-pad Right to switch to Missed tab
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(activity.callsScreen.isOnlyMissedTab)
+
+        val missedReq = sentFunctions.last { it is TdApi.SearchCallMessages } as TdApi.SearchCallMessages
+        assertEquals(true, missedReq.onlyMissed)
+        respondLatestCallSearch(
+            arrayOf(callMessage(2L, 20L, false, TdApi.CallDiscardReasonMissed(), 0)),
+        )
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        // Press '*' to toggle back to All tab
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        ShadowLooper.idleMainLooper()
+        assertFalse(activity.callsScreen.isOnlyMissedTab)
+        val allReq = sentFunctions.last { it is TdApi.SearchCallMessages } as TdApi.SearchCallMessages
+        assertEquals(false, allReq.onlyMissed)
+    }
+
+    @Test
+    fun paginationAppendsOlderPagesWithoutDuplicates() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+
+        val firstPage =
+            Array(5) { i ->
+                callMessage(100L + i, 500L + i, false, TdApi.CallDiscardReasonHungUp(), 20)
+            }
+        respondLatestCallSearch(firstPage, nextOffset = "page_2")
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        assertEquals(5, rv.adapter?.itemCount)
+
+        // D-pad down triggers prefetch near bottom
+        repeat(4) {
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+            ShadowLooper.idleMainLooper()
+        }
+
+        val page2Req = sentFunctions.last { it is TdApi.SearchCallMessages } as TdApi.SearchCallMessages
+        assertEquals("page_2", page2Req.offset)
+
+        // Respond with one overlapping ID (104L) and one new ID (105L)
+        respondLatestCallSearch(
+            arrayOf(
+                callMessage(104L, 504L, false, TdApi.CallDiscardReasonHungUp(), 20),
+                callMessage(105L, 505L, false, TdApi.CallDiscardReasonMissed(), 0),
+            ),
+            nextOffset = "",
+        )
+
+        awaitAdapterCount(rv, 6)
+    }
+
+    @Test
+    fun callKeyAndLeftSoftkeyOptionsWorkOnFocusedCallRow() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+
+        respondLatestCallSearch(
+            arrayOf(callMessage(10L, 4242L, false, TdApi.CallDiscardReasonMissed(), 0)),
+        )
+
+        // Left softkey opens OptionsMenuDialog with Telegram Call, Cellular Dialer, Open Chat, View Profile
+        activity.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Pressing KEYCODE_CALL redials the focused caller via initiateAudioCall -> TdApi.CreateCall
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)))
+        ShadowLooper.idleMainLooper()
+        val createIdx = sentFunctions.indexOfLast { it is TdApi.CreateCall }
+        assertTrue("Expected TdApi.CreateCall to be sent on redial", createIdx >= 0)
+        val createCall = sentFunctions[createIdx] as TdApi.CreateCall
+        assertEquals(4242L, createCall.userId)
+        // Complete CreateCall callback so singleton callRequestPending resets cleanly
+        sentHandlers[createIdx].onResult(TdApi.Error(500, "test_cleanup"))
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun missedCallNotificationIntentRespectsPasscodeLockAndOpensMissedTab() {
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+
+        val intent =
+            Intent(context, MainActivity::class.java).apply {
+                putExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, true)
+            }
+        launchMainActivity(intent)
+
+        assertEquals(Screen.PASSCODE_LOCK, activity.currentScreen)
+        assertTrue(activity.pendingOpenMissedCalls)
+
+        activity.passcodeEntry = "1234"
+        activity.attemptPasscodeUnlock()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(Screen.CALLS, activity.currentScreen)
+        assertTrue(activity.callsScreen.isOnlyMissedTab)
+        assertFalse(activity.pendingOpenMissedCalls)
+    }
+
+    @Test
+    fun chatListOptionsShowsCallsEntryWithMissedBadge() {
+        launchMainActivity()
+        activity.telegramManager.handleCallUpdate(
+            TdApi.Call().apply {
+                id = 301
+                userId = 10L
+                isOutgoing = false
+                state = TdApi.CallStateDiscarded(TdApi.CallDiscardReasonMissed(), false, false, false)
+            },
+        )
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, activity.telegramManager.missedCallCount.value)
+
+        // Open Chat Options via Left softkey
+        activity.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing)
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertNotNull(rv)
+        rv.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(640, android.view.View.MeasureSpec.EXACTLY),
+        )
+        rv.layout(0, 0, 320, 640)
+        val secondRow = rv.findViewHolderForAdapterPosition(1)?.itemView
+        assertNotNull(secondRow)
+        val label = secondRow!!.findViewById<TextView>(R.id.tv_option_label)?.text?.toString().orEmpty()
+        assertEquals("📞 Calls (1 missed)", label)
+
+        secondRow.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(Screen.CALLS, activity.currentScreen)
+        assertEquals(0, activity.telegramManager.missedCallCount.value)
+    }
+}
