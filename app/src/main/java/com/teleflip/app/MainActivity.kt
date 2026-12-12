@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
-import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -30,7 +29,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -74,7 +72,6 @@ import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.TelegramManager
-import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccessibilityActions
 import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
@@ -99,12 +96,12 @@ import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.ChatListOptionsHosts
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
-import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
+import com.teleflip.app.ui.ConversationPresenceReadFlow
 import com.teleflip.app.ui.DeletionActionType
 import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DevicePhoneHelpers
@@ -416,6 +413,20 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.rebuildProfileFocusChain(allViews)
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 45: conversation presence + read-marking,
+    // extracted into ui/ConversationPresenceReadFlow (same
+    // lazy-holder pattern as above; providers force nothing early).
+    private val conversationPresenceReadFlow by lazy {
+        ConversationPresenceReadFlow(
+            activity = this,
+            telegramManager = { telegramManager },
+            scope = { lifecycleScope },
+            currentScreen = { currentScreen },
+            activeChat = { activeChat },
+            tvConvSubtitle = { tvConvSubtitle },
         )
     }
 
@@ -1892,12 +1903,6 @@ class MainActivity : AppCompatActivity() {
     internal var currentScreen: Screen = Screen.CHAT_LIST
     internal var activeChat: ChatModel? = null
 
-    // Read-mark watermark for the open conversation (Dec 9 OOM):
-    // ids at or below it were already sent to ViewMessages, so the
-    // collector does not rebuild/re-send the whole history's ids on
-    // every emission. Reset when a different chat is marked.
-    private var readMarkChatId: Long = 0L
-    private var readMarkWatermark: Long = 0L
     internal var pendingTargetChatId: Long = 0L
     internal var pendingProxyItem: ProxyItem? = null
 
@@ -1970,7 +1975,6 @@ class MainActivity : AppCompatActivity() {
     private var etComposeInput: EditText? = null
     private var composeInputEngine: KeypadInputEngine? = null
     private var draftSyncJob: Job? = null
-    private var conversationStatusJob: Job? = null
     private var tvConvSubtitle: TextView? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
@@ -2863,8 +2867,7 @@ class MainActivity : AppCompatActivity() {
         commitActiveInputEngines()
         draftSyncJob?.cancel()
         draftSyncJob = null
-        conversationStatusJob?.cancel()
-        conversationStatusJob = null
+        conversationPresenceReadFlow.cancelStatusUpdates()
         tvConvSubtitle = null
         if (currentScreen == Screen.CONVERSATION && activeEditMessage == null) {
             activeChat?.let { chat ->
@@ -3130,99 +3133,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Presence line for the conversation header. A direct chat shows the
-     * peer's real status ("Online", "Last seen yesterday at 21:30"); blank
-     * while the status is still unknown, filled in by
-     * [startConversationStatusUpdates] once TDLib answers.
-     */
-    private fun conversationStatusText(chat: ChatModel): String {
-        if (chat.chatType != ChatType.DIRECT) return ""
-        val userId = telegramManager.getDirectChatUserId(chat.id) ?: return ""
-        return telegramManager.getUserStatus(userId)?.let { userStatusText(it, is24Hour = DateFormat.is24HourFormat(this)) } ?: ""
-    }
+    // CODE-01 slice 45: conversation presence + read-marking live
+    // in ui/ConversationPresenceReadFlow; stubs keep call sites.
+    private fun conversationStatusText(chat: ChatModel): String = conversationPresenceReadFlow.conversationStatusText(chat)
 
-    /**
-     * Keep the conversation header's presence line live while the chat is
-     * open: TDLib reports status changes via updateUserStatus, and a fresh
-     * fetch covers the first open when the peer is not cached yet.
-     */
     private fun startConversationStatusUpdates(chat: ChatModel) {
-        conversationStatusJob?.cancel()
-        conversationStatusJob = null
-        if (chat.chatType != ChatType.DIRECT) return
-        val userId = telegramManager.getDirectChatUserId(chat.id) ?: return
-        conversationStatusJob =
-            lifecycleScope.launch {
-                telegramManager.userStatuses.collect { statuses ->
-                    val status = statuses[userId] ?: return@collect
-                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
-                        tvConvSubtitle?.text = userStatusText(status, is24Hour = DateFormat.is24HourFormat(this@MainActivity))
-                    }
-                }
-            }
-        telegramManager.refreshUserStatus(userId)
+        conversationPresenceReadFlow.startConversationStatusUpdates(chat)
     }
 
-    /** Messages visible in [chat]'s active topic (all of them outside a chosen topic). */
     private fun visibleTopicMessages(
         chat: ChatModel,
-        rawList: List<com.teleflip.app.model.MessageModel>,
-    ): List<com.teleflip.app.model.MessageModel> =
-        if (chat.isForum && chat.activeTopicId != 0L) {
-            rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-        } else {
-            rawList
-        }
+        rawList: List<MessageModel>,
+    ): List<MessageModel> = conversationPresenceReadFlow.visibleTopicMessages(chat, rawList)
 
-    /**
-     * Mark the open conversation's unread messages as read — but only
-     * when the conversation is actually on screen in a resumed
-     * activity (ChatReadGate). Called from the messages collector on
-     * every emission and from onResume for messages that arrived while
-     * backgrounded. Joe-reported 1.0.7 bug (d): without the resumed
-     * check, the collector marked messages read while the app was
-     * backgrounded with a conversation open.
-     */
     private fun markVisibleConversationRead() {
-        val chat = activeChat ?: return
-        val mayMarkRead =
-            ChatReadGate.shouldMarkAsRead(
-                isConversationScreen = currentScreen == Screen.CONVERSATION,
-                isActivityResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-            )
-        if (!mayMarkRead) return
-        val rawList = telegramManager.messages.value[chat.id] ?: return
-        markReadBounded(chat.id, visibleTopicMessages(chat, rawList), chat.activeTopicId)
+        conversationPresenceReadFlow.markVisibleConversationRead()
     }
 
-    /**
-     * Send one bounded ViewMessages for the fresh inbound ids in
-     * [list] (see ChatReadGate.idsToMarkRead) and advance the
-     * watermark past them. Replaces building a LongArray of every
-     * inbound id in the loaded history on every emission — the
-     * allocation that OOM-crashed on the Schok's 48 MiB heap.
-     */
     private fun markReadBounded(
         chatId: Long,
-        list: List<com.teleflip.app.model.MessageModel>,
+        list: List<MessageModel>,
         forumTopicId: Long = 0L,
     ) {
-        if (chatId != readMarkChatId) {
-            readMarkChatId = chatId
-            readMarkWatermark = 0L
-        }
-        val ids =
-            ChatReadGate.idsToMarkRead(
-                count = list.size,
-                idAt = { list[it].id },
-                isOutboundAt = { list[it].isOutbound },
-                alreadyMarkedUpTo = readMarkWatermark,
-            )
-        if (ids.isEmpty()) return
-        telegramManager.markMessagesAsRead(chatId, ids, forumTopicId = forumTopicId)
-        val newest = ids.max()
-        if (newest > readMarkWatermark) readMarkWatermark = newest
+        conversationPresenceReadFlow.markReadBounded(chatId, list, forumTopicId)
     }
 
     private fun renderConversation(
@@ -3377,8 +3310,7 @@ class MainActivity : AppCompatActivity() {
         updatePinnedMessageBanner(chat, currentMsgs)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.
-        readMarkChatId = 0L
-        readMarkWatermark = 0L
+        conversationPresenceReadFlow.resetReadMark()
         markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
         var needsTargetHistoryFetch = false
         if (targetMessageId != null) {
