@@ -79,6 +79,7 @@ import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccessibilityActions
 import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
+import com.teleflip.app.ui.AskQuestionDialog
 import com.teleflip.app.ui.AttachChatHost
 import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
@@ -289,6 +290,18 @@ class MainActivity : AppCompatActivity() {
                 error,
             )
         }, REQ_STORAGE_PERM)
+    }
+
+    // CODE-01 slice 42: Settings "Ask a Question" dialog, extracted
+    // into ui/AskQuestionDialog (same lazy-holder pattern as above).
+    private val askQuestionDialog by lazy {
+        AskQuestionDialog(
+            this,
+            telegramManager,
+            { text, error -> showToast(text, error) },
+            { commitActiveInputEngines() },
+            { chat -> openConversation(chat) },
+        )
     }
 
     // Parity B8: download manager (active downloads, pause/cancel),
@@ -5117,32 +5130,9 @@ class MainActivity : AppCompatActivity() {
         updateActiveCallOverlay()
     }
 
-    private fun showAskQuestionDialog() {
-        commitActiveInputEngines()
-        if (telegramManager.authState.value !is AuthState.Ready) {
-            showToast("Please log in first to contact Telegram Support.", isError = true)
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("💬 Ask a Question")
-            .setMessage(
-                "Telegram Support is staffed by volunteers. Please check the Telegram FAQ first for quick answers.\n\n" +
-                    "Continue to open a direct chat with Telegram Support?",
-            )
-            .setPositiveButton("Continue") { dialog, _ ->
-                dialog.dismiss()
-                showToast("Connecting to Telegram Support...")
-                telegramManager.openSupportChat { chat, err ->
-                    if (chat != null) {
-                        openConversation(chat)
-                    } else {
-                        showToast(err ?: "Could not open Telegram Support", isError = true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+    // CODE-01 slice 42: ask-question dialog lives in
+    // ui/AskQuestionDialog; this delegating stub keeps the call site.
+    private fun showAskQuestionDialog() = askQuestionDialog.showAskQuestionDialog()
 
     // CODE-01 slice 23: in-call screen core lives in
     // ui/InCallScreen; these delegating stubs stay because
