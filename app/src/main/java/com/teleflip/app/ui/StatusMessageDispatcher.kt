@@ -11,10 +11,12 @@ object StatusMessageDispatcher {
         activity: Activity,
         message: String,
         isError: Boolean = false,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
     ) {
         val rootView = activity.findViewById<View>(android.R.id.content) ?: activity.window?.decorView
         if (rootView != null) {
-            showStatus(rootView, message, isError)
+            showStatus(rootView, message, isError, actionLabel, onAction)
         } else {
             Toast.makeText(activity, message, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
@@ -24,10 +26,12 @@ object StatusMessageDispatcher {
         context: Context,
         message: String,
         isError: Boolean = false,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
     ) {
         val activity = context.findMainActivity()
         if (activity != null) {
-            showStatus(activity, message, isError)
+            showStatus(activity, message, isError, actionLabel, onAction)
         } else {
             Toast.makeText(context, message, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
@@ -38,14 +42,22 @@ object StatusMessageDispatcher {
         view: View,
         message: String,
         isError: Boolean = false,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
     ) {
         // Ensure screen readers immediately announce status updates
         view.announceForAccessibility(message)
 
         try {
-            val duration = if (isError) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT
+            val hasCustomAction = !actionLabel.isNullOrBlank() && onAction != null
+            val duration = if (isError || hasCustomAction) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT
             val snackbar = Snackbar.make(view, message, duration)
-            if (isError) {
+            if (hasCustomAction) {
+                snackbar.setAction(actionLabel) {
+                    onAction?.invoke()
+                    snackbar.dismiss()
+                }
+            } else if (isError) {
                 snackbar.setAction("OK") { snackbar.dismiss() }
             }
             snackbar.show()

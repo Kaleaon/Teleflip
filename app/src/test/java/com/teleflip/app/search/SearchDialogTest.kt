@@ -37,6 +37,7 @@ import org.robolectric.Shadows
 import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
+@Suppress("LargeClass")
 class SearchDialogTest {
     private fun <T> anyKotlin(): T {
         org.mockito.Mockito.any<T>()
@@ -602,6 +603,25 @@ class SearchDialogTest {
         assertFalse("Clicking right softkey view should dismiss dialog", dialog.isShowing)
     }
 
+    @Test
+    fun testSearchInputModeBadgeVisibleAndUpdatesOnPound() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tm = createTelegramManager()
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val livSearch = dialog.findViewById<LabeledInputView>(R.id.liv_search_input)
+        assertEquals(View.VISIBLE, livSearch.modeView.visibility)
+        assertEquals("[#] Abc", livSearch.modeView.text.toString())
+
+        val poundDown = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundDown))
+        assertEquals(View.VISIBLE, livSearch.modeView.visibility)
+        assertEquals("[#] abc", livSearch.modeView.text.toString())
+
+        dialog.dismiss()
+    }
+
     private fun sampleMessageResults(
         count: Int,
         startId: Long = 1L,
@@ -690,7 +710,7 @@ class SearchDialogTest {
             val offset = invocation.getArgument(1) as String
 
             @Suppress("UNCHECKED_CAST")
-            val cb = invocation.getArgument(3) as (Int, List<MessageSearchResult>, String) -> Unit
+            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
             when (offset) {
                 "" -> cb(10, sampleMessageResults(5, startId = 1L), "page2")
                 "page2" -> {
@@ -700,7 +720,7 @@ class SearchDialogTest {
                 "page3" -> page3Callback = cb
             }
             null
-        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin())
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
 
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -716,8 +736,8 @@ class SearchDialogTest {
         assertFalse(adapter.isLoadingMore)
         assertEquals(5, adapter.itemCount)
 
-        // Navigate down via D-pad to trigger pagination (nextPos >= total - 3)
-        triggerDpadDown(dialog, 3)
+        // Navigate down via D-pad (input -> filter bar -> item 0 -> item 1 -> item 2) to trigger pagination
+        triggerDpadDown(dialog, 4)
 
         assertEquals("Pagination should fire once", 1, page2CallCount)
         assertNotNull("Page 2 callback should be pending", page2Callback)
@@ -761,10 +781,10 @@ class SearchDialogTest {
             val offset = invocation.getArgument(1) as String
 
             @Suppress("UNCHECKED_CAST")
-            val cb = invocation.getArgument(3) as (Int, List<MessageSearchResult>, String) -> Unit
+            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
             if (offset.isEmpty()) cb(10, sampleMessageResults(5, startId = 1L), "page2") else pendingPaginationCallback = cb
             null
-        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin())
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
 
         val emptyChatsAnswer: (org.mockito.invocation.InvocationOnMock) -> Unit = { invocation ->
             @Suppress("UNCHECKED_CAST")
@@ -784,7 +804,7 @@ class SearchDialogTest {
         rvResults.layout(0, 0, 320, 480)
 
         val adapter = rvResults.adapter as MessageSearchResultAdapter
-        triggerDpadDown(dialog, 3)
+        triggerDpadDown(dialog, 4)
         assertTrue("Footer should be active before tab switch", adapter.isLoadingMore)
 
         // Switching tabs must immediately reset loading footer
@@ -801,7 +821,7 @@ class SearchDialogTest {
         dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
         layoutSearchRecyclerView(dialog)
         input.requestFocus()
-        triggerDpadDown(dialog, 3)
+        triggerDpadDown(dialog, 4)
         assertTrue("Footer should be active before query change", adapter.isLoadingMore)
 
         input.setText("lunch")

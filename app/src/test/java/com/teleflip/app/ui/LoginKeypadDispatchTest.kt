@@ -291,6 +291,7 @@ class LoginKeypadDispatchTest {
         assertTrue("btn_edit_phone should be enabled", btnEditPhone.isEnabled)
 
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Edit Phone", tvCenter.text.toString())
         tvCenter.performClick()
         ShadowLooper.idleMainLooper()
 
@@ -314,5 +315,67 @@ class LoginKeypadDispatchTest {
         activity.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertTrue("Back on WaitPhoneNumber should still finish activity", activity.isFinishing)
+    }
+
+    @Test
+    fun testQrModeBidirectionalFocusChainSkipsHiddenInput() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        activity.telegramManager.setConnectionStateForTesting("Offline")
+        setAuthState(activity, AuthState.WaitOtherDeviceConfirmation("tg://login?token=123"))
+
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        val btnPhoneLogin = activity.findViewById<Button>(R.id.btn_phone_login)
+        val btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
+        val btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
+        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
+
+        assertEquals(View.NO_ID, etLoginInput.nextFocusUpId)
+        assertEquals(View.NO_ID, etLoginInput.nextFocusDownId)
+        assertEquals(btnPhoneLogin.id, btnPhoneLogin.nextFocusUpId)
+        assertEquals(btnProxy.id, btnPhoneLogin.nextFocusDownId)
+        assertEquals(btnPhoneLogin.id, btnProxy.nextFocusUpId)
+        assertEquals(btnConfig.id, btnProxy.nextFocusDownId)
+        assertEquals(btnProxy.id, btnConfig.nextFocusUpId)
+        assertEquals(btnConfig.id, btnConfig.nextFocusDownId)
+
+        activity.telegramManager.setConnectionStateForTesting("Init error")
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.VISIBLE, btnRetry.visibility)
+        assertEquals(btnRetry.id, btnPhoneLogin.nextFocusDownId)
+        assertEquals(btnPhoneLogin.id, btnRetry.nextFocusUpId)
+        assertEquals(btnProxy.id, btnRetry.nextFocusDownId)
+        assertEquals(btnRetry.id, btnProxy.nextFocusUpId)
+    }
+
+    @Test
+    fun testFocusChangeFromPasswordInputCommitsPendingCharAndUpdatesSoftkey() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPassword(hint = "secret"))
+
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        val btnForgot = activity.findViewById<Button>(R.id.btn_forgot_password)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(etLoginInput.hasFocus())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("a", etLoginInput.text.toString())
+
+        // Moving focus to a login button must update softkey AND keep KeypadInputEngine's commitCurrentChar listener intact
+        btnForgot.requestFocus()
+        assertTrue(btnForgot.hasFocus())
+        assertEquals("Forgot", tvCenter.text.toString())
+
+        // Pressing key 2 again should start a new character ('a' -> "aa"), proving the prior 'a' was committed on focus loss
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(etLoginInput.hasFocus())
+        assertEquals("aa", etLoginInput.text.toString())
+        assertEquals("Submit", tvCenter.text.toString())
     }
 }

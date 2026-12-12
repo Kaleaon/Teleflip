@@ -1,14 +1,14 @@
 package com.teleflip.app.ui
 
-import android.text.InputType
+import android.content.Context
+import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.security.PasscodeManager
@@ -18,19 +18,13 @@ import com.teleflip.app.security.PasscodeManager
  *
  * CODE-01 slice 3 (standards gap list §5): the third extraction out
  * of `MainActivity` — the passcode unlock screen, the dots display,
- * the unlock attempt, and the passcode settings dialogs, moved
- * verbatim. `MainActivity` keeps the passcode entry field and the
- * unlock method itself (the `NavigationInterceptorTest` Robolectric
- * suite reaches both by reflection), the post-unlock continuation,
- * and the host behaviours behind [PasscodeLockHost]; the entry value
- * and the PIN length arrive as lambdas / a value, and the toasts go
- * through [notify]. The section touches `TelegramManager` only
- * through those host behaviours (log-out, auth-state navigation)
- * and the continuation that stays in `MainActivity`, so this class
- * takes no `TelegramManager`. Behaviour unchanged: the same screens,
- * dialogs, `PasscodeManager` calls and toasts; after a successful
- * unlock the pending proxy / share / link / navigation actions run
- * exactly as before.
+ * the unlock attempt, and the passcode settings dialogs.
+ * `MainActivity` keeps the passcode entry field and the unlock method
+ * itself (the `NavigationInterceptorTest` Robolectric suite reaches
+ * both by reflection), the post-unlock continuation, and the host
+ * behaviours behind [PasscodeLockHost]; the entry value and the PIN
+ * length arrive as lambdas / a value, and the toasts go through
+ * [notify].
  */
 interface PasscodeLockHost {
     fun navigateToPasscode(render: () -> Unit)
@@ -42,6 +36,35 @@ interface PasscodeLockHost {
     fun onPasscodeReset()
 
     fun onUnlocked()
+}
+
+class PasscodeResetConfirmDialog(
+    context: Context,
+    private val onConfirm: () -> Unit,
+) : BaseDialog(context) {
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.dialog_passcode_reset_confirm)
+        setupSoftkeys(
+            left = "Log Out & Reset",
+            center = "",
+            right = "Cancel",
+            onLeft = {
+                dismiss()
+                onConfirm()
+            },
+            onRight = { dismiss() },
+        )
+    }
+
+    override fun onBackPressed() {
+        dismiss()
+    }
 }
 
 class PasscodeLockDialogs(
@@ -74,43 +97,141 @@ class PasscodeLockDialogs(
         setPasscodeEntry("")
         tvPasscodeDots = view.findViewById(R.id.tv_passcode_dots)
         tvPasscodeError = view.findViewById(R.id.tv_passcode_error)
-        updatePasscodeDotsDisplay()
 
         val btnForgot = view.findViewById<Button>(R.id.btn_passcode_forgot)
         btnPasscodeForgot = btnForgot
-        btnForgot.setOnClickListener {
-            showForgotPasscodeDialog()
-        }
-        btnForgot.setOnFocusChangeListener { _, _ ->
-            updateUnlockSoftkeys()
-        }
+        btnForgot.setOnClickListener { showForgotPasscodeDialog() }
+        btnForgot.setOnFocusChangeListener { _, _ -> updateLockScreenSoftkeys() }
 
+        val canUseBiometric = PasscodeManager.canAuthenticate(activity)
+        bindLockScreenKeypad(view, canUseBiometric)
+        updatePasscodeDotsDisplay()
         focusPasscodeDots()
 
-        if (PasscodeManager.canAuthenticate(activity)) {
-            PasscodeManager.promptBiometricUnlock(
-                activity = activity,
-                onSuccess = {
-                    tvPasscodeError?.text = ""
-                    host.showMainOrLogin()
-                },
-                onError = { err ->
-                    if (err.isNotBlank()) {
-                        tvPasscodeError?.text = err
-                    }
-                },
+        if (canUseBiometric) {
+            triggerBiometricUnlock()
+        }
+    }
+
+    private fun bindLockScreenKeypad(
+        view: View,
+        canUseBiometric: Boolean,
+    ) {
+        val digitButtonIds =
+            listOf(
+                R.id.btn_pin_0 to "0",
+                R.id.btn_pin_1 to "1",
+                R.id.btn_pin_2 to "2",
+                R.id.btn_pin_3 to "3",
+                R.id.btn_pin_4 to "4",
+                R.id.btn_pin_5 to "5",
+                R.id.btn_pin_6 to "6",
+                R.id.btn_pin_7 to "7",
+                R.id.btn_pin_8 to "8",
+                R.id.btn_pin_9 to "9",
             )
+        for ((buttonId, digit) in digitButtonIds) {
+            view.findViewById<Button>(buttonId)?.apply {
+                isFocusable = false
+                setOnClickListener { onDigitPressed(digit) }
+            }
+        }
+        view.findViewById<Button>(R.id.btn_pin_clear)?.apply {
+            isFocusable = false
+            setOnClickListener { onBackspacePressed() }
+        }
+        view.findViewById<Button>(R.id.btn_pin_biometric)?.apply {
+            isFocusable = false
+            visibility = if (canUseBiometric) View.VISIBLE else View.INVISIBLE
+            setOnClickListener { triggerBiometricUnlock() }
+        }
+    }
+
+    private fun triggerBiometricUnlock() {
+        PasscodeManager.promptBiometricUnlock(
+            activity = activity,
+            onSuccess = {
+                tvPasscodeError?.text = ""
+                host.showMainOrLogin()
+            },
+            onError = { err ->
+                if (err.isNotBlank()) {
+                    tvPasscodeError?.text = err
+                }
+            },
+        )
+    }
+
+    private fun showForgotPasscodeDialog() {
+        var confirmed = false
+        PasscodeResetConfirmDialog(
+            context = activity,
+            onConfirm = {
+                confirmed = true
+                host.onPasscodeReset()
+            },
+        ).apply {
+            setOnDismissListener {
+                if (!confirmed) {
+                    focusPasscodeDots()
+                }
+            }
+            show()
+        }
+    }
+
+    private fun updateLockScreenSoftkeys() {
+        val isForgotFocused = isForgotButtonFocused()
+        val centerLabel =
+            when {
+                isForgotFocused -> "Log Out"
+                getPasscodeEntry().length == passcodePinLength -> "Unlock"
+                else -> ""
+            }
+        softkeyManager.update(
+            left = "Forgot",
+            center = centerLabel,
+            right = "Clear",
+            onLeft = { showForgotPasscodeDialog() },
+            onCenter = {
+                if (isForgotButtonFocused()) {
+                    performForgotClick()
+                } else if (getPasscodeEntry().length == passcodePinLength) {
+                    attemptPasscodeUnlock()
+                }
+            },
+            onRight = { onBackspacePressed() },
+        )
+    }
+
+    fun onDigitPressed(digit: String) {
+        val current = getPasscodeEntry()
+        if (current.length < passcodePinLength) {
+            val next = current + digit
+            setPasscodeEntry(next)
+            updatePasscodeDotsDisplay()
+            if (next.length == passcodePinLength) {
+                attemptPasscodeUnlock()
+            }
+        }
+    }
+
+    fun onBackspacePressed() {
+        val current = getPasscodeEntry()
+        if (current.isNotEmpty()) {
+            setPasscodeEntry(current.dropLast(1))
+            updatePasscodeDotsDisplay()
         }
     }
 
     fun focusPasscodeDots() {
         tvPasscodeDots?.requestFocus()
-        updateUnlockSoftkeys()
+        updateLockScreenSoftkeys()
     }
 
     fun focusForgotButton() {
         btnPasscodeForgot?.requestFocus()
-        updateUnlockSoftkeys()
+        updateLockScreenSoftkeys()
     }
 
     fun isForgotButtonFocused(): Boolean {
@@ -121,65 +242,24 @@ class PasscodeLockDialogs(
         btnPasscodeForgot?.performClick()
     }
 
-    private fun updateUnlockSoftkeys() {
-        val isForgotFocused = isForgotButtonFocused()
-        softkeyManager.update(
-            left = "Forgot",
-            center = if (isForgotFocused) "Log Out" else "Refresh",
-            right = "Clear",
-            onLeft = {
-                showForgotPasscodeDialog()
-            },
-            onCenter = {
-                if (isForgotButtonFocused()) {
-                    performForgotClick()
-                } else if (getPasscodeEntry().length == passcodePinLength) {
-                    attemptPasscodeUnlock()
-                }
-            },
-            onRight = {
-                if (getPasscodeEntry().isNotEmpty()) {
-                    setPasscodeEntry(getPasscodeEntry().dropLast(1))
-                    updatePasscodeDotsDisplay()
-                }
-            },
-        )
-    }
-
-    private fun showForgotPasscodeDialog() {
-        var confirmed = false
-        AlertDialog.Builder(activity)
-            .setTitle("Forgot Passcode?")
-            .setMessage("To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared.")
-            .setPositiveButton("Log Out & Reset") { _, _ ->
-                confirmed = true
-                host.onPasscodeReset()
-            }
-            .setNegativeButton("Cancel", null)
-            .setOnDismissListener {
-                if (!confirmed) {
-                    focusPasscodeDots()
-                }
-            }
-            .show()
-    }
-
     fun updatePasscodeDotsDisplay() {
+        val entry = getPasscodeEntry()
         val dots = StringBuilder()
         for (i in 0 until passcodePinLength) {
             if (i > 0) dots.append("   ")
-            if (i < getPasscodeEntry().length) {
+            if (i < entry.length) {
                 dots.append("●")
             } else {
                 dots.append("○")
             }
         }
         tvPasscodeDots?.text = dots.toString()
-        val enteredCount = getPasscodeEntry().length
+        val enteredCount = entry.length
         tvPasscodeDots?.contentDescription = "$enteredCount of $passcodePinLength digits entered"
-        if (getPasscodeEntry().isEmpty()) {
+        if (entry.isEmpty()) {
             tvPasscodeError?.text = ""
         }
+        updateLockScreenSoftkeys()
     }
 
     fun attemptPasscodeUnlock() {
@@ -266,83 +346,46 @@ class PasscodeLockDialogs(
     }
 
     private fun promptVerifyCurrentPasscode(onSuccess: () -> Unit) {
-        val input =
-            EditText(activity).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(passcodePinLength))
-                hint = "Current 4-digit PIN"
-                setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(activity, R.color.text_hint))
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(activity)
-            .setTitle("Enter Current Passcode")
-            .setView(input)
-            .setPositiveButton("Verify") { _, _ ->
-                val pin = input.text.toString().trim()
-                if (PasscodeManager.verifyPasscode(activity, pin)) {
-                    onSuccess()
-                } else {
-                    notify("Incorrect passcode", true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PasscodeDialog(
+            context = activity,
+            title = "Enter Current Passcode",
+            subtitle = "Enter your current 4-digit PIN",
+            confirmLabel = "Verify",
+            pinLength = passcodePinLength,
+            validate = { pin ->
+                if (PasscodeManager.verifyPasscode(activity, pin)) null else "Incorrect passcode"
+            },
+            onConfirmed = { onSuccess() },
+        ).show()
     }
 
     private fun promptNewPasscode(onSuccess: (String) -> Unit) {
-        val input =
-            EditText(activity).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(passcodePinLength))
-                hint = "New 4-digit PIN"
-                setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(activity, R.color.text_hint))
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(activity)
-            .setTitle("Set 4-Digit Passcode")
-            .setView(input)
-            .setPositiveButton("Next") { _, _ ->
-                val pin = input.text.toString().trim()
-                if (pin.length == passcodePinLength) {
-                    promptConfirmPasscode(pin, onSuccess)
-                } else {
-                    notify("Passcode must be exactly 4 digits", true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PasscodeDialog(
+            context = activity,
+            title = "Set 4-Digit Passcode",
+            subtitle = "Enter a new 4-digit PIN",
+            confirmLabel = "Next",
+            pinLength = passcodePinLength,
+            onConfirmed = { pin ->
+                promptConfirmPasscode(pin, onSuccess)
+            },
+        ).show()
     }
 
     private fun promptConfirmPasscode(
         expectedPin: String,
         onSuccess: (String) -> Unit,
     ) {
-        val input =
-            EditText(activity).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                filters = arrayOf(android.text.InputFilter.LengthFilter(passcodePinLength))
-                hint = "Re-enter 4-digit PIN"
-                setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(activity, R.color.text_hint))
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        AlertDialog.Builder(activity)
-            .setTitle("Confirm Passcode")
-            .setView(input)
-            .setPositiveButton("Confirm") { _, _ ->
-                val confirmPin = input.text.toString().trim()
-                if (confirmPin == expectedPin) {
-                    onSuccess(expectedPin)
-                } else {
-                    notify("Passcodes do not match", true)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PasscodeDialog(
+            context = activity,
+            title = "Confirm Passcode",
+            subtitle = "Re-enter your 4-digit PIN",
+            confirmLabel = "Confirm",
+            pinLength = passcodePinLength,
+            validate = { confirmPin ->
+                if (confirmPin == expectedPin) null else "Passcodes do not match"
+            },
+            onConfirmed = { onSuccess(expectedPin) },
+        ).show()
     }
 }

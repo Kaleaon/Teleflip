@@ -15,6 +15,9 @@
     <!-- Active Call Softkey Bar Overlay -->
     <include layout="@layout/view_active_call_overlay" />
 
+    <!-- Pending Action Undo Countdown Banner -->
+    <include layout="@layout/view_undo_banner" />
+
     <!-- Thin Divider -->
     <View
         android:layout_width="match_parent"
