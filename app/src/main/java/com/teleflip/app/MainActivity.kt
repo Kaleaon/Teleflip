@@ -133,6 +133,8 @@ import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.LocationFlow
+import com.teleflip.app.ui.LoginFocusHost
+import com.teleflip.app.ui.LoginFocusSoftkeys
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
@@ -1088,6 +1090,22 @@ class MainActivity : AppCompatActivity() {
                     override fun stopTts() = readAloudDialogs.stopTts()
 
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
+                },
+        )
+    }
+
+    // CODE-01 slice 32: login focus chain + center-softkey
+    // labelling, extracted into ui/LoginFocusSoftkeys.
+    private val loginFocusSoftkeys by lazy {
+        LoginFocusSoftkeys(
+            activity = this,
+            host =
+                object : LoginFocusHost {
+                    override fun loginInput(): EditText? = etLoginInput
+
+                    override fun registerFirstName(): EditText? = etRegisterFirstName
+
+                    override fun registerLastName(): EditText? = etRegisterLastName
                 },
         )
     }
@@ -5133,114 +5151,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isLoginControlVisible(view: View): Boolean {
-        var visible = true
-        var current: View? = view
-        while (current != null && visible) {
-            if (current.visibility != View.VISIBLE) {
-                visible = false
-            } else {
-                current = current.parent as? View
-            }
-        }
-        return visible
-    }
+    private fun isLoginControlVisible(view: View): Boolean = loginFocusSoftkeys.isLoginControlVisible(view)
 
-    private fun collectLoginFocusControls(): List<View> =
-        listOfNotNull(
-            findViewById<Button>(R.id.btn_login_country),
-            etLoginInput,
-            etRegisterFirstName,
-            etRegisterLastName,
-            findViewById<Button>(R.id.btn_paste_login),
-            findViewById<Button>(R.id.btn_phone_login),
-            findViewById<Button>(R.id.btn_login_submit),
-            findViewById<Button>(R.id.btn_resend_code),
-            findViewById<Button>(R.id.btn_edit_phone),
-            findViewById<Button>(R.id.btn_retry_connection),
-            findViewById<Button>(R.id.btn_forgot_password),
-            findViewById<Button>(R.id.btn_reset_account),
-            findViewById<Button>(R.id.btn_use_sim_number),
-            findViewById<Button>(R.id.btn_qr_login),
-            findViewById<Button>(R.id.btn_login_proxy),
-            findViewById<Button>(R.id.btn_config_credentials),
-        )
-
-    private fun loginSubmitSoftkeyLabel(state: AuthState): String =
-        when (state) {
-            is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
-            is AuthState.WaitPassword -> "Submit"
-            is AuthState.WaitRegistration -> "Register"
-            is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"
-            else -> "Send"
-        }
-
-    private fun loginButtonSoftkeyLabel(viewId: Int?): String? =
-        mapOf(
-            R.id.btn_login_country to "Country",
-            R.id.btn_paste_login to "Paste",
-            R.id.btn_phone_login to "Phone Login",
-            R.id.btn_resend_code to "Resend",
-            R.id.btn_edit_phone to "Edit Phone",
-            R.id.btn_retry_connection to "Retry",
-            R.id.btn_forgot_password to "Forgot",
-            R.id.btn_reset_account to "Reset",
-            R.id.btn_use_sim_number to "Use SIM",
-            R.id.btn_qr_login to "QR Login",
-            R.id.btn_login_proxy to "Proxy",
-            R.id.btn_config_credentials to "Settings",
-        )[viewId]
+    private fun collectLoginFocusControls(): List<View> = loginFocusSoftkeys.collectLoginFocusControls()
 
     private fun loginCenterSoftkeyForView(
         focusedView: View?,
         state: AuthState,
         doSubmit: () -> Unit,
-    ): Pair<String, () -> Unit> {
-        val defaultLabel = loginSubmitSoftkeyLabel(state)
-        val defaultAction: () -> Unit =
-            if (state is AuthState.WaitOtherDeviceConfirmation) {
-                {
-                    findViewById<Button>(R.id.btn_phone_login)?.performClick()
-                    Unit
-                }
-            } else {
-                doSubmit
-            }
-        val clickFocused: () -> Unit = {
-            focusedView?.performClick()
-        }
-        val focusedId = focusedView?.id
-        val buttonLabel =
-            if (focusedId == R.id.btn_login_submit) {
-                defaultLabel
-            } else {
-                loginButtonSoftkeyLabel(focusedId)
-            }
-        return if (buttonLabel != null) {
-            buttonLabel to clickFocused
-        } else {
-            defaultLabel to defaultAction
-        }
-    }
+    ): Pair<String, () -> Unit> = loginFocusSoftkeys.loginCenterSoftkeyForView(focusedView, state, doSubmit)
 
     private fun updateLoginFocusChain() {
-        val allControls = collectLoginFocusControls()
-        val visibleControls = mutableListOf<View>()
-        for (control in allControls) {
-            if (isLoginControlVisible(control)) {
-                visibleControls.add(control)
-            } else {
-                control.nextFocusUpId = View.NO_ID
-                control.nextFocusDownId = View.NO_ID
-            }
-        }
-        for (i in visibleControls.indices) {
-            val curr = visibleControls[i]
-            val prev = visibleControls.getOrNull(i - 1)
-            val next = visibleControls.getOrNull(i + 1)
-            curr.nextFocusUpId = prev?.id ?: curr.id
-            curr.nextFocusDownId = next?.id ?: curr.id
-        }
+        loginFocusSoftkeys.updateLoginFocusChain()
     }
 
     private fun showAccountResetConfirmationDialog() {
