@@ -146,6 +146,8 @@ enum class MediaType {
     POLL,
     PAID_MEDIA,
     CONTACT,
+    INVOICE,
+    PAYMENT_RECEIPT,
 }
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
@@ -208,6 +210,17 @@ data class MessageModel(
     // Channel-post counts (C7): TDLib interactionInfo; 0 elsewhere.
     val viewCount: Int = 0,
     val forwardCount: Int = 0,
+    // Bot invoices and payment receipts (Stars and fiat).
+    val invoiceTitle: String = "",
+    val invoiceDescription: String = "",
+    val invoiceCurrency: String = "",
+    val invoiceTotalAmount: Long = 0L,
+    val invoiceIsTest: Boolean = false,
+    val invoiceReceiptMessageId: Long = 0L,
+    val paymentReceiptInvoiceChatId: Long = 0L,
+    val paymentReceiptInvoiceMessageId: Long = 0L,
+    val paymentReceiptIsRecurring: Boolean = false,
+    val paymentReceiptIsFirstRecurring: Boolean = false,
 )
 
 data class MessageSearchResult(

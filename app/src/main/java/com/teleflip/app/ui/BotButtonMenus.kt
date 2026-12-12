@@ -46,6 +46,8 @@ class BotButtonMenus(
                 BotButtonPolicy.buttonLabel(button.label, BotButtonPolicy.Kind.REQUEST_CHAT)
             button.keyboardType is TdApi.KeyboardButtonTypeRequestPoll ->
                 BotButtonPolicy.buttonLabel(button.label, BotButtonPolicy.Kind.REQUEST_POLL)
+            button.inlineType is TdApi.InlineKeyboardButtonTypeBuy ->
+                button.label.ifBlank { "Pay" }
             else -> button.label
         }
 

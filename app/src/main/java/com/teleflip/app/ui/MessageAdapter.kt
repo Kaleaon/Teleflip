@@ -23,6 +23,7 @@ import coil.request.ImageRequest
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.formatElapsedTotal
+import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
@@ -605,6 +606,28 @@ class MessageAdapter(
                             }
                     }
                 }
+                MediaType.INVOICE -> {
+                    ViewCompat.setStateDescription(tvMedia, null)
+                    tvMedia.contentDescription = null
+                    tvMedia.visibility = View.VISIBLE
+                    tvMedia.text =
+                        InvoicePaymentPolicy.formatInvoiceBadge(
+                            currency = message.invoiceCurrency,
+                            totalAmount = message.invoiceTotalAmount,
+                            isTest = message.invoiceIsTest,
+                            isPaid = message.invoiceReceiptMessageId != 0L,
+                        )
+                }
+                MediaType.PAYMENT_RECEIPT -> {
+                    ViewCompat.setStateDescription(tvMedia, null)
+                    tvMedia.contentDescription = null
+                    tvMedia.visibility = View.VISIBLE
+                    tvMedia.text =
+                        InvoicePaymentPolicy.formatReceiptBadge(
+                            isRecurring = message.paymentReceiptIsRecurring,
+                            isFirstRecurring = message.paymentReceiptIsFirstRecurring,
+                        )
+                }
                 MediaType.NONE, MediaType.CONTACT -> {
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
@@ -612,12 +635,13 @@ class MessageAdapter(
                 }
             }
 
-            // Photo, Sticker, GIF, and Paid Media display with accessibility contentDescription
+            // Photo, Sticker, GIF, Paid Media, and Invoice product photo display with accessibility contentDescription
             val isVisualMedia =
                 message.mediaType == MediaType.PHOTO ||
                     message.mediaType == MediaType.STICKER ||
                     message.mediaType == MediaType.ANIMATION ||
-                    message.mediaType == MediaType.PAID_MEDIA
+                    message.mediaType == MediaType.PAID_MEDIA ||
+                    message.mediaType == MediaType.INVOICE
             if (isVisualMedia) {
                 ivPhoto.contentDescription =
                     when (message.mediaType) {
@@ -630,6 +654,7 @@ class MessageAdapter(
                                 "Unlocked Paid Media"
                             }
                         }
+                        MediaType.INVOICE -> "Product photo: ${message.invoiceTitle.ifBlank { "Invoice" }}"
                         else -> ContentDescriptionFormatter.getPhotoDescription(context, message.mediaCaption)
                     }
                 val density = context.resources.displayMetrics.density
@@ -659,6 +684,12 @@ class MessageAdapter(
                 if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
                     tvStarBadge?.visibility = View.VISIBLE
                     tvStarBadge?.text = "⭐ ${message.starCount} Stars"
+                } else if (message.mediaType == MediaType.INVOICE &&
+                    message.invoiceReceiptMessageId == 0L &&
+                    InvoicePaymentPolicy.isStarsCurrency(message.invoiceCurrency)
+                ) {
+                    tvStarBadge?.visibility = View.VISIBLE
+                    tvStarBadge?.text = "⭐ ${message.invoiceTotalAmount} Stars"
                 } else {
                     tvStarBadge?.visibility = View.GONE
                 }
