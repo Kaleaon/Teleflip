@@ -1,0 +1,55 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.model
+
+/**
+ * Least-recently-used bounded cache for the 48 MiB heap
+ * (bug-report triage Dec 12 2026, heap family #145/#146, slice 3).
+ *
+ * TelegramManager's lookup caches were plain ConcurrentHashMaps
+ * with no size bound: every `updateUser` TDLib fired inserted a
+ * full TdApi.User (names, phone, photo objects) into userCache
+ * for the life of the process, and the premium/phone/chat-id/
+ * forum-topic side caches grew the same way. On an account with
+ * thousands of seen users that is unbounded retention on a heap
+ * that died nine times in one morning with single-digit bytes
+ * free — every entry is re-fetchable from TDLib on demand, so
+ * none of it needs to be kept forever.
+ *
+ * Access-order eviction: reading or writing an entry makes it
+ * most-recently-used; inserting past [maxEntries] drops the
+ * least-recently-used entries. All operations are synchronized —
+ * TDLib's update thread and UI coroutines hit these concurrently,
+ * and the critical sections are single map operations.
+ */
+class BoundedCache<K, V>(
+    private val maxEntries: Int,
+) {
+    init {
+        require(maxEntries > 0) { "maxEntries must be positive" }
+    }
+
+    private val entries =
+        object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean = size > maxEntries
+        }
+
+    @Synchronized
+    operator fun get(key: K): V? = entries[key]
+
+    @Synchronized
+    operator fun set(
+        key: K,
+        value: V,
+    ) {
+        entries[key] = value
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
+    @Synchronized
+    fun size(): Int = entries.size
+}

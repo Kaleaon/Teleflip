@@ -1,0 +1,57 @@
+package com.teleflip.app.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BoundedCacheTest {
+    @Test
+    fun `inserting past the cap evicts the least recently used entry`() {
+        val cache = BoundedCache<Long, String>(3)
+        cache[1L] = "a"
+        cache[2L] = "b"
+        cache[3L] = "c"
+        cache[4L] = "d"
+        assertEquals(3, cache.size())
+        assertNull(cache[1L])
+        assertEquals("d", cache[4L])
+    }
+
+    @Test
+    fun `reading an entry protects it from eviction`() {
+        val cache = BoundedCache<Long, String>(3)
+        cache[1L] = "a"
+        cache[2L] = "b"
+        cache[3L] = "c"
+        assertEquals("a", cache[1L])
+        cache[4L] = "d"
+        assertEquals("a", cache[1L])
+        assertNull(cache[2L])
+    }
+
+    @Test
+    fun `rewriting an existing key replaces without growing`() {
+        val cache = BoundedCache<Long, String>(2)
+        cache[1L] = "a"
+        cache[2L] = "b"
+        cache[1L] = "a2"
+        assertEquals(2, cache.size())
+        assertEquals("a2", cache[1L])
+        cache[3L] = "c"
+        assertNull(cache[2L])
+    }
+
+    @Test
+    fun `clear empties the cache`() {
+        val cache = BoundedCache<Long, String>(2)
+        cache[1L] = "a"
+        cache.clear()
+        assertEquals(0, cache.size())
+        assertNull(cache[1L])
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `non-positive cap is rejected`() {
+        BoundedCache<Long, String>(0)
+    }
+}

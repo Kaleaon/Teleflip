@@ -31,4 +31,29 @@ object PresenceUpdatePolicy {
         return old !is TdApi.UserStatusOffline ||
             old.wasOnline == (new as TdApi.UserStatusOffline).wasOnline
     }
+
+    /**
+     * [current] with [userId]'s status set, capped at [maxEntries]
+     * (heap slice 3): the live-status map grew by one entry per
+     * user TDLib ever reported and never shrank, so a long session
+     * retained a status object per seen user for the process life.
+     * Past the cap the eldest-reported entries drop first — their
+     * readers fall back to the cached User object, and a fresh
+     * report re-inserts them. Re-reporting an already-held user
+     * moves them to the newest end.
+     */
+    fun boundedStatuses(
+        current: Map<Long, TdApi.UserStatus>,
+        userId: Long,
+        status: TdApi.UserStatus,
+        maxEntries: Int,
+    ): Map<Long, TdApi.UserStatus> {
+        val next = LinkedHashMap(current)
+        next.remove(userId)
+        next[userId] = status
+        while (next.size > maxEntries) {
+            next.remove(next.keys.first())
+        }
+        return next
+    }
 }

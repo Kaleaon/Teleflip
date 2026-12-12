@@ -19,6 +19,7 @@ import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BatchChatFetchPolicy
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
@@ -352,7 +353,9 @@ class TelegramManager(
         // nothing the app reads changed; the contacts refresh below
         // still runs (it no-ops on its own when already current).
         if (!PresenceUpdatePolicy.equivalent(_userStatuses.value[userId], status)) {
-            _userStatuses.update { it + (userId to status) }
+            _userStatuses.update {
+                PresenceUpdatePolicy.boundedStatuses(it, userId, status, USER_STATUS_CACHE_LIMIT)
+            }
         }
         val current = _contacts.value
         val index = current.indexOfFirst { it.userId == userId }
@@ -567,19 +570,25 @@ class TelegramManager(
         }
     }
 
-    val subscriberCache = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+    // Heap slice 3 (Dec 12 OOM family): these lookup caches were
+    // unbounded ConcurrentHashMaps — every user/chat TDLib ever
+    // reported stayed resident for the process life. All entries
+    // are re-fetchable from TDLib, so each cache is now LRU-bounded
+    // (see BoundedCache). chatDrafts stays unbounded on purpose:
+    // evicting it would silently lose a typed draft.
+    val subscriberCache = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
     val userSubscriberCache get() = subscriberCache
-    val chatIdToUserId = java.util.concurrent.ConcurrentHashMap<Long, Long>()
-    val userPhoneCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
-    val userCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.User>()
+    val chatIdToUserId = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
+    val userPhoneCache = BoundedCache<Long, String>(USER_SIDE_CACHE_LIMIT)
+    val userCache = BoundedCache<Long, TdApi.User>(USER_CACHE_LIMIT)
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, String>()
-    val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<ForumTopicModel>>()
+    val forumTopicsCache = BoundedCache<Long, List<ForumTopicModel>>(FORUM_TOPICS_CACHE_LIMIT)
 
     // Slice 5b: chatId -> user may manage topics there. Filled
     // when forum topics load; absent means unknown, and unknown
     // never blocks a send into a closed topic.
     private val forumManageRightsCache =
-        java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+        BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
 
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
@@ -952,6 +961,18 @@ class TelegramManager(
 
         /** Delay before the automatic contact sync after Ready. */
         const val AUTO_CONTACT_SYNC_DELAY_MS = 30_000L
+
+        /** Full TdApi.User objects kept resident (heap slice 3). */
+        const val USER_CACHE_LIMIT = 512
+
+        /** Live presence entries kept resident (heap slice 3). */
+        const val USER_STATUS_CACHE_LIMIT = 1024
+
+        /** Premium/phone/chat-id side-cache entries (heap slice 3). */
+        const val USER_SIDE_CACHE_LIMIT = 2048
+
+        /** Forum chats whose topic lists stay resident (heap slice 3). */
+        const val FORUM_TOPICS_CACHE_LIMIT = 128
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(

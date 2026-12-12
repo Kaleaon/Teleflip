@@ -3,6 +3,7 @@
 package com.teleflip.app.telegram
 
 import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,5 +46,26 @@ class PresenceUpdatePolicyTest {
         assertFalse(PresenceUpdatePolicy.equivalent(TdApi.UserStatusOnline(0), TdApi.UserStatusOffline(0)))
         assertFalse(PresenceUpdatePolicy.equivalent(TdApi.UserStatusOffline(0), TdApi.UserStatusOnline(0)))
         assertFalse(PresenceUpdatePolicy.equivalent(TdApi.UserStatusRecently(), TdApi.UserStatusOnline(0)))
+    }
+
+    @Test
+    fun `bounded statuses drop the eldest report past the cap`() {
+        var map: Map<Long, TdApi.UserStatus> = emptyMap()
+        for (id in 1L..4L) {
+            map = PresenceUpdatePolicy.boundedStatuses(map, id, TdApi.UserStatusRecently(), 3)
+        }
+        assertEquals(setOf(2L, 3L, 4L), map.keys)
+    }
+
+    @Test
+    fun `re-reporting a held user moves them to the newest end`() {
+        var map: Map<Long, TdApi.UserStatus> = emptyMap()
+        for (id in 1L..3L) {
+            map = PresenceUpdatePolicy.boundedStatuses(map, id, TdApi.UserStatusRecently(), 3)
+        }
+        map = PresenceUpdatePolicy.boundedStatuses(map, 1L, TdApi.UserStatusOnline(0), 3)
+        map = PresenceUpdatePolicy.boundedStatuses(map, 4L, TdApi.UserStatusRecently(), 3)
+        assertEquals(setOf(1L, 3L, 4L), map.keys)
+        assertTrue(map[1L] is TdApi.UserStatusOnline)
     }
 }
