@@ -1,0 +1,323 @@
+package com.teleflip.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.teleflip.app.R
+import com.teleflip.app.calls.CallLabels
+import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.CallState
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Job
+import java.util.Locale
+
+/** Navigation/container seams back into `MainActivity`. */
+interface InCallNavHost {
+    fun navigateToInCall(render: () -> Unit)
+
+    fun cancelVoiceOperations(targetChat: ChatModel?)
+
+    fun commitInputEngines()
+
+    fun mainContainer(): FrameLayout
+
+    fun markInCallScreen()
+
+    fun isInCallScreen(): Boolean
+
+    fun activeChat(): ChatModel?
+
+    fun openConversation(chat: ChatModel)
+
+    fun showChatList()
+}
+
+/** Call-state seams back into `MainActivity`. */
+interface InCallStateHost {
+    fun callDurationSec(): Int
+
+    fun setCallDurationSec(seconds: Int)
+
+    fun isTelegramManagerInitialized(): Boolean
+}
+
+/** The two host halves, grouped to keep the constructor lean. */
+class InCallHosts(
+    val nav: InCallNavHost,
+    val state: InCallStateHost,
+)
+
+/**
+ * In-call screen core: render, live status UI, the microphone
+ * permission gate, call actions (initiate/accept/mute/speaker),
+ * and minimize/return. The active-call overlay and the
+ * host-screen softkey sync stay in `MainActivity`.
+ *
+ * CODE-01 slice 23 (standards gap list §5): extracted verbatim
+ * from `MainActivity`; toasts go through [notify], navigation /
+ * voice-operation / container access through [hosts]. Behaviour
+ * unchanged; the pending mic-permission action and the call
+ * timer job live here now. `callDurationSec` stays in
+ * `MainActivity` (a test reaches it by reflection) behind the
+ * host get/set seam.
+ */
+class InCallScreen(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val softkeyManager: () -> SoftkeyManager,
+    private val callAudioPermissionRequestCode: Int,
+    private val hosts: InCallHosts,
+) {
+    private var callTimerJob: Job? = null
+    private var pendingCallPermission: (() -> Unit)? = null
+
+    /** Take (and clear) the action waiting on the mic permission. */
+    fun takePendingCallPermission(): (() -> Unit)? {
+        val action = pendingCallPermission
+        pendingCallPermission = null
+        return action
+    }
+
+    // =========================================================================
+    // SCREEN 4: IN-CALL SCREEN (FLIP PHONE OPTIMIZED)
+    // =========================================================================
+    fun showInCallScreen(call: ActiveCall) {
+        hosts.nav.navigateToInCall {
+            renderInCallScreen(call)
+        }
+    }
+
+    fun renderInCallScreen(call: ActiveCall) {
+        hosts.nav.cancelVoiceOperations(null)
+        hosts.nav.commitInputEngines()
+        hosts.nav.markInCallScreen()
+        hosts.nav.mainContainer().removeAllViews()
+
+        activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_in_call, hosts.nav.mainContainer(), true)
+
+        val ivAvatar = view.findViewById<ImageView>(R.id.iv_call_avatar)
+        val tvAvatar = view.findViewById<TextView>(R.id.tv_call_avatar)
+        val tvName = view.findViewById<TextView>(R.id.tv_call_name)
+        val btnAccept = view.findViewById<Button>(R.id.btn_call_accept)
+        val btnMute = view.findViewById<Button>(R.id.btn_call_mute)
+        val btnSpeaker = view.findViewById<Button>(R.id.btn_call_speaker)
+        val btnEnd = view.findViewById<Button>(R.id.btn_call_end)
+
+        tvName.text = call.userName
+        val avatarLetters = if (call.userName.isNotBlank()) call.userName.take(2).uppercase() else "TG"
+        val chat = telegramManager.chats.value.find { it.id == call.userId }
+        ivAvatar.loadCircularAvatarOrFallback(chat?.avatarPath, chat?.avatarLetters ?: avatarLetters, tvAvatar)
+
+        btnAccept.setOnClickListener {
+            acceptAudioCall(call.callId)
+        }
+        btnMute.setOnClickListener {
+            toggleInCallMute()
+        }
+        btnSpeaker.setOnClickListener {
+            toggleInCallSpeaker()
+        }
+        btnEnd.setOnClickListener {
+            telegramManager.discardCall(call.callId, hosts.state.callDurationSec())
+        }
+
+        listOf(btnAccept, btnMute, btnSpeaker, btnEnd).forEach { button ->
+            button.setOnFocusChangeListener { _, focused ->
+                if (focused) telegramManager.activeCall.value?.let { updateInCallUI(it) }
+            }
+        }
+        updateInCallUI(call)
+        if (!call.isOutgoing && call.state == CallState.PENDING) btnAccept.requestFocus() else btnMute.requestFocus()
+    }
+
+    fun updateInCallUI(call: ActiveCall) {
+        hosts.state.setCallDurationSec(call.durationSec)
+        activity.findViewById<TextView>(R.id.tv_call_encryption_badge)?.text =
+            if (call.verificationEmojis.isEmpty()) {
+                "🔒 End-to-End Encrypted Telegram Call"
+            } else {
+                "🔒 ${call.verificationEmojis.joinToString(" ")}\nCompare these emoji with your contact"
+            }
+        activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_call_status) ?: return
+        val tvMuteInd = activity.findViewById<TextView>(R.id.tv_call_mute_indicator)
+        val tvSpeakerInd = activity.findViewById<TextView>(R.id.tv_call_speaker_indicator)
+        val btnAccept = activity.findViewById<Button>(R.id.btn_call_accept)
+        val btnMute = activity.findViewById<Button>(R.id.btn_call_mute)
+        val btnSpeaker = activity.findViewById<Button>(R.id.btn_call_speaker)
+        val btnEnd = activity.findViewById<Button>(R.id.btn_call_end)
+
+        val wasAcceptVisible = btnAccept?.visibility == View.VISIBLE
+        val isIncomingPending = !call.isOutgoing && call.state == CallState.PENDING
+        btnAccept?.visibility = if (isIncomingPending) View.VISIBLE else View.GONE
+
+        if (isIncomingPending) {
+            btnAccept?.post { btnAccept.requestFocus() }
+        } else {
+            val focused = activity.currentFocus
+            val isCallButtonFocused = focused == btnMute || focused == btnSpeaker || focused == btnEnd
+            if (wasAcceptVisible || !isCallButtonFocused) {
+                btnMute?.post { btnMute.requestFocus() }
+            }
+        }
+
+        tvMuteInd?.text = if (call.isMuted) "🎤 Mic: Muted" else "🎤 Mic: On"
+        tvSpeakerInd?.text = if (call.isSpeakerOn) "🔊 Speaker: On" else "🔈 Earpiece"
+
+        btnMute?.text = if (call.isMuted) "Unmute Mic" else "Mute Mic"
+        btnSpeaker?.text = if (call.isSpeakerOn) "Earpiece" else "Speaker"
+
+        when (call.state) {
+            CallState.PENDING -> {
+                tvStatus.text = CallLabels.pendingStatus(call.isOutgoing, call.isVideo)
+                stopCallTimer()
+            }
+            CallState.EXCHANGING_KEYS -> {
+                tvStatus.text = "Exchanging encryption keys..."
+            }
+            CallState.CONNECTING -> {
+                tvStatus.text = "Connecting audio..."
+            }
+            CallState.READY -> {
+                tvStatus.text =
+                    CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
+            }
+            CallState.HANGING_UP -> {
+                tvStatus.text = "Hanging up..."
+                stopCallTimer()
+            }
+            CallState.DISCARDED -> {
+                tvStatus.text = "Call Ended (${formatCallDuration(hosts.state.callDurationSec())})"
+                stopCallTimer()
+            }
+            CallState.ERROR -> {
+                tvStatus.text = "Call Failed"
+                stopCallTimer()
+            }
+        }
+
+        val focusedButton = activity.currentFocus as? Button
+        val centerLabel =
+            focusedButton?.text?.toString() ?: if (isIncomingPending) {
+                "Speaker"
+            } else if (call.isMuted) {
+                "Unmute"
+            } else {
+                "Mute"
+            }
+        if (!isIncomingPending && btnAccept?.hasFocus() == true) btnMute?.requestFocus()
+        if (isIncomingPending) {
+            softkeyManager().update(
+                left = "Accept",
+                center = centerLabel,
+                right = "Decline",
+                onLeft = { acceptAudioCall(call.callId) },
+                onCenter = { if (focusedButton != null) focusedButton.performClick() else toggleInCallSpeaker() },
+                onRight = { telegramManager.discardCall(call.callId, 0) },
+            )
+        } else {
+            softkeyManager().update(
+                left = "Minimize",
+                center = centerLabel,
+                right = "End Call",
+                onLeft = { minimizeCall() },
+                onCenter = { if (focusedButton != null) focusedButton.performClick() else toggleInCallMute() },
+                onRight = { telegramManager.discardCall(call.callId, call.durationSec) },
+            )
+        }
+    }
+
+    fun withCallMicrophone(action: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            action()
+        } else {
+            pendingCallPermission = action
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                callAudioPermissionRequestCode,
+            )
+        }
+    }
+
+    fun initiateAudioCall(
+        userId: Long,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        withCallMicrophone {
+            hosts.nav.cancelVoiceOperations(hosts.nav.activeChat())
+            telegramManager.initiateTelegramCall(userId) { success, message ->
+                if (!success) notify(message ?: "Unable to start call", true)
+                onResult?.invoke(success, message)
+            }
+        }
+    }
+
+    fun acceptAudioCall(callId: Int) {
+        withCallMicrophone {
+            hosts.nav.cancelVoiceOperations(hosts.nav.activeChat())
+            telegramManager.acceptCall(callId) { success, message ->
+                if (!success) notify(message ?: "Unable to accept call", true)
+            }
+        }
+    }
+
+    fun toggleInCallMute() {
+        val current = telegramManager.activeCall.value ?: return
+        telegramManager.updateCallAudioState(isMuted = !current.isMuted)
+    }
+
+    fun toggleInCallSpeaker() {
+        val current = telegramManager.activeCall.value ?: return
+        telegramManager.updateCallAudioState(isSpeakerOn = !current.isSpeakerOn)
+    }
+
+    fun cleanupInCallAudio() {
+        if (hosts.state.isTelegramManagerInitialized()) {
+            telegramManager.stopDialTone()
+        }
+        stopCallTimer()
+        hosts.state.setCallDurationSec(0)
+    }
+
+    fun stopCallTimer() {
+        callTimerJob?.cancel()
+        callTimerJob = null
+    }
+
+    fun formatCallDuration(seconds: Int): String {
+        val mins = seconds / 60
+        val secs = seconds % 60
+        return String.format(Locale.US, "%02d:%02d", mins, secs)
+    }
+
+    fun minimizeCall() {
+        if (hosts.nav.isInCallScreen()) {
+            val chat = hosts.nav.activeChat()
+            if (chat != null) {
+                hosts.nav.openConversation(chat)
+            } else {
+                hosts.nav.showChatList()
+            }
+        }
+    }
+
+    fun returnToCall() {
+        val call = telegramManager.activeCall.value
+        if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
+            showInCallScreen(call)
+        }
+    }
+}
