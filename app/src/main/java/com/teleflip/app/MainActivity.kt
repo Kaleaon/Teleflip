@@ -51,19 +51,8 @@ import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
-import com.teleflip.app.mcp.McpFailure
-import com.teleflip.app.mcp.McpSummarizeHelper
-import com.teleflip.app.mcp.McpTranslateHelper
 import com.teleflip.app.mcp.McpVoiceInputHelper
-import com.teleflip.app.mcp.SummarizeOutcome
-import com.teleflip.app.mcp.SummaryResult
 import com.teleflip.app.mcp.TranscribeOutcome
-import com.teleflip.app.mcp.TranslationOutcome
-import com.teleflip.app.mcp.TranslationResult
-import com.teleflip.app.mcp.VisionOutcome
-import com.teleflip.app.mcp.tools.describeImageFile
-import com.teleflip.app.mcp.tools.summarizeMessageText
-import com.teleflip.app.mcp.tools.translateMessageText
 import com.teleflip.app.media.DeviceStt
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.PcmRecorder
@@ -98,7 +87,6 @@ import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
@@ -145,11 +133,9 @@ import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
-import com.teleflip.app.ui.McpImageDescriptionDialog
+import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
-import com.teleflip.app.ui.McpSummaryDialog
 import com.teleflip.app.ui.McpTestDialog
-import com.teleflip.app.ui.McpTranslationDialog
 import com.teleflip.app.ui.MediaPickerBottomSheetDialog
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
@@ -852,13 +838,13 @@ class MainActivity : AppCompatActivity() {
                         object : MessageAssistHost {
                             override fun readAloud(msg: MessageModel) = readAloudDialogs.readMessageAloud(msg)
 
-                            override fun translate(msg: MessageModel) = translateMessage(msg)
+                            override fun translate(msg: MessageModel) = mcpAssistDialogs.translateMessage(msg)
 
-                            override fun summarize(msg: MessageModel) = summarizeMessage(msg)
+                            override fun summarize(msg: MessageModel) = mcpAssistDialogs.summarizeMessage(msg)
 
-                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = this@MainActivity.hasLocalPhotoFile(msg)
+                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = mcpAssistDialogs.hasLocalPhotoFile(msg)
 
-                            override fun describeImage(msg: MessageModel) = describeMessageImage(msg)
+                            override fun describeImage(msg: MessageModel) = mcpAssistDialogs.describeMessageImage(msg)
                         },
                     media =
                         object : MessageMediaHost {
@@ -995,6 +981,17 @@ class MainActivity : AppCompatActivity() {
                         activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                     }
                 },
+        )
+    }
+
+    // CODE-01 slice 19: MCP message assist (describe/translate/
+    // summarize), extracted into ui/McpMessageAssistDialogs.
+    private val mcpAssistDialogs by lazy {
+        McpMessageAssistDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            readAloud = { readAloudDialogs },
         )
     }
 
@@ -1168,9 +1165,6 @@ class MainActivity : AppCompatActivity() {
     private var dictationEngine: DictationEnginePolicy.Engine? = null
     private var pcmRecorder: PcmRecorder? = null
     private var deviceStt: DeviceStt? = null
-    private var visionJob: Job? = null
-    private var translateJob: Job? = null
-    private var summarizeJob: Job? = null
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
@@ -1604,12 +1598,7 @@ class MainActivity : AppCompatActivity() {
         liveLocationRefreshJob?.cancel()
         liveLocationRefreshJob = null
         unregisterReportFlushNetworkCallback()
-        visionJob?.cancel()
-        visionJob = null
-        translateJob?.cancel()
-        translateJob = null
-        summarizeJob?.cancel()
-        summarizeJob = null
+        mcpAssistDialogs.cancelAll()
         qrGenerationJob?.cancel()
         qrGenerationJob = null
         resendCountdownJob?.cancel()
@@ -4266,154 +4255,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             stopVoiceRecordingForReview(chat)
         }
-    }
-
-    // =========================================================================
-    // IMAGE DESCRIPTION (Phase 5c — MCP vision via the `describe_image` tool)
-    // =========================================================================
-    // A received photo is downscaled on the phone and sent to the
-    // configured MCP server; the description comes back in a dialog that
-    // can read it aloud through the same source as message read-aloud.
-    // PHOTO only in v1; the file must already be downloaded — a vision
-    // call never silently pulls megabytes on a flip-phone connection.
-
-    /** True when the photo file is already on the device. */
-    private fun hasLocalPhotoFile(msg: MessageModel): Boolean {
-        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath) ?: return false
-        return File(path).exists()
-    }
-
-    private fun describeMessageImage(msg: MessageModel) {
-        val config = McpStorage.getConfig(this)
-        val path = FallbackMediaResolver.resolvePath(this, msg.mediaFilePath)
-        val file = path?.let { File(it) }?.takeIf { it.exists() }
-        if (file == null) {
-            showToast(getString(R.string.mcp_image_not_downloaded), true)
-            return
-        }
-        showToast(getString(R.string.mcp_describing))
-        visionJob?.cancel()
-        visionJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        describeImageFile(McpClient(HttpUrlConnectionTransport(), config), file)
-                    }
-                visionJob = null
-                when (outcome) {
-                    is VisionOutcome.Success -> showImageDescription(outcome.result.description)
-                    is VisionOutcome.Failure -> {
-                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showImageDescription(description: String) {
-        McpImageDescriptionDialog(
-            this,
-            description,
-            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
-            onStopReading = { readAloudDialogs.stopTts() },
-        ).show()
-    }
-
-    /**
-     * Translate a selected message to English (Phase 5d). One in-flight
-     * translation: starting a second cancels the first. A failure shows
-     * the shared plain-language line; an unconfigured server also opens
-     * the settings dialog, mirroring the read-aloud / describe paths.
-     */
-    private fun translateMessage(msg: MessageModel) {
-        val text = McpTranslateHelper.selectTranslatableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_translate_nothing), true)
-            return
-        }
-        if (McpTranslateHelper.isTooLong(text)) {
-            showToast(getString(R.string.mcp_translate_too_long), true)
-            return
-        }
-        val config = McpStorage.getConfig(this)
-        showToast(getString(R.string.mcp_translating))
-        translateJob?.cancel()
-        translateJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        translateMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                translateJob = null
-                when (outcome) {
-                    is TranslationOutcome.Success -> showTranslation(outcome.result)
-                    is TranslationOutcome.Failure -> {
-                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showTranslation(result: TranslationResult) {
-        McpTranslationDialog(
-            this,
-            result,
-            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
-            onStopReading = { readAloudDialogs.stopTts() },
-        ).show()
-    }
-
-    /**
-     * Summarise a selected message to one short summary (Phase 5e). One
-     * in-flight summary: starting a second cancels the first. A failure
-     * shows the shared plain-language line; an unconfigured server also
-     * opens the settings dialog, mirroring the read-aloud / describe /
-     * translate paths.
-     */
-    private fun summarizeMessage(msg: MessageModel) {
-        val text = McpSummarizeHelper.selectSummarizableText(msg.text, msg.mediaCaption)
-        if (text == null) {
-            showToast(getString(R.string.mcp_summarize_nothing), true)
-            return
-        }
-        if (McpSummarizeHelper.isTooLong(text)) {
-            showToast(getString(R.string.mcp_summarize_too_long), true)
-            return
-        }
-        val config = McpStorage.getConfig(this)
-        showToast(getString(R.string.mcp_summarizing))
-        summarizeJob?.cancel()
-        summarizeJob =
-            lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        summarizeMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
-                    }
-                summarizeJob = null
-                when (outcome) {
-                    is SummarizeOutcome.Success -> showSummary(outcome.result)
-                    is SummarizeOutcome.Failure -> {
-                        showToast(readAloudDialogs.mcpFailureLine(outcome.failure), true)
-                        if (outcome.failure is McpFailure.NotConfigured) {
-                            McpSettingsDialog(this@MainActivity, telegramManager.keypadTimeoutMs).show()
-                        }
-                    }
-                }
-            }
-    }
-
-    private fun showSummary(result: SummaryResult) {
-        McpSummaryDialog(
-            this,
-            result,
-            onReadAloud = { text, onDone, onError -> readAloudDialogs.readTextAloud(text, onDone, onError) },
-            onStopReading = { readAloudDialogs.stopTts() },
-        ).show()
     }
 
     private fun restoreConversationSoftkeys(chat: ChatModel) {
