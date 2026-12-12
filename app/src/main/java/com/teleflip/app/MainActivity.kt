@@ -1430,6 +1430,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
+                R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
@@ -7795,8 +7796,10 @@ class MainActivity : AppCompatActivity() {
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
+        val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
+        btnStarSubscriptions?.setOnClickListener { featureMenus.starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { featureMenus.privacy() }
         btnTwoStep?.setOnClickListener { featureMenus.twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
@@ -8206,6 +8209,7 @@ class MainActivity : AppCompatActivity() {
                 btnProfilePhoto,
                 btnChangePhone,
                 btnAccounts,
+                btnStarSubscriptions,
                 btnTelegramPrivacy,
                 btnTwoStep,
                 btnActiveSessions,

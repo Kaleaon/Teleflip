@@ -201,6 +201,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_change_phone"
+            android:nextFocusDown="@id/btn_star_subscriptions"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Star Subscriptions -->
+        <Button
+            android:id="@+id/btn_star_subscriptions"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="⭐ Star Subscriptions"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_accounts"
             android:nextFocusDown="@id/btn_telegram_privacy"
             android:layout_marginBottom="12dp" />
 
@@ -213,7 +227,7 @@
             android:textColor="?attr/tfTextPrimary"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_accounts"
+            android:nextFocusUp="@id/btn_star_subscriptions"
             android:nextFocusDown="@id/btn_two_step"
             android:layout_marginBottom="12dp" />
 
