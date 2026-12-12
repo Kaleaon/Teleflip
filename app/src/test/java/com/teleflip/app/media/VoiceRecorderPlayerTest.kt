@@ -6,6 +6,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.TextView
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -30,6 +31,7 @@ import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
@@ -521,6 +523,158 @@ class VoiceRecorderPlayerTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testConversationKeypadBlockedDuringVoiceRecordingAndResumesAfterCancel() {
+        val (activity, mockClient, chat) = createConversationActivity()
+        val tempFile = createNonEmptyAudioFile("recording_keypad_guard")
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+        val composeInput = activity.findViewById<EditText>(R.id.et_message_input)
+        val modeIndicator = activity.findViewById<TextView>(R.id.tv_input_mode)
+        val initialMode = modeIndicator.text.toString()
+
+        try {
+            activity.voiceRecorder.recorder = mockMediaRecorder
+            activity.voiceRecorder.currentFile = tempFile
+            activity.voiceRecorder.isRecording = true
+            activity.findViewById<View>(R.id.layout_compose).visibility = View.GONE
+            activity.findViewById<View>(R.id.layout_voice_recording).visibility = View.VISIBLE
+            Mockito.reset(mockClient)
+            ShadowDialog.reset()
+
+            val blockedKeys =
+                listOf(
+                    KeyEvent.KEYCODE_2,
+                    KeyEvent.KEYCODE_4,
+                    KeyEvent.KEYCODE_6,
+                    KeyEvent.KEYCODE_STAR,
+                    KeyEvent.KEYCODE_POUND,
+                )
+            for (keyCode in blockedKeys) {
+                assertTrue(
+                    "Key $keyCode DOWN should be consumed during voice recording",
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+                )
+                assertTrue(
+                    "Key $keyCode UP should be consumed during voice recording",
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode)),
+                )
+            }
+            ShadowLooper.idleMainLooper()
+
+            assertEquals("Draft should remain empty during voice recording", "", composeInput.text.toString())
+            assertEquals("Input mode should not cycle during voice recording", initialMode, modeIndicator.text.toString())
+            assertNull("SymbolsDialog should not open during voice recording", ShadowDialog.getLatestDialog())
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
+
+            // End recording and verify normal keypad typing resumes
+            activity.cancelActiveVoiceOperations(chat)
+            ShadowLooper.idleMainLooper()
+
+            assertTrue(
+                "Digit key should be handled after voice recording ends",
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+            )
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+            ShadowLooper.idleMainLooper()
+
+            assertTrue(
+                "Compose input should receive typed text after voice recording ends",
+                composeInput.text.toString().isNotEmpty(),
+            )
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testConversationKeypadBlockedDuringVoiceReviewAndResumesAfterDiscard() {
+        val (activity, mockClient, chat) = createConversationActivity()
+        val tempFile = createNonEmptyAudioFile("review_keypad_guard")
+        val composeInput = activity.findViewById<EditText>(R.id.et_message_input)
+        val modeIndicator = activity.findViewById<TextView>(R.id.tv_input_mode)
+        val initialMode = modeIndicator.text.toString()
+
+        try {
+            enterReviewMode(activity, chat, tempFile)
+            Mockito.reset(mockClient)
+            ShadowDialog.reset()
+
+            val blockedKeys =
+                listOf(
+                    KeyEvent.KEYCODE_2,
+                    KeyEvent.KEYCODE_4,
+                    KeyEvent.KEYCODE_6,
+                    KeyEvent.KEYCODE_STAR,
+                    KeyEvent.KEYCODE_POUND,
+                )
+            for (keyCode in blockedKeys) {
+                assertTrue(
+                    "Key $keyCode DOWN should be consumed during voice review",
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+                )
+                assertTrue(
+                    "Key $keyCode UP should be consumed during voice review",
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode)),
+                )
+            }
+            ShadowLooper.idleMainLooper()
+
+            assertEquals("Draft should remain empty during voice review", "", composeInput.text.toString())
+            assertEquals("Input mode should not cycle during voice review", initialMode, modeIndicator.text.toString())
+            assertNull("SymbolsDialog should not open during voice review", ShadowDialog.getLatestDialog())
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
+
+            // Discard pending recording and verify normal keypad typing, mode toggle, and symbol picker resume
+            activity.discardPendingVoiceRecording(chat)
+            ShadowLooper.idleMainLooper()
+
+            assertTrue(
+                "Digit key should be handled after voice review ends",
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+            )
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+            assertTrue(
+                "Pound key should cycle mode after voice review ends",
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)),
+            )
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND))
+            ShadowLooper.idleMainLooper()
+
+            assertTrue(
+                "Compose input should receive typed text after voice review ends",
+                composeInput.text.toString().isNotEmpty(),
+            )
+            assertFalse(
+                "Input mode should cycle after voice review ends",
+                initialMode == modeIndicator.text.toString(),
+            )
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun testConversationKeypadIgnoredWhenComposeLayoutHidden() {
+        val (activity, mockClient, _) = createConversationActivity()
+        val composeInput = activity.findViewById<EditText>(R.id.et_message_input)
+        activity.findViewById<View>(R.id.layout_compose).visibility = View.GONE
+        Mockito.reset(mockClient)
+        ShadowDialog.reset()
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("Draft should remain empty when compose input is hidden", "", composeInput.text.toString())
+        assertNull("SymbolsDialog should not open when compose input is hidden", ShadowDialog.getLatestDialog())
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
     }
 
     private fun createConversationActivity(): Triple<MainActivity, Client, ChatModel> {

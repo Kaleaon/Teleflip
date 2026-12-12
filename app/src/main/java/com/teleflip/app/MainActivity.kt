@@ -5615,31 +5615,9 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
-        }
-
-        // In Conversation: Route keypad keys (digits, *, #) to compose box engine even if scrolling messages
-        if (currentScreen == Screen.CONVERSATION) {
-            val isComposeInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    (etComposeInput?.hasFocus() == true && (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
-            if (isComposeInputKey) {
-                if (etComposeInput?.hasFocus() != true) {
-                    etComposeInput?.requestFocus()
-                }
-                if (composeInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
+        // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
+        if (currentScreen == Screen.CONVERSATION && handleConversationKeypadEvent(keyCode, event)) {
+            return true
         }
 
         // In Login: Route keypad keys to login input engine
@@ -5778,6 +5756,44 @@ class MainActivity : AppCompatActivity() {
         }
 
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun isVoiceCaptureOrReviewActive(): Boolean = voiceRecorder.isRecording() || pendingVoiceRecording != null || dictationFlow.isDictating()
+
+    private fun isConversationKeypadKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND
+
+    private fun handleConversationKeypadEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        val isKeypadKey = isConversationKeypadKey(keyCode)
+        if (isVoiceCaptureOrReviewActive()) {
+            return isKeypadKey
+        }
+
+        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
+        // while it is playing or paused (phase110 step 1). Runs before the
+        // compose engine below, which owns the digits as T9 input while
+        // typing; when no seek runs, the keys fall through unchanged.
+        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
+        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
+        }
+
+        val isFocusedComposeEditKey =
+            etComposeInput?.hasFocus() == true &&
+                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (!isKeypadKey && !isFocusedComposeEditKey) return false
+        if (etComposeInput?.isShown != true) return false
+
+        if (etComposeInput?.hasFocus() != true) {
+            etComposeInput?.requestFocus()
+        }
+        return composeInputEngine?.handleKeyEvent(keyCode, event) == true
     }
 
     private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
