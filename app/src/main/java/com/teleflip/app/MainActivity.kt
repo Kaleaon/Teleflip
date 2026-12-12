@@ -13,7 +13,6 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
-import android.view.accessibility.AccessibilityEvent
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -104,6 +103,7 @@ import com.teleflip.app.ui.ConversationPresenceReadFlow
 import com.teleflip.app.ui.DeletionActionType
 import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DevicePhoneHelpers
+import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DictationFlow
 import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
@@ -441,6 +441,20 @@ class MainActivity : AppCompatActivity() {
             layoutSlowModeBanner = { layoutSlowModeBanner },
             tvSlowModeBannerText = { tvSlowModeBannerText },
             notify = { text, error -> showToast(text, error) },
+        )
+    }
+
+    // CODE-01 slice 47: dialog focus capture / restore, extracted
+    // into ui/DialogFocusFlow (providers force nothing early; the
+    // test-visible count / saved view delegate to the holder).
+    private val dialogFocusFlow by lazy {
+        DialogFocusFlow(
+            activity = this,
+            softkeyManager = { softkeyManager },
+            mainContainer = { mainContainer },
+            rvChats = { rvChats },
+            updateActiveCallOverlay = { updateActiveCallOverlay() },
+            updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
         )
     }
 
@@ -3021,53 +3035,33 @@ class MainActivity : AppCompatActivity() {
         com.teleflip.app.ui.StatusMessageDispatcher.showStatus(this, msg, isError)
     }
 
+    // CODE-01 slice 47: dialog focus state lives in
+    // ui/DialogFocusFlow; delegating properties + stubs keep the
+    // test-visible surface and BaseDialog call sites unchanged.
     @VisibleForTesting
-    internal var activeDialogCount = 0
+    internal var activeDialogCount: Int
+        get() = dialogFocusFlow.activeDialogCount
+        set(value) {
+            dialogFocusFlow.activeDialogCount = value
+        }
 
     @VisibleForTesting
-    internal var savedFocusView: View? = null
+    internal var savedFocusView: View?
+        get() = dialogFocusFlow.savedFocusView
+        set(value) {
+            dialogFocusFlow.savedFocusView = value
+        }
 
     fun captureFocusForDialog() {
-        if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = currentFocus ?: window?.decorView?.findFocus()
-        }
+        dialogFocusFlow.captureFocusForDialog()
     }
 
     fun onDialogShown() {
-        if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = currentFocus ?: window?.decorView?.findFocus()
-        }
-        activeDialogCount++
-        softkeyManager.setSoftkeyBarVisible(false)
-        updateActiveCallOverlay()
-        undoFlow.updateUndoBannerAndSoftkey()
+        dialogFocusFlow.onDialogShown()
     }
 
     fun onDialogDismissed() {
-        activeDialogCount--
-        if (activeDialogCount <= 0) {
-            activeDialogCount = 0
-            softkeyManager.setSoftkeyBarVisible(true)
-            val targetView = savedFocusView
-            savedFocusView = null
-            val postContainer = targetView?.takeIf { it.isAttachedToWindow } ?: mainContainer
-            postContainer.post {
-                if (targetView != null && targetView.isAttachedToWindow) {
-                    targetView.requestFocus()
-                    targetView.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                } else {
-                    val fallbackView =
-                        rvChats?.takeIf { it.isAttachedToWindow && it.visibility == View.VISIBLE }
-                            ?: mainContainer.takeIf { it.isAttachedToWindow }
-                    fallbackView?.isFocusable = true
-                    fallbackView?.isFocusableInTouchMode = true
-                    fallbackView?.requestFocus()
-                    fallbackView?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                }
-            }
-        }
-        updateActiveCallOverlay()
-        undoFlow.updateUndoBannerAndSoftkey()
+        dialogFocusFlow.onDialogDismissed()
     }
 
     private fun getFocusedOrTopChat(): ChatModel? {
