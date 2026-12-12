@@ -2686,17 +2686,27 @@ class MainActivity : AppCompatActivity() {
                                     } ?: 0
                                 }
                             val lm = rv?.layoutManager as? LinearLayoutManager
-                            if (wasAtTop) {
+                            val focusedNow = rv?.focusedChild
+                            val alreadyOnTarget =
+                                focusedNow != null &&
+                                    rv.getChildAdapterPosition(focusedNow) == targetPos
+                            if (alreadyOnTarget) {
+                                // Focused row already where the restore
+                                // would put it; scrolling anyway fights
+                                // D-pad scrolling during sync.
+                            } else if (wasAtTop) {
                                 lm?.scrollToPositionWithOffset(0, 0)
                                 focusedChatId = filtered.firstOrNull()?.id
                             } else if (anchorTop != null && targetPos > 0) {
                                 lm?.scrollToPositionWithOffset(targetPos, anchorTop)
                             }
-                            rv?.post {
-                                if (currentScreen == Screen.CHAT_LIST && !isTabViewFocused()) {
-                                    rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.let { itemView ->
-                                        if (!itemView.hasFocus()) {
-                                            itemView.requestFocus()
+                            if (!alreadyOnTarget) {
+                                rv?.post {
+                                    if (currentScreen == Screen.CHAT_LIST && !isTabViewFocused()) {
+                                        rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.let { itemView ->
+                                            if (!itemView.hasFocus()) {
+                                                itemView.requestFocus()
+                                            }
                                         }
                                     }
                                 }
@@ -2832,13 +2842,15 @@ class MainActivity : AppCompatActivity() {
                 if (currentScreen != Screen.CONVERSATION) return@collect
                 // A file id can appear in several messages (forwarded copies) —
                 // poke every matching row, and only rows whose entry changed.
-                val changedIds = (old.keys + progressMap.keys).filter { old[it] != progressMap[it] }
-                val list = adapter.currentList
-                for (fileId in changedIds) {
-                    list.forEachIndexed { index, message ->
-                        if (message.mediaFileId == fileId) {
-                            adapter.notifyItemChanged(index, MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS)
-                        }
+                val changedIds =
+                    (old.keys + progressMap.keys).filterTo(HashSet()) { old[it] != progressMap[it] }
+                if (changedIds.isEmpty()) return@collect
+                // One pass over the list, not one pass per changed
+                // file (progress ticks arrive many times a second
+                // during a download; render audit Dec 12 2026).
+                adapter.currentList.forEachIndexed { index, message ->
+                    if (message.mediaFileId in changedIds) {
+                        adapter.notifyItemChanged(index, MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS)
                     }
                 }
             }

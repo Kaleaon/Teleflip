@@ -119,10 +119,8 @@ class MessageAdapter(
             }
         }
 
-        val itemsCopy = if (newItems != null) ArrayList(newItems) else null
-
         differ.submitList(
-            itemsCopy,
+            newItems,
             Runnable {
                 if (rv != null && focusedMessageId != null) {
                     val list = currentList
@@ -132,28 +130,7 @@ class MessageAdapter(
                     }
 
                     if (targetPos != -1 && list.isNotEmpty()) {
-                        rv.post {
-                            rv.scrollToPosition(targetPos)
-                            val vh = rv.findViewHolderForAdapterPosition(targetPos)
-                            if (vh != null) {
-                                vh.itemView.requestFocus()
-                            } else {
-                                val listener =
-                                    object : RecyclerView.OnChildAttachStateChangeListener {
-                                        override fun onChildViewAttachedToWindow(view: View) {
-                                            if (rv.getChildAdapterPosition(view) == targetPos) {
-                                                view.requestFocus()
-                                                rv.removeOnChildAttachStateChangeListener(this)
-                                            }
-                                        }
-
-                                        override fun onChildViewDetachedFromWindow(view: View) {
-                                            // no-op
-                                        }
-                                    }
-                                rv.addOnChildAttachStateChangeListener(listener)
-                            }
-                        }
+                        restoreFocusTo(rv, targetPos)
                     }
                 }
                 commitCallback?.run()
@@ -223,6 +200,46 @@ class MessageAdapter(
         val activePos = getPositionForMessageId(activeId)
         if (activePos != -1) {
             notifyItemChanged(activePos, PAYLOAD_PLAYBACK_STATE)
+        }
+    }
+
+    /**
+     * Scroll [targetPos] into view and focus it after a list swap —
+     * unless the focused row already sits there. Re-scrolling and
+     * re-requesting focus on every emission fought D-pad scrolling
+     * during sync (Joe, Dec 12 2026: text would not scroll).
+     */
+    private fun restoreFocusTo(
+        rv: RecyclerView,
+        targetPos: Int,
+    ) {
+        rv.post {
+            val focusedChild = rv.focusedChild
+            if (focusedChild != null &&
+                rv.getChildAdapterPosition(focusedChild) == targetPos
+            ) {
+                return@post
+            }
+            rv.scrollToPosition(targetPos)
+            val vh = rv.findViewHolderForAdapterPosition(targetPos)
+            if (vh != null) {
+                vh.itemView.requestFocus()
+            } else {
+                val listener =
+                    object : RecyclerView.OnChildAttachStateChangeListener {
+                        override fun onChildViewAttachedToWindow(view: View) {
+                            if (rv.getChildAdapterPosition(view) == targetPos) {
+                                view.requestFocus()
+                                rv.removeOnChildAttachStateChangeListener(this)
+                            }
+                        }
+
+                        override fun onChildViewDetachedFromWindow(view: View) {
+                            // no-op
+                        }
+                    }
+                rv.addOnChildAttachStateChangeListener(listener)
+            }
         }
     }
 

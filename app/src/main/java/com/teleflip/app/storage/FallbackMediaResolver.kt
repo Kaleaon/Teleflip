@@ -2,6 +2,7 @@ package com.teleflip.app.storage
 
 import android.content.Context
 import android.util.Log
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.report.CoroutineFailureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,20 @@ object FallbackMediaResolver {
     var applicationContext: Context? = null
 
     /**
+     * Resolved-path cache (render audit Dec 12 2026): resolvePath
+     * runs on the main thread on every row bind while scrolling,
+     * and the full path does prefs reads, SD detection, and
+     * exists/isFile/length stats under a lock. Only resolutions
+     * whose file existed are cached, so a download landing later
+     * is never masked; storage/slot switches clear it.
+     */
+    private val resolvedPathCache = BoundedCache<String, String>(256)
+
+    fun clearResolvedPathCache() {
+        resolvedPathCache.clear()
+    }
+
+    /**
      * Resolves the given file path to an accessible local file path, checking the active
      * storage directory first and falling back to alternative storage locations if needed.
      */
@@ -50,6 +65,20 @@ object FallbackMediaResolver {
         path: String?,
     ): String? {
         if (path.isNullOrBlank()) return null
+        resolvedPathCache[path]?.let { cached ->
+            if (File(cached).exists()) return cached
+        }
+        val resolved = resolvePathUncached(context, path)
+        if (resolved != null && File(resolved).exists()) {
+            resolvedPathCache[path] = resolved
+        }
+        return resolved
+    }
+
+    private fun resolvePathUncached(
+        context: Context?,
+        path: String,
+    ): String? {
         val ctx = context?.applicationContext ?: applicationContext
         val originalFile = File(path)
 

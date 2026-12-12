@@ -42,6 +42,7 @@ object AccountSlots {
             .edit()
             .putInt(AccountSlotPolicy.PREF_ACTIVE_SLOT, slot)
             .apply()
+        FallbackMediaResolver.clearResolvedPathCache()
         return true
     }
 

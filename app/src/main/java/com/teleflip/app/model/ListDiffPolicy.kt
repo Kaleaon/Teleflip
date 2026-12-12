@@ -41,4 +41,50 @@ object ListDiffPolicy {
         } else {
             Strategy.DIFF
         }
+
+    /**
+     * A targeted range update for a FULL_REPLACE-sized swap whose
+     * actual change is small (Dec 12 2026 render audit, Joe's
+     * "scroll through any text" report): a deep conversation
+     * re-emitting with one appended/edited message used to get
+     * notifyDataSetChanged, rebinding every visible row and
+     * relayouting the whole list on every emission. Trimming the
+     * common prefix/suffix (same item, same contents) leaves the
+     * changed middle; when that middle is within the diff ceiling
+     * it can be dispatched as one range insert/remove/change,
+     * which preserves recycling and D-pad focus. A middle larger
+     * than the ceiling returns null and the caller falls back to
+     * the wholesale replace.
+     */
+    data class RangePlan(
+        val prefix: Int,
+        val oldMiddle: Int,
+        val newMiddle: Int,
+    )
+
+    fun <T> rangePlan(
+        oldList: List<T>,
+        newList: List<T>,
+        sameItemAndContents: (T, T) -> Boolean,
+    ): RangePlan? {
+        var prefix = 0
+        val maxPrefix = minOf(oldList.size, newList.size)
+        while (prefix < maxPrefix && sameItemAndContents(oldList[prefix], newList[prefix])) {
+            prefix++
+        }
+        var suffix = 0
+        val maxSuffix = minOf(oldList.size - prefix, newList.size - prefix)
+        while (suffix < maxSuffix &&
+            sameItemAndContents(
+                oldList[oldList.size - 1 - suffix],
+                newList[newList.size - 1 - suffix],
+            )
+        ) {
+            suffix++
+        }
+        val oldMiddle = oldList.size - prefix - suffix
+        val newMiddle = newList.size - prefix - suffix
+        if (oldMiddle + newMiddle > MAX_DIFF_ITEMS) return null
+        return RangePlan(prefix, oldMiddle, newMiddle)
+    }
 }

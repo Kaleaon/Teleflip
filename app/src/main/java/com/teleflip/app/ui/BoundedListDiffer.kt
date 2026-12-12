@@ -57,8 +57,30 @@ class BoundedListDiffer<T : Any>(
             }
 
         if (ListDiffPolicy.strategy(oldList.size, newList.size) == ListDiffPolicy.Strategy.FULL_REPLACE) {
+            // Deep list, small change (one appended/edited row in a
+            // 12k-message conversation): dispatch the changed range
+            // instead of notifyDataSetChanged, which rebinds every
+            // visible row and relayouts on every emission.
+            val plan =
+                ListDiffPolicy.rangePlan(oldList, newList) { oldItem, newItem ->
+                    itemCallback.areItemsTheSame(oldItem, newItem) &&
+                        itemCallback.areContentsTheSame(oldItem, newItem)
+                }
             currentList = newList
-            adapter.notifyDataSetChanged()
+            if (plan == null) {
+                adapter.notifyDataSetChanged()
+            } else if (plan.oldMiddle == 0 && plan.newMiddle > 0) {
+                adapter.notifyItemRangeInserted(plan.prefix, plan.newMiddle)
+            } else if (plan.newMiddle == 0 && plan.oldMiddle > 0) {
+                adapter.notifyItemRangeRemoved(plan.prefix, plan.oldMiddle)
+            } else if (plan.oldMiddle == plan.newMiddle) {
+                if (plan.oldMiddle > 0) {
+                    adapter.notifyItemRangeChanged(plan.prefix, plan.oldMiddle)
+                }
+            } else {
+                adapter.notifyItemRangeRemoved(plan.prefix, plan.oldMiddle)
+                adapter.notifyItemRangeInserted(plan.prefix, plan.newMiddle)
+            }
             commitCallback?.run()
             return
         }

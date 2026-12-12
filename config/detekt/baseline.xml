@@ -37,7 +37,7 @@
     <ID>CyclomaticComplexMethod:ChatExportProgressDialog.kt$ChatExportProgressDialog$fun updateProgress(progress: ChatExportProgress)</ID>
     <ID>CyclomaticComplexMethod:ChatListAdapter.kt$ChatListAdapter.ChatViewHolder$fun bind( chat: ChatModel, position: Int, )</ID>
     <ID>CyclomaticComplexMethod:ChatListTabFilter.kt$ChatListTabFilter$fun applyChatFilterAndDebounce( filter: ChatType?, archivedMode: Boolean = false, foldersMode: Boolean = false, )</ID>
-    <ID>CyclomaticComplexMethod:FallbackMediaResolver.kt$FallbackMediaResolver$fun resolvePath( context: Context?, path: String?, ): String?</ID>
+    <ID>CyclomaticComplexMethod:FallbackMediaResolver.kt$FallbackMediaResolver$private fun resolvePathUncached( context: Context?, path: String, ): String?</ID>
     <ID>CyclomaticComplexMethod:KeypadInputEngine.kt$KeypadInputEngine$fun handleKeyEvent( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>

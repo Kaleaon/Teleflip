@@ -63,6 +63,11 @@ fun ImageView.loadCircularAvatarOrFallback(
         val file = File(resolvedPath)
         visibility = View.VISIBLE
         load(file) {
+            // 40dp slot: cap the decode instead of letting Coil
+            // size from a not-yet-laid-out recycled view (render
+            // audit Dec 12 2026 — full-size avatar decodes on a
+            // 48 MiB heap while scrolling).
+            size(AVATAR_DECODE_PX, AVATAR_DECODE_PX)
             transformations(CircleCropTransformation())
             listener(
                 onSuccess = { _, _ ->
@@ -115,6 +120,10 @@ fun ImageView.loadMediaFromFile(
         val file = File(resolvedPath)
         visibility = View.VISIBLE
         load(file) {
+            // Largest row slot is 160x120dp; cap decode at 3x that
+            // so a full-resolution photo never lands in the heap
+            // just to fill a chat row.
+            size(MEDIA_DECODE_WIDTH_PX, MEDIA_DECODE_HEIGHT_PX)
             listener(
                 onSuccess = { _, _ ->
                     visibility = View.VISIBLE
@@ -128,6 +137,10 @@ fun ImageView.loadMediaFromFile(
         showMediaLoadFailed(errorTextView)
     }
 }
+
+private const val AVATAR_DECODE_PX = 120
+private const val MEDIA_DECODE_WIDTH_PX = 480
+private const val MEDIA_DECODE_HEIGHT_PX = 360
 
 private fun ImageView.showMediaLoadFailed(errorTextView: TextView?) {
     setImageDrawable(null)

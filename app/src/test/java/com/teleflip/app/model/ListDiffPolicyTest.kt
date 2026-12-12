@@ -28,6 +28,40 @@ class ListDiffPolicyTest {
     }
 
     @Test
+    fun rangePlanTrimsCommonPrefixAndSuffix() {
+        val old = (1..12_000).toList()
+        // One appended row in a deep conversation: insert at the end,
+        // not a wholesale replace.
+        assertEquals(
+            ListDiffPolicy.RangePlan(prefix = 12_000, oldMiddle = 0, newMiddle = 1),
+            ListDiffPolicy.rangePlan(old, old + 12_001) { a, b -> a == b },
+        )
+        // One edited row in the middle.
+        val edited = old.toMutableList().also { it[5_000] = -1 }
+        assertEquals(
+            ListDiffPolicy.RangePlan(prefix = 5_000, oldMiddle = 1, newMiddle = 1),
+            ListDiffPolicy.rangePlan(old, edited) { a, b -> a == b },
+        )
+        // Prepended page.
+        assertEquals(
+            ListDiffPolicy.RangePlan(prefix = 0, oldMiddle = 0, newMiddle = 30),
+            ListDiffPolicy.rangePlan(old, (-30..-1).toList() + old) { a, b -> a == b },
+        )
+        // Identical lists plan no work.
+        assertEquals(
+            ListDiffPolicy.RangePlan(prefix = 12_000, oldMiddle = 0, newMiddle = 0),
+            ListDiffPolicy.rangePlan(old, old) { a, b -> a == b },
+        )
+    }
+
+    @Test
+    fun rangePlanRefusesWholesaleChange() {
+        val old = (1..5_000).toList()
+        val new = (10_001..15_000).toList()
+        assertEquals(null, ListDiffPolicy.rangePlan(old, new) { a, b -> a == b })
+    }
+
+    @Test
     fun deepListsNeverDiff() {
         // The crash shape: a ~12k-message conversation re-emitting,
         // and a deep-paged chat list landing another page.

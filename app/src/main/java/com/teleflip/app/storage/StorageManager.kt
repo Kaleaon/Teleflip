@@ -77,6 +77,7 @@ object StorageManager {
 
     @Synchronized
     fun invalidateCache() {
+        FallbackMediaResolver.clearResolvedPathCache()
         sdCardCache = null
         cacheMigrationDone = false
         migratedDownloadSources.clear()

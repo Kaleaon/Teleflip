@@ -213,6 +213,13 @@ class ChatFolderAppearanceDialogs(
         OptionsMenuDialog(activity, "💬 Theme — ${chat.title}", options).show()
     }
 
+    // Last painted (list, chat, option, theme): the wallpaper and
+    // theme collectors fire on ANY chat's change, and repainting
+    // meant a full-size BitmapFactory.decodeFile on the main
+    // thread per emission (render audit Dec 12 2026).
+    private var lastPaintedList: RecyclerView? = null
+    private var lastPaintedKey: String? = null
+
     /**
      * Paint the open conversation's message list with the chat's
      * wallpaper: the downloaded image when there is one, else the
@@ -222,10 +229,14 @@ class ChatFolderAppearanceDialogs(
     fun applyChatWallpaper(chatId: Long) {
         val rv = host.messagesList() ?: return
         val option = telegramManager.chatWallpapers.value[chatId]
+        val themeName = telegramManager.chatThemes.value[chatId]
+        val paintKey = "$chatId|${option?.id}|${option?.documentPath}|$themeName"
+        if (rv === lastPaintedList && paintKey == lastPaintedKey) return
+        lastPaintedList = rv
+        lastPaintedKey = paintKey
         if (option == null) {
             // D2: no explicit wallpaper, but an emoji theme still
             // tints the conversation with its washed accent.
-            val themeName = telegramManager.chatThemes.value[chatId]
             val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
             val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
             val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
@@ -240,7 +251,13 @@ class ChatFolderAppearanceDialogs(
         val path = option.documentPath
         val bitmap =
             if (!path.isNullOrBlank()) {
-                runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
+                runCatching {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(path, bounds)
+                    val options = android.graphics.BitmapFactory.Options()
+                    options.inSampleSize = calculateInSampleSize(bounds, 480, 800)
+                    android.graphics.BitmapFactory.decodeFile(path, options)
+                }.getOrNull()
             } else {
                 null
             }
