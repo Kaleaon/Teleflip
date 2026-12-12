@@ -70,18 +70,18 @@ class TelegramStarsCheckoutTest {
     }
 
     @Test fun classifiesInsufficientStarsErrorsAccurately() {
-        val lowBalance = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(400, "BALANCE_TOO_LOW"), requiredStars = 50L)
-        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, lowBalance.kind)
+        val lowBalance = TelegramManager.classifyStarsPaymentError(TdApi.Error(400, "BALANCE_TOO_LOW"), requiredStars = 50L)
+        assertEquals(TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS, lowBalance.kind)
         assertEquals(50L, lowBalance.requiredStars)
 
-        val starsLow = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(400, "STARS_BALANCE_TOO_LOW"), requiredStars = 15L)
-        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, starsLow.kind)
+        val starsLow = TelegramManager.classifyStarsPaymentError(TdApi.Error(400, "STARS_BALANCE_TOO_LOW"), requiredStars = 15L)
+        assertEquals(TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS, starsLow.kind)
 
-        val verification = TelegramManager.classifyPaidMediaPaymentError(TdApi.PaymentResult(false, "https://example.com/verify"), requiredStars = 25L)
-        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.VERIFICATION_REQUIRED, verification.kind)
+        val verification = TelegramManager.classifyStarsPaymentError(TdApi.PaymentResult(false, "https://example.com/verify"), requiredStars = 25L)
+        assertEquals(TelegramManager.StarsPaymentErrorKind.VERIFICATION_REQUIRED, verification.kind)
 
-        val generic = TelegramManager.classifyPaidMediaPaymentError(TdApi.Error(500, "INTERNAL_SERVER_ERROR"), requiredStars = 25L)
-        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.GENERIC, generic.kind)
+        val generic = TelegramManager.classifyStarsPaymentError(TdApi.Error(500, "INTERNAL_SERVER_ERROR"), requiredStars = 25L)
+        assertEquals(TelegramManager.StarsPaymentErrorKind.GENERIC, generic.kind)
     }
 
     @Test fun insufficientStarsFailurePreservesQuoteForRetry() {
@@ -89,18 +89,43 @@ class TelegramStarsCheckoutTest {
         var quote: TelegramManager.PaidMediaQuote? = null
         manager.quotePaidMedia(10, 20) { result, _ -> quote = result }
 
-        var firstResult: TelegramManager.PaidMediaPurchaseResult? = null
+        var firstResult: TelegramManager.StarsPurchaseResult? = null
         manager.purchasePaidMediaWithResult(quote!!) { firstResult = it }
-        val failure = firstResult as TelegramManager.PaidMediaPurchaseResult.Failure
-        assertEquals(TelegramManager.PaidMediaPaymentErrorKind.INSUFFICIENT_STARS, failure.kind)
+        val failure = firstResult as TelegramManager.StarsPurchaseResult.Failure
+        assertEquals(TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS, failure.kind)
         assertEquals(25L, failure.requiredStars)
 
         // After user tops up Stars, retrying with the preserved quote succeeds.
         paymentResponse = TdApi.PaymentResult(true, "")
-        var retryResult: TelegramManager.PaidMediaPurchaseResult? = null
+        var retryResult: TelegramManager.StarsPurchaseResult? = null
         manager.purchasePaidMediaWithResult(quote!!) { retryResult = it }
-        assertTrue(retryResult is TelegramManager.PaidMediaPurchaseResult.Success)
+        assertTrue(retryResult is TelegramManager.StarsPurchaseResult.Success)
         assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+    }
+
+    @Test fun preservedPaidMediaQuoteExpiresAfterFiveMinutes() {
+        var nowMs = 10_000L
+        manager.elapsedRealtimeMs = { nowMs }
+        paymentResponse = TdApi.Error(400, "BALANCE_TOO_LOW")
+        var quote: TelegramManager.PaidMediaQuote? = null
+        manager.quotePaidMedia(10, 20) { result, _ -> quote = result }
+
+        var firstResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchasePaidMediaWithResult(quote!!) { firstResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS,
+            (firstResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+
+        nowMs += com.teleflip.app.model.InvoicePaymentPolicy.QUOTE_TTL_MS + 1L
+        paymentResponse = TdApi.PaymentResult(true, "")
+        var expiredResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchasePaidMediaWithResult(quote!!) { expiredResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED,
+            (expiredResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+        assertEquals(1, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
     }
 
     @Test fun openPremiumBotChatResolvesOfficialBotUsername() {

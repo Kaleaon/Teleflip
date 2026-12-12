@@ -143,8 +143,8 @@ object StarSubscriptionPolicy {
     fun plainCheckoutError(rawMessage: String?): String {
         val msg = rawMessage.orEmpty().trim()
         return when {
-            msg.contains("BALANCE_TOO_LOW", ignoreCase = true) ->
-                "Insufficient Telegram Stars balance. Payment was not completed."
+            StarsPaymentErrorMatcher.isInsufficientStarsError(msg) ->
+                StarsPaymentErrorMatcher.INSUFFICIENT_STARS_MESSAGE
             msg.contains("FORM_SUBMIT_DUPLICATE", ignoreCase = true) ->
                 "This payment was already submitted."
             msg.isNotEmpty() -> msg

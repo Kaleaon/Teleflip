@@ -295,6 +295,48 @@ class TelegramInvoiceCheckoutTest {
     }
 
     @Test
+    fun insufficientStarsPreservesInvoiceQuoteForRetryAndExpiresAfterTtl() {
+        sendPaymentResponse = TdApi.Error(400, "BALANCE_TOO_LOW")
+        var quote: TelegramManager.InvoiceQuote.Stars? = null
+        manager.quoteInvoice(10L, 20L) { q, _ -> quote = q as? TelegramManager.InvoiceQuote.Stars }
+        assertNotNull(quote)
+
+        var firstResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(quote!!) { firstResult = it }
+        val failure = firstResult as TelegramManager.StarsPurchaseResult.Failure
+        assertEquals(TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS, failure.kind)
+        assertEquals(40L, failure.requiredStars)
+        assertTrue(failure.message.contains("Insufficient Telegram Stars"))
+
+        // Retrying within TTL succeeds with the preserved quote.
+        sendPaymentResponse = TdApi.PaymentResult(true, "")
+        var retryResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(quote!!) { retryResult = it }
+        assertTrue(retryResult is TelegramManager.StarsPurchaseResult.Success)
+        assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+
+        // A preserved quote that ages past the 5-minute TTL returns QUOTE_EXPIRED and is cleaned up.
+        sendPaymentResponse = TdApi.Error(400, "INSUFFICIENT_STARS")
+        var secondQuote: TelegramManager.InvoiceQuote.Stars? = null
+        manager.quoteInvoice(10L, 20L) { q, _ -> secondQuote = q as? TelegramManager.InvoiceQuote.Stars }
+        var lowResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(secondQuote!!) { lowResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS,
+            (lowResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+
+        nowMs += InvoicePaymentPolicy.QUOTE_TTL_MS + 1L
+        var expiredResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(secondQuote!!) { expiredResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED,
+            (expiredResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+        assertEquals(3, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+    }
+
+    @Test
     fun loadPaymentReceiptResolvesSellerTitleDateAndAmount() {
         var summary: TelegramManager.PaymentReceiptSummary? = null
         manager.loadPaymentReceipt(10L, 21L) { result, error ->

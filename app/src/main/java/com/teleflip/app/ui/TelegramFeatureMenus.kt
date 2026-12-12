@@ -29,6 +29,7 @@ class TelegramFeatureMenus(
     private val shareLocation: (Long) -> Unit,
     private val openBrowserUrl: (String) -> Unit,
     private val openMiniAppUrl: (String) -> Unit = openBrowserUrl,
+    private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
 ) {
     private val api get() = manager.features
 
@@ -39,10 +40,10 @@ class TelegramFeatureMenus(
     val botButtons by lazy { BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) }
 
     // Bot invoices & Stars checkout: confirmation menus, unsupported checkout summaries, receipts.
-    val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify) }
+    val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify, starsTopUpRecovery) }
 
     // Star channel subscriptions: paid invite checkout + Settings renewal management.
-    val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat) }
+    val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat, starsTopUpRecovery) }
 
     private fun <T> display(
         result: Result<T>,

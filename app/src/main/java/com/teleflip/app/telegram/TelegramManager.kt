@@ -995,62 +995,49 @@ class TelegramManager(
                 TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             )
         const val PREMIUM_BOT_USERNAME = "PremiumBot"
-        private val INSUFFICIENT_STARS_ERROR_MARKERS =
-            listOf(
-                "BALANCE_TOO_LOW",
-                "INSUFFICIENT_STARS",
-                "INSUFFICIENT_BALANCE",
-                "NOT_ENOUGH_STARS",
-                "BALANCE TOO LOW",
-                "INSUFFICIENT STARS",
-                "INSUFFICIENT BALANCE",
-                "NOT ENOUGH STARS",
-            )
 
-        fun isInsufficientStarsError(errorMessage: String?): Boolean {
-            if (errorMessage.isNullOrBlank()) return false
-            val normalized = errorMessage.uppercase(java.util.Locale.US)
-            return INSUFFICIENT_STARS_ERROR_MARKERS.any { normalized.contains(it) }
-        }
+        fun isInsufficientStarsError(errorMessage: String?): Boolean = com.teleflip.app.model.StarsPaymentErrorMatcher.isInsufficientStarsError(errorMessage)
 
-        fun classifyPaidMediaPaymentError(
+        fun classifyStarsPaymentError(
             result: TdApi.Object?,
             requiredStars: Long = 0L,
-        ): PaidMediaPurchaseResult.Failure {
+            messageFormatter: ((rawError: String?, verificationUrl: String?) -> String)? = null,
+        ): StarsPurchaseResult.Failure {
             val defaultMessage = "Payment was not completed. Check your Stars balance and try again."
             return when (result) {
                 is TdApi.Error -> {
-                    val message = result.message.orEmpty()
+                    val rawMessage = result.message.orEmpty()
                     val kind =
-                        if (isInsufficientStarsError(message)) {
-                            PaidMediaPaymentErrorKind.INSUFFICIENT_STARS
+                        if (isInsufficientStarsError(rawMessage)) {
+                            StarsPaymentErrorKind.INSUFFICIENT_STARS
                         } else {
-                            PaidMediaPaymentErrorKind.GENERIC
+                            StarsPaymentErrorKind.GENERIC
                         }
-                    PaidMediaPurchaseResult.Failure(
+                    StarsPurchaseResult.Failure(
                         kind = kind,
-                        message = message.ifBlank { defaultMessage },
+                        message = messageFormatter?.invoke(rawMessage, null) ?: rawMessage.ifBlank { defaultMessage },
                         requiredStars = requiredStars,
                         code = result.code,
                     )
                 }
                 is TdApi.PaymentResult -> {
+                    val verificationUrl = result.verificationUrl.orEmpty()
                     val kind =
-                        if (result.verificationUrl.isNotBlank()) {
-                            PaidMediaPaymentErrorKind.VERIFICATION_REQUIRED
+                        if (verificationUrl.isNotBlank()) {
+                            StarsPaymentErrorKind.VERIFICATION_REQUIRED
                         } else {
-                            PaidMediaPaymentErrorKind.GENERIC
+                            StarsPaymentErrorKind.GENERIC
                         }
-                    PaidMediaPurchaseResult.Failure(
+                    StarsPurchaseResult.Failure(
                         kind = kind,
-                        message = defaultMessage,
+                        message = messageFormatter?.invoke(null, verificationUrl) ?: defaultMessage,
                         requiredStars = requiredStars,
                     )
                 }
                 else ->
-                    PaidMediaPurchaseResult.Failure(
-                        kind = PaidMediaPaymentErrorKind.GENERIC,
-                        message = defaultMessage,
+                    StarsPurchaseResult.Failure(
+                        kind = StarsPaymentErrorKind.GENERIC,
+                        message = messageFormatter?.invoke(null, null) ?: defaultMessage,
                         requiredStars = requiredStars,
                     )
             }
@@ -11039,7 +11026,7 @@ class TelegramManager(
 
     internal var elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
 
-    enum class PaidMediaPaymentErrorKind {
+    enum class StarsPaymentErrorKind {
         INSUFFICIENT_STARS,
         QUOTE_EXPIRED,
         VERIFICATION_REQUIRED,
@@ -11047,15 +11034,15 @@ class TelegramManager(
         GENERIC,
     }
 
-    sealed class PaidMediaPurchaseResult {
-        object Success : PaidMediaPurchaseResult()
+    sealed class StarsPurchaseResult {
+        object Success : StarsPurchaseResult()
 
         data class Failure(
-            val kind: PaidMediaPaymentErrorKind,
+            val kind: StarsPaymentErrorKind,
             val message: String,
             val requiredStars: Long = 0L,
             val code: Int = 0,
-        ) : PaidMediaPurchaseResult()
+        ) : StarsPurchaseResult()
     }
 
     data class PaidMediaQuote(val token: String, val chatId: Long, val messageId: Long, val stars: Long, val formId: Long, val createdAt: Long)
@@ -11118,21 +11105,21 @@ class TelegramManager(
     ) {
         purchasePaidMediaWithResult(quote) { result ->
             when (result) {
-                is PaidMediaPurchaseResult.Success -> callback(true, null)
-                is PaidMediaPurchaseResult.Failure -> callback(false, result.message)
+                is StarsPurchaseResult.Success -> callback(true, null)
+                is StarsPurchaseResult.Failure -> callback(false, result.message)
             }
         }
     }
 
     fun purchasePaidMediaWithResult(
         quote: PaidMediaQuote,
-        callback: (PaidMediaPurchaseResult) -> Unit,
+        callback: (StarsPurchaseResult) -> Unit,
     ) {
         val client =
             tdClient ?: run {
                 callback(
-                    PaidMediaPurchaseResult.Failure(
-                        kind = PaidMediaPaymentErrorKind.NOT_INITIALIZED,
+                    StarsPurchaseResult.Failure(
+                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
                         message = "TDLib is not initialized",
                         requiredStars = quote.stars,
                     ),
@@ -11141,8 +11128,8 @@ class TelegramManager(
             }
         if (!paidMediaQuotes.remove(quote.token, quote) || elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS) {
             callback(
-                PaidMediaPurchaseResult.Failure(
-                    kind = PaidMediaPaymentErrorKind.QUOTE_EXPIRED,
+                StarsPurchaseResult.Failure(
+                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
                     message = "Payment confirmation expired. Please check the price again.",
                     requiredStars = quote.stars,
                 ),
@@ -11154,10 +11141,10 @@ class TelegramManager(
         client.send(TdApi.SendPaymentForm(TdApi.InputInvoiceMessage(quote.chatId, quote.messageId), quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
                 unlockPaidMedia(quote.chatId, quote.messageId)
-                callback(PaidMediaPurchaseResult.Success)
+                callback(StarsPurchaseResult.Success)
             } else {
-                val failure = classifyPaidMediaPaymentError(result, quote.stars)
-                if (failure.kind == PaidMediaPaymentErrorKind.INSUFFICIENT_STARS &&
+                val failure = classifyStarsPaymentError(result, quote.stars)
+                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
                     elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
                 ) {
                     // Preserve the active quote when balance is too low so the user can retry after topping up.
@@ -11265,14 +11252,38 @@ class TelegramManager(
         quote: InvoiceQuote.Stars,
         callback: (Boolean, String?) -> Unit,
     ) {
+        purchaseInvoiceWithResult(quote) { result ->
+            when (result) {
+                is StarsPurchaseResult.Success -> callback(true, null)
+                is StarsPurchaseResult.Failure -> callback(false, result.message)
+            }
+        }
+    }
+
+    fun purchaseInvoiceWithResult(
+        quote: InvoiceQuote.Stars,
+        callback: (StarsPurchaseResult) -> Unit,
+    ) {
         val client =
             tdClient ?: run {
-                callback(false, "TDLib is not initialized")
+                callback(
+                    StarsPurchaseResult.Failure(
+                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
+                        message = "TDLib is not initialized",
+                        requiredStars = quote.stars,
+                    ),
+                )
                 return
             }
         val expired = elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS
         if (!invoiceQuotes.remove(quote.token, quote) || expired) {
-            callback(false, "Payment confirmation expired. Please check the price again.")
+            callback(
+                StarsPurchaseResult.Failure(
+                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
+                    message = "Payment confirmation expired. Please check the price again.",
+                    requiredStars = quote.stars,
+                ),
+            )
             return
         }
         invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
@@ -11280,11 +11291,15 @@ class TelegramManager(
         client.send(TdApi.SendPaymentForm(inputInvoice, quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
                 refreshInvoiceMessage(quote.chatId, quote.messageId)
-                callback(true, null)
+                callback(StarsPurchaseResult.Success)
             } else {
-                val verificationUrl = (result as? TdApi.PaymentResult)?.verificationUrl
-                val errorMessage = (result as? TdApi.Error)?.message
-                callback(false, InvoicePaymentPolicy.paymentFailureMessage(errorMessage, verificationUrl))
+                val failure = classifyStarsPaymentError(result, quote.stars, InvoicePaymentPolicy::paymentFailureMessage)
+                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
+                    elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
+                ) {
+                    invoiceQuotes[quote.token] = quote
+                }
+                callback(failure)
             }
         }
     }
@@ -11490,27 +11505,57 @@ class TelegramManager(
         quote: SubscriptionInviteQuote,
         callback: (Boolean, String?) -> Unit,
     ) {
+        purchaseSubscriptionInviteWithResult(quote) { result ->
+            when (result) {
+                is StarsPurchaseResult.Success -> callback(true, null)
+                is StarsPurchaseResult.Failure -> callback(false, result.message)
+            }
+        }
+    }
+
+    fun purchaseSubscriptionInviteWithResult(
+        quote: SubscriptionInviteQuote,
+        callback: (StarsPurchaseResult) -> Unit,
+    ) {
         val client =
             tdClient ?: run {
-                callback(false, "TDLib is not initialized")
+                callback(
+                    StarsPurchaseResult.Failure(
+                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
+                        message = "TDLib is not initialized",
+                        requiredStars = quote.stars,
+                    ),
+                )
                 return
             }
         val now = subscriptionQuoteClock()
         val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
         if (!subscriptionInviteQuotes.remove(quote.token, quote) || now - quote.createdAt > expiry) {
-            callback(false, "Payment confirmation expired. Please check the price again.")
+            callback(
+                StarsPurchaseResult.Failure(
+                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
+                    message = "Payment confirmation expired. Please check the price again.",
+                    requiredStars = quote.stars,
+                ),
+            )
             return
         }
         subscriptionInviteQuotes.entries.removeAll { it.value.inviteLink == quote.inviteLink }
         val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(quote.inviteLink))
         client.send(TdApi.SendPaymentForm(invoice, quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
-                callback(true, null)
+                callback(StarsPurchaseResult.Success)
             } else {
-                callback(
-                    false,
-                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError((result as? TdApi.Error)?.message),
-                )
+                val failure =
+                    classifyStarsPaymentError(result, quote.stars) { rawError, _ ->
+                        com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(rawError)
+                    }
+                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
+                    subscriptionQuoteClock() - quote.createdAt <= expiry
+                ) {
+                    subscriptionInviteQuotes[quote.token] = quote
+                }
+                callback(failure)
             }
         }
     }
