@@ -65,7 +65,6 @@ import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
-import com.teleflip.app.model.LiveLocationSharePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -133,6 +132,7 @@ import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.LocationFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
@@ -226,7 +226,7 @@ class MainActivity : AppCompatActivity() {
         }, { chat -> openConversation(chat) }, { chat, messageId -> openConversation(chat, messageId) }, { chatId ->
             activeChat?.takeIf {
                 it.id == chatId
-            }?.let { sendLocationFlow(it) }
+            }?.let { locationFlow.sendLocationFlow(it) }
         }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
     }
 
@@ -462,7 +462,7 @@ class MainActivity : AppCompatActivity() {
                         isPhoto: Boolean,
                     ) = this@MainActivity.showSendMediaPicker(chat, isPhoto)
 
-                    override fun sendLocation(chat: ChatModel) = sendLocationFlow(chat)
+                    override fun sendLocation(chat: ChatModel) = locationFlow.sendLocationFlow(chat)
 
                     override fun showGifStickerPicker(
                         chat: ChatModel,
@@ -1118,18 +1118,15 @@ class MainActivity : AppCompatActivity() {
                                 commitActiveInputEngines()
                             }
 
-                            override fun mainContainer(): FrameLayout =
-                                this@MainActivity.mainContainer
+                            override fun mainContainer(): FrameLayout = this@MainActivity.mainContainer
 
                             override fun markInCallScreen() {
                                 currentScreen = Screen.IN_CALL
                             }
 
-                            override fun isInCallScreen(): Boolean =
-                                currentScreen == Screen.IN_CALL
+                            override fun isInCallScreen(): Boolean = currentScreen == Screen.IN_CALL
 
-                            override fun activeChat(): ChatModel? =
-                                this@MainActivity.activeChat
+                            override fun activeChat(): ChatModel? = this@MainActivity.activeChat
 
                             override fun openConversation(chat: ChatModel) {
                                 this@MainActivity.openConversation(chat)
@@ -1141,17 +1138,29 @@ class MainActivity : AppCompatActivity() {
                         },
                     state =
                         object : InCallStateHost {
-                            override fun callDurationSec(): Int =
-                                this@MainActivity.callDurationSec
+                            override fun callDurationSec(): Int = this@MainActivity.callDurationSec
 
                             override fun setCallDurationSec(seconds: Int) {
                                 callDurationSec = seconds
                             }
 
-                            override fun isTelegramManagerInitialized(): Boolean =
-                                ::telegramManager.isInitialized
+                            override fun isTelegramManagerInitialized(): Boolean = ::telegramManager.isInitialized
                         },
                 ),
+        )
+    }
+
+    // CODE-01 slice 24: location flows (send-location menu, venue
+    // entry, GPS send, live-share refresh loop), extracted into
+    // ui/LocationFlow. Permission-result handling stays here.
+    private val locationFlow by lazy {
+        LocationFlow(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            locationHelper = { locationHelper },
+            scope = { lifecycleScope },
+            locationPermissionRequestCode = REQ_LOC_PERM,
         )
     }
 
@@ -1693,7 +1702,7 @@ class MainActivity : AppCompatActivity() {
         // B3 step 2: a share started before an app restart still
         // needs its refresh loop once we are back in the foreground.
         if (telegramManager.activeLiveShares.value.isNotEmpty()) {
-            ensureLiveLocationRefreshLoop()
+            locationFlow.ensureLiveLocationRefreshLoop()
         }
     }
 
@@ -1742,8 +1751,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        liveLocationRefreshJob?.cancel()
-        liveLocationRefreshJob = null
+        locationFlow.cancelLiveLocationRefresh()
         unregisterReportFlushNetworkCallback()
         mcpAssistDialogs.cancelAll()
         qrGenerationJob?.cancel()
@@ -3963,172 +3971,6 @@ class MainActivity : AppCompatActivity() {
     private fun restoreConversationSoftkeys(chat: ChatModel) {
         updateComposeSoftkeys(chat)
         etComposeInput?.requestFocus()
-    }
-
-    // =========================================================================
-    // LOCATION (GPS on Non-Google Flip Phone + Organic Maps / Google Maps bridge)
-    // =========================================================================
-    // B3 step 2: refresh loop for Joe's own live shares. Runs only
-    // while TDLib reports an active share; cancelled in onDestroy.
-    private var liveLocationRefreshJob: Job? = null
-    private var liveLocationLastSentAtMillis: Long = 0L
-
-    private fun sendLocationFlow(chat: ChatModel) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                REQ_LOC_PERM,
-            )
-            return
-        }
-
-        // B3 step 2: one menu for the pin, the live durations, and
-        // stopping a share already running in this chat. D-pad list,
-        // no touch needed; Back cancels.
-        val options = mutableListOf<MenuOption>()
-        var nextId = 1
-        telegramManager.activeLiveShares.value
-            .filter { it.chatId == chat.id }
-            .forEach { share ->
-                options.add(
-                    MenuOption(nextId++, "Stop sharing live location") {
-                        telegramManager.stopLiveLocation(share.chatId, share.messageId)
-                        showToast("Live location sharing stopped")
-                    },
-                )
-            }
-        options.add(
-            MenuOption(nextId++, "Send current location") {
-                fetchAndSendLocation(chat, livePeriodSeconds = 0)
-            },
-        )
-        options.add(
-            MenuOption(nextId++, "Send a venue here...") {
-                sendVenueFlow(chat)
-            },
-        )
-        LiveLocationSharePolicy.DURATIONS_SECONDS.forEach { duration ->
-            options.add(
-                MenuOption(nextId++, LiveLocationSharePolicy.menuLabel(duration)) {
-                    fetchAndSendLocation(chat, livePeriodSeconds = duration)
-                },
-            )
-        }
-        OptionsMenuDialog(this, "Send location", options).show()
-    }
-
-    /**
-     * C9: name the place, optionally give its address, then send
-     * it as a venue pinned at the phone's current position. Both
-     * entries are T9 KeypadTextDialogs; Back at either step sends
-     * nothing.
-     */
-    private fun sendVenueFlow(chat: ChatModel) {
-        com.teleflip.app.ui.KeypadTextDialog(this, "Place name") { title ->
-            if (title.isBlank()) {
-                showToast("Give the place a name first", true)
-            } else {
-                com.teleflip.app.ui.KeypadTextDialog(
-                    this,
-                    "Address (empty is OK)",
-                ) { address ->
-                    showToast("Acquiring GPS position from hardware...")
-                    locationHelper.fetchCurrentLocation(
-                        onSuccess = { locInfo ->
-                            telegramManager.sendVenue(
-                                chat.id,
-                                locInfo.latitude,
-                                locInfo.longitude,
-                                locInfo.accuracyMeters,
-                                title,
-                                address,
-                            )
-                            showToast("Sending venue…")
-                        },
-                        onError = { errMsg ->
-                            showToast(errMsg, true)
-                        },
-                    )
-                }.show()
-            }
-        }.show()
-    }
-
-    private fun fetchAndSendLocation(
-        chat: ChatModel,
-        livePeriodSeconds: Int,
-    ) {
-        showToast("Acquiring GPS position from hardware...")
-        locationHelper.fetchCurrentLocation(
-            onSuccess = { locInfo ->
-                if (livePeriodSeconds > 0) {
-                    telegramManager.sendLiveLocation(
-                        chat.id,
-                        locInfo.latitude,
-                        locInfo.longitude,
-                        locInfo.accuracyMeters,
-                        livePeriodSeconds,
-                    )
-                    liveLocationLastSentAtMillis = System.currentTimeMillis()
-                    ensureLiveLocationRefreshLoop()
-                    showToast("Sharing live location…")
-                } else {
-                    telegramManager.sendLocation(chat.id, locInfo.latitude, locInfo.longitude, locInfo.accuracyMeters)
-                    showToast("Sending GPS location…")
-                }
-            },
-            onError = { errMsg ->
-                showToast(errMsg, true)
-            },
-        )
-    }
-
-    /**
-     * Once-a-minute position refresh for active live shares (battery:
-     * fetchCurrentLocation reuses a fresh last-known fix before waking
-     * GPS). The loop ends when TDLib reports no active shares, and
-     * never edits past a share's expiry.
-     */
-    private fun ensureLiveLocationRefreshLoop() {
-        if (liveLocationRefreshJob?.isActive == true) return
-        liveLocationRefreshJob =
-            lifecycleScope.launch {
-                while (isActive) {
-                    delay(LiveLocationSharePolicy.REFRESH_INTERVAL_SECONDS * 1000L)
-                    val shares = telegramManager.activeLiveShares.value
-                    if (shares.isEmpty()) break
-                    val now = System.currentTimeMillis()
-                    val due =
-                        shares.filter {
-                            LiveLocationSharePolicy.shouldRefresh(
-                                liveLocationLastSentAtMillis,
-                                it.expiresAtMillis,
-                                now,
-                            )
-                        }
-                    if (due.isEmpty()) continue
-                    locationHelper.fetchCurrentLocation(
-                        onSuccess = { locInfo ->
-                            val sentAt = System.currentTimeMillis()
-                            due.forEach { share ->
-                                val remaining = ((share.expiresAtMillis - sentAt) / 1000L).toInt()
-                                telegramManager.updateLiveLocation(
-                                    share.chatId,
-                                    share.messageId,
-                                    locInfo.latitude,
-                                    locInfo.longitude,
-                                    locInfo.accuracyMeters,
-                                    remaining,
-                                )
-                            }
-                            liveLocationLastSentAtMillis = sentAt
-                        },
-                        onError = { /* keep sharing the last pin; retry next minute */ },
-                    )
-                }
-                liveLocationRefreshJob = null
-            }
     }
 
     private fun startReplyToMessage(msg: MessageModel) {
@@ -8618,7 +8460,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (requestCode == REQ_LOC_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            activeChat?.let { sendLocationFlow(it) }
+            activeChat?.let { locationFlow.sendLocationFlow(it) }
         }
         if (requestCode == REQ_STORAGE_PERM) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
