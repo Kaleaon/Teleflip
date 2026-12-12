@@ -118,7 +118,6 @@ import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
-import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.userStatusText
 import com.teleflip.app.ui.AccountSwitchDialogs
@@ -172,6 +171,8 @@ import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StorageSettingsDialogs
+import com.teleflip.app.ui.StoriesDialogs
+import com.teleflip.app.ui.StoriesHost
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
@@ -700,6 +701,34 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 13: stories list/viewer/posting menus,
+    // extracted into ui/StoriesDialogs (same lazy-holder pattern).
+    private val storiesDialogs by lazy {
+        StoriesDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : StoriesHost {
+                    override fun launchStoryPicker(mimeType: String) {
+                        storyPickerLauncher.launch(pickerIntent(mimeType))
+                    }
+
+                    override fun takePickerUriPermission(uri: Uri): Boolean = this@MainActivity.takePickerUriPermission(uri)
+
+                    override fun openMediaViewer(
+                        msg: MessageModel,
+                        onStepAdjacent: ((Int) -> Boolean)?,
+                    ): MediaViewerDialog =
+                        this@MainActivity.openMediaViewer(
+                            msg = msg,
+                            onStepAdjacent = onStepAdjacent,
+                        )
+                },
+        )
+    }
+
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption ->
@@ -734,7 +763,7 @@ class MainActivity : AppCompatActivity() {
     // attach pickers this needs no active chat.
     private val storyPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleStoryPickerResult(result)
+            storiesDialogs.handleStoryPickerResult(result)
         }
 
     // C1 slice 2: group/channel photo picker. The target chat is
@@ -2721,7 +2750,7 @@ class MainActivity : AppCompatActivity() {
                 options.size + 1,
                 if (unseenStories > 0) "📖 Stories ($unseenStories new)" else "📖 Stories",
             ) {
-                showStoriesList()
+                storiesDialogs.showStoriesList()
             },
         )
         options.add(
@@ -2756,81 +2785,6 @@ class MainActivity : AppCompatActivity() {
                 contactsProfileDialogs.showContactsMenu()
             },
         )
-    }
-
-    /**
-     * Stories list (parity A2 step 3): D-pad rows from the
-     * manager's storyPosters flow (unseen-first), titles from the
-     * loaded chat list. Center on a poster opens their story
-     * list; Center on a story fetches its detail (kind + caption,
-     * view receipt via Open/CloseStory). Photo/video rendering
-     * is the next chunk. RSK backs out at every level.
-     */
-    private fun showStoriesList() {
-        telegramManager.loadActiveStories()
-        val posters = telegramManager.storyPosters.value
-        val titles = telegramManager.chats.value.associate { it.id to it.title }
-        val now = (System.currentTimeMillis() / 1000).toInt()
-        val options = mutableListOf<MenuOption>()
-        // A2 step 6: posting lives at the top, and the menu shows
-        // even with no active stories so posting is always reachable.
-        options.add(
-            MenuOption(1, "➕ Post a story") { showPostStoryMenu() },
-        )
-        posters.forEach { poster ->
-            val title = titles[poster.chatId] ?: "Chat #${poster.chatId}"
-            options.add(
-                MenuOption(options.size + 1, StorySummary.rowLabel(poster, title, now)) {
-                    showPosterStories(poster, title)
-                },
-            )
-        }
-        OptionsMenuDialog(this, "📖 Stories", options).show()
-    }
-
-    /** Post-a-story entry (A2 step 6): pick a photo or a video. */
-    private fun showPostStoryMenu() {
-        val options =
-            listOf(
-                MenuOption(1, "🖼 Photo story") {
-                    storyPickerLauncher.launch(pickerIntent("image/*"))
-                },
-                MenuOption(2, "🎬 Video story") {
-                    storyPickerLauncher.launch(pickerIntent("video/*"))
-                },
-            )
-        OptionsMenuDialog(this, "➕ Post a story", options, onCancel = { showStoriesList() }).show()
-    }
-
-    /**
-     * Copy the picked story file into the cache (same SAF route as
-     * attach, no storage permission), then caption → privacy →
-     * post. Runs without an active chat, unlike handlePickerResult.
-     */
-    private fun handleStoryPickerResult(result: ActivityResult) {
-        if (result.resultCode != RESULT_OK || result.data?.data == null) return
-        val uri = result.data?.data ?: return
-        try {
-            takePickerUriPermission(uri)
-            val mime = contentResolver.getType(uri)
-            val kind = StorySummary.postKind(mime, uri.lastPathSegment)
-            if (kind == null) {
-                showToast("Only photos and videos can be stories", isError = true)
-                return
-            }
-            val ext = if (kind == StorySummary.StoryKind.VIDEO) "mp4" else "jpg"
-            val tempFile = File(StorageManager.getCacheDirectory(this), "story_${System.currentTimeMillis()}.$ext")
-            contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                showStoryCaptionDialog(tempFile.absolutePath, kind)
-            } else {
-                showToast("Could not read that file", isError = true)
-            }
-        } catch (e: Exception) {
-            showToast("Failed to load story file: ${e.message}", isError = true)
-        }
     }
 
     /**
@@ -2903,206 +2857,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             showToast("Failed to load photo: ${e.message}", true)
         }
-    }
-
-    /** Caption entry for a story being posted (A2 step 6); empty is fine. */
-    private fun showStoryCaptionDialog(
-        filePath: String,
-        kind: StorySummary.StoryKind,
-    ) {
-        commitActiveInputEngines()
-        val container =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 20)
-            }
-        val etCaption =
-            EditText(this).apply {
-                hint = "Caption (optional)"
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_hint))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        container.addView(etCaption)
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("📖 Story caption")
-            .setView(container)
-            .setPositiveButton("Next") { dialog, _ ->
-                dialog.dismiss()
-                showStoryPrivacyMenu(filePath, kind, etCaption.text.toString().trim())
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-        etCaption.post { etCaption.requestFocus() }
-    }
-
-    /** Who may see the story (A2 step 6), then post it. */
-    private fun showStoryPrivacyMenu(
-        filePath: String,
-        kind: StorySummary.StoryKind,
-        caption: String,
-    ) {
-        val options =
-            StorySummary.PostPrivacy.values().mapIndexed { idx, privacy ->
-                MenuOption(idx + 1, privacy.label) {
-                    showToast("Posting story…")
-                    telegramManager.postStory(filePath, kind, caption, privacy) { posted, error ->
-                        if (posted) {
-                            showToast("Story posted")
-                        } else {
-                            showToast(error ?: "Could not post story", isError = true)
-                        }
-                    }
-                }
-            }
-        OptionsMenuDialog(this, "Who can see this story?", options).show()
-    }
-
-    private fun showPosterStories(
-        poster: StorySummary.PosterSummary,
-        title: String,
-    ) {
-        val now = (System.currentTimeMillis() / 1000).toInt()
-        val options = mutableListOf<MenuOption>()
-        // A2 step 5: one entry that opens at the first unseen
-        // story; Left/Right then steps across the poster's stories.
-        options.add(
-            MenuOption(1, "▶ View stories") {
-                showStoryDetail(poster, title, StorySummary.openIndex(poster))
-            },
-        )
-        poster.stories.forEachIndexed { idx, entry ->
-            options.add(
-                MenuOption(options.size + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
-                    showStoryDetail(poster, title, idx)
-                },
-            )
-        }
-        OptionsMenuDialog(this, "📖 $title", options, onCancel = { showStoriesList() }).show()
-    }
-
-    /**
-     * Step to the neighbouring story (A2 step 5). Returns false at
-     * either end after announcing it, so the current viewer/dialog
-     * stays up; on a real step the caller dismisses its dialog
-     * first, then this opens the neighbour.
-     */
-    private fun stepStory(
-        poster: StorySummary.PosterSummary,
-        title: String,
-        index: Int,
-        delta: Int,
-    ): Boolean {
-        val next = StorySummary.neighborIndex(index, poster.stories.size, delta)
-        if (next == null) {
-            showToast(if (delta < 0) "First story" else "Last story")
-            return false
-        }
-        showStoryDetail(poster, title, next)
-        return true
-    }
-
-    private fun showStoryDetail(
-        poster: StorySummary.PosterSummary,
-        title: String,
-        index: Int,
-    ) {
-        val chatId = poster.chatId
-        val storyId = poster.stories[index].storyId
-        showToast("Loading story ${index + 1}/${poster.stories.size}...")
-        telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
-            runOnUiThread {
-                if (detail == null) {
-                    showToast(error ?: "Could not load story", isError = true)
-                } else if (
-                    detail.localPath != null &&
-                    (detail.kind == StorySummary.StoryKind.PHOTO || detail.kind == StorySummary.StoryKind.VIDEO)
-                ) {
-                    // A2 step 4: the file is already downloaded, so
-                    // the media viewer opens on the local path. The
-                    // synthetic message id is negative — real message
-                    // ids are positive, so no message update can
-                    // ever match and swap this story out.
-                    var viewer: MediaViewerDialog? = null
-                    viewer =
-                        openMediaViewer(
-                            MessageModel(
-                                id = -storyId.toLong(),
-                                chatId = chatId,
-                                senderName = title,
-                                text = detail.caption ?: "",
-                                time = "",
-                                isOutbound = false,
-                                mediaType =
-                                    if (detail.kind == StorySummary.StoryKind.PHOTO) {
-                                        MediaType.PHOTO
-                                    } else {
-                                        MediaType.VIDEO
-                                    },
-                                mediaCaption = detail.caption ?: "",
-                                mediaFilePath = detail.localPath,
-                                mediaFileId = detail.fileId,
-                                durationSeconds = detail.durationSeconds,
-                            ),
-                            onStepAdjacent = { delta ->
-                                // A2 step 5: Left/Right across this
-                                // poster's stories. At an end the
-                                // viewer stays; on a step it closes
-                                // and the neighbour loads.
-                                val stepped = StorySummary.neighborIndex(index, poster.stories.size, delta) != null
-                                if (stepped) viewer?.dismiss()
-                                stepStory(poster, title, index, delta)
-                                true
-                            },
-                        )
-                } else {
-                    showStoryTextDialog(poster, title, index, detail)
-                }
-            }
-        }
-    }
-
-    /** Text fallback for a story with no local media file (A2 steps 3–5). */
-    private fun showStoryTextDialog(
-        poster: StorySummary.PosterSummary,
-        title: String,
-        index: Int,
-        detail: StorySummary.StoryDetail,
-    ) {
-        val kindText =
-            when (detail.kind) {
-                StorySummary.StoryKind.PHOTO -> "🖼 Photo story"
-                StorySummary.StoryKind.VIDEO -> "🎬 Video story"
-                StorySummary.StoryKind.LIVE -> "🔴 Live story"
-                else -> "Story"
-            }
-        val body =
-            if (detail.caption.isNullOrBlank()) {
-                kindText
-            } else {
-                "$kindText\n\n${detail.caption}"
-            }
-        // A2 step 5: live/unsupported/failed-download
-        // stories step with Previous/Next buttons too.
-        val builder =
-            AlertDialog.Builder(this)
-                .setTitle("📖 $title (${index + 1}/${poster.stories.size})")
-                .setMessage(body)
-                .setNeutralButton("Back") { dialog, _ -> dialog.dismiss() }
-        if (index > 0) {
-            builder.setNegativeButton("◀ Previous") { dialog, _ ->
-                dialog.dismiss()
-                stepStory(poster, title, index, -1)
-            }
-        }
-        if (index < poster.stories.size - 1) {
-            builder.setPositiveButton("Next ▶") { dialog, _ ->
-                dialog.dismiss()
-                stepStory(poster, title, index, 1)
-            }
-        }
-        builder.show()
     }
 
     private fun addFocusedChatOptions(
