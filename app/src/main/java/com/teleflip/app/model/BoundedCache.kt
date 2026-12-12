@@ -46,6 +46,12 @@ class BoundedCache<K, V>(
     }
 
     @Synchronized
+    fun remove(key: K): V? = entries.remove(key)
+
+    @Synchronized
+    fun containsKey(key: K): Boolean = entries.containsKey(key)
+
+    @Synchronized
     fun clear() {
         entries.clear()
     }
