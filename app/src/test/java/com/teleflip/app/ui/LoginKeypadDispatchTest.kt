@@ -235,6 +235,35 @@ class LoginKeypadDispatchTest {
     }
 
     @Test
+    fun testWaitCodeStatusSurvivesLateConnectionAndFailoverUpdates() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(
+            activity,
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "Telegram",
+                nextDeliveryMethod = "SMS",
+            ),
+        )
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
+        assertTrue(tvStatus.text.toString().contains("Telegram"))
+
+        // Late async collectors must not erase the delivery info
+        // (CI #928/#935 flake); the retry button still appears.
+        activity.telegramManager.setConnectionStateForTesting("Init error")
+        ShadowLooper.idleMainLooper()
+        assertTrue(tvStatus.text.toString().contains("Telegram"))
+        assertEquals(View.VISIBLE, activity.findViewById<Button>(R.id.btn_retry_connection).visibility)
+
+        activity.telegramManager.setFailoverStatus("🔴 Proxy failover: All stored proxies unreachable")
+        ShadowLooper.idleMainLooper()
+        assertTrue(tvStatus.text.toString().contains("Telegram"))
+    }
+
+    @Test
     fun testWaitCodeHidesResendWhenNextDeliveryMethodIsNull() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

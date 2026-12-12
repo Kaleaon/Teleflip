@@ -155,6 +155,8 @@ import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
+import com.teleflip.app.ui.RegistrationFlow
+import com.teleflip.app.ui.RegistrationViews
 import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
@@ -1116,6 +1118,22 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 34: new-number registration (register
+    // views, submit validation, terms prompt, dispatch),
+    // extracted into ui/RegistrationFlow.
+    private val registrationFlow by lazy {
+        RegistrationFlow(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            views =
+                RegistrationViews(
+                    etRegisterFirstName = { etRegisterFirstName },
+                    etRegisterLastName = { etRegisterLastName },
+                ),
+        )
+    }
+
     // CODE-01 slice 31: chat-list tab strip (dynamic folder
     // tabs, focus chain, fixed-tab clicks), extracted into
     // ui/ChatFolderTabs.
@@ -1614,8 +1632,20 @@ class MainActivity : AppCompatActivity() {
     private var etRegisterLastName: EditText? = null
     private var registerFirstNameEngine: KeypadInputEngine? = null
     private var registerLastNameEngine: KeypadInputEngine? = null
-    private var pendingRegisterFirstName: String = ""
-    private var pendingRegisterLastName: String = ""
+
+    // CODE-01 slice 34: pending registration names live in
+    // ui/RegistrationFlow; delegating properties keep the
+    // auth-reset clear sites unchanged.
+    private var pendingRegisterFirstName: String
+        get() = registrationFlow.pendingFirstName
+        set(value) {
+            registrationFlow.pendingFirstName = value
+        }
+    private var pendingRegisterLastName: String
+        get() = registrationFlow.pendingLastName
+        set(value) {
+            registrationFlow.pendingLastName = value
+        }
     private var qrGenerationJob: Job? = null
     private var resendCountdownJob: Job? = null
 
@@ -2126,7 +2156,7 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             telegramManager.failoverStatus.collectLatest { failoverMsg ->
-                if (!failoverMsg.isNullOrBlank() && currentScreen == Screen.LOGIN) {
+                if (!failoverMsg.isNullOrBlank() && currentScreen == Screen.LOGIN && !loginStatusOwnedByAuthState()) {
                     val tvStatus = findViewById<TextView>(R.id.tv_login_status)
                     tvStatus?.text = failoverMsg
                     if (failoverMsg.startsWith("🟢")) {
@@ -4771,52 +4801,7 @@ class MainActivity : AppCompatActivity() {
         view: View,
         state: AuthState.WaitRegistration,
     ) {
-        view.findViewById<View>(R.id.liv_login_input)?.visibility = View.GONE
-        view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
-        view.findViewById<View>(R.id.layout_registration_container)?.visibility = View.VISIBLE
-        view.findViewById<Button>(R.id.btn_login_submit)?.apply {
-            visibility = View.VISIBLE
-            text = "Register"
-        }
-        view.findViewById<View>(R.id.btn_use_sim_number)?.visibility = View.GONE
-        view.findViewById<View>(R.id.btn_qr_login)?.visibility = View.GONE
-
-        view.findViewById<LabeledInputView>(R.id.liv_register_first_name)?.let { liv ->
-            liv.modeView.visibility = View.VISIBLE
-            liv.setError(null)
-            if (pendingRegisterFirstName.isNotEmpty() && liv.text.isEmpty()) {
-                liv.text = pendingRegisterFirstName
-                liv.setSelection(pendingRegisterFirstName.length)
-            }
-        }
-        view.findViewById<LabeledInputView>(R.id.liv_register_last_name)?.let { liv ->
-            liv.modeView.visibility = View.VISIBLE
-            liv.setError(null)
-            if (pendingRegisterLastName.isNotEmpty() && liv.text.isEmpty()) {
-                liv.text = pendingRegisterLastName
-                liv.setSelection(pendingRegisterLastName.length)
-            }
-        }
-
-        val tvRegisterTerms = view.findViewById<TextView>(R.id.tv_register_terms)
-        val termsNotice = com.teleflip.app.model.RegistrationPolicy.formatTermsNotice(state.termsOfServiceText, state.minUserAge)
-        if (termsNotice.isNotEmpty()) {
-            tvRegisterTerms?.text = termsNotice
-            tvRegisterTerms?.visibility = View.VISIBLE
-        } else {
-            tvRegisterTerms?.visibility = View.GONE
-        }
-
-        val tvStatus = view.findViewById<TextView>(R.id.tv_login_status) ?: return
-        if (state.errorMessage != null) {
-            val errorMessage = "⚠️ Error: ${state.errorMessage}"
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else {
-            tvStatus.text = "New number! Enter your name to create your Telegram account."
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-        }
+        registrationFlow.configureRegistrationLoginViews(view, state)
     }
 
     private fun handleRegistrationSubmit(
@@ -4826,86 +4811,13 @@ class MainActivity : AppCompatActivity() {
         btnSubmit: Button,
         progressLogin: View?,
     ) {
-        if (telegramManager.isAuthQueryInProgress) {
-            com.teleflip.app.report.AdbReporter.reportInfo("Login", "Registration submit ignored: authorization query already in flight")
-            return
-        }
-        val firstName = etRegisterFirstName?.text?.toString().orEmpty()
-        val lastName = etRegisterLastName?.text?.toString().orEmpty()
-        livRegisterFirstName?.setError(null)
-        livRegisterLastName?.setError(null)
-
-        when (val result = com.teleflip.app.model.RegistrationPolicy.validate(firstName, lastName)) {
-            is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Invalid -> {
-                val warning = "⚠️ ${result.message}"
-                if (result.isFirstNameError) {
-                    livRegisterFirstName?.setError(result.message)
-                    etRegisterFirstName?.requestFocus()
-                } else {
-                    livRegisterLastName?.setError(result.message)
-                    etRegisterLastName?.requestFocus()
-                }
-                tvStatus.text = warning
-                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                tvStatus.announceForAccessibility(warning)
-                showToast(result.message, true)
-            }
-            is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid -> {
-                pendingRegisterFirstName = result.firstName
-                pendingRegisterLastName = result.lastName
-                val currentAuth = telegramManager.authState.value as? AuthState.WaitRegistration
-                val shouldPromptTerms =
-                    currentAuth != null &&
-                        currentAuth.showTermsPopup &&
-                        (currentAuth.termsOfServiceText.isNotBlank() || currentAuth.minUserAge > 0)
-                if (shouldPromptTerms && currentAuth != null) {
-                    showRegistrationTermsDialog(currentAuth, result.firstName, result.lastName, tvStatus, btnSubmit, progressLogin)
-                } else {
-                    dispatchRegistration(result.firstName, result.lastName, tvStatus, btnSubmit, progressLogin)
-                }
-            }
-        }
-    }
-
-    private fun showRegistrationTermsDialog(
-        state: AuthState.WaitRegistration,
-        firstName: String,
-        lastName: String,
-        tvStatus: TextView,
-        btnSubmit: Button,
-        progressLogin: View?,
-    ) {
-        val message = com.teleflip.app.model.RegistrationPolicy.formatTermsNotice(state.termsOfServiceText, state.minUserAge)
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Terms of Service")
-            .setMessage(message)
-            .setPositiveButton("Accept & Register") { dialog, _ ->
-                dialog.dismiss()
-                dispatchRegistration(firstName, lastName, tvStatus, btnSubmit, progressLogin)
-            }
-            .setNegativeButton("Cancel") { dialog, _ ->
-                dialog.dismiss()
-            }
-            .show()
-    }
-
-    private fun dispatchRegistration(
-        firstName: String,
-        lastName: String,
-        tvStatus: TextView,
-        btnSubmit: Button,
-        progressLogin: View?,
-    ) {
-        if (telegramManager.isAuthQueryInProgress) {
-            return
-        }
-        btnSubmit.isEnabled = false
-        btnSubmit.text = "Registering..."
-        tvStatus.text = "Creating your Telegram account..."
-        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
-        progressLogin?.visibility = View.VISIBLE
-        com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting registration details")
-        telegramManager.registerUser(firstName = firstName, lastName = lastName)
+        registrationFlow.handleRegistrationSubmit(
+            livRegisterFirstName,
+            livRegisterLastName,
+            tvStatus,
+            btnSubmit,
+            progressLogin,
+        )
     }
 
     private fun updateLoginConnectionState(status: String) {
@@ -4916,9 +4828,11 @@ class MainActivity : AppCompatActivity() {
         if (status == "Init error") {
             btnRetry.visibility = View.VISIBLE
             btnRetry.setOnClickListener { telegramManager.retryConnection() }
-            val err = authStateErrorMessage(telegramManager.authState.value)
-            tvStatus.text = err?.let { "⚠️ Error: $it" } ?: "⚠️ Connection Init Error. Native client failed to start."
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            if (!loginStatusOwnedByAuthState()) {
+                val err = authStateErrorMessage(telegramManager.authState.value)
+                tvStatus.text = err?.let { "⚠️ Error: $it" } ?: "⚠️ Connection Init Error. Native client failed to start."
+                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
+            }
         } else {
             btnRetry.visibility = View.GONE
         }
@@ -4927,6 +4841,24 @@ class MainActivity : AppCompatActivity() {
             collectLoginFocusControls().firstOrNull { isLoginControlVisible(it) }?.requestFocus()
         }
     }
+
+    // The async connection/failover collectors must not clobber
+    // the login status line once the auth state owns it (code
+    // delivery info, registration prompt, password hint): a late
+    // "Init error" or proxy-failover message landing after the
+    // WaitCode render erased "Code sent via Telegram (...)" —
+    // CI #928/#935 flake, real on-device too. The retry button
+    // and connection-status line still surface those failures.
+    private fun loginStatusOwnedByAuthState(): Boolean =
+        when (telegramManager.authState.value) {
+            is AuthState.WaitCode,
+            is AuthState.WaitRegistration,
+            is AuthState.WaitPassword,
+            is AuthState.WaitPasswordRecoveryCode,
+            is AuthState.WaitOtherDeviceConfirmation,
+            -> true
+            else -> false
+        }
 
     private fun authStateErrorMessage(authState: AuthState): String? =
         when (authState) {
