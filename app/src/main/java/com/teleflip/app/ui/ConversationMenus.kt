@@ -122,6 +122,35 @@ class ConversationMenus(
         isPhoto: Boolean,
         isSticker: Boolean = false,
     ) {
+        // Joe, Dec 12 2026: the send-photo list showed only file
+        // names ("you really need to be able to see a picture to
+        // decide which ones you're sending"). Photos now go through
+        // the image browser in pick mode — capped 96px thumbnails,
+        // SD scan off the UI thread, D-pad rows — with the system
+        // gallery one LSK menu row away for anything outside the
+        // scanned folders. Documents/stickers keep the name list.
+        if (isPhoto && !isSticker) {
+            val caption = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
+            ImageBrowserDialog(
+                context = activity,
+                onOpenImage = { _, _, _ -> },
+                onPickImage = { entry ->
+                    telegramManager.sendPhoto(chat.id, entry.path, caption)
+                    notify("Sending photo: ${entry.name}", false)
+                    if (caption.isNotEmpty()) {
+                        views.etComposeInput()?.setText("")
+                    }
+                },
+                onBrowseSystem = {
+                    try {
+                        host.launchPhotoPicker(host.pickerIntent("image/*"))
+                    } catch (e: Exception) {
+                        notify("System file picker unavailable on this device", true)
+                    }
+                },
+            ).show()
+            return
+        }
         val searchDirs =
             if (isPhoto) {
                 listOf(
