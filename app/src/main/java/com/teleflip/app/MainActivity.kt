@@ -6,8 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -75,7 +73,6 @@ import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.report.CleanShutdownMarker
-import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ForumTopicMemory
@@ -156,6 +153,7 @@ import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
 import com.teleflip.app.ui.ReportStatsDialogs
+import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
@@ -175,33 +173,22 @@ import com.teleflip.app.ui.ThemePalettes
 import com.teleflip.app.ui.UndoFlow
 import com.teleflip.app.ui.UndoHost
 import com.teleflip.app.ui.UndoViews
-import com.teleflip.app.ui.UpdateDialog
 import com.teleflip.app.ui.VideoNoteRecordDialog
 import com.teleflip.app.ui.VoiceModelSettings
 import com.teleflip.app.ui.VoicePlaybackFlow
 import com.teleflip.app.ui.VoicePlaybackHost
 import com.teleflip.app.ui.VoicePlaybackViews
 import com.teleflip.app.ui.loadCircularAvatarOrFallback
-import com.teleflip.app.update.PackageManagerSignerChecker
-import com.teleflip.app.update.SystemUpdateInstaller
-import com.teleflip.app.update.UpdateCheck
-import com.teleflip.app.update.UpdateManager
-import com.teleflip.app.update.UpdateState
-import com.teleflip.app.update.UpdateStore
-import com.teleflip.app.update.unknownAppSourcesIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.URI
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 enum class Screen {
     LOGIN,
@@ -1057,6 +1044,13 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 27: self-update + bug-report plumbing,
+    // extracted into ui/SelfUpdateReportFlow (same lazy-holder
+    // pattern); its download/report-flush state lives there.
+    private val selfUpdateReportFlow by lazy {
+        SelfUpdateReportFlow(this) { text, error -> showToast(text, error) }
+    }
+
     // CODE-01 slice 19: MCP message assist (describe/translate/
     // summarize), extracted into ui/McpMessageAssistDialogs.
     private val mcpAssistDialogs by lazy {
@@ -1425,28 +1419,6 @@ class MainActivity : AppCompatActivity() {
     // Settings State
     private val settingsInputEngines = mutableMapOf<Int, KeypadInputEngine>()
 
-    // Self-update State (1.0.7): the daily worker's pending-update prompt
-    // shows once per launch, never on every return to the chat list.
-    private var pendingUpdatePromptShown = false
-
-    // Bug-report auto-send (queue item 6, spec step 3): queued
-    // reports flush silently at launch and when connectivity returns
-    // — the launch mail offer is retired. The callback below fires
-    // the flush on reconnect; unregistered in onDestroy.
-    private var reportFlushConnectivityManager: ConnectivityManager? = null
-    private var reportFlushNetworkCallback: ConnectivityManager.NetworkCallback? = null
-
-    // Self-update download (1.0.7 bug (c)): one download at a time on
-    // the one update file. `updateDownloadJob` is the in-flight
-    // download, `updateDownloadCancelled` its per-attempt flag (a fresh
-    // flag per attempt, so cancelling one attempt can never stop the
-    // next), and `updateDownloadStarting` serialises the restart
-    // queue — a second Download tap while a restart is already queued
-    // is ignored instead of starting a second writer on the file.
-    private var updateDownloadJob: Job? = null
-    private var updateDownloadCancelled: AtomicBoolean? = null
-    private var updateDownloadStarting = false
-
     // Passcode Lock State — the entry stays here (not in
     // ui/PasscodeLockDialogs): NavigationInterceptorTest reaches it
     // by reflection, and the keypad router below reads it directly.
@@ -1534,8 +1506,8 @@ class MainActivity : AppCompatActivity() {
         // Crash-report port (P-01): the handler already installed
         // in TeleFlipApp.onCreate; this second init re-attaches
         // the log file / queue and does not re-wrap the handler.
-        initCrashReporter()
-        registerReportFlushNetworkCallback()
+        selfUpdateReportFlow.initCrashReporter()
+        selfUpdateReportFlow.registerReportFlushNetworkCallback()
 
         val phonePerms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -1818,7 +1790,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         locationFlow.cancelLiveLocationRefresh()
-        unregisterReportFlushNetworkCallback()
+        selfUpdateReportFlow.unregisterReportFlushNetworkCallback()
         mcpAssistDialogs.cancelAll()
         qrGenerationJob?.cancel()
         qrGenerationJob = null
@@ -1910,7 +1882,7 @@ class MainActivity : AppCompatActivity() {
                             } else {
                                 showChatListScreen()
                             }
-                            maybeShowPendingUpdatePrompt()
+                            selfUpdateReportFlow.maybeShowPendingUpdatePrompt()
                         }
                         shareDeepLinkDialogs.maybeOpenPendingShare()
                         shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
@@ -6029,211 +6001,6 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
-    // ---- Self-update (1.0.7, Phase 1.0.7 spec §2 / §4) ----
-
-    private fun updateManager(): UpdateManager =
-        UpdateManager(
-            currentVersionCode = BuildConfig.VERSION_CODE,
-            signerChecker = PackageManagerSignerChecker(this),
-            installer = SystemUpdateInstaller(this),
-        )
-
-    /**
-     * The dialog the manual check and the launch prompt share: the
-     * caller drives the UpdateManager and renders each state; LSK /
-     * Center downloads or installs, RSK / Back dismisses (Later).
-     * Installing clears the worker's pending record — the update is
-     * in the system installer's hands, so the next launch must not
-     * re-prompt for the version just installed.
-     *
-     * Bug (c): Back / RSK during a download CANCELS it (the dialog's
-     * Downloading / Verifying states label the key "Cancel"), and a
-     * Download tap never starts a second writer on the same APK file
-     * — a restart first cancels-and-joins any in-flight download, so
-     * two coroutines can never interleave bytes into one file (that
-     * corruption is what the SHA-256 gate was deleting, bug (h)).
-     * The partial file is kept either way, so the next attempt
-     * resumes it with Range.
-     */
-    private fun newUpdateDialog(manager: UpdateManager): UpdateDialog {
-        var dialog: UpdateDialog? = null
-        dialog =
-            UpdateDialog(
-                context = this,
-                onDownload = { info ->
-                    if (!updateDownloadStarting) {
-                        updateDownloadStarting = true
-                        lifecycleScope.launch {
-                            try {
-                                updateDownloadJob?.cancelAndJoin()
-                                val cancelled = AtomicBoolean(false)
-                                updateDownloadCancelled = cancelled
-                                updateDownloadJob =
-                                    lifecycleScope.launch(Dispatchers.IO) {
-                                        val result =
-                                            manager.downloadUpdate(
-                                                info,
-                                                UpdateManager.targetFile(filesDir),
-                                                isCancelled = { cancelled.get() },
-                                            ) { state -> dialog?.render(state) }
-                                        withContext(Dispatchers.Main) {
-                                            dialog?.render(result)
-                                        }
-                                    }
-                            } finally {
-                                updateDownloadStarting = false
-                            }
-                        }
-                    }
-                },
-                onInstall = { apkFile ->
-                    val result = manager.installUpdate(apkFile)
-                    dialog?.render(result)
-                    if (result is UpdateState.Installing) {
-                        UpdateStore.clearPendingUpdate(this)
-                    }
-                },
-                onOpenUnknownSources = {
-                    startActivity(unknownAppSourcesIntent(this))
-                },
-                onClosed = {
-                    updateDownloadCancelled?.set(true)
-                    updateDownloadJob?.cancel()
-                },
-            )
-        return requireNotNull(dialog)
-    }
-
-    /**
-     * Shows the daily worker's pending update once per launch, on
-     * the chat list the login lands on. Nothing when there is no
-     * record, the record is stale, or the version is not newer than
-     * the installed one. Tapping Later leaves the record in place —
-     * the next launch offers the same update again.
-     */
-    private fun maybeShowPendingUpdatePrompt() {
-        if (pendingUpdatePromptShown) return
-        pendingUpdatePromptShown = true
-        val info = UpdateStore.pendingUpdate(this) ?: return
-        if (!UpdateCheck.isUpdateAvailable(info, BuildConfig.VERSION_CODE)) return
-        val dialog = newUpdateDialog(updateManager())
-        dialog.show()
-        dialog.render(UpdateState.UpdateAvailable(info))
-    }
-
-    /**
-     * Crash-reporter attach + first flush for this activity
-     * (crash-report port P-01; bug-report auto-send step 3):
-     * [AdbReporter.init] re-attaches the log file / queue (the
-     * handler itself installed once, in TeleFlipApp.onCreate),
-     * then any reports queued by a crashed run flush before new
-     * work starts. 1.1.4: guarded like the TeleFlipApp startup —
-     * the reporter must never break activity start, so any
-     * failure here is swallowed whole.
-     */
-    private fun initCrashReporter() {
-        try {
-            AdbReporter.init(this)
-            AdbReporter.flushQueuedReports()
-        } catch (ignored: Throwable) {
-            // Diagnostics only; activity start continues regardless.
-        }
-    }
-
-    /**
-     * Flushes queued bug reports whenever connectivity returns
-     * (queue item 6, spec §6 step 3) — the app's existing
-     * [ConnectivityManager.NetworkCallback] pattern, as in
-     * [TeleFlipNotificationService]. `onAvailable` also fires once
-     * for the current network at registration, which is a harmless
-     * second launch flush. Never throws; unregistered in [onDestroy].
-     */
-    private fun registerReportFlushNetworkCallback() {
-        try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-            reportFlushConnectivityManager = cm
-            val callback =
-                object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        AdbReporter.flushQueuedReports()
-                    }
-                }
-            reportFlushNetworkCallback = callback
-            cm.registerDefaultNetworkCallback(callback)
-        } catch (ignored: Throwable) {
-        }
-    }
-
-    private fun unregisterReportFlushNetworkCallback() {
-        try {
-            reportFlushNetworkCallback?.let { reportFlushConnectivityManager?.unregisterNetworkCallback(it) }
-        } catch (ignored: Throwable) {
-        }
-        reportFlushNetworkCallback = null
-    }
-
-    /**
-     * Sends the oldest queued bug report by opening the phone's mail
-     * composer with To / Subject / Body auto-filled (full body via
-     * [ReportMailSender], `mailto:` fallback). The report stays queued
-     * until Joe confirms the mail was sent — the composer gives no
-     * result back, so the confirm dialog is the shell's confirmation
-     * (bug-report-email README pattern). No mail app on the phone is a
-     * plain-language message, not a crash, and the report stays queued.
-     * Backing out of the confirm with RSK/Back keeps the report queued,
-     * same as "Not yet" — nothing is dropped unless he taps "Yes, sent".
-     */
-    private fun sendOldestQueuedReport(onDone: (() -> Unit)? = null) {
-        val report = AdbReporter.oldestPendingReport()
-        if (report == null) {
-            showToast("No bug reports queued.")
-            onDone?.invoke()
-            return
-        }
-        if (!ReportMailSender.sendReport(this, report)) {
-            val dialog = AlertDialog.Builder(this)
-            dialog.setTitle("Bug reports")
-            dialog.setMessage("No email app found on this phone — the report stays queued.")
-            dialog.setPositiveButton("OK", null)
-            dialog.show()
-            onDone?.invoke()
-            return
-        }
-        val confirm = AlertDialog.Builder(this)
-        confirm.setTitle("Bug reports")
-        confirm.setMessage("Did the email send?")
-        confirm.setPositiveButton("Yes, sent") { _, _ ->
-            AdbReporter.dropReport(report.id)
-            showToast("Bug report sent — thanks.")
-            onDone?.invoke()
-        }
-        confirm.setNegativeButton("Not yet") { _, _ -> onDone?.invoke() }
-        confirm.show()
-    }
-
-    /**
-     * Manual "Check for Updates" from Settings: runs the live check
-     * on a background thread and renders the result — the prompt when
-     * an update exists, "You're up to date" when there is none, the
-     * plain-language reason on a failed check. Up-to-date also drops
-     * a stale pending record so the launch prompt stays quiet.
-     */
-    private fun runManualUpdateCheck() {
-        val manager = updateManager()
-        val dialog = newUpdateDialog(manager)
-        dialog.show()
-        dialog.render(UpdateState.Checking)
-        lifecycleScope.launch(Dispatchers.IO) {
-            val state = manager.checkForUpdates()
-            withContext(Dispatchers.Main) {
-                dialog.render(state)
-                if (state is UpdateState.UpToDate) {
-                    UpdateStore.clearPendingUpdate(this@MainActivity)
-                }
-            }
-        }
-    }
-
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
             renderSettingsScreen()
@@ -6496,7 +6263,7 @@ class MainActivity : AppCompatActivity() {
         // 1.0.7 self-update: manual check from Settings. The label shows
         // the installed version so Joe can see what he is running.
         btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
-        btnCheckUpdates?.setOnClickListener { runManualUpdateCheck() }
+        btnCheckUpdates?.setOnClickListener { selfUpdateReportFlow.runManualUpdateCheck() }
 
         btnAskQuestion?.setOnClickListener { showAskQuestionDialog() }
         btnTelegramFaq?.setOnClickListener { com.teleflip.app.ui.TelegramFaqDialog(this).show() }
@@ -6521,7 +6288,7 @@ class MainActivity : AppCompatActivity() {
             if (AdbReporter.pendingReportCount() <= 0) {
                 showToast("No bug reports queued.")
             } else {
-                sendOldestQueuedReport { updateBugReportsLabel() }
+                selfUpdateReportFlow.sendOldestQueuedReport { updateBugReportsLabel() }
             }
         }
 
