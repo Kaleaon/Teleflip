@@ -50,6 +50,17 @@ class BoundedCacheTest {
         assertNull(cache[1L])
     }
 
+    @Test
+    fun `remove and containsKey track entries`() {
+        val cache = BoundedCache<Long, String>(2)
+        cache[1L] = "a"
+        org.junit.Assert.assertTrue(cache.containsKey(1L))
+        assertEquals("a", cache.remove(1L))
+        org.junit.Assert.assertFalse(cache.containsKey(1L))
+        assertNull(cache.remove(1L))
+        assertEquals(0, cache.size())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `non-positive cap is rejected`() {
         BoundedCache<Long, String>(0)

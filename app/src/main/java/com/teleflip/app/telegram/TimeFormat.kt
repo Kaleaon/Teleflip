@@ -21,5 +21,21 @@ fun formatTimeOfDay(
     is24Hour: Boolean,
 ): String {
     val pattern = if (is24Hour) "HH:mm" else "h:mm a"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
+    return formatterFor(pattern).format(Date(millis))
+}
+
+// Perf round 2 (Dec 12 2026): this runs per message model
+// conversion and per chat-list update; constructing a
+// SimpleDateFormat (locale data lookup included) every call
+// was measurable churn on the Schok. SimpleDateFormat is not
+// thread-safe and TDLib callbacks arrive off the main thread,
+// so the cache is per-thread, keyed by pattern + locale tag so
+// a locale change still takes effect.
+private val formatterCache = ThreadLocal<MutableMap<String, SimpleDateFormat>>()
+
+private fun formatterFor(pattern: String): SimpleDateFormat {
+    val locale = Locale.getDefault()
+    val key = pattern + "|" + locale.toLanguageTag()
+    val cache = formatterCache.get() ?: mutableMapOf<String, SimpleDateFormat>().also { formatterCache.set(it) }
+    return cache.getOrPut(key) { SimpleDateFormat(pattern, locale) }
 }
