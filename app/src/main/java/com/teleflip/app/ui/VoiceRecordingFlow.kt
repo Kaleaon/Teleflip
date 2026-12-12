@@ -14,6 +14,7 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
+import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
 /** Host seams back into `MainActivity` for [VoiceRecordingFlow]. */
@@ -27,6 +28,11 @@ interface VoiceRecordingHost {
     fun stopTts()
 
     fun cancelPcmIfRecording(): Boolean
+
+    fun onVoiceRecordingAction(
+        chat: ChatModel,
+        action: TdApi.ChatAction,
+    ) {}
 }
 
 /**
@@ -88,6 +94,7 @@ class VoiceRecordingFlow(
             voiceRecorder().startRecording(
                 onTick = { elapsedSec ->
                     views.tvRecordTimer()?.text = formatVoiceDuration(elapsedSec)
+                    host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
                 },
                 onError = { error, _ ->
                     errorHandled = true
@@ -102,6 +109,7 @@ class VoiceRecordingFlow(
             return
         }
 
+        host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
         views.layoutVoiceRecording()?.announceForAccessibility("Voice recording started")
 
         // Accessible Flip Phone Softkeys: Press Center/OK to Stop and review before sending
@@ -117,6 +125,7 @@ class VoiceRecordingFlow(
 
     fun stopVoiceRecordingForReview(chat: ChatModel) {
         val recording = voiceRecorder().stopRecording()
+        host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
         if (recording == null || !recording.file.exists() || recording.file.length() <= 0L) {
             recording?.file?.delete()
             views.layoutVoiceRecording()?.visibility = View.GONE
@@ -304,6 +313,9 @@ class VoiceRecordingFlow(
         }
         if (voiceRecorder().isRecording()) {
             voiceRecorder().cancelRecording()
+            (targetChat ?: host.activeChat())?.let {
+                host.onVoiceRecordingAction(it, TdApi.ChatActionCancel())
+            }
             needsUiRestore = true
         }
         if (clearPendingVoiceRecording()) {

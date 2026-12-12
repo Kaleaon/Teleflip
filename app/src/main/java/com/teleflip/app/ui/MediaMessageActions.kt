@@ -180,6 +180,7 @@ class MediaMessageActions(
                 notify("Sending video note (${recording.durationSeconds}s)…", false)
             },
             onStatus = { message, isError -> notify(message, isError) },
+            onChatAction = { action -> telegramManager.sendChatAction(chat.id, action, chat.activeTopicId) },
         ).show()
     }
 }

@@ -114,6 +114,7 @@ data class ChatModel(
     val lastMessageId: Long = 0L,
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
+    val activeChatAction: String = "",
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

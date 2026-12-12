@@ -1267,6 +1267,13 @@ class MainActivity : AppCompatActivity() {
                     override fun stopTts() = readAloudDialogs.stopTts()
 
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
+
+                    override fun onVoiceRecordingAction(
+                        chat: ChatModel,
+                        action: org.drinkless.tdlib.TdApi.ChatAction,
+                    ) {
+                        telegramManager.sendChatAction(chat.id, action, chat.activeTopicId)
+                    }
                 },
         )
     }
@@ -3199,18 +3206,7 @@ class MainActivity : AppCompatActivity() {
         tvConvStarBadge?.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
         val subtitle = view.findViewById<TextView>(R.id.tv_conv_subtitle)
         tvConvSubtitle = subtitle
-        subtitle.text =
-            when {
-                chat.isSecretChat -> {
-                    val ttl = if (chat.selfDestructTimerSec > 0) " • ⏱️ ${chat.selfDestructTimerSec}s TTL" else ""
-                    "🔒 Secret Chat (E2E)$ttl"
-                }
-                chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
-                chat.chatType == ChatType.CHANNEL -> "Channel"
-                chat.chatType == ChatType.GROUP -> "Group"
-                chat.chatType == ChatType.BOT -> "Bot"
-                else -> conversationStatusText(chat)
-            }
+        subtitle.text = conversationPresenceReadFlow.conversationHeaderSubtitle(chat)
         startConversationStatusUpdates(chat)
 
         val ivConvAvatar = view.findViewById<ImageView>(R.id.iv_conv_avatar)
@@ -3440,7 +3436,9 @@ class MainActivity : AppCompatActivity() {
                     count: Int,
                 ) {
                     if (!s.isNullOrEmpty()) {
-                        telegramManager.sendTypingAction(chat.id)
+                        telegramManager.sendTypingAction(chat.id, chat.activeTopicId)
+                    } else if (before > 0) {
+                        telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
                     }
                 }
 
