@@ -29,7 +29,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -149,6 +148,8 @@ import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PendingUndoState
+import com.teleflip.app.ui.PickerResultHandlers
+import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
@@ -501,7 +502,7 @@ class MainActivity : AppCompatActivity() {
                         title: String,
                     ) = chatListOptionsDialogs.showChatExportFormatDialog(chatId, title)
 
-                    override fun pickPhotoAlbum(chat: ChatModel) = this@MainActivity.pickPhotoAlbum(chat)
+                    override fun pickPhotoAlbum(chat: ChatModel) = pickerResultHandlers.pickPhotoAlbum(chat)
 
                     override fun sendFormattedDraft(chat: ChatModel) = this@MainActivity.sendFormattedDraft(chat)
 
@@ -621,12 +622,12 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun launchGroupPhotoPicker(chatId: Long): Boolean {
-                        pendingGroupPhotoChatId = chatId
+                        pickerResultHandlers.setPendingGroupPhotoChatId(chatId)
                         return try {
                             groupPhotoPickerLauncher.launch(pickerIntent("image/*"))
                             true
                         } catch (e: Exception) {
-                            pendingGroupPhotoChatId = 0L
+                            pickerResultHandlers.clearPendingGroupPhotoChatId()
                             false
                         }
                     }
@@ -1053,30 +1054,63 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 22: picker-result handlers (attach, group /
+    // profile photo, photo album), extracted into
+    // ui/PickerResultHandlers. The launchers stay here.
+    private val pickerResultHandlers by lazy {
+        PickerResultHandlers(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            host =
+                object : PickerResultHost {
+                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+
+                    override fun composeInput(): EditText? = etComposeInput
+
+                    override fun activeReplyMessageId(): Long = activeReplyMessage?.id ?: 0L
+
+                    override fun commitInputEngines() {
+                        commitActiveInputEngines()
+                    }
+
+                    override fun launchAlbumPicker() {
+                        albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
+                    }
+
+                    override fun takePickerUriPermission(uri: Uri): Boolean = this@MainActivity.takePickerUriPermission(uri)
+
+                    override fun clearReplyOrEditMode() {
+                        this@MainActivity.clearReplyOrEditMode()
+                    }
+                },
+        )
+    }
+
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption ->
+            pickerResultHandlers.handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption ->
                 telegramManager.sendPhoto(id, path, caption)
             }
         }
 
     private val videoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handlePickerResult(result, "mp4", "Sending video…") { id, path, caption ->
+            pickerResultHandlers.handlePickerResult(result, "mp4", "Sending video…") { id, path, caption ->
                 telegramManager.sendVideo(id, path, 0, caption)
             }
         }
 
     private val documentPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handlePickerResult(result, "bin", "Sending file…") { id, path, caption ->
+            pickerResultHandlers.handlePickerResult(result, "bin", "Sending file…") { id, path, caption ->
                 telegramManager.sendDocument(id, path, caption)
             }
         }
 
     private val stickerPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handlePickerResult(result, "webp", "") { id, path, _ ->
+            pickerResultHandlers.handlePickerResult(result, "webp", "") { id, path, _ ->
                 telegramManager.sendLocalSticker(id, path)
             }
         }
@@ -1090,13 +1124,13 @@ class MainActivity : AppCompatActivity() {
             storiesDialogs.handleStoryPickerResult(result)
         }
 
-    // C1 slice 2: group/channel photo picker. The target chat is
-    // held here because the edit menu is not the active chat flow.
-    private var pendingGroupPhotoChatId: Long = 0L
+    // C1 slice 2: group/channel photo picker. The target chat id
+    // is held by pickerResultHandlers (CODE-01 slice 22) because
+    // the edit menu is not the active chat flow.
 
     private val groupPhotoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleGroupPhotoPickerResult(result)
+            pickerResultHandlers.handleGroupPhotoPickerResult(result)
         }
 
     // C12: own profile photo picker, same SAF route as the
@@ -1104,12 +1138,12 @@ class MainActivity : AppCompatActivity() {
     // the signed-in account.
     private val profilePhotoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleProfilePhotoPickerResult(result)
+            pickerResultHandlers.handleProfilePhotoPickerResult(result)
         }
 
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            receivePhotoAlbum(result.resultCode, result.data)
+            pickerResultHandlers.receivePhotoAlbum(result.resultCode, result.data)
         }
 
     /**
@@ -1166,9 +1200,6 @@ class MainActivity : AppCompatActivity() {
     private var pendingTargetMessageId: Long? = null
     private var callTimerJob: Job? = null
     private var callDurationSec: Int = 0
-    private var pendingAlbumChatId: Long? = null
-    private var pendingAlbumReplyId: Long = 0
-    private var pendingAlbumCaption: String = ""
     private var pendingNavigationAction: (() -> Unit)? = null
     private var lastHandledCallId: Int? = null
 
@@ -2581,78 +2612,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return chatListAdapter?.getItemAt(0)
-    }
-
-    /**
-     * Copy the picked group/channel photo into the cache (same SAF
-     * route as attach/story, no storage permission), then hand the
-     * local file to SetChatPhoto via TelegramManager.
-     */
-    private fun handleGroupPhotoPickerResult(result: ActivityResult) {
-        val chatId = pendingGroupPhotoChatId
-        pendingGroupPhotoChatId = 0L
-        if (result.resultCode != RESULT_OK || result.data?.data == null || chatId == 0L) return
-        val uri = result.data?.data ?: return
-        try {
-            takePickerUriPermission(uri)
-            val tempFile =
-                File(
-                    StorageManager.getCacheDirectory(this),
-                    "group_photo_${System.currentTimeMillis()}.jpg",
-                )
-            contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                showToast("Changing photo…")
-                telegramManager.updateGroupPhoto(chatId, tempFile.absolutePath) { ok, err ->
-                    if (ok) {
-                        showToast("Photo updated")
-                    } else {
-                        showToast(err ?: "Could not change the photo", true)
-                    }
-                }
-            } else {
-                showToast("Could not read that file", true)
-            }
-        } catch (e: Exception) {
-            showToast("Failed to load photo: ${e.message}", true)
-        }
-    }
-
-    /**
-     * C12: copy the picked profile photo into the cache (same
-     * SAF route as the group photo), then hand the local file
-     * to SetProfilePhoto via TelegramManager.
-     */
-    private fun handleProfilePhotoPickerResult(result: ActivityResult) {
-        if (result.resultCode != RESULT_OK || result.data?.data == null) return
-        val uri = result.data?.data ?: return
-        try {
-            takePickerUriPermission(uri)
-            val tempFile =
-                File(
-                    StorageManager.getCacheDirectory(this),
-                    "profile_photo_${System.currentTimeMillis()}.jpg",
-                )
-            contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                showToast("Setting profile photo…")
-                telegramManager.setProfilePhoto(tempFile.absolutePath) { ok, err ->
-                    if (ok) {
-                        showToast("Profile photo updated")
-                    } else {
-                        showToast(err ?: "Could not set the profile photo", true)
-                    }
-                }
-            } else {
-                showToast("Could not read that file", true)
-            }
-        } catch (e: Exception) {
-            showToast("Failed to load photo: ${e.message}", true)
-        }
     }
 
     // =========================================================================
@@ -8783,106 +8742,6 @@ class MainActivity : AppCompatActivity() {
             archivedMode = selection.archivedMode,
             foldersMode = selection.foldersMode,
         )
-    }
-
-    private fun pickPhotoAlbum(chat: ChatModel) {
-        commitActiveInputEngines()
-        pendingAlbumChatId = chat.id
-        pendingAlbumCaption = etComposeInput?.text?.toString().orEmpty()
-        pendingAlbumReplyId = activeReplyMessage?.id ?: 0
-        try {
-            albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
-        } catch (_: android.content.ActivityNotFoundException) {
-            pendingAlbumChatId = null
-            showToast("No image picker is installed", true)
-        }
-    }
-
-    private fun receivePhotoAlbum(
-        resultCode: Int,
-        data: Intent?,
-    ) {
-        val chatId = pendingAlbumChatId ?: return
-        val caption = pendingAlbumCaption
-        val replyId = pendingAlbumReplyId
-        pendingAlbumChatId = null
-        pendingAlbumCaption = ""
-        pendingAlbumReplyId = 0
-        if (resultCode != RESULT_OK || data == null) return
-        val uris = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data)
-        if (uris.size !in 2..10) {
-            showToast("Select 2–10 photos for an album", true)
-            return
-        }
-        val albumCacheDir = StorageManager.getCacheDirectory(this)
-        lifecycleScope.launch {
-            val files = mutableListOf<File>()
-            try {
-                withContext(Dispatchers.IO) {
-                    uris.forEach { uri ->
-                        takePickerUriPermission(uri)
-                        val mime = contentResolver.getType(uri).orEmpty()
-                        require(mime.startsWith("image/")) { "Choose image files only" }
-                        val file = File.createTempFile("album_", ".image", albumCacheDir)
-                        files.add(file)
-                        val stream = contentResolver.openInputStream(uri) ?: error("Cannot read selected photo")
-                        stream.use { source -> file.outputStream().use { target -> source.copyTo(target) } }
-                        require(file.length() > 0) { "Selected photo is empty" }
-                    }
-                }
-                telegramManager.features.sendAlbum(chatId, files.map { it.absolutePath }, caption, replyId) { result ->
-                    if (result.isFailure) files.forEach { it.delete() }
-                    runOnUiThread {
-                        if (isDestroyed || isFinishing) return@runOnUiThread
-                        if (result.isSuccess) {
-                            showToast("Album queued for sending")
-                            if (activeChat?.id == chatId && etComposeInput?.text?.toString() == caption && (activeReplyMessage?.id ?: 0L) == replyId) {
-                                etComposeInput?.setText("")
-                                clearReplyOrEditMode()
-                            }
-                        } else {
-                            showToast(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                files.forEach { it.delete() }
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                showToast(error.message ?: "Could not prepare album", true)
-            }
-        }
-    }
-
-    private fun handlePickerResult(
-        result: ActivityResult,
-        ext: String,
-        successToast: String,
-        sendAction: (chatId: Long, path: String, caption: String) -> Unit,
-    ) {
-        if (result.resultCode != RESULT_OK || result.data?.data == null) return
-        val uri = result.data?.data ?: return
-        val chat = activeChat ?: return
-        try {
-            takePickerUriPermission(uri)
-            val tempFile = File(StorageManager.getCacheDirectory(this), "upload_${System.currentTimeMillis()}.$ext")
-            contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                val caption = etComposeInput?.text?.toString()?.trim().orEmpty()
-                sendAction(chat.id, tempFile.absolutePath, caption)
-                if (successToast.isNotEmpty()) {
-                    showToast(successToast)
-                }
-                if (caption.isNotEmpty()) {
-                    etComposeInput?.setText("")
-                }
-            }
-        } catch (e: Exception) {
-            showToast("Failed to attach file: ${e.message}", isError = true)
-        }
     }
 
     override fun onRequestPermissionsResult(

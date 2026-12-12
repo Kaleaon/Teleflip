@@ -46,7 +46,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun applyChatFilterAndDebounce( filter: ChatType?, archivedMode: Boolean = false, foldersMode: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun focusMessageAt( position: Int, fromDirection: Int = 0, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun receivePhotoAlbum( resultCode: Int, data: Intent?, )</ID>
+    <ID>CyclomaticComplexMethod:PickerResultHandlers.kt$PickerResultHandlers$fun receivePhotoAlbum( resultCode: Int, data: Intent?, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderChatListScreen()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
