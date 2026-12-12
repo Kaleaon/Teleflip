@@ -5,7 +5,7 @@ import org.drinkless.tdlib.TdApi
 
 /** Server-backed actions; callers choose how results are presented on the keypad UI. */
 class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit) {
-    private inline fun <reified T : TdApi.Object> query(
+    internal inline fun <reified T : TdApi.Object> query(
         request: TdApi.Function<*>,
         crossinline done: (Result<T>) -> Unit,
     ) {

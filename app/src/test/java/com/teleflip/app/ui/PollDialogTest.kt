@@ -684,4 +684,74 @@ class PollDialogTest {
         dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, dpadLeftEvent)
         assertTrue(etOpt1.text.toString().contains("g", ignoreCase = true))
     }
+
+    @Test
+    fun testFocusFinderTraversesStep1AndQuizStep2Bidirectionally() {
+        val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> })
+        dialog.show()
+
+        val root = dialog.window!!.decorView as android.view.ViewGroup
+        val finder = android.view.FocusFinder.getInstance()
+
+        val livQuestion = dialog.findViewById<LabeledInputView>(R.id.liv_poll_question)
+        val livOpt1 = dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt1)
+        val livOpt2 = dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt2)
+        val livOpt3 = dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt3)
+        val livOpt4 = dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt4)
+        val livExplanation = dialog.findViewById<LabeledInputView>(R.id.liv_poll_explanation)
+        val btnNext = dialog.findViewById<Button>(R.id.btn_poll_next)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_poll_cancel)
+
+        fun stepFocus(
+            from: View,
+            direction: Int,
+        ): View? {
+            val next = finder.findNextFocus(root, from, direction)
+            next?.requestFocus(direction)
+            return root.findFocus()
+        }
+
+        // Unbound LabeledInputView modeView badges must remain View.GONE
+        listOf(livQuestion, livOpt1, livOpt2, livOpt3, livOpt4, livExplanation).forEach { liv ->
+            assertEquals(View.GONE, liv.modeView.visibility)
+        }
+
+        // Step 1 forward (DPAD_DOWN)
+        livQuestion.requestFocus()
+        assertEquals(livOpt1.editText, stepFocus(livQuestion.editText, View.FOCUS_DOWN))
+        assertEquals(livOpt2.editText, stepFocus(livOpt1.editText, View.FOCUS_DOWN))
+        assertEquals(livOpt3.editText, stepFocus(livOpt2.editText, View.FOCUS_DOWN))
+        assertEquals(livOpt4.editText, stepFocus(livOpt3.editText, View.FOCUS_DOWN))
+        assertEquals(btnNext, stepFocus(livOpt4.editText, View.FOCUS_DOWN))
+        assertEquals(btnCancel, stepFocus(btnNext, View.FOCUS_DOWN))
+        assertEquals(livQuestion.editText, stepFocus(btnCancel, View.FOCUS_DOWN))
+
+        // Step 1 backward (DPAD_UP) including btn_poll_next -> opt4
+        btnNext.requestFocus()
+        assertEquals(livOpt4.editText, stepFocus(btnNext, View.FOCUS_UP))
+        assertEquals(livOpt3.editText, stepFocus(livOpt4.editText, View.FOCUS_UP))
+        assertEquals(livOpt2.editText, stepFocus(livOpt3.editText, View.FOCUS_UP))
+        assertEquals(livOpt1.editText, stepFocus(livOpt2.editText, View.FOCUS_UP))
+        assertEquals(livQuestion.editText, stepFocus(livOpt1.editText, View.FOCUS_UP))
+
+        // Advance to Step 2 and enable Quiz mode
+        livQuestion.text = "Capital of France?"
+        livOpt1.text = "Paris"
+        livOpt2.text = "London"
+        btnNext.performClick()
+
+        val btnModeToggle = dialog.findViewById<Button>(R.id.btn_poll_mode_toggle)
+        val btnCorrectChoice = dialog.findViewById<Button>(R.id.btn_poll_correct_choice)
+        val btnSubmit = dialog.findViewById<Button>(R.id.btn_poll_submit)
+        btnModeToggle.performClick()
+
+        // Step 2 Quiz mode reaches liv_poll_explanation in both directions
+        btnCorrectChoice.requestFocus()
+        assertEquals(livExplanation.editText, stepFocus(btnCorrectChoice, View.FOCUS_DOWN))
+        assertEquals(btnSubmit, stepFocus(livExplanation.editText, View.FOCUS_DOWN))
+        assertEquals(livExplanation.editText, stepFocus(btnSubmit, View.FOCUS_UP))
+        assertEquals(btnCorrectChoice, stepFocus(livExplanation.editText, View.FOCUS_UP))
+
+        dialog.dismiss()
+    }
 }
