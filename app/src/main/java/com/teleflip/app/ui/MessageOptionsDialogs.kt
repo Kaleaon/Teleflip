@@ -1,0 +1,441 @@
+package com.teleflip.app.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.location.LocationHelper
+import com.teleflip.app.media.VoicePlayer
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.telegram.TelegramManager
+
+/** Compose-side host seams for [MessageOptionsDialogs]. */
+interface MessageComposeHost {
+    fun resendMessage(msg: MessageModel)
+
+    fun showReactionPicker(msg: MessageModel)
+
+    fun startReply(msg: MessageModel)
+
+    fun isCaptionableMedia(msg: MessageModel): Boolean
+
+    fun startEditing(msg: MessageModel)
+
+    fun currentChat(): ChatModel?
+}
+
+/** MCP-assist host seams for [MessageOptionsDialogs]. */
+interface MessageAssistHost {
+    fun readAloud(msg: MessageModel)
+
+    fun translate(msg: MessageModel)
+
+    fun summarize(msg: MessageModel)
+
+    fun hasLocalPhotoFile(msg: MessageModel): Boolean
+
+    fun describeImage(msg: MessageModel)
+}
+
+/** Media/voice host seams for [MessageOptionsDialogs]. */
+interface MessageMediaHost {
+    fun openMediaViewer(msg: MessageModel)
+
+    fun handlePaidMedia(msg: MessageModel)
+
+    fun showPollVote(msg: MessageModel)
+
+    fun playVoice(msg: MessageModel)
+
+    fun transcribeVoice(msg: MessageModel)
+
+    fun setVoiceSpeed(
+        msg: MessageModel,
+        speed: Float,
+    )
+}
+
+/** The three host seams, grouped (detekt interface thresholds). */
+class MessageOptionsHosts(
+    val compose: MessageComposeHost,
+    val assist: MessageAssistHost,
+    val media: MessageMediaHost,
+)
+
+/**
+ * The per-message actions menu (LSK on a focused message) and
+ * its pin-with/without-notify sub-dialog.
+ *
+ * CODE-01 slice 15 (standards gap list §5): extracted verbatim
+ * from `MainActivity`; toasts go through [notify], the compose /
+ * MCP / media actions through [hosts], and the forward/save,
+ * feature-menu and report menus through their existing dialog
+ * holders. Behaviour unchanged: the same options in the same
+ * order, D-pad rows with RSK back.
+ */
+class MessageOptionsDialogs(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val commitInputEngines: () -> Unit,
+    private val forwardSaveDialogs: ForwardSaveDialogs,
+    private val featureMenus: TelegramFeatureMenus,
+    private val reportStatsDialogs: ReportStatsDialogs,
+    private val voicePlayer: () -> VoicePlayer,
+    private val hosts: MessageOptionsHosts,
+) {
+    fun showMessageOptionsMenu(msg: MessageModel) {
+        commitInputEngines()
+        val options = mutableListOf<MenuOption>()
+
+        if (msg.status == MessageStatus.FAILED) {
+            options.add(
+                MenuOption(options.size + 1, "Resend Message") {
+                    hosts.compose.resendMessage(msg)
+                },
+            )
+        }
+
+        options.add(
+            MenuOption(options.size + 1, "😊 React with Emoji") {
+                hosts.compose.showReactionPicker(msg)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "↩ Reply to Message") {
+                hosts.compose.startReply(msg)
+            },
+        )
+        if (msg.isOutbound) {
+            if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
+                options.add(
+                    MenuOption(options.size + 1, "✏️ Edit Message") {
+                        hosts.compose.startEditing(msg)
+                    },
+                )
+            } else if (hosts.compose.isCaptionableMedia(msg)) {
+                options.add(
+                    MenuOption(options.size + 1, "✏️ Edit Caption") {
+                        hosts.compose.startEditing(msg)
+                    },
+                )
+            }
+        }
+        options.add(
+            MenuOption(options.size + 1, if (msg.isPinned) "📌 Unpin Message" else "📌 Pin Message") {
+                if (msg.isPinned) {
+                    telegramManager.togglePinMessage(msg.chatId, msg.id, msg.isPinned) { isNowPinned ->
+                        notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
+                    }
+                } else {
+                    showPinMessageOptionsDialog(msg)
+                }
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Copy Text") {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", msg.text))
+                notify("Copied to clipboard", false)
+            },
+        )
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, activity.getString(R.string.mcp_read_aloud)) {
+                    hosts.assist.readAloud(msg)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, activity.getString(R.string.mcp_translate)) {
+                    hosts.assist.translate(msg)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, activity.getString(R.string.mcp_summarize)) {
+                    hosts.assist.summarize(msg)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "↪ Forward Message") {
+                forwardSaveDialogs.showForwardDialog(msg)
+            },
+        )
+
+        val viewableMedia =
+            msg.mediaType in
+                setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER)
+        if (viewableMedia) {
+            options.add(
+                MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
+                    hosts.media.openMediaViewer(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.PHOTO && hosts.assist.hasLocalPhotoFile(msg)) {
+            options.add(
+                MenuOption(options.size + 1, activity.getString(R.string.mcp_describe_image)) {
+                    hosts.assist.describeImage(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.PAID_MEDIA) {
+            if (msg.isPaidMediaLocked) {
+                options.add(
+                    MenuOption(options.size + 1, "🔓 Unlock Content (⭐ ${msg.starCount} Stars)") {
+                        hosts.media.handlePaidMedia(msg)
+                    },
+                )
+            } else {
+                options.add(
+                    MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
+                        hosts.media.openMediaViewer(msg)
+                    },
+                )
+            }
+        }
+        if (msg.mediaType == MediaType.INVOICE) {
+            val invoiceActionLabel =
+                if (msg.invoiceReceiptMessageId != 0L) {
+                    "🧾 View Payment Receipt"
+                } else {
+                    "💳 Pay Invoice"
+                }
+            options.add(
+                MenuOption(options.size + 1, invoiceActionLabel) {
+                    featureMenus.payments.openInvoice(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.PAYMENT_RECEIPT) {
+            options.add(
+                MenuOption(options.size + 1, "🧾 View Payment Receipt") {
+                    featureMenus.payments.showReceipt(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.POLL) {
+            options.add(
+                MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
+                    hosts.media.showPollVote(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.STICKER) {
+            options.add(
+                MenuOption(options.size + 1, "⭐ Save Sticker") {
+                    telegramManager.saveSticker(
+                        fileId = msg.mediaFileId,
+                        emoji = msg.stickerEmoji,
+                        setName = "",
+                        filePath = msg.mediaFilePath,
+                    ) { success ->
+                        activity.runOnUiThread {
+                            notify(if (success) "Sticker saved" else "Could not save sticker", false)
+                        }
+                    }
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.ANIMATION) {
+            options.add(
+                MenuOption(options.size + 1, "💾 Save GIF") {
+                    telegramManager.saveGif(
+                        fileId = msg.mediaFileId,
+                        duration = msg.durationSeconds,
+                        caption = msg.mediaCaption.ifBlank { msg.text },
+                        filePath = msg.mediaFilePath,
+                    ) { success ->
+                        activity.runOnUiThread {
+                            notify(if (success) "GIF saved" else "Could not save GIF", false)
+                        }
+                    }
+                },
+            )
+        }
+        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT)) {
+            options.add(
+                MenuOption(options.size + 1, "💾 Save Media to Device") {
+                    forwardSaveDialogs.saveMessageToDevice(msg)
+                },
+            )
+        } else if (msg.text.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "💾 Save Text to File") {
+                    forwardSaveDialogs.saveMessageToDevice(msg)
+                },
+            )
+        }
+
+        if (msg.mediaType == MediaType.LOCATION) {
+            options.add(
+                MenuOption(options.size + 1, "Open in Organic Maps") {
+                    LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "Copy Google Maps Link") {
+                    LocationHelper.copyGoogleMapsLink(activity, msg.latitude, msg.longitude)
+                },
+            )
+        }
+
+        if (msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
+            val isPlaying = msg.mediaFilePath != null && voicePlayer().isPlayingPath(msg.mediaFilePath)
+            val isPaused = msg.mediaFilePath != null && voicePlayer().isPausedPath(msg.mediaFilePath)
+            val voiceActionLabel =
+                when {
+                    isPlaying -> "Pause Voice Note"
+                    isPaused -> "Resume Voice Note"
+                    else -> "Play Voice Note"
+                }
+            options.add(
+                MenuOption(options.size + 1, voiceActionLabel) {
+                    hosts.media.playVoice(msg)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "Speed 1.0x") {
+                    hosts.media.setVoiceSpeed(msg, 1.0f)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "Speed 1.5x") {
+                    hosts.media.setVoiceSpeed(msg, 1.5f)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "Speed 2.0x") {
+                    hosts.media.setVoiceSpeed(msg, 2.0f)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "🔤 Transcribe Voice Note") {
+                    hosts.media.transcribeVoice(msg)
+                },
+            )
+        }
+
+        if (msg.formatting.orEmpty().any { it.kind == "url" }) {
+            options.add(
+                MenuOption(options.size + 1, "Open a link in this message") {
+                    featureMenus.links(msg)
+                },
+            )
+        }
+        if (msg.formatting.orEmpty().any { it.kind == "spoiler" }) {
+            options.add(
+                MenuOption(options.size + 1, "Reveal spoilers") {
+                    featureMenus.reveal(msg)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "Save to Saved Messages") {
+                featureMenus.save(msg)
+            },
+        )
+        if (hosts.compose.currentChat()?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)) {
+            options.add(
+                MenuOption(options.size + 1, "Replies / comments") {
+                    featureMenus.replies(msg)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "Copy message link") {
+                featureMenus.link(msg)
+            },
+        )
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "Translate message") {
+                    featureMenus.translate(msg)
+                },
+            )
+        }
+        if (msg.hasBotButtons) {
+            options.add(
+                MenuOption(options.size + 1, "Bot buttons") {
+                    featureMenus.buttons(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.CONTACT) {
+            options.add(
+                MenuOption(options.size + 1, "Open contact") {
+                    featureMenus.contact(msg)
+                },
+            )
+        }
+        val captionableTypes =
+            setOf(
+                MediaType.PHOTO,
+                MediaType.VIDEO,
+                MediaType.ANIMATION,
+                MediaType.AUDIO,
+                MediaType.VOICE,
+                MediaType.DOCUMENT,
+            )
+        if (msg.isOutbound && msg.mediaType in captionableTypes) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    "Edit caption",
+                ) {
+                    featureMenus.caption(msg)
+                },
+            )
+        }
+        if (!msg.isOutbound) {
+            options.add(
+                MenuOption(options.size + 1, ReportChatPolicy.messageMenuLabel()) {
+                    val chat = hosts.compose.currentChat()
+                    if (chat != null && chat.id == msg.chatId) {
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf(msg.id))
+                    }
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "Delete Message") {
+                featureMenus.delete(msg)
+            },
+        )
+
+        OptionsMenuDialog(activity, "Message Actions", options).show()
+    }
+
+    private fun showPinMessageOptionsDialog(msg: MessageModel) {
+        val options =
+            listOf(
+                MenuOption(1, "🔔 Pin and Notify Members") {
+                    telegramManager.togglePinMessage(
+                        chatId = msg.chatId,
+                        messageId = msg.id,
+                        currentPinned = false,
+                        disableNotification = false,
+                    ) { isNowPinned ->
+                        notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
+                    }
+                },
+                MenuOption(2, "🔕 Pin Silently") {
+                    telegramManager.togglePinMessage(
+                        chatId = msg.chatId,
+                        messageId = msg.id,
+                        currentPinned = false,
+                        disableNotification = true,
+                    ) { isNowPinned ->
+                        notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
+                    }
+                },
+            )
+        OptionsMenuDialog(activity, "Pin Message", options).show()
+    }
+}

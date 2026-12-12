@@ -91,9 +91,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
-import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
-import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
@@ -103,7 +101,6 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
-import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
@@ -131,6 +128,8 @@ import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.ChatDeletionPolicy
 import com.teleflip.app.ui.ChatExportProgressDialog
+import com.teleflip.app.ui.ChatFolderAppearanceDialogs
+import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
@@ -164,6 +163,11 @@ import com.teleflip.app.ui.MediaPickerBottomSheetDialog
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
+import com.teleflip.app.ui.MessageAssistHost
+import com.teleflip.app.ui.MessageComposeHost
+import com.teleflip.app.ui.MessageMediaHost
+import com.teleflip.app.ui.MessageOptionsDialogs
+import com.teleflip.app.ui.MessageOptionsHosts
 import com.teleflip.app.ui.NewChatDialog
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
@@ -770,6 +774,123 @@ class MainActivity : AppCompatActivity() {
                             onStepAdjacent = onStepAdjacent,
                         )
                 },
+        )
+    }
+
+    // CODE-01 slice 14: chat folder + wallpaper/theme menus,
+    // extracted into ui/ChatFolderAppearanceDialogs (same
+    // lazy-holder pattern).
+    private val chatFolderAppearanceDialogs by lazy {
+        ChatFolderAppearanceDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : ChatFolderAppearanceHost {
+                    override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
+
+                    override fun selectAllFolderChats() {
+                        activeFolderId = null
+                        activeFolderFilter = null
+                        applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+
+                    override fun selectFolder(
+                        folderId: Int,
+                        folderTitle: String,
+                    ) {
+                        activeFolderId = folderId
+                        activeFolderFilter = folderTitle
+                        telegramManager.loadFolderChats(folderId)
+                        applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+
+                    override fun isFolderSelected(folderId: Int): Boolean {
+                        return isFoldersTabSelected && activeFolderId == folderId
+                    }
+
+                    override fun showChatFoldersManager(
+                        startInCreateMode: Boolean,
+                        initialIncludedChatId: Long?,
+                        openerView: View?,
+                    ) {
+                        showChatFoldersManagerDialog(
+                            startInCreateMode = startInCreateMode,
+                            initialIncludedChatId = initialIncludedChatId,
+                            openerView = openerView,
+                        )
+                    }
+
+                    override fun messagesList(): RecyclerView? = rvMessages
+                },
+        )
+    }
+
+    // CODE-01 slice 15: per-message actions menu, extracted into
+    // ui/MessageOptionsDialogs (same lazy-holder pattern).
+    private val messageOptionsDialogs by lazy {
+        MessageOptionsDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            forwardSaveDialogs = forwardSaveDialogs,
+            featureMenus = featureMenus,
+            reportStatsDialogs = reportStatsDialogs,
+            voicePlayer = { voicePlayer },
+            hosts =
+                MessageOptionsHosts(
+                    compose =
+                        object : MessageComposeHost {
+                            override fun resendMessage(msg: MessageModel) = handleResendMessage(msg)
+
+                            override fun showReactionPicker(msg: MessageModel) = showReactionPickerDialog(msg)
+
+                            override fun startReply(msg: MessageModel) = startReplyToMessage(msg)
+
+                            override fun isCaptionableMedia(msg: MessageModel): Boolean = this@MainActivity.isCaptionableMedia(msg)
+
+                            override fun startEditing(msg: MessageModel) = startEditingMessage(msg)
+
+                            override fun currentChat(): ChatModel? = activeChat
+                        },
+                    assist =
+                        object : MessageAssistHost {
+                            override fun readAloud(msg: MessageModel) = readMessageAloud(msg)
+
+                            override fun translate(msg: MessageModel) = translateMessage(msg)
+
+                            override fun summarize(msg: MessageModel) = summarizeMessage(msg)
+
+                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = this@MainActivity.hasLocalPhotoFile(msg)
+
+                            override fun describeImage(msg: MessageModel) = describeMessageImage(msg)
+                        },
+                    media =
+                        object : MessageMediaHost {
+                            override fun openMediaViewer(msg: MessageModel) {
+                                this@MainActivity.openMediaViewer(msg)
+                            }
+
+                            override fun handlePaidMedia(msg: MessageModel) = handlePaidMediaAction(msg)
+
+                            override fun showPollVote(msg: MessageModel) = showPollVoteMenu(msg)
+
+                            override fun playVoice(msg: MessageModel) = handlePlayVoiceMessage(msg)
+
+                            override fun transcribeVoice(msg: MessageModel) = handleTranscribeVoiceMessage(msg)
+
+                            override fun setVoiceSpeed(
+                                msg: MessageModel,
+                                speed: Float,
+                            ) {
+                                voicePlayer.setPlaybackSpeed(speed)
+                                messageAdapter?.setPlaybackSpeed(speed)
+                                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
+                        },
+                ),
         )
     }
 
@@ -1971,7 +2092,7 @@ class MainActivity : AppCompatActivity() {
             // changes (picked here, or set on another client).
             telegramManager.chatWallpapers.collectLatest {
                 if (currentScreen == Screen.CONVERSATION && activeChat != null) {
-                    applyChatWallpaper(activeChat!!.id)
+                    chatFolderAppearanceDialogs.applyChatWallpaper(activeChat!!.id)
                 }
             }
         }
@@ -1981,7 +2102,7 @@ class MainActivity : AppCompatActivity() {
             // (picked here, or set on another client).
             telegramManager.chatThemes.collectLatest {
                 if (currentScreen == Screen.CONVERSATION && activeChat != null) {
-                    applyChatWallpaper(activeChat!!.id)
+                    chatFolderAppearanceDialogs.applyChatWallpaper(activeChat!!.id)
                 }
             }
         }
@@ -2611,7 +2732,7 @@ class MainActivity : AppCompatActivity() {
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.BOT)
         }
-        tabFolders?.setOnClickListener { showFolderFilterMenu() }
+        tabFolders?.setOnClickListener { chatFolderAppearanceDialogs.showFolderFilterMenu() }
         tabArchived?.setOnClickListener {
             activeFolderId = null
             activeFolderFilter = null
@@ -2626,85 +2747,6 @@ class MainActivity : AppCompatActivity() {
         // re-applied that tab's filter (in practice All) and the view
         // snapped straight back. Only explicit actions change the filter:
         // click above, Center, and cycleTabs in dispatchKeyEvent.
-    }
-
-    private fun showFolderFilterMenu() {
-        val openerView = savedFocusView ?: currentFocus
-        val syncedFolders = telegramManager.chatFolders.value
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, "📁 All Folder Chats") {
-                activeFolderId = null
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(null, foldersMode = true)
-            },
-        )
-        syncedFolders.forEach { folder ->
-            val selectedPrefix = if (isFoldersTabSelected && activeFolderId == folder.id) "✓ " else ""
-            options.add(
-                MenuOption(options.size + 1, "$selectedPrefix📁 ${folder.title}") {
-                    activeFolderId = folder.id
-                    activeFolderFilter = folder.title
-                    telegramManager.loadFolderChats(folder.id)
-                    applyChatFilterAndDebounce(null, foldersMode = true)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "➕ Create New Folder...") {
-                showChatFoldersManagerDialog(startInCreateMode = true, openerView = openerView)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
-                showChatFoldersManagerDialog(openerView = openerView)
-            },
-        )
-        OptionsMenuDialog(this, "Chat Folders", options).show()
-    }
-
-    private fun showAssignChatFolderMenu(chat: ChatModel) {
-        val openerView = savedFocusView ?: currentFocus
-        val syncedFolders = telegramManager.chatFolders.value
-        val folderChatIdsMap = telegramManager.folderChatIds.value
-        val options = mutableListOf<MenuOption>()
-        syncedFolders.forEach { folder ->
-            val isMember =
-                com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
-                    chat = chat,
-                    folder = folder,
-                    serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
-                )
-            val prefix = if (isMember) "✓ " else ""
-            options.add(
-                MenuOption(options.size + 1, "$prefix📁 ${folder.title}") {
-                    val include = !isMember
-                    telegramManager.toggleChatInFolder(chat.id, folder.id, include = include) { ok, err ->
-                        if (ok) {
-                            val verb = if (include) "Added to" else "Removed from"
-                            showToast("$verb '${folder.title}'")
-                        } else {
-                            showToast(err ?: "Could not update folder", isError = true)
-                        }
-                    }
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "➕ Create New Folder...") {
-                showChatFoldersManagerDialog(
-                    startInCreateMode = true,
-                    initialIncludedChatId = chat.id,
-                    openerView = openerView,
-                )
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
-                showChatFoldersManagerDialog(openerView = openerView)
-            },
-        )
-        OptionsMenuDialog(this, "Folders for ${chat.title}", options).show()
     }
 
     private fun showChatFoldersManagerDialog(
@@ -3071,7 +3113,7 @@ class MainActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
-                showAssignChatFolderMenu(focusedChat)
+                chatFolderAppearanceDialogs.showAssignChatFolderMenu(focusedChat)
             },
         )
         if (focusedChat.unreadCount > 0) {
@@ -3084,12 +3126,12 @@ class MainActivity : AppCompatActivity() {
         }
         options.add(
             MenuOption(options.size + 1, "🖼 Chat Wallpaper...") {
-                showWallpaperPicker(focusedChat)
+                chatFolderAppearanceDialogs.showWallpaperPicker(focusedChat)
             },
         )
         options.add(
             MenuOption(options.size + 1, "💬 Chat Theme...") {
-                showChatThemePicker(focusedChat)
+                chatFolderAppearanceDialogs.showChatThemePicker(focusedChat)
             },
         )
         options.add(
@@ -3097,146 +3139,6 @@ class MainActivity : AppCompatActivity() {
                 showChatExportFormatDialog(focusedChat.id, focusedChat.title)
             },
         )
-    }
-
-    /**
-     * B5 wallpaper picker: installed backgrounds as a D-pad menu,
-     * current pick checked, plus clearing back to the palette.
-     * Setting applies to Joe only (onlyForSelf in the manager), so
-     * picking one never changes the other person's chat.
-     */
-    private fun showWallpaperPicker(chat: ChatModel) {
-        commitActiveInputEngines()
-        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
-        showToast("Loading wallpapers...")
-        telegramManager.loadInstalledWallpapers(forDark) { installed ->
-            if (installed.isEmpty()) {
-                showToast("No wallpapers available", isError = true)
-                return@loadInstalledWallpapers
-            }
-            val currentId = telegramManager.chatWallpapers.value[chat.id]?.id ?: 0L
-            val options = mutableListOf<MenuOption>()
-            for (option in installed) {
-                options.add(
-                    MenuOption(options.size + 1, ChatWallpaperPolicy.menuLabel(option, currentId)) {
-                        telegramManager.setChatWallpaper(chat.id, option) { ok ->
-                            showToast(
-                                if (ok) "Wallpaper set for ${chat.title}" else "Could not set wallpaper",
-                                isError = !ok,
-                            )
-                        }
-                    },
-                )
-            }
-            if (currentId != 0L) {
-                options.add(
-                    MenuOption(options.size + 1, "🚫 No wallpaper (palette colour)") {
-                        telegramManager.clearChatWallpaper(chat.id) { ok ->
-                            showToast(
-                                if (ok) "Wallpaper removed" else "Could not remove wallpaper",
-                                isError = !ok,
-                            )
-                        }
-                    },
-                )
-            }
-            OptionsMenuDialog(this, "🖼 Wallpaper — ${chat.title}", options).show()
-        }
-    }
-
-    /**
-     * D2 emoji-theme picker: the themes TDLib offered, current pick
-     * checked, plus clearing back to no theme. A gift theme set on
-     * another client shows as current and can be cleared, but is
-     * not itself a choice here.
-     */
-    private fun showChatThemePicker(chat: ChatModel) {
-        commitActiveInputEngines()
-        val themes = telegramManager.emojiChatThemes.value
-        val current = telegramManager.chatThemes.value[chat.id]
-        if (themes.isEmpty() && current == null) {
-            showToast("No chat themes loaded yet — try again in a moment", isError = true)
-            return
-        }
-        val options = mutableListOf<MenuOption>()
-        for (theme in themes) {
-            options.add(
-                MenuOption(options.size + 1, ChatThemePolicy.menuLabel(theme, current)) {
-                    telegramManager.setChatTheme(chat.id, theme.name) { ok ->
-                        showToast(
-                            if (ok) {
-                                "${ChatThemePolicy.currentLabel(theme.name)} set for ${chat.title}"
-                            } else {
-                                "Could not set chat theme"
-                            },
-                            isError = !ok,
-                        )
-                    }
-                },
-            )
-        }
-        if (current != null) {
-            options.add(
-                MenuOption(options.size + 1, "🚫 No theme (${ChatThemePolicy.currentLabel(current)})") {
-                    telegramManager.setChatTheme(chat.id, null) { ok ->
-                        showToast(
-                            if (ok) "Chat theme removed" else "Could not remove chat theme",
-                            isError = !ok,
-                        )
-                    }
-                },
-            )
-        }
-        OptionsMenuDialog(this, "💬 Theme — ${chat.title}", options).show()
-    }
-
-    /**
-     * Paint the open conversation's message list with the chat's
-     * wallpaper: the downloaded image when there is one, else the
-     * fill/gradient colours, else nothing (the palette background
-     * of the layout shows through).
-     */
-    private fun applyChatWallpaper(chatId: Long) {
-        val rv = rvMessages ?: return
-        val option = telegramManager.chatWallpapers.value[chatId]
-        if (option == null) {
-            // D2: no explicit wallpaper, but an emoji theme still
-            // tints the conversation with its washed accent.
-            val themeName = telegramManager.chatThemes.value[chatId]
-            val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
-            val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
-            val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
-            rv.background =
-                if (themeColors.isEmpty()) {
-                    null
-                } else {
-                    android.graphics.drawable.ColorDrawable(themeColors[0])
-                }
-            return
-        }
-        val path = option.documentPath
-        val bitmap =
-            if (!path.isNullOrBlank()) {
-                runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
-            } else {
-                null
-            }
-        if (bitmap != null) {
-            rv.background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
-            return
-        }
-        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(this)).isDark
-        val colors = ChatWallpaperPolicy.paintColors(option, forDark)
-        rv.background =
-            when {
-                colors.isEmpty() -> null
-                colors.size == 1 -> android.graphics.drawable.ColorDrawable(colors[0])
-                else ->
-                    android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        colors.toIntArray(),
-                    )
-            }
     }
 
     private fun showChatExportFormatDialog(
@@ -3540,7 +3442,7 @@ class MainActivity : AppCompatActivity() {
             }
         rvMessages?.layoutManager = layoutManager
         rvMessages?.itemAnimator = null
-        applyChatWallpaper(chat.id)
+        chatFolderAppearanceDialogs.applyChatWallpaper(chat.id)
 
         layoutVoiceRecording = view.findViewById(R.id.layout_voice_recording)
         layoutCompose = view.findViewById(R.id.layout_compose)
@@ -6387,298 +6289,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMessageOptionsMenu(msg: MessageModel) {
-        commitActiveInputEngines()
-        val options = mutableListOf<MenuOption>()
-
-        if (msg.status == MessageStatus.FAILED) {
-            options.add(
-                MenuOption(options.size + 1, "Resend Message") {
-                    handleResendMessage(msg)
-                },
-            )
-        }
-
-        options.add(
-            MenuOption(options.size + 1, "😊 React with Emoji") {
-                showReactionPickerDialog(msg)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "↩ Reply to Message") {
-                startReplyToMessage(msg)
-            },
-        )
-        if (msg.isOutbound) {
-            if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
-                options.add(
-                    MenuOption(options.size + 1, "✏️ Edit Message") {
-                        startEditingMessage(msg)
-                    },
-                )
-            } else if (isCaptionableMedia(msg)) {
-                options.add(
-                    MenuOption(options.size + 1, "✏️ Edit Caption") {
-                        startEditingMessage(msg)
-                    },
-                )
-            }
-        }
-        options.add(
-            MenuOption(options.size + 1, if (msg.isPinned) "📌 Unpin Message" else "📌 Pin Message") {
-                if (msg.isPinned) {
-                    telegramManager.togglePinMessage(msg.chatId, msg.id, msg.isPinned) { isNowPinned ->
-                        showToast(if (isNowPinned) "Message pinned" else "Message unpinned")
-                    }
-                } else {
-                    showPinMessageOptionsDialog(msg)
-                }
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "Copy Text") {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", msg.text))
-                showToast("Copied to clipboard")
-            },
-        )
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, getString(R.string.mcp_read_aloud)) {
-                    readMessageAloud(msg)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, getString(R.string.mcp_translate)) {
-                    translateMessage(msg)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, getString(R.string.mcp_summarize)) {
-                    summarizeMessage(msg)
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "↪ Forward Message") {
-                forwardSaveDialogs.showForwardDialog(msg)
-            },
-        )
-
-        if (msg.mediaType == MediaType.PHOTO || msg.mediaType == MediaType.VIDEO || msg.mediaType == MediaType.ANIMATION || msg.mediaType == MediaType.STICKER) {
-            options.add(
-                MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
-                    openMediaViewer(msg)
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.PHOTO && hasLocalPhotoFile(msg)) {
-            options.add(
-                MenuOption(options.size + 1, getString(R.string.mcp_describe_image)) {
-                    describeMessageImage(msg)
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.PAID_MEDIA) {
-            if (msg.isPaidMediaLocked) {
-                options.add(
-                    MenuOption(options.size + 1, "🔓 Unlock Content (⭐ ${msg.starCount} Stars)") {
-                        handlePaidMediaAction(msg)
-                    },
-                )
-            } else {
-                options.add(
-                    MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
-                        openMediaViewer(msg)
-                    },
-                )
-            }
-        }
-        if (msg.mediaType == MediaType.INVOICE) {
-            val invoiceActionLabel =
-                if (msg.invoiceReceiptMessageId != 0L) {
-                    "🧾 View Payment Receipt"
-                } else {
-                    "💳 Pay Invoice"
-                }
-            options.add(
-                MenuOption(options.size + 1, invoiceActionLabel) {
-                    featureMenus.payments.openInvoice(msg)
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.PAYMENT_RECEIPT) {
-            options.add(
-                MenuOption(options.size + 1, "🧾 View Payment Receipt") {
-                    featureMenus.payments.showReceipt(msg)
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.POLL) {
-            options.add(
-                MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
-                    showPollVoteMenu(msg)
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.STICKER) {
-            options.add(
-                MenuOption(options.size + 1, "⭐ Save Sticker") {
-                    telegramManager.saveSticker(
-                        fileId = msg.mediaFileId,
-                        emoji = msg.stickerEmoji,
-                        setName = "",
-                        filePath = msg.mediaFilePath,
-                    ) { success ->
-                        runOnUiThread {
-                            showToast(if (success) "Sticker saved" else "Could not save sticker")
-                        }
-                    }
-                },
-            )
-        }
-        if (msg.mediaType == MediaType.ANIMATION) {
-            options.add(
-                MenuOption(options.size + 1, "💾 Save GIF") {
-                    telegramManager.saveGif(
-                        fileId = msg.mediaFileId,
-                        duration = msg.durationSeconds,
-                        caption = msg.mediaCaption.ifBlank { msg.text },
-                        filePath = msg.mediaFilePath,
-                    ) { success ->
-                        runOnUiThread {
-                            showToast(if (success) "GIF saved" else "Could not save GIF")
-                        }
-                    }
-                },
-            )
-        }
-        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT)) {
-            options.add(
-                MenuOption(options.size + 1, "💾 Save Media to Device") {
-                    forwardSaveDialogs.saveMessageToDevice(msg)
-                },
-            )
-        } else if (msg.text.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "💾 Save Text to File") {
-                    forwardSaveDialogs.saveMessageToDevice(msg)
-                },
-            )
-        }
-
-        if (msg.mediaType == MediaType.LOCATION) {
-            options.add(
-                MenuOption(options.size + 1, "Open in Organic Maps") {
-                    LocationHelper.openInOrganicMaps(this, msg.latitude, msg.longitude)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Copy Google Maps Link") {
-                    LocationHelper.copyGoogleMapsLink(this, msg.latitude, msg.longitude)
-                },
-            )
-        }
-
-        if (msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
-            val isPlaying = msg.mediaFilePath != null && voicePlayer.isPlayingPath(msg.mediaFilePath)
-            val isPaused = msg.mediaFilePath != null && voicePlayer.isPausedPath(msg.mediaFilePath)
-            val voiceActionLabel =
-                when {
-                    isPlaying -> "Pause Voice Note"
-                    isPaused -> "Resume Voice Note"
-                    else -> "Play Voice Note"
-                }
-            options.add(
-                MenuOption(options.size + 1, voiceActionLabel) {
-                    handlePlayVoiceMessage(msg)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 1.0x") {
-                    voicePlayer.setPlaybackSpeed(1.0f)
-                    messageAdapter?.setPlaybackSpeed(1.0f)
-                    activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 1.5x") {
-                    voicePlayer.setPlaybackSpeed(1.5f)
-                    messageAdapter?.setPlaybackSpeed(1.5f)
-                    activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 2.0x") {
-                    voicePlayer.setPlaybackSpeed(2.0f)
-                    messageAdapter?.setPlaybackSpeed(2.0f)
-                    activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "🔤 Transcribe Voice Note") {
-                    handleTranscribeVoiceMessage(msg)
-                },
-            )
-        }
-
-        if (msg.formatting.orEmpty().any { it.kind == "url" }) options.add(MenuOption(options.size + 1, "Open a link in this message") { featureMenus.links(msg) })
-        if (msg.formatting.orEmpty().any { it.kind == "spoiler" }) options.add(MenuOption(options.size + 1, "Reveal spoilers") { featureMenus.reveal(msg) })
-        options.add(MenuOption(options.size + 1, "Save to Saved Messages") { featureMenus.save(msg) })
-        if (activeChat?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)) options.add(MenuOption(options.size + 1, "Replies / comments") { featureMenus.replies(msg) })
-        options.add(MenuOption(options.size + 1, "Copy message link") { featureMenus.link(msg) })
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) options.add(MenuOption(options.size + 1, "Translate message") { featureMenus.translate(msg) })
-        if (msg.hasBotButtons) options.add(MenuOption(options.size + 1, "Bot buttons") { featureMenus.buttons(msg) })
-        if (msg.mediaType == MediaType.CONTACT) options.add(MenuOption(options.size + 1, "Open contact") { featureMenus.contact(msg) })
-        if (msg.isOutbound && msg.mediaType in setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.AUDIO, MediaType.VOICE, MediaType.DOCUMENT)) {
-            options.add(
-                MenuOption(
-                    options.size + 1,
-                    "Edit caption",
-                ) {
-                    featureMenus.caption(msg)
-                },
-            )
-        }
-        if (!msg.isOutbound) {
-            options.add(
-                MenuOption(options.size + 1, ReportChatPolicy.messageMenuLabel()) {
-                    val chat = activeChat
-                    if (chat != null && chat.id == msg.chatId) {
-                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf(msg.id))
-                    }
-                },
-            )
-        }
-        options.add(MenuOption(options.size + 1, "Delete Message") { featureMenus.delete(msg) })
-
-        OptionsMenuDialog(this, "Message Actions", options).show()
-    }
-
-    private fun showPinMessageOptionsDialog(msg: MessageModel) {
-        val options =
-            listOf(
-                MenuOption(1, "🔔 Pin and Notify Members") {
-                    telegramManager.togglePinMessage(
-                        chatId = msg.chatId,
-                        messageId = msg.id,
-                        currentPinned = false,
-                        disableNotification = false,
-                    ) { isNowPinned ->
-                        showToast(if (isNowPinned) "Message pinned" else "Message unpinned")
-                    }
-                },
-                MenuOption(2, "🔕 Pin Silently") {
-                    telegramManager.togglePinMessage(
-                        chatId = msg.chatId,
-                        messageId = msg.id,
-                        currentPinned = false,
-                        disableNotification = true,
-                    ) { isNowPinned ->
-                        showToast(if (isNowPinned) "Message pinned" else "Message unpinned")
-                    }
-                },
-            )
-        OptionsMenuDialog(this, "Pin Message", options).show()
+        messageOptionsDialogs.showMessageOptionsMenu(msg)
     }
 
     private fun handleChatAccessibilityAction(
