@@ -56,7 +56,7 @@
     <ID>CyclomaticComplexMethod:ConversationMenus.kt$ConversationMenus$fun showSendMediaPicker( chat: ChatModel, isPhoto: Boolean, isSticker: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun updateActiveCallOverlay()</ID>
     <ID>CyclomaticComplexMethod:InCallScreen.kt$InCallScreen$fun updateInCallUI(call: ActiveCall)</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
+    <ID>CyclomaticComplexMethod:FocusedMessageSoftkeys.kt$FocusedMessageSoftkeys$fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
     <ID>CyclomaticComplexMethod:MediaMigrationWorker.kt$MediaMigrationWorker$override suspend fun doWork(): Result</ID>
     <ID>CyclomaticComplexMethod:MediaViewerDialog.kt$MediaViewerDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:MediaViewerDialog.kt$MediaViewerDialog$private fun renderMedia()</ID>
@@ -103,7 +103,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
     <ID>LongMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
+    <ID>LongMethod:FocusedMessageSoftkeys.kt$FocusedMessageSoftkeys$fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
     <ID>LongMethod:MessageAdapter.kt$MessageAdapter.MessageViewHolder$fun bind(message: MessageModel)</ID>
     <ID>LongMethod:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>LongMethod:TelegramManager.kt$TelegramManager$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>

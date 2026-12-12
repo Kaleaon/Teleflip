@@ -114,6 +114,10 @@ import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FocusedMessageSoftkeyHost
+import com.teleflip.app.ui.FocusedMessageSoftkeyMenus
+import com.teleflip.app.ui.FocusedMessageSoftkeyViews
+import com.teleflip.app.ui.FocusedMessageSoftkeys
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.ForumTopicDialogs
@@ -1211,6 +1215,66 @@ class MainActivity : AppCompatActivity() {
 
                     override fun setPendingTargetMessageId(messageId: Long) {
                         pendingTargetMessageId = messageId
+                    }
+                },
+        )
+    }
+
+    // CODE-01 slice 39: focused-message softkeys + center
+    // action, extracted into ui/FocusedMessageSoftkeys.
+    private val focusedMessageSoftkeys by lazy {
+        FocusedMessageSoftkeys(
+            activity = this,
+            softkeyManager = { softkeyManager },
+            voicePlayer = { voicePlayer },
+            menus =
+                FocusedMessageSoftkeyMenus(
+                    featureMenus = featureMenus,
+                    readAloud = { readAloudDialogs },
+                    voicePlayback = { voicePlaybackFlow },
+                    paidMedia = { paidMediaDialogs },
+                ),
+            views =
+                FocusedMessageSoftkeyViews(
+                    messageAdapter = { messageAdapter },
+                    etComposeInput = { etComposeInput },
+                ),
+            host =
+                object : FocusedMessageSoftkeyHost {
+                    override fun conversationRightSoftkeyLabel(): String {
+                        return this@MainActivity.conversationRightSoftkeyLabel()
+                    }
+
+                    override fun showMessageOptionsMenu(msg: MessageModel) {
+                        this@MainActivity.showMessageOptionsMenu(msg)
+                    }
+
+                    override fun handleResendMessage(msg: MessageModel) {
+                        this@MainActivity.handleResendMessage(msg)
+                    }
+
+                    override fun handleConversationRightSoftkey() {
+                        this@MainActivity.handleConversationRightSoftkey()
+                    }
+
+                    override fun openMediaViewer(msg: MessageModel) {
+                        this@MainActivity.openMediaViewer(msg)
+                    }
+
+                    override fun openDocument(msg: MessageModel) {
+                        this@MainActivity.openDocument(msg)
+                    }
+
+                    override fun showPollVoteMenu(msg: MessageModel) {
+                        this@MainActivity.showPollVoteMenu(msg)
+                    }
+
+                    override fun showChatListScreen() {
+                        this@MainActivity.showChatListScreen()
+                    }
+
+                    override fun updateActiveCallOverlay() {
+                        this@MainActivity.updateActiveCallOverlay()
                     }
                 },
         )
@@ -3446,184 +3510,18 @@ class MainActivity : AppCompatActivity() {
         telegramManager.resendMessage(msg.chatId, msg.id)
     }
 
+    // CODE-01 slice 39: focused-message softkeys + center
+    // action live in ui/FocusedMessageSoftkeys; these
+    // delegating stubs keep the call sites unchanged.
     private fun updateSoftkeysForFocusedMessage(
         chat: ChatModel,
         msg: MessageModel,
     ) {
-        val rightLabel = conversationRightSoftkeyLabel()
-        if (msg.isOutbound && msg.status == MessageStatus.FAILED) {
-            softkeyManager.update(
-                left = "Options",
-                center = "Retry",
-                right = rightLabel,
-                onLeft = { showMessageOptionsMenu(msg) },
-                onCenter = { handleResendMessage(msg) },
-                onRight = { handleConversationRightSoftkey() },
-            )
-            return
-        }
-
-        when (msg.mediaType) {
-            MediaType.CONTACT -> {
-                softkeyManager.update(
-                    left = "Options",
-                    center = "Contact",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { featureMenus.contact(msg) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.VOICE, MediaType.AUDIO -> {
-                val isPlaying = msg.mediaFilePath != null && voicePlayer.isPlayingPath(msg.mediaFilePath)
-                val isPaused = msg.mediaFilePath != null && voicePlayer.isPausedPath(msg.mediaFilePath)
-                if (isPlaying || isPaused) {
-                    val speedText = String.format(Locale.US, "Speed %.1fx", voicePlayer.currentSpeed)
-                    softkeyManager.update(
-                        left = speedText,
-                        center = if (isPlaying) "Pause" else "Resume",
-                        right = rightLabel,
-                        onLeft = {
-                            voicePlayer.cyclePlaybackSpeed()
-                            messageAdapter?.setPlaybackSpeed(voicePlayer.currentSpeed)
-                            updateSoftkeysForFocusedMessage(chat, msg)
-                        },
-                        onCenter = { voicePlaybackFlow.handlePlayVoiceMessage(msg) },
-                        onRight = { handleConversationRightSoftkey() },
-                    )
-                } else {
-                    softkeyManager.update(
-                        left = "Options",
-                        center = "Play",
-                        right = rightLabel,
-                        onLeft = { showMessageOptionsMenu(msg) },
-                        onCenter = { voicePlaybackFlow.handlePlayVoiceMessage(msg) },
-                        onRight = { handleConversationRightSoftkey() },
-                    )
-                }
-            }
-            MediaType.LOCATION -> {
-                softkeyManager.update(
-                    left = "Copy Link",
-                    center = "Organic Maps",
-                    right = rightLabel,
-                    onLeft = { LocationHelper.copyGoogleMapsLink(this, msg.latitude, msg.longitude) },
-                    onCenter = { LocationHelper.openInOrganicMaps(this, msg.latitude, msg.longitude) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.PHOTO, MediaType.STICKER -> {
-                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
-                softkeyManager.update(
-                    left = "Options",
-                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Zoom/View",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.VIDEO, MediaType.ANIMATION -> {
-                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
-                softkeyManager.update(
-                    left = "Options",
-                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Play",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else openMediaViewer(msg) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.DOCUMENT -> {
-                softkeyManager.update(
-                    left = "Options",
-                    center = "Open",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { openDocument(msg) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.POLL -> {
-                softkeyManager.update(
-                    left = "Options",
-                    center = "Vote",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { showPollVoteMenu(msg) },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-            MediaType.PAID_MEDIA -> {
-                if (msg.isPaidMediaLocked) {
-                    softkeyManager.update(
-                        left = "Options",
-                        center = "Refresh",
-                        right = rightLabel,
-                        onLeft = { showMessageOptionsMenu(msg) },
-                        onCenter = { paidMediaDialogs.handlePaidMediaAction(msg) },
-                        onRight = { handleConversationRightSoftkey() },
-                    )
-                } else {
-                    softkeyManager.update(
-                        left = "Options",
-                        center = "View",
-                        right = rightLabel,
-                        onLeft = { showMessageOptionsMenu(msg) },
-                        onCenter = { openMediaViewer(msg) },
-                        onRight = { handleConversationRightSoftkey() },
-                    )
-                }
-            }
-            MediaType.INVOICE -> {
-                val isPaid = msg.invoiceReceiptMessageId != 0L
-                softkeyManager.update(
-                    left = "Options",
-                    center = if (isPaid) "Receipt" else "Pay",
-                    right = "Back",
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { featureMenus.payments.openInvoice(msg) },
-                    onRight = { showChatListScreen() },
-                )
-            }
-            MediaType.PAYMENT_RECEIPT -> {
-                softkeyManager.update(
-                    left = "Options",
-                    center = "Receipt",
-                    right = "Back",
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { featureMenus.payments.showReceipt(msg) },
-                    onRight = { showChatListScreen() },
-                )
-            }
-            else -> {
-                val isReadingAloud = readAloudDialogs.isReadingAloud(msg)
-                softkeyManager.update(
-                    left = "Options",
-                    center = if (isReadingAloud) getString(R.string.mcp_tts_stop) else "Compose",
-                    right = rightLabel,
-                    onLeft = { showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) readAloudDialogs.stopTts(msg) else etComposeInput?.requestFocus() },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        updateActiveCallOverlay()
+        focusedMessageSoftkeys.updateSoftkeysForFocusedMessage(chat, msg)
     }
 
     private fun handleMessageActionClick(msg: MessageModel) {
-        when (msg.mediaType) {
-            MediaType.VOICE, MediaType.AUDIO -> voicePlaybackFlow.handlePlayVoiceMessage(msg)
-            MediaType.DOCUMENT -> openDocument(msg)
-            MediaType.CONTACT -> featureMenus.contact(msg)
-            MediaType.LOCATION -> LocationHelper.openInOrganicMaps(this, msg.latitude, msg.longitude)
-            MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER -> openMediaViewer(msg)
-            MediaType.POLL -> showPollVoteMenu(msg)
-            MediaType.PAID_MEDIA -> paidMediaDialogs.handlePaidMediaAction(msg)
-            MediaType.INVOICE -> featureMenus.payments.openInvoice(msg)
-            MediaType.PAYMENT_RECEIPT -> featureMenus.payments.showReceipt(msg)
-            else -> showMessageOptionsMenu(msg)
-        }
+        focusedMessageSoftkeys.handleMessageActionClick(msg)
     }
 
     // CODE-01 slice 20: paid-media unlock / Stars recovery lives in
