@@ -339,9 +339,7 @@ class BrowserActivity : AppCompatActivity() {
                     }.show()
                 },
             )
-        addressBar.editText.setOnFocusChangeListener { _, _ ->
-            updateSoftkeys()
-        }
+        addressBar.addOnFocusChangeListener { _, _ -> updateSoftkeys() }
     }
 
     private fun loadTestPage() {
@@ -742,6 +740,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showBrowserMenu() {
+        inputEngine?.commitCurrentChar()
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(options.size + 1, "◀ Back") {

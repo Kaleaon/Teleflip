@@ -37,6 +37,7 @@ import org.robolectric.Shadows
 import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
+@Suppress("LargeClass")
 class SearchDialogTest {
     private fun <T> anyKotlin(): T {
         org.mockito.Mockito.any<T>()
@@ -600,6 +601,25 @@ class SearchDialogTest {
 
         tvRight.performClick()
         assertFalse("Clicking right softkey view should dismiss dialog", dialog.isShowing)
+    }
+
+    @Test
+    fun testSearchInputModeBadgeVisibleAndUpdatesOnPound() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tm = createTelegramManager()
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val livSearch = dialog.findViewById<LabeledInputView>(R.id.liv_search_input)
+        assertEquals(View.VISIBLE, livSearch.modeView.visibility)
+        assertEquals("[#] Abc", livSearch.modeView.text.toString())
+
+        val poundDown = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundDown))
+        assertEquals(View.VISIBLE, livSearch.modeView.visibility)
+        assertEquals("[#] abc", livSearch.modeView.text.toString())
+
+        dialog.dismiss()
     }
 
     private fun sampleMessageResults(

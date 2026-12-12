@@ -6752,11 +6752,12 @@ class TelegramManager(
     }
 
     // =========================================================================
-    // Chat History Management (Clear History)
+    // Chat History Management (Clear History & Delete Chat)
     // =========================================================================
     fun deleteChatHistory(
         chatId: Long,
-        revoke: Boolean = true,
+        revoke: Boolean = false,
+        removeFromChatList: Boolean = false,
         onComplete: (() -> Unit)? = null,
     ) {
         scope.launch {
@@ -6764,15 +6765,69 @@ class TelegramManager(
                 sendQuery(
                     TdApi.DeleteChatHistory().apply {
                         this.chatId = chatId
-                        this.removeFromChatList = false
+                        this.removeFromChatList = removeFromChatList
                         this.revoke = revoke
                     },
                 )
-                _messages.update { it + (chatId to emptyList()) }
+                purgeChatLocalState(chatId, removeFromChatList = removeFromChatList)
                 withContext(Dispatchers.Main) { onComplete?.invoke() }
             } catch (e: Exception) {
                 reportOperationError(e.message ?: "Could not clear chat history")
             }
+        }
+    }
+
+    fun deleteChat(
+        chatId: Long,
+        chatType: ChatType,
+        isSecretChat: Boolean = false,
+        secretChatId: Int = 0,
+        revoke: Boolean = false,
+        deleteForAllMembers: Boolean = false,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                when {
+                    isSecretChat && secretChatId != 0 -> {
+                        sendQuery(TdApi.CloseSecretChat(secretChatId))
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, false))
+                    }
+                    chatType == ChatType.GROUP || chatType == ChatType.CHANNEL -> {
+                        if (deleteForAllMembers) {
+                            sendQuery(TdApi.DeleteChat(chatId))
+                        } else {
+                            sendQuery(TdApi.LeaveChat(chatId))
+                        }
+                    }
+                    else -> {
+                        sendQuery(TdApi.DeleteChatHistory(chatId, true, revoke))
+                    }
+                }
+                purgeChatLocalState(chatId, removeFromChatList = true)
+                withContext(Dispatchers.Main) { onComplete?.invoke() }
+            } catch (e: Exception) {
+                reportOperationError(e.message ?: "Could not delete chat")
+            }
+        }
+    }
+
+    private fun purgeChatLocalState(
+        chatId: Long,
+        removeFromChatList: Boolean,
+    ) {
+        activeChatCacheStore().deleteChat(chatId)
+        if (removeFromChatList) {
+            synchronized(chatMap) {
+                chatMap.remove(chatId)
+            }
+            synchronized(pendingChats) {
+                pendingChats.remove(chatId)
+            }
+            _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
+            _messages.update { it - chatId }
+        } else {
+            _messages.update { it + (chatId to emptyList()) }
         }
     }
 
@@ -9435,6 +9490,8 @@ class TelegramManager(
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
+                canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
+                canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
             )
 
         synchronized(pendingChats) {
@@ -10423,6 +10480,98 @@ class TelegramManager(
                 is TdApi.Chat -> onResult(cacheCreatedChat(result), null)
                 is TdApi.Error -> onResult(null, result.message.ifBlank { "Could not open @$PREMIUM_BOT_USERNAME" })
                 else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
+            }
+        }
+    }
+
+    data class SubscriptionInviteQuote(
+        val token: String,
+        val inviteLink: String,
+        val stars: Long,
+        val periodSeconds: Int,
+        val formId: Long,
+        val createdAt: Long,
+    )
+
+    private val subscriptionInviteQuotes = java.util.concurrent.ConcurrentHashMap<String, SubscriptionInviteQuote>()
+
+    internal var subscriptionQuoteClock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    fun quoteSubscriptionInvite(
+        inviteLink: String,
+        callback: (SubscriptionInviteQuote?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        val normalizedLink = inviteLink.trim()
+        if (normalizedLink.isEmpty()) {
+            callback(null, "Invalid invite link")
+            return
+        }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(normalizedLink))
+        client.send(TdApi.GetPaymentForm(invoice, null)) { result ->
+            val form = result as? TdApi.PaymentForm
+            val starSubscription = form?.type as? TdApi.PaymentFormTypeStarSubscription
+            val starPayment = form?.type as? TdApi.PaymentFormTypeStars
+            val stars = starSubscription?.pricing?.starCount ?: starPayment?.starCount
+            val period =
+                starSubscription?.pricing?.period?.takeIf { it > 0 }
+                    ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
+            if (form != null && stars != null && stars > 0) {
+                val now = subscriptionQuoteClock()
+                val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+                subscriptionInviteQuotes.entries.removeAll { now - it.value.createdAt > expiry }
+                val quote =
+                    SubscriptionInviteQuote(
+                        token = java.util.UUID.randomUUID().toString(),
+                        inviteLink = normalizedLink,
+                        stars = stars,
+                        periodSeconds = period,
+                        formId = form.id,
+                        createdAt = now,
+                    )
+                subscriptionInviteQuotes[quote.token] = quote
+                callback(quote, null)
+            } else {
+                callback(
+                    null,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(
+                        (result as? TdApi.Error)?.message
+                            ?: "This invite has no supported Stars subscription payment form",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun purchaseSubscriptionInvite(
+        quote: SubscriptionInviteQuote,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(false, "TDLib is not initialized")
+                return
+            }
+        val now = subscriptionQuoteClock()
+        val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
+        if (!subscriptionInviteQuotes.remove(quote.token, quote) || now - quote.createdAt > expiry) {
+            callback(false, "Payment confirmation expired. Please check the price again.")
+            return
+        }
+        subscriptionInviteQuotes.entries.removeAll { it.value.inviteLink == quote.inviteLink }
+        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(quote.inviteLink))
+        client.send(TdApi.SendPaymentForm(invoice, quote.formId, "", "", null, 0L)) { result ->
+            if (result is TdApi.PaymentResult && result.success) {
+                callback(true, null)
+            } else {
+                callback(
+                    false,
+                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError((result as? TdApi.Error)?.message),
+                )
             }
         }
     }

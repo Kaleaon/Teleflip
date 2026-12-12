@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
@@ -380,5 +381,65 @@ class ProxySettingsDialogTest {
         }
 
         assertTrue(java.io.File("/tmp/proxy_settings_dialog.png").exists())
+    }
+
+    @Test
+    fun testFocusFinderTraversesEveryVisibleInputBidirectionally() {
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val root = dialog.window!!.decorView as android.view.ViewGroup
+        val finder = FocusFinder.getInstance()
+        val btnSocks5 = dialog.findViewById<Button>(R.id.btn_proxy_type_socks5)
+        val btnMtproto = dialog.findViewById<Button>(R.id.btn_proxy_type_mtproto)
+        val livServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server)
+        val livPort = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_port)
+        val livUsername = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_username)
+        val livPassword = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_password)
+        val livSecret = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_secret)
+        val btnSaveEnable = dialog.findViewById<Button>(R.id.btn_proxy_save_enable)
+
+        fun stepFocus(
+            from: View,
+            direction: Int,
+        ): View? {
+            val next = finder.findNextFocus(root, from, direction)
+            next?.requestFocus(direction)
+            return root.findFocus()
+        }
+
+        // Unbound LabeledInputView modeView badges must remain View.GONE
+        listOf(livServer, livPort, livUsername, livPassword, livSecret).forEach { liv ->
+            assertEquals(View.GONE, liv.modeView.visibility)
+        }
+
+        // SOCKS5 forward (DPAD_DOWN)
+        btnSocks5.requestFocus()
+        assertEquals(livServer.editText, stepFocus(btnSocks5, View.FOCUS_DOWN))
+        assertEquals(livPort.editText, stepFocus(livServer.editText, View.FOCUS_DOWN))
+        assertEquals(livUsername.editText, stepFocus(livPort.editText, View.FOCUS_DOWN))
+        assertEquals(livPassword.editText, stepFocus(livUsername.editText, View.FOCUS_DOWN))
+        assertEquals(btnSaveEnable, stepFocus(livPassword.editText, View.FOCUS_DOWN))
+
+        // SOCKS5 backward (DPAD_UP)
+        assertEquals(livPassword.editText, stepFocus(btnSaveEnable, View.FOCUS_UP))
+        assertEquals(livUsername.editText, stepFocus(livPassword.editText, View.FOCUS_UP))
+        assertEquals(livPort.editText, stepFocus(livUsername.editText, View.FOCUS_UP))
+        assertEquals(livServer.editText, stepFocus(livPort.editText, View.FOCUS_UP))
+        assertEquals(btnSocks5, stepFocus(livServer.editText, View.FOCUS_UP))
+
+        // Switch to MTProto and verify bidirectional traversal
+        btnMtproto.performClick()
+        btnMtproto.requestFocus()
+        assertEquals(livServer.editText, stepFocus(btnMtproto, View.FOCUS_DOWN))
+        assertEquals(livPort.editText, stepFocus(livServer.editText, View.FOCUS_DOWN))
+        assertEquals(livSecret.editText, stepFocus(livPort.editText, View.FOCUS_DOWN))
+        assertEquals(btnSaveEnable, stepFocus(livSecret.editText, View.FOCUS_DOWN))
+
+        assertEquals(livSecret.editText, stepFocus(btnSaveEnable, View.FOCUS_UP))
+        assertEquals(livPort.editText, stepFocus(livSecret.editText, View.FOCUS_UP))
+        assertEquals(livServer.editText, stepFocus(livPort.editText, View.FOCUS_UP))
+
+        dialog.dismiss()
     }
 }

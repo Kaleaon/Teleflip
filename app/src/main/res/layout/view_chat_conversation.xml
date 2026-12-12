@@ -248,7 +248,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Recording... (Press OK to Stop &amp; Send)"
+            android:text="Recording... (Press OK to Stop)"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="12sp"
             android:accessibilityLiveRegion="polite"

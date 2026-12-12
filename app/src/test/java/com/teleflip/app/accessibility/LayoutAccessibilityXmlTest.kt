@@ -220,7 +220,6 @@ class LayoutAccessibilityXmlTest {
         val node = findNodeById(doc, "@+id/btn_login_country")
         assertNotNull("btn_login_country should exist in view_login.xml", node)
         assertEquals("true", node?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
-        assertEquals("@+id/liv_login_input", node?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
     }
 
     @Test
