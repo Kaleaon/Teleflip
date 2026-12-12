@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -142,6 +141,8 @@ import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.ForumTopicDialogs
 import com.teleflip.app.ui.ForumTopicHost
+import com.teleflip.app.ui.ForwardSaveDialogs
+import com.teleflip.app.ui.ForwardSaveHost
 import com.teleflip.app.ui.GifStickerPickerDialog
 import com.teleflip.app.ui.GroupAdminDialogs
 import com.teleflip.app.ui.GroupAdminHost
@@ -659,6 +660,43 @@ class MainActivity : AppCompatActivity() {
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
+        )
+    }
+
+    // CODE-01 slice 12: forward + save-to-device menus, extracted
+    // into ui/ForwardSaveDialogs (same lazy-holder pattern).
+    private val forwardSaveDialogs by lazy {
+        ForwardSaveDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            host =
+                object : ForwardSaveHost {
+                    override fun showChatPickerDialog(
+                        title: String,
+                        chats: List<ChatModel>,
+                        onChatChosen: (ChatModel) -> Unit,
+                        onCancel: (() -> Unit)?,
+                        rowLabel: (ChatModel) -> String,
+                    ) {
+                        this@MainActivity.showChatPickerDialog(
+                            title,
+                            chats,
+                            onChatChosen,
+                            onCancel,
+                            rowLabel,
+                        )
+                    }
+
+                    override fun withDownloadedMedia(
+                        msg: MessageModel,
+                        onReady: (MessageModel) -> Unit,
+                    ) {
+                        this@MainActivity.withDownloadedMedia(msg, onReady)
+                    }
+
+                    override fun activeChatTitle(): String = activeChat?.title ?: ""
+                },
         )
     }
 
@@ -4245,7 +4283,7 @@ class MainActivity : AppCompatActivity() {
                             filePath = targetMsg.mediaFilePath,
                         )
                     }
-                    saveMessageToDevice(targetMsg)
+                    forwardSaveDialogs.saveMessageToDevice(targetMsg)
                 },
                 onRequestDownload = { fileId ->
                     telegramManager.downloadFilePriority(fileId)
@@ -6050,231 +6088,6 @@ class MainActivity : AppCompatActivity() {
         OptionsMenuDialog(this, "Call ${chat.title}", options).show()
     }
 
-    private fun showForwardDialog(msg: MessageModel) {
-        val allChats = telegramManager.chats.value
-        val targetChats = allChats.filter { it.id != msg.chatId }
-        if (targetChats.isEmpty()) {
-            showToast("No other chats available to forward to")
-            return
-        }
-        showChatPickerDialog(
-            title = "Forward Message To...",
-            chats = targetChats,
-            onChatChosen = { chat -> showForwardCustomizationDialog(msg, chat) },
-            rowLabel = { chat -> "↪ ${chat.title} (${chat.chatType})" },
-        )
-    }
-
-    private fun showForwardCustomizationDialog(
-        msg: MessageModel,
-        targetChat: ChatModel,
-        sendCopy: Boolean = false,
-        removeCaption: Boolean = false,
-    ) {
-        val options = mutableListOf<MenuOption>()
-        val hasCaption = msg.mediaType != MediaType.NONE && msg.mediaCaption.isNotBlank()
-
-        val senderLabel = if (sendCopy) "✓ Hide Sender Name" else "Hide Sender Name"
-        options.add(
-            MenuOption(options.size + 1, senderLabel) {
-                showForwardCustomizationDialog(
-                    msg = msg,
-                    targetChat = targetChat,
-                    sendCopy = !sendCopy,
-                    removeCaption = removeCaption,
-                )
-            },
-        )
-
-        if (hasCaption) {
-            val captionLabel = if (removeCaption) "✓ Remove Caption" else "Remove Caption"
-            options.add(
-                MenuOption(options.size + 1, captionLabel) {
-                    showForwardCustomizationDialog(
-                        msg = msg,
-                        targetChat = targetChat,
-                        sendCopy = sendCopy,
-                        removeCaption = !removeCaption,
-                    )
-                },
-            )
-        }
-
-        options.add(
-            MenuOption(options.size + 1, "Send Message") {
-                telegramManager.forwardMessage(
-                    fromChatId = msg.chatId,
-                    toChatId = targetChat.id,
-                    messageId = msg.id,
-                    sendCopy = sendCopy,
-                    removeCaption = removeCaption,
-                ) { success ->
-                    if (success) {
-                        showToast("Forwarded to ${targetChat.title}")
-                    } else {
-                        showToast("Failed to forward message", true)
-                    }
-                }
-            },
-        )
-
-        OptionsMenuDialog(this, "Forward Options (${targetChat.title})", options).show()
-    }
-
-    private fun saveMessageToDevice(msg: MessageModel) {
-        val path = msg.mediaFilePath
-        if (msg.mediaType != MediaType.NONE && !path.isNullOrBlank() && File(path).exists()) {
-            saveMediaMessageToDevice(msg, File(path))
-        } else if (msg.mediaFileId != 0) {
-            withDownloadedMedia(msg) { saveMessageToDevice(it) }
-        } else if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
-            saveTextNoteToDevice(msg)
-        } else {
-            showToast("Nothing to save in this message")
-        }
-    }
-
-    // MAN-02 split: the media half of saveMessageToDevice, kept apart
-    // so the dispatcher stays under the LongMethod gate.
-    private fun saveMediaMessageToDevice(
-        msg: MessageModel,
-        sourceFile: File,
-    ) {
-        try {
-            val displayName = mediaSaveDisplayName(msg, sourceFile)
-            val useSdCard =
-                com.teleflip.app.storage.StorageManager.getSelectedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
-            if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // MAN-02: on Android 10+ the raw File write to a public
-                // folder is scoped-storage blocked, so save through
-                // MediaStore instead — same folders as the legacy path
-                // (Pictures/TeleFlip, Music/TeleFlip, ...), already
-                // indexed, no storage permission needed. The SD-card
-                // branch and API 28 and below keep the File path.
-                val target =
-                    com.teleflip.app.storage.MediaSaveTarget.forMedia(
-                        com.teleflip.app.storage.MediaSaveTarget.kindFor(msg.mediaType.name),
-                        sourceFile.extension,
-                        Build.VERSION.SDK_INT,
-                    )
-                val uri =
-                    target?.let {
-                        com.teleflip.app.storage.MediaStoreSaver.saveFile(this, sourceFile, displayName, it)
-                    }
-                if (uri != null && target != null) {
-                    showToast("Saved to ${target.relativePath}/$displayName")
-                } else {
-                    showToast("Failed to save file", true)
-                }
-            } else {
-                val publicDir = legacyMediaSaveDir(msg, useSdCard)
-                if (!publicDir.exists()) {
-                    publicDir.mkdirs()
-                }
-                val destFile = File(publicDir, displayName)
-
-                sourceFile.copyTo(destFile, overwrite = true)
-
-                MediaScannerConnection.scanFile(
-                    this,
-                    arrayOf(destFile.absolutePath),
-                    null,
-                ) { scannedPath, _ ->
-                    Log.i("TeleFlip", "Media indexed: $scannedPath")
-                }
-
-                showToast("Saved to ${publicDir.name}/${destFile.name}")
-            }
-        } catch (e: Exception) {
-            Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
-            showToast("Failed to save file: ${e.message}", true)
-        }
-    }
-
-    private fun mediaSaveDisplayName(
-        msg: MessageModel,
-        sourceFile: File,
-    ): String {
-        val extension =
-            sourceFile.extension.ifBlank {
-                when (msg.mediaType) {
-                    MediaType.PHOTO -> "jpg"
-                    MediaType.STICKER -> "webp"
-                    MediaType.ANIMATION -> "gif"
-                    MediaType.VOICE, MediaType.AUDIO -> "m4a"
-                    MediaType.VIDEO -> "mp4"
-                    else -> "bin"
-                }
-            }
-        val baseName =
-            if (msg.mediaCaption.isNotBlank() && !msg.mediaCaption.contains("\n")) {
-                msg.mediaCaption.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(30)
-            } else {
-                "TeleFlip_${msg.id}"
-            }
-        return "$baseName.$extension"
-    }
-
-    private fun legacyMediaSaveDir(
-        msg: MessageModel,
-        useSdCard: Boolean,
-    ): File {
-        if (useSdCard) {
-            return com.teleflip.app.storage.StorageManager.getDownloadDirectory(this)
-        }
-        val targetDirType =
-            when (msg.mediaType) {
-                MediaType.PHOTO, MediaType.STICKER, MediaType.ANIMATION -> Environment.DIRECTORY_PICTURES
-                MediaType.VOICE, MediaType.AUDIO -> Environment.DIRECTORY_MUSIC
-                MediaType.VIDEO -> Environment.DIRECTORY_MOVIES
-                else -> Environment.DIRECTORY_DOWNLOADS
-            }
-        return File(Environment.getExternalStoragePublicDirectory(targetDirType), "TeleFlip")
-    }
-
-    // MAN-02 split: the text-note half of saveMessageToDevice.
-    private fun saveTextNoteToDevice(msg: MessageModel) {
-        try {
-            val noteName = "TeleFlip_Note_${msg.id}.txt"
-            val noteContent = "Chat: ${activeChat?.title ?: ""}\nSender: ${msg.senderName}\nTime: ${msg.time}\n\n${msg.text}\n"
-            val useSdCard =
-                com.teleflip.app.storage.StorageManager.getSelectedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
-            if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // MAN-02: same MediaStore route as the media branch
-                // above — the note lands in the public Downloads folder
-                // on Android 10+, where the File path is blocked.
-                val target = com.teleflip.app.storage.MediaSaveTarget.forTextNote(Build.VERSION.SDK_INT)
-                val uri =
-                    target?.let {
-                        com.teleflip.app.storage.MediaStoreSaver.writeText(this, noteName, it, noteContent)
-                    }
-                if (uri != null && target != null) {
-                    showToast("Saved note to ${target.relativePath}/$noteName")
-                } else {
-                    showToast("Failed to save note", true)
-                }
-            } else {
-                val publicDir = com.teleflip.app.storage.StorageManager.getDownloadDirectory(this)
-                if (!publicDir.exists()) {
-                    publicDir.mkdirs()
-                }
-                val destFile = File(publicDir, noteName)
-                destFile.writeText(noteContent)
-
-                MediaScannerConnection.scanFile(
-                    this,
-                    arrayOf(destFile.absolutePath),
-                    null,
-                    null,
-                )
-                showToast("Saved note to TeleFlip_Downloads/${destFile.name}")
-            }
-        } catch (e: Exception) {
-            Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
-            showToast("Failed to save note: ${e.message}", true)
-        }
-    }
-
     private fun showMessageOptionsMenu(msg: MessageModel) {
         commitActiveInputEngines()
         val options = mutableListOf<MenuOption>()
@@ -6349,7 +6162,7 @@ class MainActivity : AppCompatActivity() {
         }
         options.add(
             MenuOption(options.size + 1, "↪ Forward Message") {
-                showForwardDialog(msg)
+                forwardSaveDialogs.showForwardDialog(msg)
             },
         )
 
@@ -6424,13 +6237,13 @@ class MainActivity : AppCompatActivity() {
         if (msg.mediaType != MediaType.NONE && msg.mediaType != MediaType.CONTACT) {
             options.add(
                 MenuOption(options.size + 1, "💾 Save Media to Device") {
-                    saveMessageToDevice(msg)
+                    forwardSaveDialogs.saveMessageToDevice(msg)
                 },
             )
         } else if (msg.text.isNotBlank()) {
             options.add(
                 MenuOption(options.size + 1, "💾 Save Text to File") {
-                    saveMessageToDevice(msg)
+                    forwardSaveDialogs.saveMessageToDevice(msg)
                 },
             )
         }
