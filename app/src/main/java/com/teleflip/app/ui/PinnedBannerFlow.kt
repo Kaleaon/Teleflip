@@ -1,0 +1,126 @@
+package com.teleflip.app.ui
+
+import android.view.View
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Live view getters for [PinnedBannerFlow]; the views are
+ * re-bound on every conversation render, so they are read
+ * through lambdas rather than captured once. */
+class PinnedBannerViews(
+    val layoutPinnedBanner: () -> View?,
+    val tvPinnedBannerText: () -> TextView?,
+    val messageAdapter: () -> MessageAdapter?,
+)
+
+/** Host seams [PinnedBannerFlow] needs back into
+ * `MainActivity`: focus restore when the banner hides,
+ * jumping to a loaded pinned message, and recording the
+ * pending jump target while older history loads. */
+interface PinnedBannerHost {
+    fun restoreFocusAfterBannerHidden()
+
+    fun focusMessageAt(position: Int)
+
+    fun setPendingTargetMessageId(messageId: Long)
+}
+
+/**
+ * Pinned-message banner above the conversation: shows the
+ * current pinned snippet, cycles through pins on click,
+ * jumps to the pinned message (loading older history first
+ * when it is not in the loaded list), and hides with focus
+ * restore when nothing is pinned. Extracted verbatim from
+ * `MainActivity` (CODE-01 slice 38); a delegating stub there
+ * keeps the call sites and the reflection test unchanged.
+ */
+class PinnedBannerFlow(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val views: PinnedBannerViews,
+    private val host: PinnedBannerHost,
+) {
+    private val activePinnedIndexMap: MutableMap<Long, Int> = mutableMapOf()
+
+    fun updatePinnedMessageBanner(
+        chat: ChatModel,
+        messagesList: List<MessageModel>,
+    ) {
+        val pinnedIds = chat.getEffectivePinnedMessageIds()
+        if (pinnedIds.isEmpty()) {
+            val hadFocus = views.layoutPinnedBanner()?.hasFocus() == true
+            views.layoutPinnedBanner()?.visibility = View.GONE
+            if (hadFocus) {
+                host.restoreFocusAfterBannerHidden()
+            }
+            return
+        }
+
+        views.layoutPinnedBanner()?.visibility = View.VISIBLE
+        views.layoutPinnedBanner()?.isFocusable = true
+        views.layoutPinnedBanner()?.isClickable = true
+        val currentIndex = activePinnedIndexMap.getOrDefault(chat.id, 0)
+        val idx = if (currentIndex in pinnedIds.indices) currentIndex else 0
+        activePinnedIndexMap[chat.id] = idx
+
+        val targetId = pinnedIds[idx]
+        val pinnedMsg = messagesList.find { it.id == targetId }
+        val snippet =
+            if (pinnedMsg != null) {
+                pinnedMsg.text.ifBlank { pinnedMsg.mediaCaption }.ifBlank { "Attachment" }
+            } else {
+                "Message #$targetId"
+            }
+        views.tvPinnedBannerText()?.text = "📌 Pinned: $snippet"
+
+        views.layoutPinnedBanner()?.setOnClickListener {
+            val currentPinnedIds = chat.getEffectivePinnedMessageIds()
+            if (currentPinnedIds.isEmpty()) return@setOnClickListener
+
+            val activeIdx = activePinnedIndexMap.getOrDefault(chat.id, 0) % currentPinnedIds.size
+            val currentTargetId = currentPinnedIds[activeIdx]
+
+            val pos = views.messageAdapter()?.getPositionForMessageId(currentTargetId) ?: -1
+            if (pos >= 0) {
+                host.focusMessageAt(pos)
+            } else {
+                host.setPendingTargetMessageId(currentTargetId)
+                activity.lifecycleScope.launch(Dispatchers.IO) {
+                    kotlin.runCatching {
+                        withTimeoutOrNull(PINNED_MESSAGE_LOAD_TIMEOUT_MS) {
+                            telegramManager.loadMessages(
+                                chat.id,
+                                fromMessageId = currentTargetId,
+                                limit = 50,
+                                wholeChatHistory = true,
+                            )
+                        }
+                    }
+                }
+            }
+
+            val nextIdx = (activeIdx + 1) % currentPinnedIds.size
+            activePinnedIndexMap[chat.id] = nextIdx
+            val nextTargetId = currentPinnedIds[nextIdx]
+            val nextMsg = messagesList.find { it.id == nextTargetId }
+            val nextSnippet =
+                if (nextMsg != null) {
+                    nextMsg.text.ifBlank { nextMsg.mediaCaption }.ifBlank { "Attachment" }
+                } else {
+                    "Message #$nextTargetId"
+                }
+            views.tvPinnedBannerText()?.text = "📌 Pinned: $nextSnippet"
+        }
+    }
+
+    private companion object {
+        const val PINNED_MESSAGE_LOAD_TIMEOUT_MS = 5000L
+    }
+}
