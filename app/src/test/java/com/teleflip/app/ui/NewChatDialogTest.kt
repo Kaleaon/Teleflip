@@ -243,9 +243,10 @@ class NewChatDialogTest {
             )
 
         for (keyCode in inputKeys) {
-            val event = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
-            val handled = dialog.onKeyDown(keyCode, event)
-            assertTrue("Keycode $keyCode should be classified and handled as input key when input has focus", handled)
+            val downHandled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            val upHandled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            assertTrue("Keycode $keyCode ACTION_DOWN should be handled as input key when input has focus", downHandled)
+            assertTrue("Keycode $keyCode ACTION_UP should be handled as input key when input has focus", upHandled)
         }
     }
 
@@ -458,10 +459,14 @@ class NewChatDialogTest {
         assertTrue(etInput.hasFocus())
 
         // Press key 2 (which is shortcut for Saved Messages when button is focused)
-        val key2Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Event)
-
-        assertTrue("Key 2 should be consumed by keypad input engine", handled)
+        assertTrue(
+            "Key 2 ACTION_DOWN should be consumed by keypad input engine",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+        )
+        assertTrue(
+            "Key 2 ACTION_UP should be consumed by keypad input engine",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
+        )
         assertFalse("Shortcut for saved messages must not be triggered when input has focus", openSavedCalled)
         assertTrue("Input should contain text from multi-tap engine", etInput.text.isNotEmpty())
     }
@@ -606,13 +611,14 @@ class NewChatDialogTest {
         assertEquals("Start", tvCenter.text.toString())
 
         // Press # to switch from Abc -> abc
-        val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertEquals("[#] abc", livInput.modeView.text.toString())
 
         // Type key 2 ('a', pending), lose focus to btnDirect, then refocus and press key 2 again.
         // Because focus loss committed 'a', the next key 2 must append 'a' -> "aa" instead of cycling to 'b'.
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("a", livInput.editText.text.toString())
 
         btnDirect.requestFocus()
@@ -620,7 +626,8 @@ class NewChatDialogTest {
         assertEquals("Select", tvCenter.text.toString())
 
         livInput.requestFocus()
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("aa", livInput.editText.text.toString())
 
         dialog.dismiss()

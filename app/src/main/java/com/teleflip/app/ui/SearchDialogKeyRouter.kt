@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.view.KeyEvent
 import android.view.View
+import com.teleflip.app.input.KeypadInputEngine
 
 /**
  * Handles 5-way D-pad, 12-key multi-tap, and softkey routing for [SearchDialog].
@@ -12,11 +13,22 @@ import android.view.View
 internal class SearchDialogKeyRouter(
     private val dialog: SearchDialog,
 ) {
-    private fun isKeypadCharKey(keyCode: Int): Boolean {
-        return (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-            keyCode == KeyEvent.KEYCODE_STAR ||
-            keyCode == KeyEvent.KEYCODE_POUND ||
-            keyCode == KeyEvent.KEYCODE_DEL
+    fun resolveKeypadEngine(
+        event: KeyEvent,
+        isKeypadKey: Boolean,
+    ): KeypadInputEngine? {
+        val engine = dialog.keypadEngine
+        return when {
+            engine == null -> null
+            dialog.etSearchInput.hasFocus() -> engine
+            !isKeypadKey -> null
+            else -> {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    dialog.etSearchInput.requestFocus()
+                }
+                engine
+            }
+        }
     }
 
     fun handleKeyDown(
@@ -36,7 +48,7 @@ internal class SearchDialogKeyRouter(
         return if (dialog.etSearchInput.hasFocus()) {
             handleInputFocusedKey(keyCode, event, superCall)
         } else {
-            handleNonInputFocusedKey(keyCode, event, superCall)
+            handleNonInputFocusedKey(keyCode, superCall)
         }
     }
 
@@ -46,9 +58,6 @@ internal class SearchDialogKeyRouter(
         superCall: () -> Boolean,
     ): Boolean {
         val keypad = dialog.keypadEngine
-        if (isKeypadCharKey(keyCode) && keypad?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
             return handleInputHorizontalDpad(keyCode, event, superCall)
         }
@@ -112,15 +121,8 @@ internal class SearchDialogKeyRouter(
 
     private fun handleNonInputFocusedKey(
         keyCode: Int,
-        event: KeyEvent,
         superCall: () -> Boolean,
     ): Boolean {
-        if (isKeypadCharKey(keyCode)) {
-            dialog.etSearchInput.requestFocus()
-            if (dialog.keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
-        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
             return handleNonInputHorizontalDpad(if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
         }

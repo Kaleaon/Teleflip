@@ -112,8 +112,8 @@ class PollDialogTest {
         etQuestion.requestFocus()
 
         // Press '2' once -> "A" (in Default Abc mode, first char of 2 is uppercase)
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         assertEquals("A", etQuestion.text.toString())
     }
@@ -126,21 +126,16 @@ class PollDialogTest {
         val etQuestion = dialog.findViewById<LabeledInputView>(R.id.liv_poll_question).editText
         etQuestion.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etQuestion.text.toString())
 
-        val eventRight = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, eventRight)
-        // 3a2d1c8 contract: DPAD_RIGHT falls through when no multi-tap char
-        // is pending in the engine. PollDialog pre-commits the pending char
-        // itself for every D-pad key (onKeyDown, above), so by the time the
-        // engine sees DPAD_RIGHT nothing is pending and it returns false.
-        // The commit still happened — the "Aa" assertion below proves it.
-        assertFalse("KEYCODE_DPAD_RIGHT falls through once the dialog pre-committed", handled)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("KEYCODE_DPAD_RIGHT should commit and consume pending multi-tap input", handled)
 
         // Key '2' again should now append 'a' rather than cycling 'A' to 'b'
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("Aa", etQuestion.text.toString())
     }
 
@@ -152,12 +147,11 @@ class PollDialogTest {
         val etQuestion = dialog.findViewById<LabeledInputView>(R.id.liv_poll_question).editText
         etQuestion.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etQuestion.text.toString())
 
-        val backEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
-        dialog.onKeyDown(KeyEvent.KEYCODE_BACK, backEvent)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
 
         assertEquals("A", etQuestion.text.toString())
     }
@@ -170,9 +164,14 @@ class PollDialogTest {
         val etQuestion = dialog.findViewById<LabeledInputView>(R.id.liv_poll_question).editText
         etQuestion.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled2 = dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
-        assertTrue("KEYCODE_2 should be consumed when EditText is focused", handled2)
+        assertTrue(
+            "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+        )
+        assertTrue(
+            "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
+        )
     }
 
     @Test
@@ -184,8 +183,8 @@ class PollDialogTest {
         val etOpt1 = dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt1).editText
 
         etQuestion.requestFocus()
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         // Text initially contains uncommitted character cycling
         assertEquals("A", etQuestion.text.toString())
@@ -653,35 +652,33 @@ class PollDialogTest {
         etQuestion.requestFocus()
 
         // Press KEYCODE_2 -> multi-tap buffer has uncommitted 'A'
-        val key2Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Event)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etQuestion.text.toString())
 
         // Press DPAD_DOWN
-        val dpadDownEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, dpadDownEvent)
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
 
         // Character 'A' must be committed before focus moves
         assertEquals("A", etQuestion.text.toString())
 
         // Focus etOpt1 and type KEYCODE_3 ('D')
         etOpt1.requestFocus()
-        val key3Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)
-        dialog.onKeyDown(KeyEvent.KEYCODE_3, key3Event)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3)))
         assertEquals("D", etOpt1.text.toString())
 
         // Press DPAD_UP
-        val dpadUpEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, dpadUpEvent)
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
 
         // Character 'D' must be committed
         assertEquals("D", etOpt1.text.toString())
 
-        // Test DPAD_LEFT and DPAD_RIGHT committing multi-tap
-        val key4Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)
-        dialog.onKeyDown(KeyEvent.KEYCODE_4, key4Event)
-        val dpadLeftEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, dpadLeftEvent)
+        // Test DPAD_LEFT committing multi-tap
+        etOpt1.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4)))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue(etOpt1.text.toString().contains("g", ignoreCase = true))
     }
 

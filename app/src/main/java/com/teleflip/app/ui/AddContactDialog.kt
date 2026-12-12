@@ -55,7 +55,7 @@ class AddContactDialog(
         val editTexts = listOfNotNull(etFirstName, etLastName, etPhone)
         editTexts.forEach { field ->
             field.onFocusChangeListener = focusChangeListener
-            engines[field.id] =
+            val engine =
                 KeypadInputEngine(
                     editText = field,
                     modeIndicator = tvMode,
@@ -64,6 +64,8 @@ class AddContactDialog(
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
                 )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
         }
         etPhone?.id?.let { phoneId ->
             engines[phoneId]?.setMode(InputMode.NUMERIC)
@@ -104,7 +106,7 @@ class AddContactDialog(
     }
 
     private fun submitContact() {
-        commitAllInputEngines()
+        commitAllKeypadEngines()
         val first = etFirstName?.text?.toString()?.trim().orEmpty()
         val last = etLastName?.text?.toString()?.trim().orEmpty()
         val phone = etPhone?.text?.toString()?.trim().orEmpty()
@@ -125,10 +127,6 @@ class AddContactDialog(
                 onSave(first, last, phone)
             }
         }
-    }
-
-    private fun commitAllInputEngines() {
-        engines.values.forEach { it.commitCurrentChar() }
     }
 
     internal fun hasPendingKeypadInput(): Boolean = engines.values.any { it.hasPendingInput }
@@ -154,7 +152,7 @@ class AddContactDialog(
                 right = "Cancel",
                 onLeft = null,
                 onCenter = {
-                    commitAllInputEngines()
+                    commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
                         current.performClick()
@@ -165,16 +163,6 @@ class AddContactDialog(
                 onRight = { dismiss() },
             )
         }
-    }
-
-    override fun dismiss() {
-        commitAllInputEngines()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        commitAllInputEngines()
-        dismiss()
     }
 
     override fun onKeyDown(
@@ -191,46 +179,12 @@ class AddContactDialog(
         }
 
         val focusedEdit = currentFocus as? EditText
-        if (focusedEdit != null && handleFocusedEditKey(focusedEdit, keyCode, event)) {
-            return true
-        }
-
-        if (isDpadNavigationKey(keyCode)) {
-            commitAllInputEngines()
-        }
-
-        return super.onKeyDown(keyCode, event)
-    }
-
-    private fun handleFocusedEditKey(
-        focusedEdit: EditText,
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
             engines[focusedEdit.id]?.commitCurrentChar()
             focusedEdit.setText("")
             return true
         }
-        val engine = engines[focusedEdit.id]
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && engine?.hasPendingInput == true) {
-            return engine.handleKeyEvent(keyCode, event)
-        }
-        if (isInputKey(keyCode) && engine?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
-        return false
+
+        return super.onKeyDown(keyCode, event)
     }
-
-    private fun isInputKey(keyCode: Int): Boolean =
-        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-            keyCode == KeyEvent.KEYCODE_STAR ||
-            keyCode == KeyEvent.KEYCODE_POUND ||
-            keyCode == KeyEvent.KEYCODE_DEL
-
-    private fun isDpadNavigationKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 }

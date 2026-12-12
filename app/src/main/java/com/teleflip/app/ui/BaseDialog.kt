@@ -6,9 +6,11 @@ import android.content.ContextWrapper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
 
 fun Context.findMainActivity(): MainActivity? =
     when (this) {
@@ -23,6 +25,30 @@ abstract class BaseDialog(
 ) : Dialog(context, themeResId) {
     var softkeyManager: SoftkeyManager? = null
         protected set
+
+    private val keypadEngines = LinkedHashMap<EditText, KeypadInputEngine>()
+
+    protected fun registerKeypadInput(
+        editText: EditText,
+        engine: KeypadInputEngine,
+    ) {
+        keypadEngines[editText] = engine
+    }
+
+    protected fun commitAllKeypadEngines() {
+        keypadEngines.values.forEach { it.commitCurrentChar() }
+    }
+
+    protected open fun resolveKeypadEngine(event: KeyEvent): KeypadInputEngine? {
+        val focusedEdit = (currentFocus ?: window?.decorView?.findFocus()) as? EditText ?: return null
+        return keypadEngines[focusedEdit]
+    }
+
+    protected fun isKeypadInputKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND ||
+            keyCode == KeyEvent.KEYCODE_DEL
 
     override fun show() {
         context.findMainActivity()?.captureFocusForDialog()
@@ -63,8 +89,20 @@ abstract class BaseDialog(
     }
 
     override fun onStop() {
+        commitAllKeypadEngines()
         super.onStop()
         context.findMainActivity()?.onDialogDismissed()
+    }
+
+    override fun dismiss() {
+        commitAllKeypadEngines()
+        super.dismiss()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        commitAllKeypadEngines()
+        super.onBackPressed()
     }
 
     override fun setContentView(layoutResID: Int) {
@@ -109,30 +147,31 @@ abstract class BaseDialog(
         softkeyManager?.update(left, center, right, onLeft, onCenter, onRight)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (softkeyManager?.handleKeyEvent(event.keyCode, event) == true) {
-            return true
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        when {
+            softkeyManager?.handleKeyEvent(event.keyCode, event) == true -> true
+            event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK -> {
+                commitAllKeypadEngines()
+                onBackPressed()
+                true
+            }
+            resolveKeypadEngine(event)?.handleKeyEvent(event.keyCode, event) == true -> true
+            else -> super.dispatchKeyEvent(event)
         }
-        val isBack = event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK
-        if (isBack) {
-            onBackPressed()
-        }
-        return isBack || super.dispatchKeyEvent(event)
-    }
 
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
-            return true
+    ): Boolean =
+        when {
+            softkeyManager?.handleKeyEvent(keyCode, event) == true -> true
+            keyCode == KeyEvent.KEYCODE_BACK -> {
+                commitAllKeypadEngines()
+                onBackPressed()
+                true
+            }
+            else -> super.onKeyDown(keyCode, event)
         }
-        val isBack = keyCode == KeyEvent.KEYCODE_BACK
-        if (isBack) {
-            onBackPressed()
-        }
-        return isBack || super.onKeyDown(keyCode, event)
-    }
 
     protected fun isSoftLeftKey(keyCode: Int): Boolean = SoftkeyUtils.isSoftLeftKey(keyCode)
 

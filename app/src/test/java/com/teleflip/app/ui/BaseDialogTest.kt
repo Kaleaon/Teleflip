@@ -3,10 +3,14 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,6 +52,63 @@ class BaseDialogTest {
             val tv = TextView(context)
             setContentView(tv)
             setupSoftkeys(left = "Left", center = "Center", right = "Right")
+        }
+    }
+
+    private class TestDialogWithKeypad(context: Context) : BaseDialog(context) {
+        lateinit var editText: EditText
+        lateinit var modeView: TextView
+        lateinit var button: Button
+        lateinit var engine: KeypadInputEngine
+        var symbolRequestedCount = 0
+        var leftSoftkeyClicked = false
+        var rightSoftkeyClicked = false
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            val container =
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+            modeView = TextView(context)
+            editText =
+                EditText(context).apply {
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                }
+            button =
+                Button(context).apply {
+                    text = "Action"
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                }
+            val tvLeft = TextView(context).apply { id = R.id.tv_softkey_left }
+            val tvCenter = TextView(context).apply { id = R.id.tv_softkey_center }
+            val tvRight = TextView(context).apply { id = R.id.tv_softkey_right }
+            container.addView(modeView)
+            container.addView(editText)
+            container.addView(button)
+            container.addView(tvLeft)
+            container.addView(tvCenter)
+            container.addView(tvRight)
+            setContentView(container)
+
+            engine =
+                KeypadInputEngine(
+                    editText = editText,
+                    modeIndicator = modeView,
+                    timeoutMs = 5000L,
+                    onSymbolRequested = { symbolRequestedCount++ },
+                )
+            registerKeypadInput(editText, engine)
+            setupSoftkeys(
+                left = "Left",
+                center = "Center",
+                right = "Right",
+                onLeft = { leftSoftkeyClicked = true },
+                onRight = { rightSoftkeyClicked = true },
+            )
+            editText.requestFocus()
         }
     }
 
@@ -110,5 +171,91 @@ class BaseDialogTest {
         assertNull(tvLeft)
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun testDispatchKeyEventRoutesKeypadInputAndConsumesActionUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithKeypad(context)
+        dialog.show()
+
+        assertTrue(dialog.editText.hasFocus())
+
+        // Multi-tap 2 (DOWN + UP) -> "A", then 2 again -> "b"
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
+        assertEquals("A", dialog.editText.text.toString())
+        assertTrue(dialog.engine.hasPendingInput)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
+        assertEquals("b", dialog.editText.text.toString())
+
+        // Pending DPAD_RIGHT commits and is consumed
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertFalse(dialog.engine.hasPendingInput)
+
+        // POUND switches mode (DOWN + UP)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertEquals("[#] abc", dialog.modeView.text.toString())
+
+        // STAR triggers symbol picker callback (DOWN + UP)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR)))
+        assertEquals(1, dialog.symbolRequestedCount)
+
+        // DEL deletes character (DOWN + UP)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
+        assertEquals("", dialog.editText.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testDispatchKeyEventDoesNotInterceptWhenNonEditTextFocused() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithKeypad(context)
+        dialog.show()
+
+        dialog.button.requestFocus()
+        assertTrue(dialog.button.hasFocus())
+
+        assertFalse(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("", dialog.editText.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSoftkeyPriorityAndAutoCommitOnDismissAndBack() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithKeypad(context)
+        dialog.show()
+
+        // Softkeys take priority before keypad or super
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertTrue(dialog.leftSoftkeyClicked)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertTrue(dialog.rightSoftkeyClicked)
+
+        // Pending input auto-commits on dismiss()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.engine.hasPendingInput)
+        dialog.dismiss()
+        assertFalse(dialog.engine.hasPendingInput)
+        assertEquals("A", dialog.editText.text.toString())
+
+        // Pending input auto-commits on KEYCODE_BACK
+        val dialog2 = TestDialogWithKeypad(context)
+        dialog2.show()
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog2.engine.hasPendingInput)
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+        assertFalse(dialog2.engine.hasPendingInput)
+        assertFalse(dialog2.isShowing)
     }
 }
