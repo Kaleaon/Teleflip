@@ -38,6 +38,9 @@ class TelegramFeatureMenus(
     // Advanced bot buttons (C10): login URL + request pickers, own holder.
     val botButtons by lazy { BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) }
 
+    // Bot invoices & Stars checkout: confirmation menus, unsupported checkout summaries, receipts.
+    val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify) }
+
     // Star channel subscriptions: paid invite checkout + Settings renewal management.
     val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat) }
 
@@ -401,6 +404,7 @@ class TelegramFeatureMenus(
                                 is TdApi.InlineKeyboardButtonTypeUrl -> confirm("Open link?", type.url) { browse(type.url) }
                                 is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
                                 is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
+                                is TdApi.InlineKeyboardButtonTypeBuy -> payments.openInvoice(message)
                                 else ->
                                     when (val keyboardType = button.keyboardType) {
                                         is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)

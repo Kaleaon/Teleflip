@@ -99,6 +99,16 @@ class LayoutAccessibilityXmlTest {
         assertNotNull("tv_login_status should exist in view_login.xml", node)
         val liveRegion = node?.attributes?.getNamedItemNS(androidNs, "accessibilityLiveRegion")?.nodeValue
         assertEquals("polite", liveRegion)
+
+        val resendNode = findNodeById(doc, "@+id/btn_resend_code")
+        assertNotNull("btn_resend_code should exist in view_login.xml", resendNode)
+        assertEquals("true", resendNode?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
+        val resendLiveRegion = resendNode?.attributes?.getNamedItemNS(androidNs, "accessibilityLiveRegion")?.nodeValue
+        assertNull("btn_resend_code must NOT have accessibilityLiveRegion to avoid 1-second TalkBack ticks", resendLiveRegion)
+
+        val editPhoneNode = findNodeById(doc, "@+id/btn_edit_phone")
+        assertNotNull("btn_edit_phone should exist in view_login.xml", editPhoneNode)
+        assertEquals("true", editPhoneNode?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
     }
 
     @Test

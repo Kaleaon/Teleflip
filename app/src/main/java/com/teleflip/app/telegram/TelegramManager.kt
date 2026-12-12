@@ -21,6 +21,7 @@ import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BatchChatFetchPolicy
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatStatisticsPolicy
@@ -37,6 +38,7 @@ import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.InviteLinkPolicy
+import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
@@ -117,11 +119,23 @@ sealed class AuthState {
 
     object WaitParameters : AuthState()
 
-    data class WaitPhoneNumber(val errorMessage: String? = null) : AuthState()
+    data class WaitPhoneNumber(
+        val errorMessage: String? = null,
+        val initialPhoneNumber: String = "",
+    ) : AuthState()
 
     data class WaitOtherDeviceConfirmation(val link: String = "", val errorMessage: String? = null) : AuthState()
 
-    data class WaitCode(val info: String = "", val errorMessage: String? = null) : AuthState()
+    data class WaitCode(
+        val info: String = "",
+        val errorMessage: String? = null,
+        val phoneNumber: String = "",
+        val deliveryMethod: String = "",
+        val nextDeliveryMethod: String? = null,
+        val timeoutSeconds: Int = 0,
+        val resendAvailableAtMs: Long = 0L,
+        val isAlphanumeric: Boolean = false,
+    ) : AuthState()
 
     data class WaitPassword(
         val hint: String = "",
@@ -607,6 +621,14 @@ class TelegramManager(
     private val _chatFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
     val chatFolders: StateFlow<List<ChatFolderModel>> = _chatFolders.asStateFlow()
 
+    private val _folderChatIds = MutableStateFlow<Map<Int, List<Long>>>(emptyMap())
+    val folderChatIds: StateFlow<Map<Int, List<Long>>> = _folderChatIds.asStateFlow()
+
+    @androidx.annotation.VisibleForTesting
+    internal var mainChatListPosition: Int = 0
+
+    private val folderLoadsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
     private val _currentUser = MutableStateFlow<UserProfileModel?>(null)
     val currentUser: StateFlow<UserProfileModel?> = _currentUser.asStateFlow()
 
@@ -659,6 +681,11 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun setChatFoldersForTesting(folders: List<ChatFolderModel>) {
         _chatFolders.value = folders
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setFolderChatIdsForTesting(folderChats: Map<Int, List<Long>>) {
+        _folderChatIds.value = folderChats
     }
 
     // =========================================================================
@@ -871,6 +898,26 @@ class TelegramManager(
     companion object {
         const val DEFAULT_CHAT_BATCH_SIZE = 10
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
+        private val MEDIA_TYPE_BY_CONSTRUCTOR =
+            mapOf(
+                TdApi.MessageContact.CONSTRUCTOR to MediaType.CONTACT,
+                TdApi.MessageVoiceNote.CONSTRUCTOR to MediaType.VOICE,
+                TdApi.MessageAudio.CONSTRUCTOR to MediaType.AUDIO,
+                TdApi.MessageLocation.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessageLiveLocation.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessageVenue.CONSTRUCTOR to MediaType.LOCATION,
+                TdApi.MessagePhoto.CONSTRUCTOR to MediaType.PHOTO,
+                TdApi.MessageDocument.CONSTRUCTOR to MediaType.DOCUMENT,
+                TdApi.MessageSticker.CONSTRUCTOR to MediaType.STICKER,
+                TdApi.MessageVideo.CONSTRUCTOR to MediaType.VIDEO,
+                TdApi.MessageVideoNote.CONSTRUCTOR to MediaType.VIDEO,
+                TdApi.MessageAnimation.CONSTRUCTOR to MediaType.ANIMATION,
+                TdApi.MessagePoll.CONSTRUCTOR to MediaType.POLL,
+                TdApi.MessagePaidMedia.CONSTRUCTOR to MediaType.PAID_MEDIA,
+                TdApi.MessageInvoice.CONSTRUCTOR to MediaType.INVOICE,
+                TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+                TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+            )
         const val PREMIUM_BOT_USERNAME = "PremiumBot"
         private val INSUFFICIENT_STARS_ERROR_MARKERS =
             listOf(
@@ -1394,6 +1441,9 @@ class TelegramManager(
         _messages.value = emptyMap()
         _currentUser.value = null
         _chatFolders.value = emptyList()
+        _folderChatIds.value = emptyMap()
+        mainChatListPosition = 0
+        folderLoadsInFlight.clear()
         _contacts.value = emptyList()
         _userStatuses.value = emptyMap()
         storyPosterInputs = emptyMap()
@@ -1478,6 +1528,13 @@ class TelegramManager(
         runAutoProxyFailover()
     }
 
+    private var lastPhoneNumber: String = ""
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setAuthQueryInProgressForTesting(inProgress: Boolean) {
+        isAuthQueryInProgress = inProgress
+    }
+
     fun sendPhoneNumber(phone: String) {
         if (isAuthQueryInProgress) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "sendPhoneNumber ignored: authorization query already in flight")
@@ -1491,6 +1548,7 @@ class TelegramManager(
         startAuthTimeoutSafeguard()
         val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phone, true) ?: phone
         val normalized = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
+        lastPhoneNumber = normalized
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number ending in ${normalized.takeLast(2)}")
         val settings =
             TdApi.PhoneNumberAuthenticationSettings().apply {
@@ -1518,7 +1576,17 @@ class TelegramManager(
     }
 
     fun showPhoneNumberLogin() {
-        _authState.value = AuthState.WaitPhoneNumber()
+        val currentState = _authState.value
+        if (isAuthQueryInProgress && currentState is AuthState.WaitCode) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "showPhoneNumberLogin ignored: authorization query already in flight")
+            return
+        }
+        val phoneToEdit =
+            when (currentState) {
+                is AuthState.WaitCode -> currentState.phoneNumber.ifBlank { lastPhoneNumber }
+                else -> lastPhoneNumber
+            }
+        _authState.value = AuthState.WaitPhoneNumber(initialPhoneNumber = phoneToEdit)
     }
 
     fun checkCode(code: String) {
@@ -1533,6 +1601,21 @@ class TelegramManager(
         isAuthQueryInProgress = true
         startAuthTimeoutSafeguard()
         tdClient?.send(TdApi.CheckAuthenticationCode(code), this)
+    }
+
+    fun resendAuthenticationCode() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "resendAuthenticationCode ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting authentication code resend")
+        tdClient?.send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()), this)
     }
 
     fun checkPassword(password: String) {
@@ -3241,44 +3324,228 @@ class TelegramManager(
             try {
                 val cleanName = folderName.trim()
                 val folders = _chatFolders.value
-                val target = folders.find { it.title.equals(cleanName, ignoreCase = true) }
-                for (model in folders.filter { chatId in it.includedChatIds || it.id == target?.id }) {
-                    val folder = sendQuery(TdApi.GetChatFolder(model.id)) as TdApi.ChatFolder
-                    folder.includedChatIds =
-                        if (model.id == target?.id) {
-                            (folder.includedChatIds.toList() + chatId).distinct().toLongArray()
-                        } else {
-                            folder.includedChatIds.filter { it != chatId }.toLongArray()
-                        }
-                    if (model.id == target?.id) {
-                        folder.excludedChatIds = folder.excludedChatIds.filter { it != chatId }.toLongArray()
+                if (cleanName.isEmpty()) {
+                    for (model in folders.filter { chatId in it.includedChatIds }) {
+                        toggleChatInFolderInternal(chatId, model.id, include = false)
                     }
-                    sendQuery(TdApi.EditChatFolder(model.id, folder))
-                    handleChatFolderReceived(folder)
+                    synchronized(chatMap) {
+                        val existing = chatMap[chatId]
+                        if (existing != null) chatMap[chatId] = existing.copy(folderName = "")
+                    }
+                    _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                    return@launch
                 }
-                if (target == null && cleanName.isNotEmpty()) {
-                    val info =
-                        sendQuery(
-                            TdApi.CreateChatFolder(
-                                TdApi.ChatFolder().apply {
-                                    name = TdApi.ChatFolderName(TdApi.FormattedText(cleanName, emptyArray()), false)
-                                    pinnedChatIds = longArrayOf()
-                                    includedChatIds = longArrayOf(chatId)
-                                    excludedChatIds = longArrayOf()
-                                },
-                            ),
-                        ) as TdApi.ChatFolderInfo
-                    val folder = sendQuery(TdApi.GetChatFolder(info.id)) as TdApi.ChatFolder
-                    _chatFolders.update { it + ChatFolderModel(info.id, cleanName, setOf(chatId)) }
-                    handleChatFolderReceived(folder)
+                val target = folders.find { it.title.equals(cleanName, ignoreCase = true) }
+                if (target != null) {
+                    toggleChatInFolderInternal(chatId, target.id, include = true)
+                } else {
+                    val newModel = ChatFolderModel(id = 0, title = cleanName, includedChatIds = setOf(chatId))
+                    createChatFolderInternal(newModel)
                 }
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) chatMap[chatId] = existing.copy(folderName = cleanName)
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
             } catch (e: Exception) {
                 reportOperationError(e.message ?: "Could not update chat folder")
+            }
+        }
+    }
+
+    /**
+     * Toggles [chatId] membership in the single folder [folderId] without
+     * modifying membership in any other custom folder.
+     */
+    fun toggleChatInFolder(
+        chatId: Long,
+        folderId: Int,
+        include: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                toggleChatInFolderInternal(chatId, folderId, include)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not update chat folder"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
+            }
+        }
+    }
+
+    private suspend fun toggleChatInFolderInternal(
+        chatId: Long,
+        folderId: Int,
+        include: Boolean,
+    ) {
+        val currentFolder =
+            runCatching { sendQuery(TdApi.GetChatFolder(folderId)) as TdApi.ChatFolder }
+                .getOrElse {
+                    val cached =
+                        _chatFolders.value.find { it.id == folderId }
+                            ?: throw it
+                    ChatFolderPolicy.toTdApi(cached)
+                }
+        if (include) {
+            currentFolder.includedChatIds = (currentFolder.includedChatIds.toList() + chatId).distinct().toLongArray()
+            currentFolder.excludedChatIds = currentFolder.excludedChatIds.filter { it != chatId }.toLongArray()
+        } else {
+            currentFolder.includedChatIds = currentFolder.includedChatIds.filter { it != chatId }.toLongArray()
+            currentFolder.pinnedChatIds = currentFolder.pinnedChatIds.filter { it != chatId }.toLongArray()
+            val rules = ChatFolderPolicy.fromTdApi(folderId, currentFolder).rules
+            if (rules.hasAnyCategoryInclusion()) {
+                currentFolder.excludedChatIds = (currentFolder.excludedChatIds.toList() + chatId).distinct().toLongArray()
+            }
+        }
+        sendQuery(TdApi.EditChatFolder(folderId, currentFolder))
+        handleChatFolderReceived(currentFolder, folderId)
+        loadFolderChats(folderId)
+    }
+
+    fun createChatFolder(
+        model: ChatFolderModel,
+        onResult: ((ChatFolderModel?, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                val created = createChatFolderInternal(model)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(created, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not create chat folder"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(null, msg) }
+            }
+        }
+    }
+
+    private suspend fun createChatFolderInternal(model: ChatFolderModel): ChatFolderModel {
+        val tdFolder = ChatFolderPolicy.toTdApi(model)
+        val info = sendQuery(TdApi.CreateChatFolder(tdFolder)) as TdApi.ChatFolderInfo
+        val created = model.copy(id = info.id, title = info.name?.text?.text?.trim().orEmpty().ifBlank { model.title.trim() })
+        _chatFolders.update { current ->
+            if (current.any { it.id == info.id }) {
+                current.map { if (it.id == info.id) created else it }
+            } else {
+                current + created
+            }
+        }
+        runCatching { sendQuery(TdApi.GetChatFolder(info.id)) as? TdApi.ChatFolder }
+            .getOrNull()
+            ?.let { handleChatFolderReceived(it, info.id) }
+        loadFolderChats(info.id)
+        return _chatFolders.value.find { it.id == info.id } ?: created
+    }
+
+    fun editChatFolder(
+        model: ChatFolderModel,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                val tdFolder = ChatFolderPolicy.toTdApi(model)
+                val info = sendQuery(TdApi.EditChatFolder(model.id, tdFolder)) as? TdApi.ChatFolderInfo
+                val updatedTitle = info?.name?.text?.text?.trim().orEmpty().ifBlank { model.title.trim() }
+                val updated = model.copy(title = updatedTitle)
+                _chatFolders.update { current ->
+                    current.map { if (it.id == model.id) updated else it }
+                }
+                runCatching { sendQuery(TdApi.GetChatFolder(model.id)) as? TdApi.ChatFolder }
+                    .getOrNull()
+                    ?.let { handleChatFolderReceived(it, model.id) }
+                loadFolderChats(model.id)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not update chat folder"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
+            }
+        }
+    }
+
+    /**
+     * Deletes only the folder configuration; passes an empty `leaveChatIds`
+     * array so member chats are never left or deleted.
+     */
+    fun deleteChatFolder(
+        folderId: Int,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                sendQuery(TdApi.DeleteChatFolder(folderId, longArrayOf()))
+                _chatFolders.update { current -> current.filterNot { it.id == folderId } }
+                _folderChatIds.update { current -> current - folderId }
+                synchronized(chatMap) {
+                    chatMap.entries.forEach { (id, chat) ->
+                        if (chat.folderPositions.containsKey(folderId)) {
+                            chatMap[id] = chat.copy(folderPositions = chat.folderPositions - folderId)
+                        }
+                    }
+                }
+                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not delete chat folder"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
+            }
+        }
+    }
+
+    fun reorderChatFolders(
+        folderIds: List<Int>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                sendQuery(TdApi.ReorderChatFolders(folderIds.toIntArray(), mainChatListPosition))
+                _chatFolders.update { current ->
+                    val byId = current.associateBy { it.id }
+                    val reordered = folderIds.mapNotNull { byId[it] }
+                    val remaining = current.filter { it.id !in folderIds }
+                    reordered + remaining
+                }
+                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not reorder chat folders"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
+            }
+        }
+    }
+
+    /**
+     * Loads and syncs TDLib's authoritative [TdApi.ChatListFolder] for [folderId],
+     * including chats beyond the initial main-list batch.
+     */
+    fun loadFolderChats(
+        folderId: Int,
+        limit: Int = 100,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        if (folderId <= 0 || tdClient == null) {
+            onComplete?.invoke()
+            return
+        }
+        if (!folderLoadsInFlight.add(folderId)) {
+            return
+        }
+        scope.launch {
+            try {
+                val chatList = TdApi.ChatListFolder(folderId)
+                // LoadChats populates TDLib's folder chat list from DB/server;
+                // a 404 error simply indicates all chats in this list are loaded.
+                runCatching { sendQuery(TdApi.LoadChats(chatList, limit)) }
+                val chatsObj = runCatching { sendQuery(TdApi.GetChats(chatList, limit)) }.getOrNull() as? TdApi.Chats
+                if (chatsObj != null) {
+                    val ids = chatsObj.chatIds.toList()
+                    _folderChatIds.update { current -> current + (folderId to ids) }
+                    if (chatsObj.chatIds.isNotEmpty()) {
+                        dispatchChatBatches(chatsObj.chatIds, skipKnown = true)
+                    }
+                }
+            } finally {
+                folderLoadsInFlight.remove(folderId)
+                if (onComplete != null) {
+                    scope.launch(Dispatchers.Main) { onComplete() }
+                }
             }
         }
     }
@@ -5857,49 +6124,80 @@ class TelegramManager(
     }
 
     fun loadChatFolders() {
+        val client = tdClient ?: return
         _chatFolders.value.forEach { folder ->
-            if (folder.id > 0) tdClient?.send(TdApi.GetChatFolder(folder.id), this)
+            if (folder.id > 0) {
+                client.send(TdApi.GetChatFolder(folder.id)) { obj ->
+                    if (obj is TdApi.ChatFolder) {
+                        handleChatFolderReceived(obj, folder.id)
+                    }
+                }
+                loadFolderChats(folder.id)
+            }
         }
     }
 
-    private fun handleUpdateChatFolders(chatFolderInfos: Array<TdApi.ChatFolderInfo>?) {
+    private fun handleUpdateChatFolders(
+        chatFolderInfos: Array<TdApi.ChatFolderInfo>?,
+        mainChatListPos: Int = mainChatListPosition,
+    ) {
         if (chatFolderInfos == null) return
-        val currentFolders = _chatFolders.value.toMutableList()
+        mainChatListPosition = mainChatListPos
+        val existingById = _chatFolders.value.associateBy { it.id }
+        val updatedFolders = mutableListOf<ChatFolderModel>()
+        val client = tdClient
         chatFolderInfos.forEach { info ->
-            val folderName = info.name?.text?.text.orEmpty()
+            val folderName = info.name?.text?.text?.trim().orEmpty()
             if (folderName.isNotBlank()) {
-                val idx = currentFolders.indexOfFirst { it.id == info.id || it.title.equals(folderName, ignoreCase = true) }
-                if (idx < 0) {
-                    currentFolders.add(ChatFolderModel(id = info.id, title = folderName, includedChatIds = emptySet()))
-                }
+                val existing = existingById[info.id]
+                val merged =
+                    existing?.copy(
+                        title = folderName,
+                        colorId = info.colorId,
+                        iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
+                        isShareable = info.isShareable,
+                    ) ?: ChatFolderModel(
+                        id = info.id,
+                        title = folderName,
+                        colorId = info.colorId,
+                        iconName = info.icon?.name.orEmpty(),
+                        isShareable = info.isShareable,
+                    )
+                updatedFolders.add(merged)
             }
-            if (info.id > 0) tdClient?.send(TdApi.GetChatFolder(info.id), this)
         }
-        _chatFolders.value = currentFolders
+        val activeIds = updatedFolders.map { it.id }.toSet()
+        _chatFolders.value = updatedFolders
+        _folderChatIds.update { current -> current.filterKeys { it in activeIds } }
+        updatedFolders.forEach { folder ->
+            if (folder.id > 0) {
+                client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
+                    if (obj is TdApi.ChatFolder) {
+                        handleChatFolderReceived(obj, folder.id)
+                    }
+                }
+                loadFolderChats(folder.id)
+            }
+        }
     }
 
-    private fun handleChatFolderReceived(folder: TdApi.ChatFolder) {
-        val title = folder.name?.text?.text.orEmpty()
-        if (title.isBlank()) return
-        val includedSet = folder.includedChatIds?.toSet() ?: emptySet()
+    private fun handleChatFolderReceived(
+        folder: TdApi.ChatFolder,
+        folderId: Int? = null,
+    ) {
+        val title = folder.name?.text?.text?.trim().orEmpty()
         val currentFolders = _chatFolders.value.toMutableList()
-        val idx = currentFolders.indexOfFirst { it.title.equals(title, ignoreCase = true) }
-        if (idx >= 0) {
-            currentFolders[idx] = currentFolders[idx].copy(includedChatIds = includedSet)
-        } else {
-            return
-        }
-        _chatFolders.value = currentFolders
-
-        if (includedSet.isNotEmpty()) {
-            synchronized(chatMap) {
-                for (chatId in includedSet) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) chatMap[chatId] = existing.copy(folderName = title)
-                }
+        val idx =
+            when {
+                folderId != null -> currentFolders.indexOfFirst { it.id == folderId }
+                title.isNotBlank() -> currentFolders.indexOfFirst { it.title.equals(title, ignoreCase = true) }
+                else -> -1
             }
-            _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-        }
+        if (idx < 0) return
+        val existing = currentFolders[idx]
+        val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
+        currentFolders[idx] = parsed
+        _chatFolders.value = currentFolders
     }
 
     /** Chats whose pinned-message seed was already requested this session (once per open). */
@@ -9144,7 +9442,7 @@ class TelegramManager(
             }
             TdApi.UpdateChatFolders.CONSTRUCTOR -> {
                 val updateFolders = obj as TdApi.UpdateChatFolders
-                handleUpdateChatFolders(updateFolders.chatFolders)
+                handleUpdateChatFolders(updateFolders.chatFolders, updateFolders.mainChatListPosition)
             }
             TdApi.ChatFolder.CONSTRUCTOR -> {
                 val folder = obj as TdApi.ChatFolder
@@ -9222,6 +9520,48 @@ class TelegramManager(
         }
     }
 
+    internal fun mapWaitCodeState(
+        codeInfo: TdApi.AuthenticationCodeInfo?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): AuthState.WaitCode {
+        val phone = codeInfo?.phoneNumber?.trim().orEmpty().ifBlank { lastPhoneNumber }
+        if (phone.isNotBlank()) {
+            lastPhoneNumber = phone
+        }
+        val delivery = describeCodeDeliveryType(codeInfo?.type)
+        val nextDelivery = codeInfo?.nextType?.let { describeCodeDeliveryType(it).ifBlank { null } }
+        val timeout = (codeInfo?.timeout ?: 0).coerceAtLeast(0)
+        val resendAvailableAtMs = if (nextDelivery != null && timeout > 0) nowMs + (timeout * 1000L) else 0L
+        val isAlphanumeric =
+            codeInfo?.type is TdApi.AuthenticationCodeTypeSmsWord ||
+                codeInfo?.type is TdApi.AuthenticationCodeTypeSmsPhrase
+        return AuthState.WaitCode(
+            info = delivery,
+            phoneNumber = phone,
+            deliveryMethod = delivery,
+            nextDeliveryMethod = nextDelivery,
+            timeoutSeconds = timeout,
+            resendAvailableAtMs = resendAvailableAtMs,
+            isAlphanumeric = isAlphanumeric,
+        )
+    }
+
+    private fun describeCodeDeliveryType(type: TdApi.AuthenticationCodeType?): String =
+        when (type) {
+            is TdApi.AuthenticationCodeTypeTelegramMessage -> "Telegram"
+            is TdApi.AuthenticationCodeTypeSms,
+            is TdApi.AuthenticationCodeTypeSmsWord,
+            is TdApi.AuthenticationCodeTypeSmsPhrase,
+            is TdApi.AuthenticationCodeTypeFirebaseAndroid,
+            is TdApi.AuthenticationCodeTypeFirebaseIos,
+            -> "SMS"
+            is TdApi.AuthenticationCodeTypeCall -> "Phone Call"
+            is TdApi.AuthenticationCodeTypeFlashCall -> "Flash Call"
+            is TdApi.AuthenticationCodeTypeMissedCall -> "Missed Call"
+            is TdApi.AuthenticationCodeTypeFragment -> "Fragment"
+            else -> ""
+        }
+
     private fun handleAuthState(state: TdApi.AuthorizationState) {
         clearAuthTimeoutSafeguard()
         isAuthQueryInProgress = false
@@ -9291,7 +9631,8 @@ class TelegramManager(
                 _authState.value = AuthState.WaitOtherDeviceConfirmation(link = waitOther.link ?: "")
             }
             TdApi.AuthorizationStateWaitCode.CONSTRUCTOR -> {
-                _authState.value = AuthState.WaitCode()
+                val waitCode = state as TdApi.AuthorizationStateWaitCode
+                _authState.value = mapWaitCodeState(waitCode.codeInfo)
             }
             TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> {
                 val waitPass = state as TdApi.AuthorizationStateWaitPassword
@@ -9568,6 +9909,7 @@ class TelegramManager(
                 // re-fetched them while scrolling) and un-archives it.
                 // Same carry-over pattern as pin/order above.
                 folderName = existingModel?.folderName ?: "",
+                folderPositions = ChatFolderPolicy.mergeFolderPositions(existingModel?.folderPositions ?: emptyMap(), chat.positions),
                 isArchived = existingModel?.isArchived ?: false,
                 // Forum state + chosen topic are app-side (from
                 // TdApi.Supergroup / selectForumTopic), not in
@@ -9637,6 +9979,7 @@ class TelegramManager(
                         // defaulting to unpinned / order 0. See ChatPinState.
                         order = resolveLastMessageOrder(old.order, mainPosition?.order),
                         isPinned = resolveLastMessagePinned(old.isPinned, mainPosition?.isPinned),
+                        folderPositions = ChatFolderPolicy.mergeFolderPositions(old.folderPositions, positions),
                     )
                 val sortedList = sortChatList(chatMap.values.toList())
                 chatMap.clear()
@@ -9650,17 +9993,38 @@ class TelegramManager(
         chatId: Long,
         position: TdApi.ChatPosition,
     ) {
-        if (position.list !is TdApi.ChatListMain) return
-        synchronized(chatMap) {
-            val old = chatMap[chatId]
-            if (old != null) {
-                chatMap[chatId] = old.copy(order = position.order, isPinned = position.isPinned)
-                val sortedList = sortChatList(chatMap.values.toList())
-                chatMap.clear()
-                sortedList.forEach { chatMap[it.id] = it }
+        when (val list = position.list) {
+            is TdApi.ChatListMain -> {
+                synchronized(chatMap) {
+                    val old = chatMap[chatId]
+                    if (old != null) {
+                        chatMap[chatId] = old.copy(order = position.order, isPinned = position.isPinned)
+                        val sortedList = sortChatList(chatMap.values.toList())
+                        chatMap.clear()
+                        sortedList.forEach { chatMap[it.id] = it }
+                    }
+                }
+                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
             }
+            is TdApi.ChatListFolder -> {
+                val folderId = list.chatFolderId
+                synchronized(chatMap) {
+                    val old = chatMap[chatId]
+                    if (old != null) {
+                        val updatedPositions =
+                            ChatFolderPolicy.applySingleFolderPosition(
+                                existing = old.folderPositions,
+                                folderId = folderId,
+                                order = position.order,
+                                isPinned = position.isPinned,
+                            )
+                        chatMap[chatId] = old.copy(folderPositions = updatedPositions)
+                    }
+                }
+                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            }
+            else -> return
         }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     private fun mainListPosition(positions: Array<TdApi.ChatPosition>): TdApi.ChatPosition? = positions.firstOrNull { it.list is TdApi.ChatListMain }
@@ -9776,28 +10140,30 @@ class TelegramManager(
                         if (old.id != messageId) {
                             old
                         } else {
-                            applyLocationFields(
-                                old.copy(
-                                    text = if (newText.isNotBlank()) newText else old.text,
-                                    mediaCaption = newCaption,
-                                    formatting = extractFormatting(newContent),
-                                    mediaType = newMediaType,
-                                    mediaFileId = newMediaInfo.first,
-                                    mediaFilePath =
-                                        newMediaInfo.second
-                                            ?: downloadedFilePaths[newMediaInfo.first]
-                                            ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
-                                    mediaMimeType = extractMediaMimeType(newContent),
-                                    starCount = starCount,
-                                    isPaidMediaLocked = isLocked,
-                                    transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
-                                    linkPreview = extractLinkPreview(newContent),
-                                    // Live-location position updates arrive as
-                                    // content updates; they are not edits.
-                                    isEdited = if (newContent is TdApi.MessageLiveLocation) old.isEdited else true,
-                                ),
-                                newContent,
-                            )
+                            val updatedModel =
+                                applyLocationFields(
+                                    old.copy(
+                                        text = if (newText.isNotBlank()) newText else old.text,
+                                        mediaCaption = newCaption,
+                                        formatting = extractFormatting(newContent),
+                                        mediaType = newMediaType,
+                                        mediaFileId = newMediaInfo.first,
+                                        mediaFilePath =
+                                            newMediaInfo.second
+                                                ?: downloadedFilePaths[newMediaInfo.first]
+                                                ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
+                                        mediaMimeType = extractMediaMimeType(newContent),
+                                        starCount = starCount,
+                                        isPaidMediaLocked = isLocked,
+                                        transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
+                                        linkPreview = extractLinkPreview(newContent),
+                                        // Live-location and invoice payment status updates arrive as
+                                        // content updates; they are not user text edits.
+                                        isEdited = if (isNonEditContentUpdate(newContent)) old.isEdited else true,
+                                    ),
+                                    newContent,
+                                )
+                            applyInvoiceFields(updatedModel, newContent)
                         }
                     }
             )
@@ -10012,7 +10378,7 @@ class TelegramManager(
             resolveMessageEffect(msg.effectId)
         }
 
-        return model
+        return applyInvoiceFields(model, msg.content)
     }
 
     /**
@@ -10456,6 +10822,8 @@ class TelegramManager(
         return false
     }
 
+    internal var elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
+
     enum class PaidMediaPaymentErrorKind {
         INSUFFICIENT_STARS,
         QUOTE_EXPIRED,
@@ -10477,7 +10845,32 @@ class TelegramManager(
 
     data class PaidMediaQuote(val token: String, val chatId: Long, val messageId: Long, val stars: Long, val formId: Long, val createdAt: Long)
 
+    sealed class InvoiceQuote {
+        data class Stars(
+            val token: String,
+            val chatId: Long,
+            val messageId: Long,
+            val formId: Long,
+            val stars: Long,
+            val title: String,
+            val description: String,
+            val sellerBotUserId: Long,
+            val createdAt: Long,
+        ) : InvoiceQuote()
+
+        data class Unsupported(
+            val chatId: Long,
+            val messageId: Long,
+            val details: InvoicePaymentPolicy.UnsupportedCheckout,
+        ) : InvoiceQuote()
+    }
+
+    data class PaymentReceiptSummary(
+        val details: InvoicePaymentPolicy.ReceiptDetails,
+    )
+
     private val paidMediaQuotes = java.util.concurrent.ConcurrentHashMap<String, PaidMediaQuote>()
+    private val invoiceQuotes = java.util.concurrent.ConcurrentHashMap<String, InvoiceQuote.Stars>()
 
     fun quotePaidMedia(
         chatId: Long,
@@ -10493,8 +10886,8 @@ class TelegramManager(
             val form = result as? TdApi.PaymentForm
             val stars = (form?.type as? TdApi.PaymentFormTypeStars)?.starCount
             if (form != null && stars != null && stars > 0) {
-                val now = SystemClock.elapsedRealtime()
-                paidMediaQuotes.entries.removeAll { now - it.value.createdAt > 300_000 }
+                val now = elapsedRealtimeMs()
+                paidMediaQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
                 val quote = PaidMediaQuote(java.util.UUID.randomUUID().toString(), chatId, messageId, stars, form.id, now)
                 paidMediaQuotes[quote.token] = quote
                 callback(quote, null)
@@ -10531,7 +10924,7 @@ class TelegramManager(
                 )
                 return
             }
-        if (!paidMediaQuotes.remove(quote.token, quote) || SystemClock.elapsedRealtime() - quote.createdAt > 300_000) {
+        if (!paidMediaQuotes.remove(quote.token, quote) || elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS) {
             callback(
                 PaidMediaPurchaseResult.Failure(
                     kind = PaidMediaPaymentErrorKind.QUOTE_EXPIRED,
@@ -10550,7 +10943,7 @@ class TelegramManager(
             } else {
                 val failure = classifyPaidMediaPaymentError(result, quote.stars)
                 if (failure.kind == PaidMediaPaymentErrorKind.INSUFFICIENT_STARS &&
-                    SystemClock.elapsedRealtime() - quote.createdAt <= 300_000
+                    elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
                 ) {
                     // Preserve the active quote when balance is too low so the user can retry after topping up.
                     paidMediaQuotes[quote.token] = quote
@@ -10573,6 +10966,246 @@ class TelegramManager(
                 else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
             }
         }
+    }
+
+    fun quoteInvoice(
+        chatId: Long,
+        messageId: Long,
+        callback: (InvoiceQuote?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
+            val form = result as? TdApi.PaymentForm
+            if (form == null) {
+                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
+                return@send
+            }
+            val title = form.productInfo?.title.orEmpty()
+            val description = form.productInfo?.description?.text.orEmpty()
+            when (val formType = form.type) {
+                is TdApi.PaymentFormTypeStars -> {
+                    if (formType.starCount <= 0L) {
+                        callback(null, "Invalid Stars price returned by server")
+                        return@send
+                    }
+                    val now = elapsedRealtimeMs()
+                    invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
+                    val quote =
+                        InvoiceQuote.Stars(
+                            token = java.util.UUID.randomUUID().toString(),
+                            chatId = chatId,
+                            messageId = messageId,
+                            formId = form.id,
+                            stars = formType.starCount,
+                            title = title,
+                            description = description,
+                            sellerBotUserId = form.sellerBotUserId,
+                            createdAt = now,
+                        )
+                    invoiceQuotes[quote.token] = quote
+                    callback(quote, null)
+                }
+                is TdApi.PaymentFormTypeRegular -> {
+                    val invoice = formType.invoice
+                    val parts =
+                        invoice?.priceParts?.map {
+                            InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
+                        }.orEmpty()
+                    val details =
+                        InvoicePaymentPolicy.UnsupportedCheckout(
+                            title = title,
+                            description = description,
+                            currency = invoice?.currency.orEmpty(),
+                            totalAmount = parts.sumOf { it.amount },
+                            priceParts = parts,
+                            isTest = invoice?.isTest ?: false,
+                            subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
+                            isStarSubscription = false,
+                        )
+                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                }
+                is TdApi.PaymentFormTypeStarSubscription -> {
+                    val pricing = formType.pricing
+                    val details =
+                        InvoicePaymentPolicy.UnsupportedCheckout(
+                            title = title,
+                            description = description,
+                            currency = InvoicePaymentPolicy.STARS_CURRENCY,
+                            totalAmount = pricing?.starCount ?: 0L,
+                            subscriptionPeriodSeconds = pricing?.period ?: 0,
+                            isStarSubscription = true,
+                        )
+                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                }
+                else -> callback(null, "Unsupported payment form type")
+            }
+        }
+    }
+
+    fun purchaseInvoice(
+        quote: InvoiceQuote.Stars,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(false, "TDLib is not initialized")
+                return
+            }
+        val expired = elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS
+        if (!invoiceQuotes.remove(quote.token, quote) || expired) {
+            callback(false, "Payment confirmation expired. Please check the price again.")
+            return
+        }
+        invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
+        val inputInvoice = TdApi.InputInvoiceMessage(quote.chatId, quote.messageId)
+        client.send(TdApi.SendPaymentForm(inputInvoice, quote.formId, "", "", null, 0L)) { result ->
+            if (result is TdApi.PaymentResult && result.success) {
+                refreshInvoiceMessage(quote.chatId, quote.messageId)
+                callback(true, null)
+            } else {
+                val verificationUrl = (result as? TdApi.PaymentResult)?.verificationUrl
+                val errorMessage = (result as? TdApi.Error)?.message
+                callback(false, InvoicePaymentPolicy.paymentFailureMessage(errorMessage, verificationUrl))
+            }
+        }
+    }
+
+    fun refreshInvoiceMessage(
+        chatId: Long,
+        messageId: Long,
+        callback: ((MessageModel?) -> Unit)? = null,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback?.invoke(null)
+                return
+            }
+        client.send(TdApi.GetMessage(chatId, messageId)) { result ->
+            val msg = result as? TdApi.Message
+            val content = msg?.content
+            if (msg != null && content != null) {
+                handleMessageContentUpdated(chatId, messageId, content)
+                val receiptMessageId = (content as? TdApi.MessageInvoice)?.receiptMessageId ?: 0L
+                if (receiptMessageId != 0L) {
+                    fetchAndCacheReceiptMessage(chatId, receiptMessageId)
+                }
+                val updated = _messages.value[chatId]?.find { it.id == messageId } ?: toMessageModel(msg)
+                callback?.invoke(updated)
+            } else {
+                callback?.invoke(null)
+            }
+        }
+    }
+
+    private fun fetchAndCacheReceiptMessage(
+        chatId: Long,
+        receiptMessageId: Long,
+    ) {
+        val client = tdClient ?: return
+        client.send(TdApi.GetMessage(chatId, receiptMessageId)) { result ->
+            val receiptMsg = result as? TdApi.Message ?: return@send
+            val receiptModel = toMessageModel(receiptMsg)
+            _messages.update { current ->
+                val list = current[chatId].orEmpty()
+                if (list.any { it.id == receiptModel.id }) {
+                    current + (chatId to list.map { if (it.id == receiptModel.id) receiptModel else it })
+                } else {
+                    current + (chatId to (list + receiptModel))
+                }
+            }
+        }
+    }
+
+    fun loadPaymentReceipt(
+        chatId: Long,
+        messageId: Long,
+        fallbackTitle: String = "",
+        fallbackSeller: String = "",
+        callback: (PaymentReceiptSummary?, String?) -> Unit,
+    ) {
+        val client =
+            tdClient ?: run {
+                callback(null, "TDLib is not initialized")
+                return
+            }
+        client.send(TdApi.GetPaymentReceipt(chatId, messageId)) { result ->
+            val receipt = result as? TdApi.PaymentReceipt
+            if (receipt == null) {
+                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment receipt")
+                return@send
+            }
+            resolveSellerName(receipt.sellerBotUserId, fallbackSeller) { sellerName ->
+                callback(buildPaymentReceiptSummary(receipt, fallbackTitle, sellerName), null)
+            }
+        }
+    }
+
+    private fun resolveSellerName(
+        sellerBotUserId: Long,
+        fallbackSeller: String,
+        callback: (String) -> Unit,
+    ) {
+        val cached = userCache[sellerBotUserId]
+        if (cached != null) {
+            val fullName = "${cached.firstName} ${cached.lastName.orEmpty()}".trim()
+            callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
+            return
+        }
+        val client = tdClient
+        if (client == null || sellerBotUserId <= 0L) {
+            callback(fallbackSeller.ifBlank { "Telegram Bot" })
+            return
+        }
+        client.send(TdApi.GetUser(sellerBotUserId)) { userObj ->
+            val user = userObj as? TdApi.User
+            if (user != null) {
+                userCache[user.id] = user
+                val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
+            } else {
+                callback(fallbackSeller.ifBlank { "Bot #$sellerBotUserId" })
+            }
+        }
+    }
+
+    private fun buildPaymentReceiptSummary(
+        receipt: TdApi.PaymentReceipt,
+        fallbackTitle: String,
+        sellerName: String,
+    ): PaymentReceiptSummary {
+        val title = receipt.productInfo?.title.orEmpty().ifBlank { fallbackTitle }
+        val amountText: String
+        var transactionId = ""
+        var credentialsTitle = ""
+        when (val receiptType = receipt.type) {
+            is TdApi.PaymentReceiptTypeStars -> {
+                amountText = InvoicePaymentPolicy.formatAmount(InvoicePaymentPolicy.STARS_CURRENCY, receiptType.starCount)
+                transactionId = receiptType.transactionId.orEmpty()
+            }
+            is TdApi.PaymentReceiptTypeRegular -> {
+                val invoice = receiptType.invoice
+                val total = (invoice?.priceParts?.sumOf { it.amount } ?: 0L) + receiptType.tipAmount
+                amountText = InvoicePaymentPolicy.formatAmount(invoice?.currency.orEmpty(), total)
+                credentialsTitle = receiptType.credentialsTitle.orEmpty()
+            }
+            else -> {
+                amountText = "Paid"
+            }
+        }
+        return PaymentReceiptSummary(
+            InvoicePaymentPolicy.ReceiptDetails(
+                title = title,
+                sellerName = sellerName,
+                dateSeconds = receipt.date,
+                amountText = amountText,
+                transactionId = transactionId,
+                credentialsTitle = credentialsTitle,
+            ),
+        )
     }
 
     data class SubscriptionInviteQuote(
@@ -10760,6 +11393,18 @@ class TelegramManager(
                 }
                 Pair(0, null)
             }
+            TdApi.MessageInvoice.CONSTRUCTOR -> {
+                val sizes = (content as TdApi.MessageInvoice).productInfo?.photo?.sizes.orEmpty()
+                val downloadedSize = sizes.lastOrNull { localFilePath(it.photo) != null }
+                if (downloadedSize != null) {
+                    Pair(downloadedSize.photo.id, localFilePath(downloadedSize.photo))
+                } else {
+                    val targetSize =
+                        sizes.find { it.type == "m" || it.type == "x" }
+                            ?: sizes.maxByOrNull { it.width.toLong() * it.height }
+                    resolveFile(targetSize?.photo)
+                }
+            }
             else -> Pair(0, null)
         }
     }
@@ -10863,26 +11508,96 @@ class TelegramManager(
             else -> 0.0
         }
 
+    private fun applyInvoiceFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel =
+        when (content) {
+            is TdApi.MessageInvoice ->
+                model.copy(
+                    invoiceTitle = content.productInfo?.title.orEmpty(),
+                    invoiceDescription = content.productInfo?.description?.text.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    invoiceIsTest = content.isTest,
+                    invoiceReceiptMessageId = content.receiptMessageId,
+                )
+            is TdApi.MessagePaymentSuccessful ->
+                model.copy(
+                    invoiceTitle = content.invoiceName.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptInvoiceChatId = content.invoiceChatId,
+                    paymentReceiptInvoiceMessageId = content.invoiceMessageId,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            is TdApi.MessagePaymentSuccessfulBot ->
+                model.copy(
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            else -> model
+        }
+
+    private fun isNonEditContentUpdate(content: TdApi.MessageContent): Boolean =
+        when (content) {
+            is TdApi.MessageLiveLocation,
+            is TdApi.MessageInvoice,
+            is TdApi.MessagePaymentSuccessful,
+            is TdApi.MessagePaymentSuccessfulBot,
+            -> true
+            else -> false
+        }
+
     private fun extractMediaType(content: TdApi.MessageContent?): MediaType {
         if (content == null) return MediaType.NONE
-        return when (content.constructor) {
-            TdApi.MessageContact.CONSTRUCTOR -> MediaType.CONTACT
-            TdApi.MessageVoiceNote.CONSTRUCTOR -> MediaType.VOICE
-            TdApi.MessageAudio.CONSTRUCTOR -> MediaType.AUDIO
-            TdApi.MessageLocation.CONSTRUCTOR,
-            TdApi.MessageLiveLocation.CONSTRUCTOR,
-            TdApi.MessageVenue.CONSTRUCTOR,
-            -> MediaType.LOCATION
-            TdApi.MessagePhoto.CONSTRUCTOR -> MediaType.PHOTO
-            TdApi.MessageDocument.CONSTRUCTOR -> MediaType.DOCUMENT
-            TdApi.MessageSticker.CONSTRUCTOR -> MediaType.STICKER
-            TdApi.MessageVideo.CONSTRUCTOR, TdApi.MessageVideoNote.CONSTRUCTOR -> MediaType.VIDEO
-            TdApi.MessageAnimation.CONSTRUCTOR -> MediaType.ANIMATION
-            TdApi.MessagePoll.CONSTRUCTOR -> MediaType.POLL
-            TdApi.MessagePaidMedia.CONSTRUCTOR -> MediaType.PAID_MEDIA
-            else -> MediaType.NONE
-        }
+        return MEDIA_TYPE_BY_CONSTRUCTOR[content.constructor] ?: MediaType.NONE
     }
+
+    private fun invoiceOrReceiptText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageInvoice.CONSTRUCTOR -> {
+                val invoice = content as TdApi.MessageInvoice
+                InvoicePaymentPolicy.formatInvoiceText(
+                    InvoicePaymentPolicy.InvoiceDisplay(
+                        title = invoice.productInfo?.title.orEmpty(),
+                        description = invoice.productInfo?.description?.text.orEmpty(),
+                        currency = invoice.currency.orEmpty(),
+                        totalAmount = invoice.totalAmount,
+                        isTest = invoice.isTest,
+                        isPaid = invoice.receiptMessageId != 0L,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessful.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessful
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = payment.invoiceName.orEmpty(),
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessfulBot
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = "",
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            else -> null
+        }
 
     /**
      * C13: giveaway, gift-code, gifted-Premium/Stars and
@@ -11000,6 +11715,7 @@ class TelegramManager(
         if (content == null) return ""
         giveawayBoostText(content)?.let { return it }
         giftBoostText(content)?.let { return it }
+        invoiceOrReceiptText(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text

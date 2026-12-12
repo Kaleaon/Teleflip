@@ -1,9 +1,11 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -20,6 +22,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -36,6 +39,8 @@ class LoginKeypadDispatchTest {
         activity: MainActivity,
         state: AuthState,
     ) {
+        activity.telegramManager.setConnectionStateForTesting("Ready")
+        activity.telegramManager.setAuthQueryInProgressForTesting(false)
         activity.telegramManager.setAuthStateForTesting(state)
         ShadowLooper.idleMainLooper()
     }
@@ -117,6 +122,202 @@ class LoginKeypadDispatchTest {
     }
 
     @Test
+    fun testWaitCodeShowsDeliveryMethodCountdownAndFocusChain() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        var fakeNowMs = 100_000L
+        activity.loginClockMs = { fakeNowMs }
+
+        setAuthState(
+            activity,
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "Telegram",
+                nextDeliveryMethod = "SMS",
+                timeoutSeconds = 2,
+                resendAvailableAtMs = fakeNowMs + 2_000L,
+            ),
+        )
+
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
+
+        assertTrue("Status should show Telegram delivery method", tvStatus.text.toString().contains("Telegram"))
+        assertTrue("Status should show phone number", tvStatus.text.toString().contains("+15551234567"))
+        assertEquals(View.VISIBLE, btnResend.visibility)
+        assertEquals(View.VISIBLE, btnEditPhone.visibility)
+        assertFalse("Resend button should be disabled while countdown is active", btnResend.isEnabled)
+        assertTrue("Resend button should show countdown seconds", btnResend.text.toString().contains("2s"))
+
+        // Verify D-pad focus chain includes resend and edit phone buttons
+        assertEquals(R.id.btn_resend_code, btnSubmit.nextFocusDownId)
+        assertEquals(R.id.btn_login_submit, btnResend.nextFocusUpId)
+        assertEquals(R.id.btn_edit_phone, btnResend.nextFocusDownId)
+        assertEquals(R.id.btn_resend_code, btnEditPhone.nextFocusUpId)
+
+        // Advance clock past deadline and idle looper to expire countdown
+        fakeNowMs += 2_000L
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+
+        assertTrue("Resend button should become enabled after countdown expires", btnResend.isEnabled)
+        assertEquals("Resend via SMS", btnResend.text.toString())
+    }
+
+    @Test
+    fun testWaitCodeHidesResendWhenNextDeliveryMethodIsNull() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(
+            activity,
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "SMS",
+                nextDeliveryMethod = null,
+            ),
+        )
+
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
+
+        assertEquals("Resend button should be GONE when nextDeliveryMethod is null", View.GONE, btnResend.visibility)
+        assertEquals(View.VISIBLE, btnEditPhone.visibility)
+        assertEquals(R.id.btn_edit_phone, btnSubmit.nextFocusDownId)
+        assertEquals(R.id.btn_login_submit, btnEditPhone.nextFocusUpId)
+    }
+
+    @Test
+    fun testWaitCodeAlphanumericEnablesLetterInput() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(
+            activity,
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "SMS",
+                isAlphanumeric = true,
+            ),
+        )
+
+        val inputContainer = activity.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val etLoginInput = inputContainer.editText
+        assertEquals(View.VISIBLE, inputContainer.modeView.visibility)
+        assertTrue(
+            "Alphanumeric code should use text inputType",
+            (etLoginInput.inputType and InputType.TYPE_CLASS_TEXT) == InputType.TYPE_CLASS_TEXT,
+        )
+
+        // Pressing key 2 in LOWER mode should type 'a' instead of '2'
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("a", etLoginInput.text.toString())
+    }
+
+    @Test
+    fun testWaitCodeBackAndRightSoftkeyReturnToPhoneEditAndBlockWhileInFlight() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        val waitCodeState =
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "Telegram",
+                nextDeliveryMethod = "SMS",
+            )
+        setAuthState(activity, waitCodeState)
+
+        val tvRsk = activity.findViewById<TextView>(R.id.tv_softkey_right)
+        assertEquals("Back", tvRsk.text.toString())
+
+        // While an auth query is in progress, Back and RSK must be blocked
+        activity.telegramManager.setAuthQueryInProgressForTesting(true)
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertTrue("Back should be blocked while auth query is in flight", activity.telegramManager.authState.value is AuthState.WaitCode)
+        assertFalse("Activity should not finish on WaitCode Back", activity.isFinishing)
+
+        tvRsk.performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue("RSK should be blocked while auth query is in flight", activity.telegramManager.authState.value is AuthState.WaitCode)
+
+        // Once idle, Back returns to WaitPhoneNumber with phone preserved
+        activity.telegramManager.setAuthQueryInProgressForTesting(false)
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+
+        val waitPhone = activity.telegramManager.authState.value as? AuthState.WaitPhoneNumber
+        assertNotNull("Back from WaitCode should return to WaitPhoneNumber", waitPhone)
+        assertEquals("+15551234567", waitPhone!!.initialPhoneNumber)
+        assertFalse("Activity should not finish when returning to phone edit", activity.isFinishing)
+
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        assertEquals("+15551234567", etLoginInput.text.toString())
+
+        // Re-enter WaitCode and verify RSK also returns to WaitPhoneNumber
+        setAuthState(activity, waitCodeState)
+        tvRsk.performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue("RSK from WaitCode should return to WaitPhoneNumber", activity.telegramManager.authState.value is AuthState.WaitPhoneNumber)
+        assertFalse("Activity should not finish on WaitCode RSK", activity.isFinishing)
+    }
+
+    @Test
+    fun testWaitCodeCenterKeyClicksFocusedEditPhoneButton() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(
+            activity,
+            AuthState.WaitCode(
+                phoneNumber = "+15551234567",
+                deliveryMethod = "Telegram",
+                nextDeliveryMethod = "SMS",
+            ),
+        )
+
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
+        btnEditPhone.isFocusableInTouchMode = true
+        assertTrue("btn_edit_phone should take focus", btnEditPhone.requestFocus())
+        assertTrue("btn_edit_phone should have focus", btnEditPhone.hasFocus())
+        assertTrue("btn_edit_phone should be enabled", btnEditPhone.isEnabled)
+
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Edit Phone", tvCenter.text.toString())
+        tvCenter.performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(
+            "Center softkey on focused btn_edit_phone should navigate to WaitPhoneNumber (was ${activity.telegramManager.authState.value})",
+            activity.telegramManager.authState.value is AuthState.WaitPhoneNumber,
+        )
+    }
+
+    @Test
+    fun testWaitPhoneNumberBackStillFinishesActivity() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPhoneNumber(null))
+
+        val tvRsk = activity.findViewById<TextView>(R.id.tv_softkey_right)
+        assertEquals("Exit", tvRsk.text.toString())
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertTrue("Back on WaitPhoneNumber should still finish activity", activity.isFinishing)
+    }
+
+    @Test
     fun testQrModeBidirectionalFocusChainSkipsHiddenInput() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
@@ -160,7 +361,7 @@ class LoginKeypadDispatchTest {
 
         val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         val btnForgot = activity.findViewById<Button>(R.id.btn_forgot_password)
-        val tvCenter = activity.findViewById<android.widget.TextView>(R.id.tv_softkey_center)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
 
         assertTrue(etLoginInput.hasFocus())
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))

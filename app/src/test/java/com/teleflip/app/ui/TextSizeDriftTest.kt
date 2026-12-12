@@ -103,6 +103,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
             "app/src/main/res/layout/dialog_add_contact.xml",
+            "app/src/main/res/layout/dialog_chat_folders.xml",
             "app/src/main/res/layout/dialog_destructive_action.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
         )
@@ -250,6 +251,25 @@ class TextSizeDriftTest {
                 listOf(
                     "@+id/btn_contact_save" to minPrimarySp,
                     "@+id/btn_contact_cancel" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_chat_folders.xml" to
+                listOf(
+                    "@+id/btn_folder_new" to minPrimarySp,
+                    "@+id/btn_folders_close" to minPrimarySp,
+                    "@+id/btn_rule_contacts" to minPrimarySp,
+                    "@+id/btn_rule_non_contacts" to minPrimarySp,
+                    "@+id/btn_rule_groups" to minPrimarySp,
+                    "@+id/btn_rule_channels" to minPrimarySp,
+                    "@+id/btn_rule_bots" to minPrimarySp,
+                    "@+id/btn_rule_exclude_muted" to minPrimarySp,
+                    "@+id/btn_rule_exclude_read" to minPrimarySp,
+                    "@+id/btn_rule_exclude_archived" to minPrimarySp,
+                    "@+id/btn_folder_included_chats" to minPrimarySp,
+                    "@+id/btn_folder_excluded_chats" to minPrimarySp,
+                    "@+id/btn_folder_save" to minPrimarySp,
+                    "@+id/btn_folder_delete" to minPrimarySp,
+                    "@+id/btn_folder_cancel" to minPrimarySp,
+                    "@+id/btn_chat_picker_done" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_destructive_action.xml" to
                 listOf(
