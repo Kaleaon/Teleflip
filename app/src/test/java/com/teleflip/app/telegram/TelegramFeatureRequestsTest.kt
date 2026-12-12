@@ -150,4 +150,36 @@ class TelegramFeatureRequestsTest {
         assertEquals(2L, sent.messageId)
         assertArrayEquals(byteArrayOf(3, 4), (sent.payload as TdApi.CallbackQueryPayloadData).data)
     }
+
+    @Test fun starSubscriptionsQueryPassesExpiringFlagAndOffset() {
+        response = TdApi.StarSubscriptions(TdApi.StarAmount(250, 0), emptyArray(), 0, "next_1")
+        api.starSubscriptions(onlyExpiring = true, offset = "cursor_0") { result ->
+            assertTrue(result.isSuccess)
+            assertEquals("next_1", result.getOrNull()?.nextOffset)
+        }
+        val sent = request as TdApi.GetStarSubscriptions
+        assertTrue(sent.onlyExpiring)
+        assertEquals("cursor_0", sent.offset)
+    }
+
+    @Test fun editStarSubscriptionSendsCancelAndRejectsBlankId() {
+        api.editStarSubscription("  ", true) { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        response = TdApi.Ok()
+        api.editStarSubscription("sub_42", true) { assertTrue(it.isSuccess) }
+        val sent = request as TdApi.EditStarSubscription
+        assertEquals("sub_42", sent.subscriptionId)
+        assertTrue(sent.isCanceled)
+    }
+
+    @Test fun reuseStarSubscriptionSendsIdAndRejectsBlankId() {
+        api.reuseStarSubscription("") { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        response = TdApi.Ok()
+        api.reuseStarSubscription("sub_99") { assertTrue(it.isSuccess) }
+        val sent = request as TdApi.ReuseStarSubscription
+        assertEquals("sub_99", sent.subscriptionId)
+    }
 }
