@@ -87,7 +87,7 @@ object MediaSaveTarget {
             SaveKind.VIDEO ->
                 MediaSaveDestination(COLLECTION_VIDEO, "Movies/TeleFlip", mimeTypeFor(extension, "video/mp4"))
             SaveKind.OTHER ->
-                MediaSaveDestination(COLLECTION_DOWNLOADS, "Download/TeleFlip", mimeTypeFor(extension, "application/octet-stream"))
+                MediaSaveDestination(COLLECTION_DOWNLOADS, "Download", mimeTypeFor(extension, "application/octet-stream"))
         }
     }
 

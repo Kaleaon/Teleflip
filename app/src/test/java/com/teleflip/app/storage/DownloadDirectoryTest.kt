@@ -38,7 +38,7 @@ class DownloadDirectoryTest {
     fun publicDownloadDirectoryPhoneUsesPublicDownloads() {
         val phoneDownloads = File("/storage/emulated/0/Download")
         assertEquals(
-            File("/storage/emulated/0/Download/TeleFlip_Downloads"),
+            File("/storage/emulated/0/Download"),
             DownloadDirectory.publicDownloadDirectory(false, phoneDownloads, File("/storage/ABCD-1234")),
         )
     }
@@ -46,9 +46,28 @@ class DownloadDirectoryTest {
     @Test
     fun publicDownloadDirectorySdUsesCardPublicDownload() {
         assertEquals(
-            File("/storage/ABCD-1234/Download/TeleFlip_Downloads"),
+            File("/storage/ABCD-1234/Download"),
             DownloadDirectory.publicDownloadDirectory(true, File("/storage/emulated/0/Download"), File("/storage/ABCD-1234")),
         )
+    }
+
+    @Test
+    fun legacyPublicDownloadDirectoryIsTheOldSubfolder() {
+        // Migration source only: where downloads landed before
+        // Dec 12, 2026, so those files can move up into Downloads.
+        assertEquals(
+            File("/storage/ABCD-1234/Download/TeleFlip_Downloads"),
+            DownloadDirectory.legacyPublicDownloadDirectory(
+                true,
+                File("/storage/emulated/0/Download"),
+                File("/storage/ABCD-1234"),
+            ),
+        )
+        assertEquals(
+            File("/storage/emulated/0/Download/TeleFlip_Downloads"),
+            DownloadDirectory.legacyPublicDownloadDirectory(false, File("/storage/emulated/0/Download"), null),
+        )
+        assertNull(DownloadDirectory.legacyPublicDownloadDirectory(true, File("/storage/emulated/0/Download"), null))
     }
 
     @Test

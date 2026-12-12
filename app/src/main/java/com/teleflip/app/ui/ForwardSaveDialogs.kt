@@ -1,10 +1,14 @@
 package com.teleflip.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -118,6 +122,7 @@ class ForwardSaveDialogs(
     }
 
     fun saveMessageToDevice(msg: MessageModel) {
+        if (!ensurePublicDownloadsPermission()) return
         val path = msg.mediaFilePath
         if (msg.mediaType != MediaType.NONE && !path.isNullOrBlank() && File(path).exists()) {
             saveMediaMessageToDevice(msg, File(path))
@@ -128,6 +133,33 @@ class ForwardSaveDialogs(
         } else {
             notify("Nothing to save in this message", false)
         }
+    }
+
+    /**
+     * Joe, Dec 12, 2026: Save to Device must land in the SD card's
+     * Downloads folder. On Android 8.1 Go that needs the
+     * WRITE_EXTERNAL_STORAGE grant; without it the save silently fell
+     * back to the app-private TeleFlip folder. Ask at save time and
+     * stop this save (nothing lands in the wrong folder); Joe saves
+     * again once granted. API 29+ MediaStore saves need no grant, but
+     * the SD-card File path does at every level the manifest allows
+     * (maxSdk 28), so the ask is capped there. The request code
+     * mirrors MainActivity's REQ_STORAGE_PERM, which toasts the
+     * outcome.
+     */
+    private fun ensurePublicDownloadsPermission(): Boolean {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return true
+        val granted =
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) return true
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            STORAGE_PERMISSION_REQUEST_CODE,
+        )
+        notify("Allow storage permission so saves go to the Downloads folder, then save again", true)
+        return false
     }
 
     // MAN-02 split: the media half of saveMessageToDevice, kept apart
@@ -263,11 +295,16 @@ class ForwardSaveDialogs(
                     null,
                     null,
                 )
-                notify("Saved note to TeleFlip_Downloads/${destFile.name}", false)
+                notify("Saved note to ${publicDir.name}/${destFile.name}", false)
             }
         } catch (e: Exception) {
             Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
             notify("Failed to save note: ${e.message}", true)
         }
+    }
+
+    private companion object {
+        // Mirrors MainActivity.REQ_STORAGE_PERM (outcome toast there).
+        const val STORAGE_PERMISSION_REQUEST_CODE = 1004
     }
 }

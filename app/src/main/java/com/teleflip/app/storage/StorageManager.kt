@@ -71,8 +71,7 @@ object StorageManager {
     @Volatile
     private var cacheMigrationDone = false
 
-    @Volatile
-    private var downloadMigrationDone = false
+    private val migratedDownloadSources = mutableSetOf<String>()
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
@@ -80,7 +79,7 @@ object StorageManager {
     fun invalidateCache() {
         sdCardCache = null
         cacheMigrationDone = false
-        downloadMigrationDone = false
+        migratedDownloadSources.clear()
     }
 
     fun formatStorageSize(bytes: Long): String {
@@ -310,6 +309,12 @@ object StorageManager {
         val resolved = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context), legacy)
         if (resolved != legacy) {
             migrateLegacyDownloadsOnce(legacy, resolved)
+            // Dec 12, 2026: downloads used to land in a
+            // TeleFlip_Downloads subfolder inside public Downloads;
+            // move those files up into Downloads itself too.
+            legacyPublicDownloadDirectory(context)?.let { oldPublic ->
+                if (oldPublic != resolved) migrateLegacyDownloadsOnce(oldPublic, resolved)
+            }
         }
         return resolved
     }
@@ -355,6 +360,13 @@ object StorageManager {
         val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
+    }
+
+    /** The old `TeleFlip_Downloads` subfolder inside public Downloads (migration source only). */
+    private fun legacyPublicDownloadDirectory(context: Context): File? {
+        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
+        return DownloadDirectory.legacyPublicDownloadDirectory(useSdCard, phonePublic, sdRoot)
     }
 
     /**
@@ -407,10 +419,8 @@ object StorageManager {
         legacyDir: File,
         targetDir: File,
     ) {
-        if (downloadMigrationDone) return
         synchronized(this) {
-            if (downloadMigrationDone) return
-            downloadMigrationDone = true
+            if (!migratedDownloadSources.add(legacyDir.absolutePath)) return
             try {
                 DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
             } catch (ignored: Throwable) {

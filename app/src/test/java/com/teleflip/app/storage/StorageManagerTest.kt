@@ -167,12 +167,12 @@ class StorageManagerTest {
         // Joe-reported 1.0.7 bug (j): downloads must land in the phone's
         // real public Downloads folder, not the app-private files dir
         // (which dies with the app). With internal storage selected the
-        // folder is <public Downloads>/TeleFlip_Downloads — never the
-        // legacy <getExternalFilesDir>/Download/TeleFlip_Downloads.
+        // folder is the public Downloads folder itself (Joe,
+        // Dec 12, 2026: no TeleFlip subfolder) — never the legacy
+        // <getExternalFilesDir>/Download/TeleFlip_Downloads.
         StorageManager.setSelectedStorageType(context, StorageLocationType.INTERNAL)
         val downloadDir = StorageManager.getDownloadDirectory(context)
-        assertEquals("TeleFlip_Downloads", downloadDir.name)
-        assertEquals("Download", downloadDir.parentFile?.name)
+        assertEquals("Download", downloadDir.name)
         assertFalse(downloadDir.absolutePath.contains("Android/data"))
         val legacyDir =
             context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, "TeleFlip_Downloads") }

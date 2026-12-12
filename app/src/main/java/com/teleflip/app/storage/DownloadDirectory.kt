@@ -13,7 +13,10 @@ import java.io.File
  * Downloads now resolve to the phone's real public Downloads folder
  * (shared storage, survives the app) — the SD card's public `Download`
  * folder when SD storage is selected, the phone's public `Downloads`
- * folder otherwise. The resolution is pure path math so it can be
+ * folder otherwise. Joe re-reported Dec 12, 2026 that files still
+ * landed in a TeleFlip folder: the public folder itself is the
+ * target now, with no `TeleFlip_Downloads` subfolder inside it, and
+ * the old subfolder's contents migrate up into it. The resolution is pure path math so it can be
  * tested without Android: the caller supplies the public roots and
  * this file decides where the folder goes and what to fall back to.
  *
@@ -52,11 +55,30 @@ object DownloadDirectory {
 
     /**
      * The public download folder for the selected storage: the phone's
-     * public Downloads folder, or the SD card's public `Download`
-     * folder (mirroring the phone layout). Null for SD when no volume
-     * root resolves — the caller falls back to the legacy folder.
+     * public Downloads folder itself, or the SD card's public
+     * `Download` folder itself — direct downloads land in Downloads,
+     * not in a TeleFlip subfolder inside it (Joe, Dec 12, 2026). Null
+     * for SD when no volume root resolves — the caller falls back to
+     * the legacy folder.
      */
     fun publicDownloadDirectory(
+        useSdCard: Boolean,
+        phoneDownloadsDir: File,
+        sdVolumeRoot: File?,
+    ): File? =
+        if (useSdCard) {
+            sdVolumeRoot?.let { File(it, "Download") }
+        } else {
+            phoneDownloadsDir
+        }
+
+    /**
+     * The pre-Dec-12 public download folder: `TeleFlip_Downloads`
+     * inside the public Downloads folder. Kept only as a migration
+     * source so files already saved there move up into Downloads
+     * itself. Null for SD when no volume root resolves.
+     */
+    fun legacyPublicDownloadDirectory(
         useSdCard: Boolean,
         phoneDownloadsDir: File,
         sdVolumeRoot: File?,

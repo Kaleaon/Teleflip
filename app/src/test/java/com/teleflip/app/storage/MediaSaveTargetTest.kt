@@ -78,7 +78,7 @@ class MediaSaveTargetTest {
     fun forMediaOtherGoesToDownloadsWithKindDefaultMime() {
         val document = MediaSaveTarget.forMedia(SaveKind.OTHER, "pdf", 29)!!
         assertEquals(MediaSaveTarget.COLLECTION_DOWNLOADS, document.collectionUri)
-        assertEquals("Download/TeleFlip", document.relativePath)
+        assertEquals("Download", document.relativePath)
         assertEquals("application/pdf", document.mimeType)
 
         val unknown = MediaSaveTarget.forMedia(SaveKind.OTHER, "bin", 29)!!
