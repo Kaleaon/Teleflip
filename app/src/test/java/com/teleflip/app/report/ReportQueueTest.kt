@@ -116,6 +116,36 @@ class ReportQueueTest {
     }
 
     @Test
+    fun testPendingBoundedAtMaxReports() {
+        // Heap slice 4 (Dec 12, 2026): a queue file that somehow
+        // grew past the cap must not make pending() allocate
+        // without bound — it streams and stops at MAX_REPORTS.
+        val (queue, dir) = newQueue()
+        val file = File(dir, ReportQueue.QUEUE_FILE_NAME)
+        for (i in 0 until ReportQueue.MAX_REPORTS + 5) {
+            file.appendText(BugReportJson.encode(sample("r$i")) + "\n", Charsets.UTF_8)
+        }
+        val pending = queue.pending()
+        assertEquals(ReportQueue.MAX_REPORTS, pending.size)
+        assertEquals("r0", pending.first().id)
+        assertEquals("r${ReportQueue.MAX_REPORTS - 1}", pending.last().id)
+    }
+
+    @Test
+    fun testByteCapDropsOldestFirst() {
+        val (queue, dir) = newQueue()
+        val big = "x".repeat(40_000)
+        for (i in 1..10) {
+            assertTrue(queue.enqueue(sample("r$i").copy(message = big)))
+        }
+        val file = File(dir, ReportQueue.QUEUE_FILE_NAME)
+        assertTrue(file.length() <= ReportQueue.MAX_QUEUE_BYTES)
+        val pending = queue.pending()
+        assertTrue(pending.size < 10)
+        assertEquals("r10", pending.last().id)
+    }
+
+    @Test
     fun testPendingMailtoUris() {
         val (queue, _) = newQueue()
         assertTrue(queue.pendingMailtoUris().isEmpty())

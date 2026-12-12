@@ -44,6 +44,11 @@ object ReportFlusher {
                 pending()
             } catch (_: Exception) {
                 emptyList()
+            } catch (_: OutOfMemoryError) {
+                // Reporting must never be what kills the app
+                // (Dec 12, 2026: the reporter OOM'd on a
+                // heap-saturated phone and took the process).
+                emptyList()
             }
         for (report in reports) {
             val result =
@@ -51,6 +56,8 @@ object ReportFlusher {
                     send(report, appKey, endpoint)
                 } catch (_: Exception) {
                     SendResult.KeepQueued
+                } catch (_: OutOfMemoryError) {
+                    return
                 }
             when (result) {
                 SendResult.Sent -> drop(report.id)

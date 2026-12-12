@@ -84,10 +84,17 @@ object ReportRedactor {
      * closing quote (JSON `"key": "value"`), a separator, and a quoted
      * or bare value. The lambda decides sensitivity, so a
      * non-sensitive key (username, chat_id, version) passes through
-     * byte-identical.
+     * byte-identical. The key is length-bounded: unbounded, a long
+     * unbroken token (base64 blob, hash, URL) with no separator
+     * makes the engine backtrack one character at a time from
+     * every start position — quadratic, minutes on a 40k token
+     * (found Dec 12, 2026 by a queue byte-cap test hanging the
+     * pure suite). No real key exceeds the bound, and a longer
+     * token still matches from its last 128 characters, so a
+     * sensitive suffix is still caught.
      */
     private val KEY_VALUE_REGEX =
-        Regex("""([A-Za-z_][A-Za-z0-9_-]*)(['"]?)(\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;\n]+)""")
+        Regex("""([A-Za-z_][A-Za-z0-9_-]{0,127})(['"]?)(\s*[:=]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;\n]+)""")
 
     /**
      * Space-separated quoted value (`api_key "..."` — the form the
@@ -97,7 +104,7 @@ object ReportRedactor {
      * value) so one replacement function serves both.
      */
     private val KEY_QUOTED_REGEX =
-        Regex("""([A-Za-z_][A-Za-z0-9_-]*)(['"]?)(\s+)("[^"\n]*"|'[^'\n]*')""")
+        Regex("""([A-Za-z_][A-Za-z0-9_-]{0,127})(['"]?)(\s+)("[^"\n]*"|'[^'\n]*')""")
 
     /** `Authorization: <anything to end of line / comma / semicolon>`. */
     private val AUTHORIZATION_REGEX = Regex("""(?i)(authorization\s*:\s*)[^\n,;]+""")
@@ -159,5 +166,9 @@ object ReportRedactor {
             out
         } catch (_: Exception) {
             text
+        } catch (_: OutOfMemoryError) {
+            // Never hand back the unredacted text on OOM: the
+            // caller queues what redact returns.
+            REDACTED
         }
 }

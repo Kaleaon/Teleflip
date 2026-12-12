@@ -19,6 +19,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AdbReporter {
     const val TAG = "TELEFLIP_REPORT"
@@ -505,6 +506,10 @@ object AdbReporter {
             reportQueue?.remove(setOf(id)) ?: true
         } catch (_: Exception) {
             false
+        } catch (_: OutOfMemoryError) {
+            // An Error, not an Exception: uncaught, it killed
+            // the app from the reporter thread (Dec 12, 2026).
+            false
         }
 
     /**
@@ -518,6 +523,10 @@ object AdbReporter {
             reportQueue?.pending() ?: emptyList()
         } catch (_: Exception) {
             emptyList()
+        } catch (_: OutOfMemoryError) {
+            // An Error, not an Exception: uncaught, it killed
+            // the app from the reporter thread (Dec 12, 2026).
+            emptyList()
         }
 
     /**
@@ -530,6 +539,10 @@ object AdbReporter {
             reportQueue?.remove(ids) ?: true
         } catch (_: Exception) {
             false
+        } catch (_: OutOfMemoryError) {
+            // An Error, not an Exception: uncaught, it killed
+            // the app from the reporter thread (Dec 12, 2026).
+            false
         }
 
     /** Drops every queued report. Never throws. */
@@ -538,6 +551,10 @@ object AdbReporter {
         try {
             reportQueue?.clear() ?: true
         } catch (_: Exception) {
+            false
+        } catch (_: OutOfMemoryError) {
+            // An Error, not an Exception: uncaught, it killed
+            // the app from the reporter thread (Dec 12, 2026).
             false
         }
 
@@ -557,6 +574,19 @@ object AdbReporter {
     internal var afterCaptureFlush: () -> Unit = { flushQueuedReports() }
 
     /**
+     * True while a flush is posted to [workerExecutor] but not yet
+     * started. Flush triggers (launch, after-capture, reconnect)
+     * coalesce: at most one flush waits behind the running one,
+     * so a reconnect flap cannot queue a line of flushes that
+     * each re-read the whole queue on a saturated heap — on
+     * Dec 12, 2026 two queued flushes OOM'd back to back, the
+     * second on the executor's replacement thread. Cleared when
+     * [flushQueuedReportsNow] starts, so a trigger during a
+     * running flush still posts one follow-up.
+     */
+    private val flushQueued = AtomicBoolean(false)
+
+    /**
      * Flushes queued bug reports to the auto-send endpoint (§6) on
      * the [workerExecutor] background thread — never on the UI
      * thread, and never from the dying thread on the crash path
@@ -567,7 +597,14 @@ object AdbReporter {
      */
     @JvmStatic
     fun flushQueuedReports() {
-        workerExecutor.execute { flushQueuedReportsNow() }
+        if (!flushQueued.compareAndSet(false, true)) return
+        try {
+            workerExecutor.execute { flushQueuedReportsNow() }
+        } catch (_: Exception) {
+            flushQueued.set(false)
+        } catch (_: OutOfMemoryError) {
+            flushQueued.set(false)
+        }
     }
 
     /**
@@ -582,14 +619,19 @@ object AdbReporter {
         endpoint: String = ReportHttpSender.DEFAULT_ENDPOINT,
         send: (BugReport, String, String) -> SendResult = { report, key, ep -> ReportHttpSender.send(report, key, ep) },
     ) {
+        flushQueued.set(false)
         try {
+            // One queue read per flush, shared by the breadcrumb
+            // and the walk: the old shape read (and decoded) the
+            // whole queue twice per attempt.
+            val queued = pendingReports()
             // Crash-report port (P-04, spec §5.3): the flush
             // attempt itself is a breadcrumb, and the outcome
             // lines (422 / oversized drop) trail alongside the
             // ReportFlush log lines.
-            recordBreadcrumb("flush", "attempt (${pendingReports().size} queued)")
+            recordBreadcrumb("flush", "attempt (${queued.size} queued)")
             ReportFlusher.flush(
-                pending = { pendingReports() },
+                pending = { queued },
                 drop = { id -> dropReport(id) },
                 appKey = appKey,
                 endpoint = endpoint,
@@ -601,6 +643,11 @@ object AdbReporter {
             )
         } catch (_: Exception) {
             Log.e(TAG, "Failed to flush queued bug reports")
+        } catch (_: OutOfMemoryError) {
+            // Heap saturated: drop this attempt quietly. The
+            // reports stay queued for the next trigger; the
+            // reporter must never be what kills the app.
+            Log.e(TAG, "Flush skipped: out of memory")
         }
     }
 

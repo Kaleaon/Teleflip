@@ -155,4 +155,18 @@ class ReportRedactorTest {
         val clean = "Proxy benchmark: #2 (SOCKS5) = 123ms at 12:30 ratio 16:9"
         assertEquals(clean, ReportRedactor.redact(clean))
     }
+
+    @Test
+    fun testLongUnbrokenTokenDoesNotHangOrLeak() {
+        // Heap slice 4 (Dec 12, 2026): the unbounded key pattern
+        // backtracked quadratically on a long separator-free
+        // token. This returns promptly now, the token passes
+        // through, and a real assignment after it still redacts.
+        val token = "x".repeat(40_000)
+        assertEquals(token, ReportRedactor.redact(token))
+        assertEquals(
+            "$token api_key=***",
+            ReportRedactor.redact("$token api_key=sekrit123"),
+        )
+    }
 }

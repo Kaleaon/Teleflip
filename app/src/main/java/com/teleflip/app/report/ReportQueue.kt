@@ -35,7 +35,14 @@ import java.io.File
  * so a crash loop costs one queue slot per distinct crash.
  *
  * Every method never throws: this code runs on the crash path, and
- * a queue failure must never become a second crash. A failed
+ * a queue failure must never become a second crash — including
+ * [OutOfMemoryError], which is an [Error], not an [Exception]:
+ * on Dec 12, 2026 the reporter itself OOM'd in [pending] on a
+ * heap-saturated phone and the uncaught error killed the app.
+ * Every entry point therefore catches OOM explicitly and fails
+ * soft (false / empty), and [pending] streams the file line by
+ * line instead of materialising every raw line next to every
+ * decoded report. A failed
  * [enqueue] returns false and the report is lost — the log file
  * (`teleflip_reports.log`) still holds the same crash line.
  */
@@ -89,6 +96,8 @@ class ReportQueue(
             }
         } catch (_: Exception) {
             false
+        } catch (_: OutOfMemoryError) {
+            false
         }
 
     /**
@@ -122,13 +131,29 @@ class ReportQueue(
         return false
     }
 
-    /** All queued reports, oldest first. Corrupt lines are skipped. */
+    /**
+     * All queued reports, oldest first, at most [MAX_REPORTS] —
+     * the cap [enforceCaps] maintains, re-applied here so a queue
+     * file that somehow grew past it cannot make the reporter
+     * allocate without bound. Corrupt lines are skipped. The
+     * file is streamed line by line: only one raw line is alive
+     * next to the decoded reports, never the whole file at once.
+     */
     fun pending(): List<BugReport> {
         return try {
             val file = queueFile()
             if (!file.exists()) return emptyList()
-            file.readLines(Charsets.UTF_8).mapNotNull { BugReportJson.decode(it) }
+            val reports = mutableListOf<BugReport>()
+            file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    if (reports.size >= MAX_REPORTS) break
+                    BugReportJson.decode(line)?.let { reports.add(it) }
+                }
+            }
+            reports
         } catch (_: Exception) {
+            emptyList()
+        } catch (_: OutOfMemoryError) {
             emptyList()
         }
     }
@@ -143,6 +168,8 @@ class ReportQueue(
             pending().map { BugReportEmail.mailtoUri(it) }
         } catch (_: Exception) {
             emptyList()
+        } catch (_: OutOfMemoryError) {
+            emptyList()
         }
 
     /**
@@ -155,13 +182,18 @@ class ReportQueue(
             val file = queueFile()
             if (!file.exists()) return true
             val kept =
-                file.readLines(Charsets.UTF_8).filter { line ->
-                    val decoded = BugReportJson.decode(line)
-                    decoded == null || decoded.id !in ids
+                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines
+                        .filter { line ->
+                            val decoded = BugReportJson.decode(line)
+                            decoded == null || decoded.id !in ids
+                        }.toList()
                 }
             writeLines(file, kept)
             true
         } catch (_: Exception) {
+            false
+        } catch (_: OutOfMemoryError) {
             false
         }
     }
@@ -174,19 +206,33 @@ class ReportQueue(
             true
         } catch (_: Exception) {
             false
+        } catch (_: OutOfMemoryError) {
+            false
         }
 
     private fun enforceCaps() {
         try {
             val file = queueFile()
             if (!file.exists()) return
-            var lines = file.readLines(Charsets.UTF_8)
-            while ((lines.size > MAX_REPORTS || file.length() > MAX_QUEUE_BYTES) && lines.isNotEmpty()) {
-                lines = lines.drop(1)
-                writeLines(file, lines)
+            // One pass, one rewrite: the old loop dropped one
+            // line and rewrote the whole file per excess report,
+            // multiplying allocation and I/O on the crash path
+            // exactly when the heap is saturated.
+            val lines = file.readLines(Charsets.UTF_8)
+            var bytes = file.length()
+            var drop = 0
+            while (
+                drop < lines.size &&
+                (lines.size - drop > MAX_REPORTS || bytes > MAX_QUEUE_BYTES)
+            ) {
+                bytes -= lines[drop].toByteArray(Charsets.UTF_8).size + 1L
+                drop++
             }
+            if (drop > 0) writeLines(file, lines.drop(drop))
         } catch (_: Exception) {
             // Caps are best-effort; a failed trim never fails enqueue.
+        } catch (_: OutOfMemoryError) {
+            // Same: never let cap enforcement kill the app.
         }
     }
 
