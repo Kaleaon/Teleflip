@@ -135,6 +135,7 @@ import com.teleflip.app.ui.LoginCountryPhoneFlow
 import com.teleflip.app.ui.LoginCountryPhoneViews
 import com.teleflip.app.ui.LoginFocusHost
 import com.teleflip.app.ui.LoginFocusSoftkeys
+import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.McpTestDialog
@@ -1169,6 +1170,18 @@ class MainActivity : AppCompatActivity() {
                     etLoginInput = { etLoginInput },
                     loginInputEngine = { loginInputEngine },
                 ),
+        )
+    }
+
+    // CODE-01 slice 37: login connection/progress status
+    // (retry button, status-line ownership guard, submit
+    // progress), extracted into ui/LoginStatusFlow.
+    private val loginStatusFlow by lazy {
+        LoginStatusFlow(
+            activity = this,
+            telegramManager = telegramManager,
+            loginFocusSoftkeys = loginFocusSoftkeys,
+            waitCodeFlow = waitCodeFlow,
         )
     }
 
@@ -4775,86 +4788,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLoginConnectionState(status: String) {
-        val btnRetry = findViewById<Button>(R.id.btn_retry_connection) ?: return
-        val tvStatus = findViewById<TextView>(R.id.tv_login_status) ?: return
-        val retryHadFocus = btnRetry.hasFocus()
-
-        if (status == "Init error") {
-            btnRetry.visibility = View.VISIBLE
-            btnRetry.setOnClickListener { telegramManager.retryConnection() }
-            if (!loginStatusOwnedByAuthState()) {
-                val err = authStateErrorMessage(telegramManager.authState.value)
-                tvStatus.text = err?.let { "⚠️ Error: $it" } ?: "⚠️ Connection Init Error. Native client failed to start."
-                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-            }
-        } else {
-            btnRetry.visibility = View.GONE
-        }
-        updateLoginFocusChain()
-        if (retryHadFocus && btnRetry.visibility != View.VISIBLE) {
-            collectLoginFocusControls().firstOrNull { isLoginControlVisible(it) }?.requestFocus()
-        }
+        loginStatusFlow.updateLoginConnectionState(status)
     }
 
-    // The async connection/failover collectors must not clobber
-    // the login status line once the auth state owns it (code
-    // delivery info, registration prompt, password hint): a late
-    // "Init error" or proxy-failover message landing after the
-    // WaitCode render erased "Code sent via Telegram (...)" —
-    // CI #928/#935 flake, real on-device too. The retry button
-    // and connection-status line still surface those failures.
-    private fun loginStatusOwnedByAuthState(): Boolean =
-        when (telegramManager.authState.value) {
-            is AuthState.WaitCode,
-            is AuthState.WaitRegistration,
-            is AuthState.WaitPassword,
-            is AuthState.WaitPasswordRecoveryCode,
-            is AuthState.WaitOtherDeviceConfirmation,
-            -> true
-            else -> false
-        }
-
-    private fun authStateErrorMessage(authState: AuthState): String? =
-        when (authState) {
-            is AuthState.WaitPhoneNumber -> authState.errorMessage
-            is AuthState.WaitOtherDeviceConfirmation -> authState.errorMessage
-            is AuthState.WaitCode -> authState.errorMessage
-            is AuthState.WaitPassword -> authState.errorMessage
-            is AuthState.WaitRegistration -> authState.errorMessage
-            is AuthState.Error -> authState.message
-            else -> null
-        }
+    private fun loginStatusOwnedByAuthState(): Boolean = loginStatusFlow.loginStatusOwnedByAuthState()
 
     private fun updateLoginProgressState(inProgress: Boolean) {
-        val btnSubmit = findViewById<Button>(R.id.btn_login_submit) ?: return
-        val progressLogin = findViewById<View>(R.id.progress_login) ?: return
-        val btnResendCode = findViewById<Button>(R.id.btn_resend_code)
-        val btnEditPhone = findViewById<Button>(R.id.btn_edit_phone)
-
-        if (inProgress) {
-            btnSubmit.isEnabled = false
-            btnSubmit.text = "Sending..."
-            btnResendCode?.isEnabled = false
-            btnEditPhone?.isEnabled = false
-            progressLogin.visibility = View.VISIBLE
-        } else {
-            btnSubmit.isEnabled = true
-            btnEditPhone?.isEnabled = true
-            progressLogin.visibility = View.GONE
-            val currentAuth = telegramManager.authState.value
-            if (currentAuth is AuthState.WaitCode && btnResendCode != null && currentAuth.nextDeliveryMethod != null) {
-                updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
-            }
-            val defaultText =
-                when (currentAuth) {
-                    is AuthState.WaitCode -> "Verify Code"
-                    is AuthState.WaitPassword -> "Submit Password"
-                    is AuthState.WaitRegistration -> "Register"
-                    is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
-                    else -> "Send Code"
-                }
-            btnSubmit.text = defaultText
-        }
+        loginStatusFlow.updateLoginProgressState(inProgress)
     }
 
     private fun setupLoginCountryPicker(
