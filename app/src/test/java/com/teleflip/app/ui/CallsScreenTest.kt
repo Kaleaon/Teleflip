@@ -11,6 +11,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.calls.CallAudioSession
+import com.teleflip.app.calls.CallTonePlayer
+import com.teleflip.app.calls.CallTransport
+import com.teleflip.app.calls.TransportState
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
@@ -46,6 +50,31 @@ class CallsScreenTest {
     private val sentFunctions = mutableListOf<TdApi.Function<*>>()
     private val sentHandlers = mutableListOf<Client.ResultHandler>()
 
+    private class NoOpTransport : CallTransport {
+        override fun protocol() = TdApi.CallProtocol(true, true, 92, 220, arrayOf("supported"))
+
+        override fun start(
+            callId: Int,
+            isOutgoing: Boolean,
+            ready: TdApi.CallStateReady,
+            initiallyMuted: Boolean,
+            onSignaling: (ByteArray) -> Unit,
+            onState: (TransportState) -> Unit,
+        ) = Unit
+
+        override fun receiveSignaling(
+            callId: Int,
+            data: ByteArray,
+        ) = Unit
+
+        override fun setMuted(
+            callId: Int,
+            muted: Boolean,
+        ) = Unit
+
+        override fun stop(callId: Int) = Unit
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -72,11 +101,19 @@ class CallsScreenTest {
             }
         }
         PasscodeManager.disablePasscode(context)
+        TelegramManager.resetInstanceForTesting()
         ShadowLooper.idleMainLooper()
     }
 
     private fun launchMainActivity(intent: Intent = Intent(context, MainActivity::class.java)): MainActivity {
-        val tm = TelegramManager.getInstance(context)
+        val tm =
+            TelegramManager(
+                context,
+                transportFactory = { NoOpTransport() },
+                audioFactory = { mock(CallAudioSession::class.java) },
+                tonePlayerFactory = { mock(CallTonePlayer::class.java) },
+            )
+        TelegramManager.setInstanceForTesting(tm)
         tm.setTdClientForTesting(tdClient)
         tm.setAuthStateForTesting(AuthState.Ready)
         tm.setConnectionStateForTesting("Ready")
@@ -227,6 +264,8 @@ class CallsScreenTest {
         respondLatestCallSearch(
             arrayOf(callMessage(10L, 4242L, false, TdApi.CallDiscardReasonMissed(), 0)),
         )
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
 
         // Left softkey opens OptionsMenuDialog with Telegram Call, Cellular Dialer, Open Chat, View Profile
         activity.findViewById<TextView>(R.id.tv_softkey_left).performClick()
