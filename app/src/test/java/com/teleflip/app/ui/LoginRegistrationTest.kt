@@ -88,10 +88,10 @@ class LoginRegistrationTest {
         val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
 
         // Verify focus chain between first name, last name, and submit button
-        assertEquals(R.id.liv_register_last_name, livFirstName.editText.nextFocusDownId)
-        assertEquals(R.id.liv_register_first_name, livLastName.editText.nextFocusUpId)
+        assertEquals(livLastName.editText.id, livFirstName.editText.nextFocusDownId)
+        assertEquals(livFirstName.editText.id, livLastName.editText.nextFocusUpId)
         assertEquals(R.id.btn_login_submit, livLastName.editText.nextFocusDownId)
-        assertEquals(R.id.liv_register_last_name, btnSubmit.nextFocusUpId)
+        assertEquals(livLastName.editText.id, btnSubmit.nextFocusUpId)
 
         // Type via physical keypad in first name field (KEYCODE_2 -> 'A' in CAP_FIRST mode)
         livFirstName.editText.requestFocus()
