@@ -37,10 +37,48 @@ data class ForumTopicModel(
     val isHidden: Boolean = false,
 )
 
+data class ChatFolderPosition(
+    val order: Long = 0L,
+    val isPinned: Boolean = false,
+)
+
+data class ChatFolderRules(
+    val includeContacts: Boolean = false,
+    val includeNonContacts: Boolean = false,
+    val includeGroups: Boolean = false,
+    val includeChannels: Boolean = false,
+    val includeBots: Boolean = false,
+    val excludeMuted: Boolean = false,
+    val excludeRead: Boolean = false,
+    val excludeArchived: Boolean = false,
+) {
+    fun hasAnyCategoryInclusion(): Boolean = includeContacts || includeNonContacts || includeGroups || includeChannels || includeBots
+
+    fun matches(chat: ChatModel): Boolean {
+        val excluded =
+            (excludeArchived && chat.isArchived) ||
+                (excludeMuted && chat.isMuted) ||
+                (excludeRead && chat.unreadCount <= 0 && !chat.isMarkedUnread)
+        if (excluded) return false
+        return when (chat.chatType) {
+            ChatType.DIRECT -> includeContacts || includeNonContacts
+            ChatType.GROUP -> includeGroups
+            ChatType.CHANNEL -> includeChannels
+            ChatType.BOT -> includeBots
+        }
+    }
+}
+
 data class ChatFolderModel(
     val id: Int,
     val title: String,
     val includedChatIds: Set<Long> = emptySet(),
+    val excludedChatIds: Set<Long> = emptySet(),
+    val pinnedChatIds: List<Long> = emptyList(),
+    val rules: ChatFolderRules = ChatFolderRules(),
+    val colorId: Int = -1,
+    val iconName: String = "",
+    val isShareable: Boolean = false,
 )
 
 data class ChatModel(
@@ -61,6 +99,7 @@ data class ChatModel(
     val pinnedMessageIds: List<Long> = emptyList(),
     val isArchived: Boolean = false,
     val folderName: String = "",
+    val folderPositions: Map<Int, ChatFolderPosition> = emptyMap(),
     val isSecretChat: Boolean = false,
     val secretChatId: Int = 0,
     val selfDestructTimerSec: Int = 0,

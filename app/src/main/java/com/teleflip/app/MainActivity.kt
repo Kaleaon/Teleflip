@@ -1317,6 +1317,7 @@ class MainActivity : AppCompatActivity() {
     private var currentChatTypeFilter: ChatType? = null
     private var isArchivedTabSelected: Boolean = false
     private var isFoldersTabSelected: Boolean = false
+    private var activeFolderId: Int? = null
     private var activeFolderFilter: String? = null
     private var chatListAdapter: ChatListAdapter? = null
     private var rvChats: RecyclerView? = null
@@ -1442,6 +1443,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
+                R.id.btn_chat_folders to "Open",
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
                 R.id.btn_two_step to "Open",
@@ -1931,6 +1933,27 @@ class MainActivity : AppCompatActivity() {
                     if (view != null) {
                         renderChatFolderTabs(view, folders)
                     }
+                    if (isFoldersTabSelected && activeFolderId != null) {
+                        val activeFolder = folders.find { it.id == activeFolderId }
+                        if (activeFolder != null) {
+                            activeFolderFilter = activeFolder.title
+                            applyChatFilterAndDebounce(null, foldersMode = true)
+                        } else {
+                            activeFolderId = null
+                            activeFolderFilter = null
+                            applyChatFilterAndDebounce(null)
+                        }
+                    } else if (isFoldersTabSelected) {
+                        applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            telegramManager.folderChatIds.collectLatest {
+                if (currentScreen == Screen.CHAT_LIST && isFoldersTabSelected) {
+                    applyChatFilterAndDebounce(null, foldersMode = true)
                 }
             }
         }
@@ -2271,7 +2294,7 @@ class MainActivity : AppCompatActivity() {
                         val totalItemCount = lm.itemCount
                         val firstVisibleItem = lm.findFirstVisibleItemPosition()
                         if ((visibleItemCount + firstVisibleItem) >= totalItemCount - 2 && totalItemCount >= 10) {
-                            telegramManager.loadMoreChats()
+                            loadMoreChatsForActiveTab()
                         }
                     }
                 }
@@ -2318,24 +2341,48 @@ class MainActivity : AppCompatActivity() {
         return focused.tag == "dynamic_folder_tab"
     }
 
+    private fun loadMoreChatsForActiveTab() {
+        val folderId = activeFolderId
+        if (isFoldersTabSelected && folderId != null) {
+            val nextLimit = ((chatListAdapter?.itemCount ?: 0) + 50).coerceAtLeast(100)
+            telegramManager.loadFolderChats(folderId, nextLimit)
+        } else {
+            telegramManager.loadMoreChats()
+        }
+    }
+
     private fun filterChatsForCurrentTab(allChats: List<ChatModel>): List<ChatModel> {
         val visibleChats = allChats.filterNot { pendingUndoController.isChatHidden(it.id) }
         return when {
             isArchivedTabSelected -> visibleChats.filter { it.isArchived }
             isFoldersTabSelected -> {
-                val targetFolder = activeFolderFilter
-                if (!targetFolder.isNullOrBlank()) {
-                    val folderModel = telegramManager.chatFolders.value.find { it.title.equals(targetFolder, ignoreCase = true) }
-                    if (folderModel != null && folderModel.includedChatIds.isNotEmpty()) {
-                        visibleChats.filter {
-                            !it.isArchived &&
-                                (folderModel.includedChatIds.contains(it.id) || it.folderName.equals(targetFolder, ignoreCase = true))
+                val folders = telegramManager.chatFolders.value
+                val folderChatIdsMap = telegramManager.folderChatIds.value
+                val folderModel =
+                    activeFolderId?.let { id -> folders.find { it.id == id } }
+                        ?: activeFolderFilter?.takeIf { it.isNotBlank() }?.let { title ->
+                            folders.find { it.title.equals(title, ignoreCase = true) }
                         }
-                    } else {
-                        visibleChats.filter { !it.isArchived && it.folderName.equals(targetFolder, ignoreCase = true) }
-                    }
-                } else {
-                    visibleChats.filter { !it.isArchived && it.folderName.isNotBlank() }
+                when {
+                    folderModel != null ->
+                        com.teleflip.app.model.ChatFolderPolicy.filterAndSortForFolder(
+                            allChats = visibleChats,
+                            folder = folderModel,
+                            serverFolderChatIds = folderChatIdsMap[folderModel.id].orEmpty(),
+                        )
+                    !activeFolderFilter.isNullOrBlank() ->
+                        visibleChats.filter { !it.isArchived && it.folderName.equals(activeFolderFilter, ignoreCase = true) }
+                    else ->
+                        visibleChats.filter { chat ->
+                            chat.folderName.isNotBlank() ||
+                                folders.any { folder ->
+                                    com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
+                                        chat = chat,
+                                        folder = folder,
+                                        serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
+                                    )
+                                }
+                        }
                 }
             }
             currentChatTypeFilter != null -> visibleChats.filter { !it.isArchived && it.chatType == currentChatTypeFilter }
@@ -2479,9 +2526,14 @@ class MainActivity : AppCompatActivity() {
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
+                    isSelected =
+                        isFoldersTabSelected &&
+                        (activeFolderId == folder.id || activeFolderFilter.equals(folder.title, ignoreCase = true))
 
                     setOnClickListener {
+                        activeFolderId = folder.id
                         activeFolderFilter = folder.title
+                        telegramManager.loadFolderChats(folder.id)
                         applyChatFilterAndDebounce(null, foldersMode = true)
                     }
 
@@ -2535,27 +2587,33 @@ class MainActivity : AppCompatActivity() {
         val tabArchived = rootView.findViewById<TextView>(R.id.tab_archived)
 
         tabAll?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(null)
         }
         tabDirect?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.DIRECT)
         }
         tabGroups?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.GROUP)
         }
         tabChannels?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.CHANNEL)
         }
         tabBots?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(ChatType.BOT)
         }
         tabFolders?.setOnClickListener { showFolderFilterMenu() }
         tabArchived?.setOnClickListener {
+            activeFolderId = null
             activeFolderFilter = null
             applyChatFilterAndDebounce(null, archivedMode = true)
         }
@@ -2571,49 +2629,101 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFolderFilterMenu() {
-        val presetFolders = listOf("Work", "Personal", "Family", "News")
-        val dynamicFolders = telegramManager.chatFolders.value.map { it.title }
-        val allFolderNames = (dynamicFolders + presetFolders).distinct()
-
+        val openerView = savedFocusView ?: currentFocus
+        val syncedFolders = telegramManager.chatFolders.value
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "📁 All Folder Chats") {
+                activeFolderId = null
                 activeFolderFilter = null
                 applyChatFilterAndDebounce(null, foldersMode = true)
             },
         )
-        allFolderNames.forEach { folderName ->
+        syncedFolders.forEach { folder ->
+            val selectedPrefix = if (isFoldersTabSelected && activeFolderId == folder.id) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "📁 Folder: $folderName") {
-                    activeFolderFilter = folderName
+                MenuOption(options.size + 1, "$selectedPrefix📁 ${folder.title}") {
+                    activeFolderId = folder.id
+                    activeFolderFilter = folder.title
+                    telegramManager.loadFolderChats(folder.id)
                     applyChatFilterAndDebounce(null, foldersMode = true)
                 },
             )
         }
-        OptionsMenuDialog(this, "Select Chat Folder", options).show()
+        options.add(
+            MenuOption(options.size + 1, "➕ Create New Folder...") {
+                showChatFoldersManagerDialog(startInCreateMode = true, openerView = openerView)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+                showChatFoldersManagerDialog(openerView = openerView)
+            },
+        )
+        OptionsMenuDialog(this, "Chat Folders", options).show()
     }
 
     private fun showAssignChatFolderMenu(chat: ChatModel) {
-        val folders = listOf("Work", "Personal", "Family", "News", "VIP")
+        val openerView = savedFocusView ?: currentFocus
+        val syncedFolders = telegramManager.chatFolders.value
+        val folderChatIdsMap = telegramManager.folderChatIds.value
         val options = mutableListOf<MenuOption>()
-        folders.forEachIndexed { idx, name ->
-            val prefix = if (chat.folderName.equals(name, ignoreCase = true)) "✓ " else ""
+        syncedFolders.forEach { folder ->
+            val isMember =
+                com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
+                    chat = chat,
+                    folder = folder,
+                    serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
+                )
+            val prefix = if (isMember) "✓ " else ""
             options.add(
-                MenuOption(idx + 1, "$prefix📁 Move to $name") {
-                    telegramManager.assignChatToFolder(chat.id, name)
-                    showToast("Moved ${chat.title} to folder '$name'")
+                MenuOption(options.size + 1, "$prefix📁 ${folder.title}") {
+                    val include = !isMember
+                    telegramManager.toggleChatInFolder(chat.id, folder.id, include = include) { ok, err ->
+                        if (ok) {
+                            val verb = if (include) "Added to" else "Removed from"
+                            showToast("$verb '${folder.title}'")
+                        } else {
+                            showToast(err ?: "Could not update folder", isError = true)
+                        }
+                    }
                 },
             )
         }
-        if (chat.folderName.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "✕ Remove from '${chat.folderName}'") {
-                    telegramManager.assignChatToFolder(chat.id, "")
-                    showToast("Removed ${chat.title} from folder")
-                },
-            )
+        options.add(
+            MenuOption(options.size + 1, "➕ Create New Folder...") {
+                showChatFoldersManagerDialog(
+                    startInCreateMode = true,
+                    initialIncludedChatId = chat.id,
+                    openerView = openerView,
+                )
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+                showChatFoldersManagerDialog(openerView = openerView)
+            },
+        )
+        OptionsMenuDialog(this, "Folders for ${chat.title}", options).show()
+    }
+
+    private fun showChatFoldersManagerDialog(
+        startInCreateMode: Boolean = false,
+        initialIncludedChatId: Long? = null,
+        openerView: View? = null,
+        onChanged: (() -> Unit)? = null,
+    ) {
+        if (openerView != null && activeDialogCount == 0 && savedFocusView == null) {
+            savedFocusView = openerView
         }
-        OptionsMenuDialog(this, "Chat Folder for ${chat.title}", options).show()
+        com.teleflip.app.ui.ChatFoldersDialog(
+            context = this,
+            telegramManager = telegramManager,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            startInCreateMode = startInCreateMode,
+            initialIncludedChatId = initialIncludedChatId,
+            onFoldersChanged = onChanged,
+        ).show()
     }
 
     private fun showToast(
@@ -2797,6 +2907,12 @@ class MainActivity : AppCompatActivity() {
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 showSettingsScreen()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📁 Chat Folders") {
+                val openerView = savedFocusView ?: currentFocus
+                showChatFoldersManagerDialog(openerView = openerView)
             },
         )
         options.add(
@@ -7963,6 +8079,7 @@ class MainActivity : AppCompatActivity() {
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
+        val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
@@ -8057,6 +8174,17 @@ class MainActivity : AppCompatActivity() {
                     ),
             )
         btnAccounts?.setOnClickListener { accountSwitchDialogs.showAccountsDialog() }
+
+        fun updateChatFoldersLabel() {
+            val count = telegramManager.chatFolders.value.size
+            btnChatFolders?.text = if (count > 0) "📁 Chat Folders ($count)" else "📁 Chat Folders"
+        }
+        updateChatFoldersLabel()
+        btnChatFolders?.setOnClickListener {
+            showChatFoldersManagerDialog {
+                updateChatFoldersLabel()
+            }
+        }
         btnActiveSessions?.setOnClickListener { showActiveSessionsMenu() }
         btnBlockedUsers?.setOnClickListener { chatMuteBlockedUsersDialogs.showBlockedUsersDialog() }
 
@@ -8376,6 +8504,7 @@ class MainActivity : AppCompatActivity() {
                 btnProfilePhoto,
                 btnChangePhone,
                 btnAccounts,
+                btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
                 btnTwoStep,
@@ -9637,12 +9766,12 @@ class MainActivity : AppCompatActivity() {
                         val pos = vh.adapterPosition
                         if (pos in 0 until (total - 1)) {
                             if (pos + 1 >= total - 4 && total >= 10) {
-                                telegramManager.loadMoreChats()
+                                loadMoreChatsForActiveTab()
                             }
                             focusChatAt(pos + 1)
                             return true
                         } else if (pos >= total - 1) {
-                            telegramManager.loadMoreChats()
+                            loadMoreChatsForActiveTab()
                             vh.itemView.requestFocus()
                             return true
                         }

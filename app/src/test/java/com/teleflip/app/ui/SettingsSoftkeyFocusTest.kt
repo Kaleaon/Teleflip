@@ -70,6 +70,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_profile_photo,
                 R.id.btn_change_phone,
                 R.id.btn_accounts,
+                R.id.btn_chat_folders,
                 R.id.btn_star_subscriptions,
                 R.id.btn_telegram_privacy,
                 R.id.btn_two_step,
