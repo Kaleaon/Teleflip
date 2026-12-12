@@ -92,6 +92,11 @@ import com.teleflip.app.ui.ChatListMenuHolders
 import com.teleflip.app.ui.ChatListNavHost
 import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.ChatListOptionsHosts
+import com.teleflip.app.ui.ChatListRenderFlow
+import com.teleflip.app.ui.ChatListRenderHost
+import com.teleflip.app.ui.ChatListRenderState
+import com.teleflip.app.ui.ChatListRenderTabs
+import com.teleflip.app.ui.ChatListRenderViews
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ContactsProfileDialogs
@@ -507,6 +512,100 @@ class MainActivity : AppCompatActivity() {
             rvChats = { rvChats },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
+        )
+    }
+
+    // CODE-01 slice 48: chat-list screen render, extracted into
+    // ui/ChatListRenderFlow (providers force nothing early; the
+    // render stub keeps call sites unchanged).
+    private val chatListRenderFlow by lazy {
+        ChatListRenderFlow(
+            activity = this,
+            telegramManager = { telegramManager },
+            state =
+                ChatListRenderState(
+                    currentScreen = { currentScreen },
+                    setCurrentScreen = { currentScreen = it },
+                    activeChat = { activeChat },
+                    setActiveChat = { activeChat = it },
+                    activeEditMessage = { activeEditMessage },
+                    setActiveEditMessage = { activeEditMessage = it },
+                    setActiveReplyMessage = { activeReplyMessage = it },
+                    focusedChatId = { focusedChatId },
+                    setFocusedChatId = { focusedChatId = it },
+                ),
+            views =
+                ChatListRenderViews(
+                    mainContainer = { mainContainer },
+                    rvChats = { rvChats },
+                    setRvChats = { rvChats = it },
+                    chatListAdapter = { chatListAdapter },
+                    setChatListAdapter = { chatListAdapter = it },
+                    etComposeInput = { etComposeInput },
+                    setTvConvSubtitle = { tvConvSubtitle = it },
+                    draftSyncJob = { draftSyncJob },
+                    setDraftSyncJob = { draftSyncJob = it },
+                ),
+            host =
+                object : ChatListRenderHost {
+                    override fun commitActiveInputEngines() {
+                        this@MainActivity.commitActiveInputEngines()
+                    }
+
+                    override fun cancelStatusUpdates() {
+                        conversationPresenceReadFlow.cancelStatusUpdates()
+                    }
+
+                    override fun cancelActiveVoiceOperations() {
+                        this@MainActivity.cancelActiveVoiceOperations(targetChat = null)
+                    }
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun handleChatAccessibilityAction(
+                        actionId: Int,
+                        chat: ChatModel,
+                    ): Boolean = this@MainActivity.handleChatAccessibilityAction(actionId, chat)
+
+                    override fun loadMoreChatsForActiveTab() {
+                        this@MainActivity.loadMoreChatsForActiveTab()
+                    }
+
+                    override fun focusChatAt(position: Int) {
+                        this@MainActivity.focusChatAt(position)
+                    }
+
+                    override fun updateActiveCallOverlay() {
+                        this@MainActivity.updateActiveCallOverlay()
+                    }
+                },
+            tabs =
+                object : ChatListRenderTabs {
+                    override fun setupTabs(rootView: View) {
+                        this@MainActivity.setupTabs(rootView)
+                    }
+
+                    override fun renderChatFolderTabs(rootView: View) {
+                        this@MainActivity.renderChatFolderTabs(
+                            rootView,
+                            telegramManager.chatFolders.value,
+                        )
+                    }
+
+                    override fun applyChatListSoftkeys() {
+                        this@MainActivity.applyChatListSoftkeys()
+                    }
+
+                    override fun applyChatFilterAndDebounce() {
+                        this@MainActivity.applyChatFilterAndDebounce(
+                            currentChatTypeFilter,
+                            archivedMode = isArchivedTabSelected,
+                            foldersMode = isFoldersTabSelected,
+                        )
+                    }
+                },
         )
     }
 
@@ -2958,93 +3057,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // CODE-01 slice 48: chat-list render lives in
+    // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
-        commitActiveInputEngines()
-        draftSyncJob?.cancel()
-        draftSyncJob = null
+        chatListRenderFlow.renderChatListScreen()
         inlineBotDrawerController.unbind()
-        conversationPresenceReadFlow.cancelStatusUpdates()
-        tvConvSubtitle = null
-        if (currentScreen == Screen.CONVERSATION && activeEditMessage == null) {
-            activeChat?.let { chat ->
-                val currentDraft = etComposeInput?.text?.toString()?.trim().orEmpty()
-                telegramManager.saveChatDraft(chat.id, currentDraft)
-            }
-        }
-        activeReplyMessage = null
-        activeEditMessage = null
-        currentScreen = Screen.CHAT_LIST
-        activeChat?.let { telegramManager.closeChat(it.id) }
-        activeChat = null
-        cancelActiveVoiceOperations(targetChat = null)
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_chat_list, mainContainer, true)
-        findViewById<TextView>(R.id.tv_connection_status)?.text = telegramManager.connectionState.value
-
-        rvChats = view.findViewById(R.id.rv_chats)
-        rvChats?.layoutManager = LinearLayoutManager(this)
-        rvChats?.itemAnimator = null
-        chatListAdapter =
-            ChatListAdapter(
-                onChatFocused = { chat ->
-                    focusedChatId = chat.id
-                },
-                onChatSelected = { chat ->
-                    focusedChatId = chat.id
-                    openConversation(chat)
-                },
-                onChatAction = { actionId, chat ->
-                    handleChatAccessibilityAction(actionId, chat)
-                },
-            )
-        rvChats?.adapter = chatListAdapter
-
-        // Lazy loading / pagination on scroll
-        rvChats?.addOnScrollListener(
-            object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(
-                    recyclerView: RecyclerView,
-                    dx: Int,
-                    dy: Int,
-                ) {
-                    if (dy > 0) {
-                        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                        val visibleItemCount = lm.childCount
-                        val totalItemCount = lm.itemCount
-                        val firstVisibleItem = lm.findFirstVisibleItemPosition()
-                        if ((visibleItemCount + firstVisibleItem) >= totalItemCount - 2 && totalItemCount >= 10) {
-                            loadMoreChatsForActiveTab()
-                        }
-                    }
-                }
-            },
-        )
-
-        setupTabs(view)
-        renderChatFolderTabs(view, telegramManager.chatFolders.value)
-
-        applyChatListSoftkeys()
-
-        applyChatFilterAndDebounce(
-            currentChatTypeFilter,
-            archivedMode = isArchivedTabSelected,
-            foldersMode = isFoldersTabSelected,
-        )
-
-        rvChats?.post {
-            val count = chatListAdapter?.itemCount ?: 0
-            if (count > 0) {
-                val targetPos =
-                    focusedChatId?.let { id ->
-                        chatListAdapter?.getPositionForChatId(id)?.takeIf { it in 0 until count }
-                    } ?: 0
-                focusChatAt(targetPos)
-            } else {
-                view.findViewById<View>(R.id.tab_all)?.requestFocus()
-            }
-        }
-        updateActiveCallOverlay()
     }
 
     // CODE-01 slice 43: tab focus / paging / filtering live in
