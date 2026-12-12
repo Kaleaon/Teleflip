@@ -10723,10 +10723,9 @@ class TelegramManager(
         if (!isChatMuted(msg.chatId)) {
             val chatTitle = targetChat?.title ?: "Telegram"
             postMessageNotification(
-                chatId = msg.chatId,
+                msg = msg,
+                model = model,
                 chatTitle = chatTitle,
-                senderName = model.senderName,
-                messageText = model.text,
                 isSoundMuted = isChatSoundMuted(msg.chatId),
                 customSoundUri = getChatSoundUri(msg.chatId),
             )
@@ -10755,27 +10754,24 @@ class TelegramManager(
                 persistChatMuted(msg.chatId, isMuted)
                 if (!isMuted) {
                     postMessageNotification(
-                        chatId = msg.chatId,
+                        msg = msg,
+                        model = model,
                         chatTitle = obj.title.ifBlank { "Telegram" },
-                        senderName = model.senderName,
-                        messageText = model.text,
                     )
                 }
             } else if (!isChatMuted(msg.chatId)) {
                 postMessageNotification(
-                    chatId = msg.chatId,
+                    msg = msg,
+                    model = model,
                     chatTitle = obj.title.ifBlank { "Telegram" },
-                    senderName = model.senderName,
-                    messageText = model.text,
                 )
             }
         } else {
             if (!isChatMuted(msg.chatId)) {
                 postMessageNotification(
-                    chatId = msg.chatId,
+                    msg = msg,
+                    model = model,
                     chatTitle = "Telegram",
-                    senderName = model.senderName,
-                    messageText = model.text,
                 )
             }
         }
@@ -10787,22 +10783,33 @@ class TelegramManager(
      * async, and the chat may have opened mid-round-trip.
      */
     private fun postMessageNotification(
-        chatId: Long,
+        msg: TdApi.Message,
+        model: MessageModel,
         chatTitle: String,
-        senderName: String,
-        messageText: String,
         isSoundMuted: Boolean = false,
         customSoundUri: String? = null,
     ) {
-        if (chatId == openChatId) return
+        if (msg.chatId == openChatId) return
+        val senderKey =
+            when (val sender = msg.senderId) {
+                is TdApi.MessageSenderUser -> "user:${sender.userId}"
+                is TdApi.MessageSenderChat -> "chat:${sender.chatId}"
+                else -> "chat:${msg.chatId}"
+            }
+        val timestampMs = if (msg.date > 0) msg.date.toLong() * 1000L else System.currentTimeMillis()
         NotificationHelper.showIncomingMessageNotification(
             context = context,
-            chatId = chatId,
-            chatTitle = chatTitle,
-            senderName = senderName,
-            messageText = messageText,
-            isSoundMuted = isSoundMuted,
-            customSoundUri = customSoundUri,
+            notification =
+                com.teleflip.app.notifications.IncomingMessageNotification(
+                    chatId = msg.chatId,
+                    chatTitle = chatTitle,
+                    senderKey = senderKey,
+                    senderName = model.senderName,
+                    messageText = model.text,
+                    timestampMs = timestampMs,
+                    isSoundMuted = isSoundMuted,
+                    customSoundUri = customSoundUri,
+                ),
         )
     }
 
