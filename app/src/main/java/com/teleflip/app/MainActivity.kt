@@ -56,7 +56,6 @@ import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
-import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.ProfilePhotoPolicy
@@ -167,6 +166,9 @@ import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
 import com.teleflip.app.ui.RegistrationFlow
 import com.teleflip.app.ui.RegistrationViews
+import com.teleflip.app.ui.ReplyEditComposeFlow
+import com.teleflip.app.ui.ReplyEditComposeHost
+import com.teleflip.app.ui.ReplyEditComposeViews
 import com.teleflip.app.ui.ReportStatsDialogs
 import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
@@ -1290,6 +1292,60 @@ class MainActivity : AppCompatActivity() {
             requestVideoNotePermissions = {
                 ActivityCompat.requestPermissions(this, VideoNoteRecorder.requiredPermissions, REQ_VIDEO_NOTE_PERM)
             },
+        )
+    }
+
+    // CODE-01 slice 41: reply/edit + compose dispatch,
+    // extracted into ui/ReplyEditComposeFlow.
+    private val replyEditComposeFlow by lazy {
+        ReplyEditComposeFlow(
+            telegramManager = telegramManager,
+            notify = { msg, isError -> showToast(msg, isError) },
+            commitInputEngines = { commitActiveInputEngines() },
+            views =
+                object : ReplyEditComposeViews {
+                    override fun etComposeInput(): EditText? = this@MainActivity.etComposeInput
+
+                    override fun layoutReplyEditBar(): View? = this@MainActivity.layoutReplyEditBar
+
+                    override fun tvReplyEditPreview(): TextView? = this@MainActivity.tvReplyEditPreview
+
+                    override fun layoutSlowModeBanner(): View? = this@MainActivity.layoutSlowModeBanner
+                },
+            host =
+                object : ReplyEditComposeHost {
+                    override fun activeReplyMessage(): MessageModel? = this@MainActivity.activeReplyMessage
+
+                    override fun setActiveReplyMessage(msg: MessageModel?) {
+                        this@MainActivity.activeReplyMessage = msg
+                    }
+
+                    override fun activeEditMessage(): MessageModel? = this@MainActivity.activeEditMessage
+
+                    override fun setActiveEditMessage(msg: MessageModel?) {
+                        this@MainActivity.activeEditMessage = msg
+                    }
+
+                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+
+                    override fun updateComposeSoftkeys(chat: ChatModel) {
+                        this@MainActivity.updateComposeSoftkeys(chat)
+                    }
+
+                    override fun cancelDraftSync() {
+                        draftSyncJob?.cancel()
+                        draftSyncJob = null
+                    }
+
+                    override fun formatting(
+                        chatId: Long,
+                        text: String,
+                        replyToId: Long,
+                        accepted: () -> Unit,
+                    ) {
+                        featureMenus.formatting(chatId, text, replyToId, accepted)
+                    }
+                },
         )
     }
 
@@ -3624,53 +3680,23 @@ class MainActivity : AppCompatActivity() {
         etComposeInput?.requestFocus()
     }
 
+    // CODE-01 slice 41: reply/edit mode + compose dispatch
+    // live in ui/ReplyEditComposeFlow; these delegating stubs
+    // keep the call sites (and test reflection on the state
+    // fields, which stay here) unchanged.
     private fun startReplyToMessage(msg: MessageModel) {
-        activeReplyMessage = msg
-        activeEditMessage = null
-        layoutReplyEditBar?.visibility = View.VISIBLE
-        val snippet = msg.text.ifBlank { msg.mediaCaption }.take(35)
-        tvReplyEditPreview?.text = "↩ Reply to ${msg.senderName}: $snippet"
-        etComposeInput?.requestFocus()
-        activeChat?.let { updateComposeSoftkeys(it) }
+        replyEditComposeFlow.startReplyToMessage(msg)
     }
 
-    private fun isCaptionableMedia(msg: MessageModel?): Boolean {
-        if (msg == null) return false
-        return msg.mediaType == MediaType.PHOTO ||
-            msg.mediaType == MediaType.VIDEO ||
-            msg.mediaType == MediaType.DOCUMENT ||
-            msg.mediaType == MediaType.ANIMATION ||
-            msg.mediaType == MediaType.AUDIO
-    }
+    private fun isCaptionableMedia(msg: MessageModel?): Boolean = replyEditComposeFlow.isCaptionableMedia(msg)
 
     @androidx.annotation.VisibleForTesting
     internal fun startEditingMessage(msg: MessageModel) {
-        activeEditMessage = msg
-        activeReplyMessage = null
-        layoutReplyEditBar?.visibility = View.VISIBLE
-        if (isCaptionableMedia(msg)) {
-            tvReplyEditPreview?.text = "✏️ Editing Caption: ${msg.mediaCaption.take(35)}"
-            etComposeInput?.setText(msg.mediaCaption)
-            etComposeInput?.setSelection(msg.mediaCaption.length)
-        } else {
-            tvReplyEditPreview?.text = "✏️ Editing: ${msg.text.take(35)}"
-            etComposeInput?.setText(msg.text)
-            etComposeInput?.setSelection(msg.text.length)
-        }
-        etComposeInput?.requestFocus()
-        activeChat?.let { updateComposeSoftkeys(it) }
+        replyEditComposeFlow.startEditingMessage(msg)
     }
 
     private fun clearReplyOrEditMode() {
-        val wasEditing = activeEditMessage != null
-        activeReplyMessage = null
-        activeEditMessage = null
-        layoutReplyEditBar?.visibility = View.GONE
-        if (wasEditing) {
-            etComposeInput?.setText("")
-        }
-        etComposeInput?.requestFocus()
-        activeChat?.let { updateComposeSoftkeys(it) }
+        replyEditComposeFlow.clearReplyOrEditMode()
     }
 
     // CODE-01 slice 38: the pinned-message banner lives in
@@ -3692,20 +3718,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendFormattedDraft(chat: ChatModel) {
-        commitActiveInputEngines()
-        if (activeEditMessage != null) {
-            showToast("Finish editing before sending a formatted message", true)
-        } else {
-            val draft = etComposeInput?.text?.toString().orEmpty()
-            val reply = activeReplyMessage?.id ?: 0
-            featureMenus.formatting(chat.id, draft, reply) {
-                if (activeChat?.id == chat.id && etComposeInput?.text?.toString() == draft && (activeReplyMessage?.id ?: 0) == reply) {
-                    etComposeInput?.setText("")
-                    clearReplyOrEditMode()
-                    telegramManager.saveChatDraft(chat.id, "")
-                }
-            }
-        }
+        replyEditComposeFlow.sendFormattedDraft(chat)
     }
 
     private fun dispatchOutboundMessageWithOptions(
@@ -3715,72 +3728,13 @@ class MainActivity : AppCompatActivity() {
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
     ) {
-        commitActiveInputEngines()
-        draftSyncJob?.cancel()
-        draftSyncJob = null
-        val text = etComposeInput?.text?.toString()?.trim() ?: ""
-        val editing = activeEditMessage
-        val replying = activeReplyMessage
-        if (text.isEmpty() && (editing == null || !isCaptionableMedia(editing))) {
-            showToast("Please enter a message first")
-            etComposeInput?.requestFocus()
-            return
-        }
-        val remainingSlowModeSec = telegramManager.getSlowModeRemainingSeconds(chat.id)
-        if (remainingSlowModeSec > 0) {
-            val minutes = remainingSlowModeSec / 60
-            val secs = remainingSlowModeSec % 60
-            val formatted = String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
-            val warningText = "Slow mode is active. Wait $formatted to send next message."
-            showToast(warningText, isError = true)
-            layoutSlowModeBanner?.announceForAccessibility(warningText)
-            return
-        }
-        if (editing != null) {
-            if (isCaptionableMedia(editing)) {
-                telegramManager.editMessageCaption(chat.id, editing.id, text) {
-                    showToast("Caption edited")
-                }
-            } else {
-                telegramManager.editMessageText(chat.id, editing.id, text) {
-                    showToast("Message edited")
-                }
-            }
-            clearReplyOrEditMode()
-            etComposeInput?.setText("")
-        } else if (replying != null) {
-            telegramManager.sendMessage(
-                chatId = chat.id,
-                text = text,
-                replyToMessageId = replying.id,
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                disableLinkPreview = disableLinkPreview,
-                effectId = effectId,
-            )
-            clearReplyOrEditMode()
-            etComposeInput?.setText("")
-        } else {
-            telegramManager.sendMessage(
-                chatId = chat.id,
-                text = text,
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                disableLinkPreview = disableLinkPreview,
-                effectId = effectId,
-            )
-            etComposeInput?.setText("")
-        }
-
-        if (disableNotification && schedulingState != null) {
-            showToast("Message scheduled silently")
-        } else if (disableNotification) {
-            showToast("Sending message silently…")
-        } else if (schedulingState != null) {
-            showToast("Message scheduled")
-        } else if (effectId != 0L) {
-            showToast("Sending with message effect ✨")
-        }
+        replyEditComposeFlow.dispatchOutboundMessageWithOptions(
+            chat,
+            disableNotification,
+            schedulingState,
+            disableLinkPreview,
+            effectId,
+        )
     }
 
     /**
