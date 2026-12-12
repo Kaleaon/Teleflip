@@ -35,7 +35,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.browser.BrowserActivity
-import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
@@ -153,6 +152,12 @@ import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.OverlayFocusHost
+import com.teleflip.app.ui.OverlaySoftkeyHost
+import com.teleflip.app.ui.OverlaySoftkeySiblings
+import com.teleflip.app.ui.OverlaySoftkeyState
+import com.teleflip.app.ui.OverlaySoftkeySync
+import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
@@ -314,6 +319,103 @@ class MainActivity : AppCompatActivity() {
             this,
             { telegramManager },
             { chatId -> pendingUndoController.isChatHidden(chatId) },
+        )
+    }
+
+    // CODE-01 slice 44: active-call overlay + per-screen softkey/
+    // focus sync, extracted into ui/OverlaySoftkeySync (same
+    // lazy-holder pattern as above). State, views, and sibling
+    // holders arrive as providers so nothing is forced early.
+    private val overlaySoftkeySync by lazy {
+        OverlaySoftkeySync(
+            activity = this,
+            telegramManager = { telegramManager },
+            siblings =
+                OverlaySoftkeySiblings(
+                    softkeyManager = { softkeyManager },
+                    inCallScreen = { inCallScreen },
+                ),
+            voicePlayer = { voicePlayer },
+            state =
+                OverlaySoftkeyState(
+                    currentScreen = { currentScreen },
+                    activeDialogCount = { activeDialogCount },
+                    activeChat = { activeChat },
+                    settingsSoftkeyUpdater = { settingsSoftkeyUpdater },
+                    profileSoftkeyUpdater = { profileSoftkeyUpdater },
+                    focusedMessageId = { focusedMessageId },
+                    setFocusedMessageId = { focusedMessageId = it },
+                    pendingVoiceRecording = { pendingVoiceRecording },
+                    isVoiceRecording = { voiceRecorder.isRecording() },
+                ),
+            views =
+                OverlaySoftkeyViews(
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    messageAdapter = { messageAdapter },
+                    etComposeInput = { etComposeInput },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    mainContainer = { mainContainer },
+                    profileFocusControls = { profileFocusControls },
+                    settingsFocusControls = { settingsFocusControls },
+                ),
+            host =
+                object : OverlaySoftkeyHost {
+                    override fun showChatListOptionsMenu() {
+                        chatListOptionsDialogs.showChatListOptionsMenu()
+                    }
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun updateVoiceReviewSoftkeys(
+                        chat: ChatModel,
+                        isPlaying: Boolean,
+                    ) {
+                        voiceRecordingFlow.updateVoiceReviewSoftkeys(chat, isPlaying = isPlaying)
+                    }
+
+                    override fun updateSoftkeysForFocusedMessage(
+                        chat: ChatModel,
+                        msg: MessageModel,
+                    ) {
+                        this@MainActivity.updateSoftkeysForFocusedMessage(chat, msg)
+                    }
+
+                    override fun isConversationControlFocused(): Boolean = this@MainActivity.isConversationControlFocused()
+
+                    override fun updateComposeSoftkeys(chat: ChatModel) {
+                        this@MainActivity.updateComposeSoftkeys(chat)
+                    }
+                },
+            focusHost =
+                object : OverlayFocusHost {
+                    override fun focusSelectedTabView() {
+                        this@MainActivity.focusSelectedTabView()
+                    }
+
+                    override fun isTabViewFocused(): Boolean = this@MainActivity.isTabViewFocused()
+
+                    override fun focusChatAt(position: Int) {
+                        this@MainActivity.focusChatAt(position)
+                    }
+
+                    override fun isViewVisible(view: View?): Boolean = this@MainActivity.isViewVisible(view)
+
+                    override fun focusMessageAt(
+                        position: Int,
+                        fromDirection: Int,
+                    ) {
+                        this@MainActivity.focusMessageAt(position, fromDirection)
+                    }
+
+                    override fun focusConversationZoneBelowMessages(): Boolean = this@MainActivity.focusConversationZoneBelowMessages()
+
+                    override fun rebuildProfileFocusChain(allViews: List<View>) {
+                        this@MainActivity.rebuildProfileFocusChain(allViews)
+                    }
+                },
         )
     }
 
@@ -5050,209 +5152,33 @@ class MainActivity : AppCompatActivity() {
     private var profileSoftkeyUpdater: ((View?) -> Unit)? = null
     private var profileFocusControls: List<View> = emptyList()
 
-    private fun setupActiveCallOverlay() {
-        val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return
-        overlayView.setOnClickListener {
-            inCallScreen.returnToCall()
-        }
-        overlayView.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                val call = telegramManager.activeCall.value
-                if (isCallOverlayEligible(call)) {
-                    applyActiveCallOverlaySoftkeys(call!!)
-                }
-            } else if (isHostScreenForOverlay()) {
-                syncCurrentScreenSoftkeys()
-            }
-        }
-    }
+    private fun setupActiveCallOverlay(): Unit = overlaySoftkeySync.setupActiveCallOverlay()
 
-    private fun isHostScreenForOverlay(): Boolean =
-        activeDialogCount <= 0 &&
-            currentScreen != Screen.IN_CALL &&
-            currentScreen != Screen.PASSCODE_LOCK &&
-            currentScreen != Screen.LOGIN
+    private fun isHostScreenForOverlay(): Boolean = overlaySoftkeySync.isHostScreenForOverlay()
 
-    private fun isCallOverlayEligible(call: ActiveCall?): Boolean =
-        call != null &&
-            call.state != CallState.DISCARDED &&
-            call.state != CallState.ERROR &&
-            isHostScreenForOverlay()
+    private fun isCallOverlayEligible(call: ActiveCall?): Boolean = overlaySoftkeySync.isCallOverlayEligible(call)
 
-    private fun isActiveCallOverlayVisible(): Boolean = findViewById<View>(R.id.layout_active_call_overlay)?.visibility == View.VISIBLE
+    private fun isActiveCallOverlayVisible(): Boolean = overlaySoftkeySync.isActiveCallOverlayVisible()
 
-    private fun isActiveCallOverlayFocused(): Boolean = findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
+    private fun isActiveCallOverlayFocused(): Boolean = overlaySoftkeySync.isActiveCallOverlayFocused()
 
-    private fun focusActiveCallOverlayIfVisible(): Boolean {
-        val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return false
-        return overlayView.visibility == View.VISIBLE &&
-            (overlayView.requestFocus() || overlayView.requestFocusFromTouch())
-    }
+    private fun focusActiveCallOverlayIfVisible(): Boolean = overlaySoftkeySync.focusActiveCallOverlayIfVisible()
 
-    private fun applyActiveCallOverlaySoftkeys(call: ActiveCall) {
-        val isIncomingPending = !call.isOutgoing && call.state == CallState.PENDING
-        if (isIncomingPending) {
-            softkeyManager.update(
-                left = "Accept",
-                center = "Return to Call",
-                right = "Decline",
-                onLeft = { inCallScreen.acceptAudioCall(call.callId) },
-                onCenter = { inCallScreen.returnToCall() },
-                onRight = { telegramManager.discardCall(call.callId, 0) },
-            )
-        } else {
-            softkeyManager.update(
-                left = "Return to Call",
-                center = if (call.isMuted) "Unmute" else "Mute",
-                right = "End Call",
-                onLeft = { inCallScreen.returnToCall() },
-                onCenter = { inCallScreen.toggleInCallMute() },
-                onRight = { telegramManager.endCurrentCall() },
-            )
-        }
-    }
+    private fun applyActiveCallOverlaySoftkeys(call: ActiveCall): Unit = overlaySoftkeySync.applyActiveCallOverlaySoftkeys(call)
 
-    private fun applyChatListSoftkeys() {
-        softkeyManager.update(
-            left = "Options",
-            center = "Open",
-            right = "Exit",
-            onLeft = { chatListOptionsDialogs.showChatListOptionsMenu() },
-            onCenter = {
-                val focusedView = currentFocus
-                val rv = rvChats
-                if (focusedView != null && rv != null) {
-                    val itemView = rv.findContainingItemView(focusedView)
-                    if (itemView != null) {
-                        val pos = rv.getChildAdapterPosition(itemView)
-                        if (pos != RecyclerView.NO_POSITION) {
-                            val item = chatListAdapter?.getItemAt(pos)
-                            if (item != null) openConversation(item)
-                        }
-                    } else if ((chatListAdapter?.itemCount ?: 0) > 0) {
-                        val item = chatListAdapter?.getItemAt(0)
-                        if (item != null) openConversation(item)
-                    }
-                }
-            },
-            onRight = { finish() },
-        )
-    }
+    private fun applyChatListSoftkeys(): Unit = overlaySoftkeySync.applyChatListSoftkeys()
 
-    private fun syncConversationSoftkeys(chat: ChatModel) {
-        if (voiceRecorder.isRecording()) return
-        val pending = pendingVoiceRecording
-        if (pending != null) {
-            voiceRecordingFlow.updateVoiceReviewSoftkeys(chat, isPlaying = voicePlayer.isPlayingPath(pending.file.absolutePath))
-            return
-        }
-        val focusedMsg =
-            focusedMessageId?.let { id ->
-                messageAdapter?.currentList?.firstOrNull { it.id == id }
-            }
-        if (focusedMsg != null && etComposeInput?.hasFocus() != true) {
-            updateSoftkeysForFocusedMessage(chat, focusedMsg)
-        } else if (!isConversationControlFocused()) {
-            updateComposeSoftkeys(chat)
-        }
-    }
+    private fun syncConversationSoftkeys(chat: ChatModel): Unit = overlaySoftkeySync.syncConversationSoftkeys(chat)
 
-    private fun syncCurrentScreenSoftkeys() {
-        if (!isHostScreenForOverlay() || isActiveCallOverlayFocused()) return
-        when (currentScreen) {
-            Screen.CHAT_LIST -> applyChatListSoftkeys()
-            Screen.CONVERSATION -> activeChat?.let { syncConversationSoftkeys(it) }
-            Screen.SETTINGS -> settingsSoftkeyUpdater?.invoke(currentFocus ?: window?.decorView?.findFocus())
-            Screen.PROFILE -> profileSoftkeyUpdater?.invoke(currentFocus ?: window?.decorView?.findFocus())
-            else -> {}
-        }
-    }
+    private fun syncCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.syncCurrentScreenSoftkeys()
 
-    private fun focusCurrentScreenTopTarget() {
-        when (currentScreen) {
-            Screen.CHAT_LIST -> {
-                focusSelectedTabView()
-                if (!isTabViewFocused() && (chatListAdapter?.itemCount ?: 0) > 0) {
-                    focusChatAt(0)
-                }
-            }
-            Screen.CONVERSATION -> focusConversationTopTarget()
-            Screen.PROFILE -> {
-                profileFocusControls.firstOrNull { it.visibility == View.VISIBLE }?.requestFocus()
-            }
-            Screen.SETTINGS -> {
-                val topTarget =
-                    settingsFocusControls.firstOrNull { it.visibility == View.VISIBLE }
-                        ?: findViewById<View>(R.id.liv_api_id)
-                        ?: findViewById<View>(R.id.btn_edit_profile)
-                        ?: mainContainer
-                topTarget.requestFocus()
-            }
-            else -> {}
-        }
-    }
+    private fun focusCurrentScreenTopTarget(): Unit = overlaySoftkeySync.focusCurrentScreenTopTarget()
 
-    private fun focusConversationTopTarget() {
-        val count = messageAdapter?.itemCount ?: 0
-        when {
-            isViewVisible(layoutPinnedBanner) -> {
-                focusedMessageId = null
-                layoutPinnedBanner?.requestFocus()
-            }
-            count > 0 -> focusMessageAt(0, fromDirection = 1)
-            else -> focusConversationZoneBelowMessages()
-        }
-    }
+    private fun focusConversationTopTarget(): Unit = overlaySoftkeySync.focusConversationTopTarget()
 
-    private fun updateActiveCallOverlay() {
-        val overlayView = findViewById<View>(R.id.layout_active_call_overlay) ?: return
-        val call = telegramManager.activeCall.value
+    private fun updateActiveCallOverlay(): Unit = overlaySoftkeySync.updateActiveCallOverlay()
 
-        if (isCallOverlayEligible(call)) {
-            val activeCall = call!!
-            overlayView.visibility = View.VISIBLE
-            val tvName = overlayView.findViewById<TextView>(R.id.tv_overlay_name)
-            val tvStatus = overlayView.findViewById<TextView>(R.id.tv_overlay_status)
-
-            tvName?.text = activeCall.userName
-            val statusText =
-                when (activeCall.state) {
-                    CallState.PENDING -> CallLabels.pendingStatus(activeCall.isOutgoing, activeCall.isVideo)
-                    CallState.EXCHANGING_KEYS -> "Exchanging encryption keys..."
-                    CallState.CONNECTING -> "Connecting audio..."
-                    CallState.READY ->
-                        CallLabels.inCallStatus(activeCall.isVideo, inCallScreen.formatCallDuration(activeCall.durationSec))
-                    CallState.HANGING_UP -> "Hanging up..."
-                    CallState.DISCARDED -> "Call Ended"
-                    CallState.ERROR -> "Call Failed"
-                }
-            tvStatus?.text = statusText
-
-            overlayView.setOnClickListener {
-                inCallScreen.returnToCall()
-            }
-
-            if (overlayView.hasFocus()) {
-                applyActiveCallOverlaySoftkeys(activeCall)
-            }
-        } else {
-            val hadFocus = overlayView.hasFocus()
-            overlayView.visibility = View.GONE
-            if (hadFocus && isHostScreenForOverlay()) {
-                focusCurrentScreenTopTarget()
-                syncCurrentScreenSoftkeys()
-            }
-        }
-        if (currentScreen == Screen.PROFILE && profileFocusControls.isNotEmpty()) {
-            rebuildProfileFocusChain(profileFocusControls)
-        } else if (currentScreen == Screen.SETTINGS && settingsFocusControls.isNotEmpty()) {
-            rebuildProfileFocusChain(settingsFocusControls)
-        }
-    }
-
-    private fun restoreCurrentScreenSoftkeys() {
-        syncCurrentScreenSoftkeys()
-    }
+    private fun restoreCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.restoreCurrentScreenSoftkeys()
 
     // =========================================================================
     // SCREEN 5: PROFILE & CHAT INFO (FLIP PHONE OPTIMIZED)
