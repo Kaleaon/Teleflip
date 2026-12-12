@@ -15,6 +15,7 @@ class BrowserLinkStepper(
     private val controller: DpadWebViewController,
     private val webView: WebView,
     private val announcePosition: (Int) -> Unit,
+    private val formController: BrowserFormController? = null,
 ) {
     /** Steps to the next/previous link in DOM order (wraps around). */
     fun stepLink(previous: Boolean) {
@@ -52,11 +53,16 @@ class BrowserLinkStepper(
         announcePosition(index)
     }
 
-    /** Clicks the currently highlighted link, if there is one. */
+    /** Activates the currently highlighted element (form dialog or direct click). */
     fun clickCurrentLink() {
         val index = controller.currentIndex
         if (index >= 0) {
-            BrowserFocusIndexer.click(webView, index)
+            val forms = formController
+            if (forms != null) {
+                forms.activateElement(index)
+            } else {
+                BrowserFocusIndexer.click(webView, index)
+            }
         }
     }
 }

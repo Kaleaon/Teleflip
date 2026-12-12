@@ -187,7 +187,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun setupWebView() {
         webView = WebView(this)
-        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition)
+        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
         lightModeController =
             BrowserLightModeController(webView, this, ::announce) {

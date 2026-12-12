@@ -4,35 +4,178 @@ import android.webkit.ValueCallback
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONException
+import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
  * The injected JavaScript focus indexer and the Kotlin wrappers around it.
  *
- * The indexer collects the page's visible actionable elements
- * (`a, button, input, [role=button], [tabindex]`) into `window.__teleflip`,
- * draws a high-contrast outline around the current one, and clicks it on
- * demand. It is the deterministic D-pad navigation layer: native WebView
- * spatial focus is unreliable on real-world pages, so link-jump mode steps
- * through this list instead.
+ * The indexer collects the page's visible actionable and form elements
+ * (`a, button, input, textarea, select, [contenteditable="true"], [contenteditable=""], [role=button], [tabindex]`)
+ * into `window.__teleflip`, draws a high-contrast outline around the current
+ * one, inspects form metadata, writes submitted form values with bubbling
+ * events, and clicks actionable elements on demand. It is the deterministic
+ * D-pad navigation layer: native WebView spatial focus is unreliable on
+ * real-world pages, so link-jump mode steps through this list instead.
  *
  * Kept in its own object so no JavaScript lives inside the Activity.
  */
 object BrowserFocusIndexer {
     /** Installs `window.__teleflip` on the current page. Idempotent. */
-    private const val INSTALL_SCRIPT =
+    internal const val INSTALL_SCRIPT =
         """
         window.__teleflip = (function () {
           var items = [];
+          var actionTypes = { button: 1, submit: 1, reset: 1, image: 1, checkbox: 1, radio: 1, file: 1, hidden: 1 };
+          function isEditable(el) {
+            return Boolean(el.isContentEditable) ||
+              el.getAttribute('contenteditable') === 'true' ||
+              el.getAttribute('contenteditable') === '';
+          }
+          function isDisabled(el) {
+            if (el.disabled || el.getAttribute('aria-disabled') === 'true') return true;
+            try { if (el.matches && el.matches(':disabled')) return true; } catch (e) {}
+            return false;
+          }
           function collect() {
             items = Array.prototype.filter.call(
-              document.querySelectorAll('a, button, input, [role=button], [tabindex]'),
+              document.querySelectorAll('a, button, input, textarea, select, [contenteditable="true"], [contenteditable=""], [role=button], [tabindex]'),
               function (el) {
+                if (el.hidden || isDisabled(el)) return false;
+                var tag = (el.tagName || '').toLowerCase();
+                if (tag === 'input' && ((el.getAttribute('type') || el.type || 'text').toLowerCase() === 'hidden')) {
+                  return false;
+                }
                 var r = el.getBoundingClientRect();
                 var s = getComputedStyle(el);
                 return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
               });
             return items.length;
+          }
+          function cleanLabelText(lbl) {
+            var clone = lbl.cloneNode(true);
+            var controls = clone.querySelectorAll('input, textarea, select, button');
+            for (var c = 0; c < controls.length; c++) controls[c].remove();
+            return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+          }
+          function labelFor(el) {
+            var aria = el.getAttribute && el.getAttribute('aria-label');
+            if (aria && aria.trim()) return aria.trim();
+            if (el.labels && el.labels.length > 0) {
+              var lt = cleanLabelText(el.labels[0]);
+              if (lt) return lt;
+            }
+            if (el.id) {
+              var lbl = document.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
+              if (lbl) {
+                var txt = cleanLabelText(lbl);
+                if (txt) return txt;
+              }
+            }
+            var parentLabel = el.closest && el.closest('label');
+            if (parentLabel) {
+              var pt = cleanLabelText(parentLabel);
+              if (pt) return pt;
+            }
+            return (el.placeholder || el.name || el.title || '').trim();
+          }
+          function inspect(i) {
+            var el = items[i];
+            if (!el) return null;
+            var tag = (el.tagName || '').toLowerCase();
+            var type = tag === 'input' ? ((el.getAttribute('type') || el.type || 'text').toLowerCase()) : '';
+            var kind = 'action';
+            var value = '';
+            var options = [];
+            var selectedIndex = -1;
+            if (tag === 'textarea') {
+              kind = 'textarea';
+              value = el.value || '';
+            } else if (tag === 'select') {
+              kind = 'select';
+              selectedIndex = el.selectedIndex;
+              value = el.value || '';
+              for (var j = 0; j < el.options.length; j++) {
+                var opt = el.options[j];
+                if (!opt.disabled) {
+                  options.push({
+                    index: j,
+                    label: (opt.textContent || opt.label || opt.value || '').trim(),
+                    selected: j === el.selectedIndex
+                  });
+                }
+              }
+            } else if (tag === 'input') {
+              if (!actionTypes[type]) {
+                kind = 'text';
+                value = el.value || '';
+              }
+            } else if (isEditable(el)) {
+              kind = 'contenteditable';
+              value = el.innerText || el.textContent || '';
+            }
+            return JSON.stringify({
+              kind: kind,
+              inputType: type,
+              label: labelFor(el),
+              value: value,
+              selectedIndex: selectedIndex,
+              options: options
+            });
+          }
+          function fireEvents(el, types) {
+            for (var t = 0; t < types.length; t++) {
+              var ev;
+              if (typeof Event === 'function') {
+                ev = new Event(types[t], { bubbles: true, cancelable: true });
+              } else {
+                ev = document.createEvent('Event');
+                ev.initEvent(types[t], true, true);
+              }
+              el.dispatchEvent(ev);
+            }
+          }
+          function setValue(i, val) {
+            var el = items[i];
+            if (!el) return false;
+            var tag = (el.tagName || '').toLowerCase();
+            if (tag === 'input') {
+              var inputProto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+              var inputDesc = inputProto && Object.getOwnPropertyDescriptor(inputProto, 'value');
+              if (inputDesc && inputDesc.set) {
+                inputDesc.set.call(el, val);
+              } else {
+                el.value = val;
+              }
+              fireEvents(el, ['input', 'change']);
+              return true;
+            }
+            if (tag === 'textarea') {
+              var areaProto = window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype;
+              var areaDesc = areaProto && Object.getOwnPropertyDescriptor(areaProto, 'value');
+              if (areaDesc && areaDesc.set) {
+                areaDesc.set.call(el, val);
+              } else {
+                el.value = val;
+              }
+              fireEvents(el, ['input', 'change']);
+              return true;
+            }
+            if (isEditable(el)) {
+              el.textContent = val;
+              fireEvents(el, ['input', 'change']);
+              return true;
+            }
+            return false;
+          }
+          function selectOption(i, optIndex) {
+            var el = items[i];
+            if (!el || (el.tagName || '').toLowerCase() !== 'select') return false;
+            if (optIndex < 0 || optIndex >= el.options.length) return false;
+            if (el.options[optIndex].disabled) return false;
+            el.selectedIndex = optIndex;
+            fireEvents(el, ['input', 'change']);
+            return true;
           }
           function highlight(i) {
             items.forEach(function (el) { el.style.outline = ''; });
@@ -52,6 +195,9 @@ object BrowserFocusIndexer {
             collect: collect,
             highlight: highlight,
             rects: rects,
+            inspect: inspect,
+            setValue: setValue,
+            selectOption: selectOption,
             count: function () { return items.length; },
             click: function (i) { var el = items[i]; if (el) { el.click(); return true; } return false; }
           };
@@ -155,6 +301,37 @@ object BrowserFocusIndexer {
         index: Int,
     ) {
         webView.evaluateJavascript("window.__teleflip.click($index)", null)
+    }
+
+    /** Inspects element [index] and returns raw JSON metadata via [onResult]. */
+    fun inspect(
+        webView: WebView,
+        index: Int,
+        onResult: (String?) -> Unit,
+    ) {
+        webView.evaluateJavascript(
+            "window.__teleflip && window.__teleflip.inspect ? window.__teleflip.inspect($index) : null",
+            ValueCallback { result -> onResult(result) },
+        )
+    }
+
+    /** Writes [value] to text/textarea/contenteditable element [index] and dispatches input/change events. */
+    fun setValue(
+        webView: WebView,
+        index: Int,
+        value: String,
+    ) {
+        val quoted = JSONObject.quote(value) ?: BrowserFormParser.quoteJsString(value)
+        webView.evaluateJavascript(BrowserFormParser.buildSetValueScript(index, quoted), null)
+    }
+
+    /** Selects [optionIndex] on `<select>` element [index] and dispatches input/change events. */
+    fun selectOption(
+        webView: WebView,
+        index: Int,
+        optionIndex: Int,
+    ) {
+        webView.evaluateJavascript(BrowserFormParser.buildSelectOptionScript(index, optionIndex), null)
     }
 
     /** Replaces the page body with its largest text container, in large type. */
