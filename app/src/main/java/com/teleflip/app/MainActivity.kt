@@ -48,7 +48,6 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.DeepLinkDestination
 import com.teleflip.app.browser.DeepLinkRouter
 import com.teleflip.app.calls.CallLabels
-import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
@@ -127,12 +126,16 @@ import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.ChatDeletionPolicy
-import com.teleflip.app.ui.ChatExportProgressDialog
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
+import com.teleflip.app.ui.ChatListChatHost
+import com.teleflip.app.ui.ChatListMenuHolders
+import com.teleflip.app.ui.ChatListNavHost
+import com.teleflip.app.ui.ChatListOptionsDialogs
+import com.teleflip.app.ui.ChatListOptionsHosts
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.ContactsProfileDialogs
@@ -168,7 +171,6 @@ import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
-import com.teleflip.app.ui.NewChatDialog
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
@@ -522,7 +524,7 @@ class MainActivity : AppCompatActivity() {
                     override fun showChatExportFormat(
                         chatId: Long,
                         title: String,
-                    ) = this@MainActivity.showChatExportFormatDialog(chatId, title)
+                    ) = chatListOptionsDialogs.showChatExportFormatDialog(chatId, title)
 
                     override fun pickPhotoAlbum(chat: ChatModel) = this@MainActivity.pickPhotoAlbum(chat)
 
@@ -889,6 +891,65 @@ class MainActivity : AppCompatActivity() {
                                 messageAdapter?.setPlaybackSpeed(speed)
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                             }
+                        },
+                ),
+        )
+    }
+
+    // CODE-01 slice 16: chat-list options / new-chat / search /
+    // export menus, extracted into ui/ChatListOptionsDialogs
+    // (same lazy-holder pattern).
+    private val chatListOptionsDialogs by lazy {
+        ChatListOptionsDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            holders =
+                ChatListMenuHolders(
+                    featureMenus = featureMenus,
+                    storiesDialogs = storiesDialogs,
+                    reportStatsDialogs = reportStatsDialogs,
+                    contactsProfileDialogs = contactsProfileDialogs,
+                    chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
+                    chatFolderAppearanceDialogs = chatFolderAppearanceDialogs,
+                ),
+            hosts =
+                ChatListOptionsHosts(
+                    nav =
+                        object : ChatListNavHost {
+                            override fun focusedOrTopChat(): ChatModel? = getFocusedOrTopChat()
+
+                            override fun openConversation(
+                                chat: ChatModel,
+                                targetMessageId: Long?,
+                            ) {
+                                this@MainActivity.openConversation(chat, targetMessageId)
+                            }
+
+                            override fun showSettings() = showSettingsScreen()
+
+                            override fun showChatFoldersManager(openerView: View?) {
+                                showChatFoldersManagerDialog(openerView = openerView)
+                            }
+
+                            override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
+
+                            override fun openBrowser() = this@MainActivity.openBrowser()
+
+                            override fun showImageBrowser() = this@MainActivity.showImageBrowser()
+
+                            override fun showMcpTest() = showMcpTestDialog()
+
+                            override fun performLogout() = this@MainActivity.performLogout()
+                        },
+                    chat =
+                        object : ChatListChatHost {
+                            override fun archiveOrUnarchive(chat: ChatModel) {
+                                archiveOrUnarchiveChatWithUndo(chat)
+                            }
+
+                            override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
                         },
                 ),
         )
@@ -2841,175 +2902,6 @@ class MainActivity : AppCompatActivity() {
         return chatListAdapter?.getItemAt(0)
     }
 
-    private fun requireNonBlankNewChatInput(
-        raw: String,
-        errorMessage: String,
-        onValid: (String) -> Unit,
-    ) {
-        val trimmed = raw.trim()
-        if (trimmed.isBlank()) {
-            showToast(errorMessage, isError = true)
-        } else {
-            onValid(trimmed)
-        }
-    }
-
-    private fun showNewChatDialog() {
-        commitActiveInputEngines()
-        NewChatDialog(
-            context = this,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-            onStartChatByQuery = { query ->
-                requireNonBlankNewChatInput(query, "Please enter a @username or +phone") { trimmed ->
-                    telegramManager.resolveAndCreateChat(trimmed) { chat, err ->
-                        if (chat != null) {
-                            openConversation(chat)
-                        } else {
-                            showToast(err ?: "Could not open chat", isError = true)
-                        }
-                    }
-                }
-            },
-            onOpenSavedMessages = {
-                telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) openConversation(savedChat) else showToast(error ?: "Could not open Saved Messages", isError = true)
-                }
-            },
-            onCreateGroup = { title ->
-                requireNonBlankNewChatInput(title, "Please enter a group title") { trimmed ->
-                    telegramManager.createGroupOrChannel(trimmed, isChannel = false) { groupChat, err ->
-                        if (groupChat != null) {
-                            showToast("Created group: ${groupChat.title}")
-                            openConversation(groupChat)
-                        } else {
-                            showToast(err ?: "Could not create group", isError = true)
-                        }
-                    }
-                }
-            },
-            onCreateChannel = { title ->
-                requireNonBlankNewChatInput(title, "Please enter a channel title") { trimmed ->
-                    telegramManager.createGroupOrChannel(trimmed, isChannel = true) { channelChat, err ->
-                        if (channelChat != null) {
-                            showToast("Created channel: ${channelChat.title}")
-                            openConversation(channelChat)
-                        } else {
-                            showToast(err ?: "Could not create channel", isError = true)
-                        }
-                    }
-                }
-            },
-            onStartSecretChat = { query ->
-                requireNonBlankNewChatInput(query, "Please enter a @username or +phone") { trimmed ->
-                    telegramManager.startSecretChat(trimmed) { secretChat, err ->
-                        if (secretChat != null) {
-                            showToast("🔒 Secret Chat started with ${secretChat.title}")
-                            openConversation(secretChat)
-                        } else {
-                            showToast(err ?: "Could not start Secret Chat", isError = true)
-                        }
-                    }
-                }
-            },
-        ).show()
-    }
-
-    private fun showChatListOptionsMenu() {
-        commitActiveInputEngines()
-        val focusedChat = getFocusedOrTopChat()
-        val options = mutableListOf<MenuOption>()
-
-        addGeneralChatListOptions(options)
-        if (focusedChat != null) {
-            addFocusedChatOptions(options, focusedChat)
-        }
-
-        options.add(MenuOption(options.size + 1, "Open Telegram link / Join chat") { featureMenus.invite() })
-        if (focusedChat != null) options.add(MenuOption(options.size + 1, if (focusedChat.isMarkedUnread) "Clear unread mark" else "Mark as unread") { featureMenus.unread(focusedChat) })
-        options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Chats") {
-                telegramManager.loadChats()
-                showToast("Refreshing chats...")
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🩺 Diagnostics & Error Log") {
-                com.teleflip.app.ui.DiagnosticsDialog(this).show()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🚪 Log Out") {
-                performLogout()
-            },
-        )
-        OptionsMenuDialog(this, "Chat Options", options).show()
-    }
-
-    private fun addGeneralChatListOptions(options: MutableList<MenuOption>) {
-        options.add(
-            MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
-                showSettingsScreen()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📁 Chat Folders") {
-                val openerView = savedFocusView ?: currentFocus
-                showChatFoldersManagerDialog(openerView = openerView)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🌐 Browser") {
-                openBrowser()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🖼 Pictures") {
-                showImageBrowser()
-            },
-        )
-        val unseenStories = telegramManager.storyPosters.value.sumOf { it.unseenCount }
-        options.add(
-            MenuOption(
-                options.size + 1,
-                if (unseenStories > 0) "📖 Stories ($unseenStories new)" else "📖 Stories",
-            ) {
-                storiesDialogs.showStoriesList()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🎤 MCP Speech Test") {
-                showMcpTestDialog()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
-                showSearchDialog()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "➕ New Chat / Group / Channel") {
-                showNewChatDialog()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⭐ Saved Messages") {
-                telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) openConversation(savedChat) else showToast(error ?: "Could not open Saved Messages", isError = true)
-                }
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
-                reportStatsDialogs.showPremiumStarsMenu()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "👥 Telegram Contacts") {
-                contactsProfileDialogs.showContactsMenu()
-            },
-        )
-    }
-
     /**
      * Copy the picked group/channel photo into the cache (same SAF
      * route as attach/story, no storage permission), then hand the
@@ -3080,137 +2972,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             showToast("Failed to load photo: ${e.message}", true)
         }
-    }
-
-    private fun addFocusedChatOptions(
-        options: MutableList<MenuOption>,
-        focusedChat: ChatModel,
-    ) {
-        val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
-        options.add(
-            MenuOption(options.size + 1, pinLabel) {
-                telegramManager.toggleChatPin(focusedChat.id, focusedChat.isPinned) { isNowPinned ->
-                    showToast(if (isNowPinned) "Pinned ${focusedChat.title}" else "Unpinned ${focusedChat.title}")
-                }
-            },
-        )
-        val muteLabel = if (focusedChat.isMuted) "🔔 Unmute ${focusedChat.title}" else "🔇 Mute Notifications..."
-        options.add(
-            MenuOption(options.size + 1, muteLabel) {
-                chatMuteBlockedUsersDialogs.showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
-            },
-        )
-        val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
-        options.add(
-            MenuOption(options.size + 1, archiveLabel) {
-                archiveOrUnarchiveChatWithUndo(focusedChat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(focusedChat)) {
-                showDeleteChatDialog(focusedChat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
-                chatFolderAppearanceDialogs.showAssignChatFolderMenu(focusedChat)
-            },
-        )
-        if (focusedChat.unreadCount > 0) {
-            options.add(
-                MenuOption(options.size + 1, "✓✓ Mark ${focusedChat.title} Read") {
-                    telegramManager.markChatAsRead(focusedChat.id)
-                    showToast("Marked ${focusedChat.title} as read")
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "🖼 Chat Wallpaper...") {
-                chatFolderAppearanceDialogs.showWallpaperPicker(focusedChat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "💬 Chat Theme...") {
-                chatFolderAppearanceDialogs.showChatThemePicker(focusedChat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📥 Export Chat History") {
-                showChatExportFormatDialog(focusedChat.id, focusedChat.title)
-            },
-        )
-    }
-
-    private fun showChatExportFormatDialog(
-        chatId: Long,
-        chatTitle: String,
-    ) {
-        commitActiveInputEngines()
-        val options =
-            listOf(
-                MenuOption(1, "📄 JSON Format (.json)") {
-                    startChatExport(chatId, chatTitle, ExportFormat.JSON)
-                },
-                MenuOption(2, "🌐 HTML Format (.html)") {
-                    startChatExport(chatId, chatTitle, ExportFormat.HTML)
-                },
-                MenuOption(3, "📦 Both Formats (JSON & HTML)") {
-                    startChatExport(chatId, chatTitle, ExportFormat.BOTH)
-                },
-            )
-        OptionsMenuDialog(this, "Select Export Format", options).show()
-    }
-
-    private fun startChatExport(
-        chatId: Long,
-        chatTitle: String,
-        format: ExportFormat,
-    ) {
-        ChatExportProgressDialog(
-            context = this,
-            scope = lifecycleScope,
-            telegramManager = telegramManager,
-            chatId = chatId,
-            chatTitle = chatTitle,
-            format = format,
-            onCompleteCallback = { result ->
-                result.onSuccess { files ->
-                    val names = files.joinToString(", ") { it.name }
-                    val dirPath = files.firstOrNull()?.parentDisplayPath ?: ""
-                    showToast("Export completed! Saved $names to $dirPath")
-                }.onFailure { err ->
-                    if (err is java.util.concurrent.CancellationException) {
-                        showToast("Chat export cancelled")
-                    } else {
-                        showToast(err.message ?: "Chat export failed", isError = true)
-                    }
-                }
-            },
-        ).show()
-    }
-
-    private fun showSearchDialog() {
-        com.teleflip.app.ui.SearchDialog(
-            context = this,
-            telegramManager = telegramManager,
-            onChatSelected = { chat ->
-                openConversation(chat)
-            },
-            onMessageSelected = { chatId, messageId ->
-                val chat =
-                    telegramManager.chats.value.find { it.id == chatId }
-                        ?: ChatModel(
-                            id = chatId,
-                            title = "Chat #$chatId",
-                            lastMessage = "",
-                            time = "",
-                            unreadCount = 0,
-                            chatType = ChatType.DIRECT,
-                            avatarLetters = "TG",
-                        )
-                openConversation(chat, targetMessageId = messageId)
-            },
-        ).show()
     }
 
     // =========================================================================
@@ -8535,7 +8296,7 @@ class MainActivity : AppCompatActivity() {
             left = "Options",
             center = "Open",
             right = "Exit",
-            onLeft = { showChatListOptionsMenu() },
+            onLeft = { chatListOptionsDialogs.showChatListOptionsMenu() },
             onCenter = {
                 val focusedView = currentFocus
                 val rv = rvChats
@@ -8904,7 +8665,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnExportHistory?.setOnClickListener {
-            showChatExportFormatDialog(chat.id, chat.title)
+            chatListOptionsDialogs.showChatExportFormatDialog(chat.id, chat.title)
         }
 
         if (chat.chatType == ChatType.DIRECT) {
