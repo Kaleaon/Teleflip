@@ -22,6 +22,7 @@ class KeypadTextDialog(
     private val timeoutMs: Long = 500L,
     private val submitLabel: String = "OK",
     private val numeric: Boolean = false,
+    private val hint: String = "",
     private val onSubmit: (String) -> Unit,
 ) : BaseDialog(context) {
     private lateinit var livInput: LabeledInputView
@@ -83,6 +84,9 @@ class KeypadTextDialog(
             }
         input.isSingleLine = numeric || secret
         input.maxLines = if (numeric || secret) 1 else MULTI_LINE_MAX_LINES
+        if (hint.isNotEmpty()) {
+            input.hint = hint
+        }
         input.setText(initial)
         input.setSelection(input.text.length)
     }

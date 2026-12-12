@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
@@ -53,17 +52,18 @@ class PaidMediaDialogs(
                 if (quote == null) {
                     notify(error ?: "Unable to load payment", true)
                 } else {
-                    val dialog =
-                        AlertDialog.Builder(activity)
-                            .setTitle("Unlock paid media")
-                            .setMessage("Pay ${quote.stars} Telegram Stars to unlock this media?")
-                            .setPositiveButton("Pay ${quote.stars} Stars") { _, _ ->
-                                attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .create()
-                    configureDpadAlertDialog(dialog)
-                    dialog.show()
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Unlock paid media",
+                            message = "Pay ${quote.stars} Telegram Stars to unlock this media?",
+                            positive =
+                                PromptAction("Pay ${quote.stars} Stars") {
+                                    attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
+                                },
+                            negative = PromptAction("Cancel"),
+                        ),
+                    ).show()
                 }
             }
         }
@@ -117,32 +117,28 @@ class PaidMediaDialogs(
         quote: TelegramManager.PaidMediaQuote,
     ) {
         val starUnit = if (quote.stars == 1L) "Star" else "Stars"
-        val dialog =
-            AlertDialog.Builder(activity)
-                .setTitle("Insufficient Stars Balance")
-                .setMessage(
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Insufficient Stars Balance",
+                message =
                     "Your Telegram Stars balance is too low to unlock this media.\n\n" +
                         "Required: ${quote.stars} $starUnit.\n" +
                         "Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}, then return here to complete the unlock.",
-                )
-                .setPositiveButton("Top Up Stars") { _, _ ->
-                    pendingPaidMediaRecovery =
-                        PendingPaidMediaRecovery(
-                            quote = quote,
-                            message = msg,
-                            sourceChat = activeChat(),
-                        )
-                    openPremiumBotForStarsTopUp()
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingPaidMediaRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingPaidMediaRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
+                positive =
+                    PromptAction("Top Up Stars") {
+                        pendingPaidMediaRecovery =
+                            PendingPaidMediaRecovery(
+                                quote = quote,
+                                message = msg,
+                                sourceChat = activeChat(),
+                            )
+                        openPremiumBotForStarsTopUp()
+                    },
+                negative = PromptAction("Cancel") { clearPendingPaidMediaRecovery() },
+                onCancel = { clearPendingPaidMediaRecovery() },
+            ),
+        ).show()
     }
 
     private fun openPremiumBotForStarsTopUp() {
@@ -183,43 +179,22 @@ class PaidMediaDialogs(
         quote: TelegramManager.PaidMediaQuote,
     ) {
         val starUnit = if (quote.stars == 1L) "Star" else "Stars"
-        val dialog =
-            AlertDialog.Builder(activity)
-                .setTitle("Retry Paid Media Unlock")
-                .setMessage("Pay ${quote.stars} Telegram $starUnit to unlock this media?")
-                .setPositiveButton("Pay ${quote.stars} $starUnit") { _, _ ->
-                    attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = true)
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingPaidMediaRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingPaidMediaRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Retry Paid Media Unlock",
+                message = "Pay ${quote.stars} Telegram $starUnit to unlock this media?",
+                positive =
+                    PromptAction("Pay ${quote.stars} $starUnit") {
+                        attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = true)
+                    },
+                negative = PromptAction("Cancel") { clearPendingPaidMediaRecovery() },
+                onCancel = { clearPendingPaidMediaRecovery() },
+            ),
+        ).show()
     }
 
     private fun clearPendingPaidMediaRecovery() {
         pendingPaidMediaRecovery = null
-    }
-
-    private fun configureDpadAlertDialog(dialog: AlertDialog) {
-        dialog.setOnShowListener {
-            val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val negativeBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            positiveBtn?.isFocusable = true
-            positiveBtn?.isFocusableInTouchMode = true
-            negativeBtn?.isFocusable = true
-            negativeBtn?.isFocusableInTouchMode = true
-            if (positiveBtn != null && negativeBtn != null) {
-                positiveBtn.nextFocusLeftId = negativeBtn.id
-                positiveBtn.nextFocusUpId = negativeBtn.id
-                negativeBtn.nextFocusRightId = positiveBtn.id
-                negativeBtn.nextFocusDownId = positiveBtn.id
-            }
-            positiveBtn?.requestFocus()
-        }
     }
 }

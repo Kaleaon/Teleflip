@@ -1,8 +1,9 @@
 package com.teleflip.app
 
-import androidx.appcompat.app.AlertDialog
+import android.widget.Button
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.PromptDialog
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -155,12 +156,17 @@ class MainActivitySessionsTest {
         options[2].action.invoke()
         ShadowLooper.idleMainLooper()
 
-        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertNotNull(confirmDialog)
         assertTrue(confirmDialog.isShowing)
 
+        // Destructive prompt places initial focus on Cancel
+        val cancelButton = confirmDialog.findViewById<Button>(R.id.btn_prompt_negative)
+        assertNotNull(cancelButton)
+        assertTrue(cancelButton.hasFocus())
+
         // Click "Stop Session" positive button
-        val stopButton = confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val stopButton = confirmDialog.findViewById<Button>(R.id.btn_prompt_positive)
         assertNotNull(stopButton)
         assertEquals("Stop Session", stopButton.text)
         stopButton.performClick()

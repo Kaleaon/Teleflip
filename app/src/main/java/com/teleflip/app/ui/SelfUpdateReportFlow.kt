@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.BuildConfig
@@ -219,24 +218,31 @@ class SelfUpdateReportFlow(
             return
         }
         if (!ReportMailSender.sendReport(activity, report)) {
-            val dialog = AlertDialog.Builder(activity)
-            dialog.setTitle("Bug reports")
-            dialog.setMessage("No email app found on this phone — the report stays queued.")
-            dialog.setPositiveButton("OK", null)
-            dialog.show()
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Bug reports",
+                    message = "No email app found on this phone — the report stays queued.",
+                ),
+            ).show()
             onDone?.invoke()
             return
         }
-        val confirm = AlertDialog.Builder(activity)
-        confirm.setTitle("Bug reports")
-        confirm.setMessage("Did the email send?")
-        confirm.setPositiveButton("Yes, sent") { _, _ ->
-            AdbReporter.dropReport(report.id)
-            notify("Bug report sent — thanks.", false)
-            onDone?.invoke()
-        }
-        confirm.setNegativeButton("Not yet") { _, _ -> onDone?.invoke() }
-        confirm.show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Bug reports",
+                message = "Did the email send?",
+                positive =
+                    PromptAction("Yes, sent") {
+                        AdbReporter.dropReport(report.id)
+                        notify("Bug report sent — thanks.", false)
+                        onDone?.invoke()
+                    },
+                negative = PromptAction("Not yet") { onDone?.invoke() },
+                onCancel = { onDone?.invoke() },
+            ),
+        ).show()
     }
 
     /**
