@@ -98,6 +98,7 @@ import com.teleflip.app.ui.ChatListMenuHolders
 import com.teleflip.app.ui.ChatListNavHost
 import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.ChatListOptionsHosts
+import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatReadGate
 import com.teleflip.app.ui.ContactsProfileDialogs
@@ -301,6 +302,18 @@ class MainActivity : AppCompatActivity() {
             { text, error -> showToast(text, error) },
             { commitActiveInputEngines() },
             { chat -> openConversation(chat) },
+        )
+    }
+
+    // CODE-01 slice 43: chat-list tab state + filtering, extracted
+    // into ui/ChatListTabFilter (same lazy-holder pattern as above).
+    // Providers, not values, so delegating state properties below can
+    // be touched before telegramManager exists.
+    private val chatListTabFilter by lazy {
+        ChatListTabFilter(
+            this,
+            { telegramManager },
+            { chatId -> pendingUndoController.isChatHidden(chatId) },
         )
     }
 
@@ -1809,15 +1822,44 @@ class MainActivity : AppCompatActivity() {
         action()
     }
 
-    // Chat List State
-    private var currentChatTypeFilter: ChatType? = null
-    private var isArchivedTabSelected: Boolean = false
-    private var isFoldersTabSelected: Boolean = false
-    private var activeFolderId: Int? = null
-    private var activeFolderFilter: String? = null
-    private var chatListAdapter: ChatListAdapter? = null
+    // Chat List State (tab/filter fields live in chatListTabFilter,
+    // CODE-01 slice 43; delegating properties keep call sites)
+    private var currentChatTypeFilter: ChatType?
+        get() = chatListTabFilter.currentChatTypeFilter
+        set(value) {
+            chatListTabFilter.currentChatTypeFilter = value
+        }
+    private var isArchivedTabSelected: Boolean
+        get() = chatListTabFilter.isArchivedTabSelected
+        set(value) {
+            chatListTabFilter.isArchivedTabSelected = value
+        }
+    private var isFoldersTabSelected: Boolean
+        get() = chatListTabFilter.isFoldersTabSelected
+        set(value) {
+            chatListTabFilter.isFoldersTabSelected = value
+        }
+    private var activeFolderId: Int?
+        get() = chatListTabFilter.activeFolderId
+        set(value) {
+            chatListTabFilter.activeFolderId = value
+        }
+    private var activeFolderFilter: String?
+        get() = chatListTabFilter.activeFolderFilter
+        set(value) {
+            chatListTabFilter.activeFolderFilter = value
+        }
+    private var chatListAdapter: ChatListAdapter?
+        get() = chatListTabFilter.chatListAdapter
+        set(value) {
+            chatListTabFilter.chatListAdapter = value
+        }
     private var rvChats: RecyclerView? = null
-    private var tabDebounceJob: kotlinx.coroutines.Job? = null
+    private var tabDebounceJob: kotlinx.coroutines.Job?
+        get() = chatListTabFilter.tabDebounceJob
+        set(value) {
+            chatListTabFilter.tabDebounceJob = value
+        }
     private var focusedChatId: Long? = null
 
     // Conversation State
@@ -2804,160 +2846,22 @@ class MainActivity : AppCompatActivity() {
         updateActiveCallOverlay()
     }
 
-    private fun isTabViewFocused(): Boolean {
-        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
-        val focusId = focused.id
-        if (focusId == R.id.tab_all || focusId == R.id.tab_direct ||
-            focusId == R.id.tab_groups || focusId == R.id.tab_channels ||
-            focusId == R.id.tab_bots || focusId == R.id.tab_folders ||
-            focusId == R.id.tab_archived
-        ) {
-            return true
-        }
-
-        return focused.tag == "dynamic_folder_tab"
-    }
+    // CODE-01 slice 43: tab focus / paging / filtering live in
+    // ui/ChatListTabFilter; stubs keep call sites unchanged.
+    private fun isTabViewFocused(): Boolean = chatListTabFilter.isTabViewFocused()
 
     private fun loadMoreChatsForActiveTab() {
-        val folderId = activeFolderId
-        if (isFoldersTabSelected && folderId != null) {
-            val nextLimit = ((chatListAdapter?.itemCount ?: 0) + 50).coerceAtLeast(100)
-            telegramManager.loadFolderChats(folderId, nextLimit)
-        } else {
-            telegramManager.loadMoreChats()
-        }
+        chatListTabFilter.loadMoreChatsForActiveTab()
     }
 
-    private fun filterChatsForCurrentTab(allChats: List<ChatModel>): List<ChatModel> {
-        val visibleChats = allChats.filterNot { pendingUndoController.isChatHidden(it.id) }
-        return when {
-            isArchivedTabSelected -> visibleChats.filter { it.isArchived }
-            isFoldersTabSelected -> {
-                val folders = telegramManager.chatFolders.value
-                val folderChatIdsMap = telegramManager.folderChatIds.value
-                val folderModel =
-                    activeFolderId?.let { id -> folders.find { it.id == id } }
-                        ?: activeFolderFilter?.takeIf { it.isNotBlank() }?.let { title ->
-                            folders.find { it.title.equals(title, ignoreCase = true) }
-                        }
-                when {
-                    folderModel != null ->
-                        com.teleflip.app.model.ChatFolderPolicy.filterAndSortForFolder(
-                            allChats = visibleChats,
-                            folder = folderModel,
-                            serverFolderChatIds = folderChatIdsMap[folderModel.id].orEmpty(),
-                        )
-                    !activeFolderFilter.isNullOrBlank() ->
-                        visibleChats.filter { !it.isArchived && it.folderName.equals(activeFolderFilter, ignoreCase = true) }
-                    else ->
-                        visibleChats.filter { chat ->
-                            chat.folderName.isNotBlank() ||
-                                folders.any { folder ->
-                                    com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
-                                        chat = chat,
-                                        folder = folder,
-                                        serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
-                                    )
-                                }
-                        }
-                }
-            }
-            currentChatTypeFilter != null -> visibleChats.filter { !it.isArchived && it.chatType == currentChatTypeFilter }
-            else -> visibleChats.filter { !it.isArchived }
-        }
-    }
+    private fun filterChatsForCurrentTab(allChats: List<ChatModel>): List<ChatModel> = chatListTabFilter.filterChatsForCurrentTab(allChats)
 
     private fun applyChatFilterAndDebounce(
         filter: ChatType?,
         archivedMode: Boolean = false,
         foldersMode: Boolean = false,
     ) {
-        tabDebounceJob?.cancel()
-        currentChatTypeFilter = filter
-        isArchivedTabSelected = archivedMode
-        isFoldersTabSelected = foldersMode
-
-        val tabAll = findViewById<TextView>(R.id.tab_all)
-        val tabDirect = findViewById<TextView>(R.id.tab_direct)
-        val tabGroups = findViewById<TextView>(R.id.tab_groups)
-        val tabChannels = findViewById<TextView>(R.id.tab_channels)
-        val tabBots = findViewById<TextView>(R.id.tab_bots)
-        val tabFolders = findViewById<TextView>(R.id.tab_folders)
-        val tabArchived = findViewById<TextView>(R.id.tab_archived)
-
-        tabAll?.isSelected = (filter == null && !archivedMode && !foldersMode)
-        tabDirect?.isSelected = (filter == ChatType.DIRECT && !archivedMode && !foldersMode)
-        tabGroups?.isSelected = (filter == ChatType.GROUP && !archivedMode && !foldersMode)
-        tabChannels?.isSelected = (filter == ChatType.CHANNEL && !archivedMode && !foldersMode)
-        tabBots?.isSelected = (filter == ChatType.BOT && !archivedMode && !foldersMode)
-        tabFolders?.isSelected = (foldersMode && activeFolderFilter.isNullOrBlank())
-        tabArchived?.isSelected = archivedMode
-
-        val layoutTabs = findViewById<LinearLayout>(R.id.layout_tabs)
-        if (layoutTabs != null) {
-            for (i in 0 until layoutTabs.childCount) {
-                val child = layoutTabs.getChildAt(i)
-                if (child.tag == "dynamic_folder_tab" && child is TextView) {
-                    val folderTitle = child.text.toString().removePrefix("📁 ").trim()
-                    child.isSelected = (foldersMode && activeFolderFilter.equals(folderTitle, ignoreCase = true))
-                }
-            }
-        }
-
-        tabFolders?.text = if (!activeFolderFilter.isNullOrBlank()) "📁 $activeFolderFilter" else "📁 Folders"
-
-        val activeTabView: View? =
-            when {
-                archivedMode -> tabArchived
-                foldersMode && !activeFolderFilter.isNullOrBlank() ->
-                    layoutTabs?.let { layout ->
-                        (0 until layout.childCount)
-                            .map { layout.getChildAt(it) }
-                            .firstOrNull { it.isSelected }
-                    } ?: tabFolders
-                foldersMode -> tabFolders
-                filter == ChatType.BOT -> tabBots
-                filter == ChatType.CHANNEL -> tabChannels
-                filter == ChatType.GROUP -> tabGroups
-                filter == ChatType.DIRECT -> tabDirect
-                else -> tabAll
-            }
-        val scrollTabs = findViewById<android.widget.HorizontalScrollView>(R.id.scroll_tabs)
-        if (scrollTabs != null && activeTabView != null) {
-            scrollTabs.post {
-                val targetScrollX = (activeTabView.left + activeTabView.right - scrollTabs.width) / 2
-                scrollTabs.smoothScrollTo(targetScrollX.coerceAtLeast(0), 0)
-            }
-        }
-
-        val allChats = telegramManager.chats.value
-        val filtered = filterChatsForCurrentTab(allChats)
-        chatListAdapter?.submitList(filtered)
-
-        val emptyView = findViewById<View>(R.id.layout_empty_state)
-        val progressView = findViewById<View>(R.id.progress_chats)
-
-        if (filtered.isNotEmpty()) {
-            progressView?.visibility = View.GONE
-            emptyView?.visibility = View.GONE
-        } else {
-            progressView?.visibility = View.VISIBLE
-            emptyView?.visibility = View.GONE
-
-            tabDebounceJob =
-                lifecycleScope.launch {
-                    kotlinx.coroutines.delay(200)
-                    val reCheckedChats = telegramManager.chats.value
-                    val reCheckedFiltered = filterChatsForCurrentTab(reCheckedChats)
-                    if (reCheckedFiltered.isEmpty()) {
-                        findViewById<View>(R.id.progress_chats)?.visibility = View.GONE
-                        findViewById<View>(R.id.layout_empty_state)?.visibility = View.VISIBLE
-                    } else {
-                        findViewById<View>(R.id.progress_chats)?.visibility = View.GONE
-                        findViewById<View>(R.id.layout_empty_state)?.visibility = View.GONE
-                    }
-                }
-        }
+        chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
     }
 
     private fun renderChatFolderTabs(

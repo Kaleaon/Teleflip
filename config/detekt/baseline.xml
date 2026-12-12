@@ -14,12 +14,12 @@
     <ID>ComplexCondition:BootReceiver.kt$BootReceiver$action == Intent.ACTION_BOOT_COMPLETED || action == "android.intent.action.QUICKBOOT_POWERON" || action == "com.htc.intent.action.QUICKBOOT_POWERON" || action == Intent.ACTION_MY_PACKAGE_REPLACED</ID>
     <ID>ComplexCondition:ChatExportManager.kt$ChatExportManager$(localPath.isNullOrBlank() || !File(localPath).exists()) &amp;&amp; msg.mediaFileId != 0 &amp;&amp; fileDownloader != null</ID>
     <ID>ComplexCondition:ChatExportProgressDialog.kt$ChatExportProgressDialog$currentFormat != null &amp;&amp; currentScope != null &amp;&amp; currentTelegramManager != null &amp;&amp; currentOnComplete != null</ID>
+    <ID>ComplexCondition:ChatListTabFilter.kt$ChatListTabFilter$focusId == R.id.tab_all || focusId == R.id.tab_direct || focusId == R.id.tab_groups || focusId == R.id.tab_channels || focusId == R.id.tab_bots || focusId == R.id.tab_folders || focusId == R.id.tab_archived</ID>
     <ID>ComplexCondition:ImageExtensions.kt$reqWidth &lt;= 0 || reqHeight &lt;= 0 || height &lt;= 0 || width &lt;= 0</ID>
     <ID>ComplexCondition:KeypadInputEngine.kt$KeypadInputEngine$keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN</ID>
     <ID>ComplexCondition:KeypadTextDialog.kt$KeypadTextDialog$isBackOrRightSoftKey(code) || SoftkeyUtils.isSoftLeftKey(code) || (SoftkeyUtils.isCenterKey(code) &amp;&amp; ::input.isInitialized &amp;&amp; input.hasFocus())</ID>
     <ID>ComplexCondition:MainActivity.kt$MainActivity$call != null &amp;&amp; call.state != CallState.DISCARDED &amp;&amp; call.state != CallState.ERROR &amp;&amp; currentScreen != Screen.IN_CALL &amp;&amp; activeDialogCount &lt;= 0 &amp;&amp; currentScreen != Screen.PASSCODE_LOCK &amp;&amp; currentScreen != Screen.LOGIN</ID>
     <ID>ComplexCondition:MainActivity.kt$MainActivity$currentScreen == Screen.CHAT_LIST &amp;&amp; filtered.isNotEmpty() &amp;&amp; isListFocused &amp;&amp; !isTabViewFocused()</ID>
-    <ID>ComplexCondition:MainActivity.kt$MainActivity$focusId == R.id.tab_all || focusId == R.id.tab_direct || focusId == R.id.tab_groups || focusId == R.id.tab_channels || focusId == R.id.tab_bots || focusId == R.id.tab_folders || focusId == R.id.tab_archived</ID>
     <ID>ComplexCondition:MainActivity.kt$MainActivity$msg.mediaType == MediaType.PHOTO || msg.mediaType == MediaType.VIDEO || msg.mediaType == MediaType.ANIMATION || msg.mediaType == MediaType.STICKER</ID>
     <ID>ComplexCondition:MessageTextFormatter.kt$MessageTextFormatter$entity.offset &lt; 0 || entity.length &lt;= 0 || start &lt; 0 || end &gt; result.length</ID>
     <ID>ComplexCondition:OptionsMenuDialog.kt$OptionsMenuDialog$pageCount &gt; 1 &amp;&amp; (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR)</ID>
@@ -36,6 +36,7 @@
     <ID>CyclomaticComplexMethod:ChatExportManager.kt$ChatExportManager$suspend fun exportChat( context: Context, chatId: Long, chatTitle: String, messages: List&lt;MessageModel&gt;, options: ChatExportOptions, fileDownloader: (suspend (fileId: Int) -&gt; String?)? = null, onProgress: ((ChatExportProgress) -&gt; Unit)? = null, ): Result&lt;File&gt;</ID>
     <ID>CyclomaticComplexMethod:ChatExportProgressDialog.kt$ChatExportProgressDialog$fun updateProgress(progress: ChatExportProgress)</ID>
     <ID>CyclomaticComplexMethod:ChatListAdapter.kt$ChatListAdapter.ChatViewHolder$fun bind( chat: ChatModel, position: Int, )</ID>
+    <ID>CyclomaticComplexMethod:ChatListTabFilter.kt$ChatListTabFilter$fun applyChatFilterAndDebounce( filter: ChatType?, archivedMode: Boolean = false, foldersMode: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:FallbackMediaResolver.kt$FallbackMediaResolver$fun resolvePath( context: Context?, path: String?, ): String?</ID>
     <ID>CyclomaticComplexMethod:KeypadInputEngine.kt$KeypadInputEngine$fun handleKeyEvent( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
@@ -43,7 +44,6 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onRequestPermissionsResult( requestCode: Int, permissions: Array&lt;out String&gt;, grantResults: IntArray, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onWindowFocusChanged(hasFocus: Boolean)</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun applyChatFilterAndDebounce( filter: ChatType?, archivedMode: Boolean = false, foldersMode: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun focusMessageAt( position: Int, fromDirection: Int = 0, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>CyclomaticComplexMethod:PickerResultHandlers.kt$PickerResultHandlers$fun receivePhotoAlbum( resultCode: Int, data: Intent?, )</ID>
