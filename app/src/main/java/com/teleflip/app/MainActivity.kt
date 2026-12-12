@@ -79,10 +79,12 @@ import com.teleflip.app.media.DeviceStt
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.PcmRecorder
+import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
+import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
@@ -218,8 +220,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mainContainer: FrameLayout
     private lateinit var softkeyManager: SoftkeyManager
     internal lateinit var telegramManager: TelegramManager
-    private lateinit var voiceRecorder: VoiceRecorder
-    private lateinit var voicePlayer: VoicePlayer
+    internal lateinit var voiceRecorder: VoiceRecorder
+    internal lateinit var voicePlayer: VoicePlayer
+    internal var pendingVoiceRecording: VoiceRecording? = null
     private lateinit var locationHelper: LocationHelper
     private val featureMenus by lazy {
         TelegramFeatureMenus(this, telegramManager, { text, error ->
@@ -1318,6 +1321,7 @@ class MainActivity : AppCompatActivity() {
     private var layoutVoiceRecording: LinearLayout? = null
     private var layoutCompose: LinearLayout? = null
     private var tvRecordTimer: TextView? = null
+    private var tvRecordStatus: TextView? = null
 
     // Login State
     private var etLoginInput: EditText? = null
@@ -1479,7 +1483,7 @@ class MainActivity : AppCompatActivity() {
             this,
             object : androidx.activity.OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (voiceRecorder.isRecording()) {
+                    if (voiceRecorder.isRecording() || pendingVoiceRecording != null) {
                         activeChat?.let { cancelVoiceRecordingUI(it) }
                         return
                     }
@@ -2149,7 +2153,7 @@ class MainActivity : AppCompatActivity() {
         currentScreen = Screen.CHAT_LIST
         activeChat?.let { telegramManager.closeChat(it.id) }
         activeChat = null
-        voicePlayer.stop()
+        cancelActiveVoiceOperations(targetChat = null)
         mainContainer.removeAllViews()
 
         val view = LayoutInflater.from(this).inflate(R.layout.view_chat_list, mainContainer, true)
@@ -3361,6 +3365,7 @@ class MainActivity : AppCompatActivity() {
         layoutVoiceRecording = view.findViewById(R.id.layout_voice_recording)
         layoutCompose = view.findViewById(R.id.layout_compose)
         tvRecordTimer = view.findViewById(R.id.tv_record_timer)
+        tvRecordStatus = view.findViewById(R.id.tv_record_status)
         layoutReplyEditBar = view.findViewById(R.id.layout_reply_edit_bar)
         layoutReplyEditBar?.isFocusable = true
         layoutReplyEditBar?.isClickable = true
@@ -3566,7 +3571,7 @@ class MainActivity : AppCompatActivity() {
             if (hasFocus) {
                 focusedMessageId = null
             }
-            if (hasFocus && !voiceRecorder.isRecording()) {
+            if (hasFocus && !voiceRecorder.isRecording() && pendingVoiceRecording == null) {
                 softkeyManager.update(
                     left = "Attach",
                     center = "Send",
@@ -4250,23 +4255,31 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // VOICE RECORDING ON FLIP PHONE (Push-to-Talk / Toggle mode)
     // =========================================================================
+    private fun formatVoiceDuration(seconds: Int): String {
+        val safeSeconds = seconds.coerceAtLeast(0)
+        return String.format(Locale.US, "%02d:%02d", safeSeconds / 60, safeSeconds % 60)
+    }
+
     private fun startVoiceRecordingFlow(chat: ChatModel) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO_PERM)
             return
         }
 
+        if (pendingVoiceRecording != null) {
+            clearPendingVoiceRecording()
+        }
+
         layoutCompose?.visibility = View.GONE
         layoutVoiceRecording?.visibility = View.VISIBLE
         tvRecordTimer?.text = "00:00"
+        tvRecordStatus?.text = "Recording… (Press OK to Stop)"
 
         var errorHandled = false
         val started =
             voiceRecorder.startRecording(
                 onTick = { elapsedSec ->
-                    val min = elapsedSec / 60
-                    val sec = elapsedSec % 60
-                    tvRecordTimer?.text = String.format("%02d:%02d", min, sec)
+                    tvRecordTimer?.text = formatVoiceDuration(elapsedSec)
                 },
                 onError = { error, _ ->
                     errorHandled = true
@@ -4283,30 +4296,195 @@ class MainActivity : AppCompatActivity() {
 
         layoutVoiceRecording?.announceForAccessibility("Voice recording started")
 
-        // Accessible Flip Phone Softkeys: One press of Center/OK to Stop & Send!
+        // Accessible Flip Phone Softkeys: Press Center/OK to Stop and review before sending
         softkeyManager.update(
             left = "Cancel",
-            center = "Stop & Send",
+            center = "Stop",
             right = "Discard",
             onLeft = { cancelVoiceRecordingUI(chat) },
-            onCenter = { stopAndSendVoiceRecording(chat) },
+            onCenter = { stopVoiceRecordingForReview(chat) },
             onRight = { cancelVoiceRecordingUI(chat) },
         )
     }
 
-    private fun stopAndSendVoiceRecording(chat: ChatModel) {
+    internal fun stopVoiceRecordingForReview(chat: ChatModel) {
         val recording = voiceRecorder.stopRecording()
+        if (recording == null || !recording.file.exists() || recording.file.length() <= 0L) {
+            recording?.file?.delete()
+            layoutVoiceRecording?.visibility = View.GONE
+            layoutCompose?.visibility = View.VISIBLE
+            showToast("Recording was too short or empty", true)
+            restoreConversationSoftkeys(chat)
+            return
+        }
+
+        pendingVoiceRecording = recording
+        layoutCompose?.visibility = View.GONE
+        layoutVoiceRecording?.visibility = View.VISIBLE
+        tvRecordTimer?.text = formatVoiceDuration(recording.durationSeconds)
+        tvRecordStatus?.text = "Preview ready (OK: Play)"
+        layoutVoiceRecording?.announceForAccessibility("Voice recording ready for review")
+        updateVoiceReviewSoftkeys(chat, isPlaying = false)
+    }
+
+    private fun updateVoiceReviewSoftkeys(
+        chat: ChatModel,
+        isPlaying: Boolean,
+    ) {
+        softkeyManager.update(
+            left = "Discard",
+            center = if (isPlaying) "Pause" else "Play",
+            right = "Send",
+            onLeft = { discardPendingVoiceRecording(chat) },
+            onCenter = { togglePendingVoicePlayback(chat) },
+            onRight = { sendPendingVoiceRecording(chat) },
+        )
+    }
+
+    internal fun togglePendingVoicePlayback(chat: ChatModel) {
+        val recording = pendingVoiceRecording ?: return
+        val path = recording.file.absolutePath
+        if (!recording.file.exists() || recording.file.length() <= 0L) {
+            discardPendingVoiceRecording(chat, showDiscardToast = false)
+            showToast("Unable to play voice preview", true)
+            return
+        }
+
+        when {
+            voicePlayer.isPlayingPath(path) -> {
+                voicePlayer.pause()
+                tvRecordStatus?.text = "Paused (OK: Play)"
+                updateVoiceReviewSoftkeys(chat, isPlaying = false)
+            }
+            voicePlayer.isPausedPath(path) -> {
+                if (voicePlayer.resume()) {
+                    tvRecordStatus?.text = "Playing preview…"
+                    updateVoiceReviewSoftkeys(chat, isPlaying = true)
+                } else {
+                    showToast("Unable to resume voice preview", true)
+                }
+            }
+            voicePlayer.isActivePath(path) -> {
+                voicePlayer.stop()
+                tvRecordTimer?.text = formatVoiceDuration(recording.durationSeconds)
+                tvRecordStatus?.text = "Preview ready (OK: Play)"
+                updateVoiceReviewSoftkeys(chat, isPlaying = false)
+            }
+            else -> startPendingVoicePreview(chat, recording)
+        }
+    }
+
+    private fun startPendingVoicePreview(
+        chat: ChatModel,
+        recording: VoiceRecording,
+    ) {
+        val path = recording.file.absolutePath
+        val started =
+            voicePlayer.play(
+                path = path,
+                onProgress = { currentMs, totalMs ->
+                    runOnUiThread {
+                        if (pendingVoiceRecording?.file?.absolutePath == path) {
+                            val currentSec = currentMs / 1000
+                            val totalSec = if (totalMs > 0) totalMs / 1000 else recording.durationSeconds
+                            tvRecordTimer?.text = "${formatVoiceDuration(currentSec)}/${formatVoiceDuration(totalSec)}"
+                        }
+                    }
+                },
+                onStateChanged = { state ->
+                    runOnUiThread {
+                        if (pendingVoiceRecording?.file?.absolutePath == path) {
+                            handlePendingVoicePlayerState(chat, recording, state)
+                        }
+                    }
+                },
+                onError = {
+                    runOnUiThread {
+                        if (pendingVoiceRecording?.file?.absolutePath == path) {
+                            discardPendingVoiceRecording(chat, showDiscardToast = false)
+                            showToast("Unable to play voice preview", true)
+                        }
+                    }
+                },
+                onCompletion = {
+                    runOnUiThread {
+                        if (pendingVoiceRecording?.file?.absolutePath == path) {
+                            tvRecordTimer?.text = formatVoiceDuration(recording.durationSeconds)
+                            tvRecordStatus?.text = "Preview ready (OK: Play)"
+                            updateVoiceReviewSoftkeys(chat, isPlaying = false)
+                        }
+                    }
+                },
+            )
+
+        if (started) {
+            tvRecordStatus?.text = "Playing preview…"
+            updateVoiceReviewSoftkeys(chat, isPlaying = true)
+        } else {
+            discardPendingVoiceRecording(chat, showDiscardToast = false)
+            showToast("Unable to play voice preview", true)
+        }
+    }
+
+    private fun handlePendingVoicePlayerState(
+        chat: ChatModel,
+        recording: VoiceRecording,
+        state: PlayerState,
+    ) {
+        when (state) {
+            PlayerState.PLAYING -> {
+                tvRecordStatus?.text = "Playing preview…"
+                updateVoiceReviewSoftkeys(chat, isPlaying = true)
+            }
+            PlayerState.PAUSED -> {
+                tvRecordStatus?.text = "Paused (OK: Play)"
+                updateVoiceReviewSoftkeys(chat, isPlaying = false)
+            }
+            PlayerState.COMPLETED, PlayerState.IDLE, PlayerState.ERROR -> {
+                tvRecordTimer?.text = formatVoiceDuration(recording.durationSeconds)
+                tvRecordStatus?.text = "Preview ready (OK: Play)"
+                updateVoiceReviewSoftkeys(chat, isPlaying = false)
+            }
+        }
+    }
+
+    internal fun sendPendingVoiceRecording(chat: ChatModel) {
+        val recording = pendingVoiceRecording ?: return
+        pendingVoiceRecording = null
+        voicePlayer.stop()
         layoutVoiceRecording?.visibility = View.GONE
         layoutCompose?.visibility = View.VISIBLE
 
-        if (recording != null && recording.file.exists()) {
+        if (recording.file.exists() && recording.file.length() > 0L) {
             telegramManager.sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds)
             showToast("Sending voice note (${recording.durationSeconds}s)…")
         } else {
+            recording.file.delete()
             showToast("Recording was too short or empty", true)
         }
 
         restoreConversationSoftkeys(chat)
+    }
+
+    internal fun discardPendingVoiceRecording(
+        chat: ChatModel,
+        showDiscardToast: Boolean = true,
+    ) {
+        clearPendingVoiceRecording()
+        layoutVoiceRecording?.visibility = View.GONE
+        layoutCompose?.visibility = View.VISIBLE
+        restoreConversationSoftkeys(chat)
+        if (showDiscardToast) {
+            showToast("Recording discarded")
+        }
+    }
+
+    private fun clearPendingVoiceRecording(): Boolean {
+        val pending = pendingVoiceRecording ?: return false
+        pendingVoiceRecording = null
+        voicePlayer.stop()
+        pending.file.delete()
+        return true
     }
 
     internal fun cancelActiveVoiceOperations(targetChat: ChatModel? = activeChat) {
@@ -4315,19 +4493,25 @@ class MainActivity : AppCompatActivity() {
         dictationConfig = null
         dictationEngine = null
         stopTts()
+        var needsUiRestore = false
         if (pcmRecorder?.isRecording() == true) {
             pcmRecorder?.cancelRecording()
-            layoutVoiceRecording?.visibility = View.GONE
-            layoutCompose?.visibility = View.VISIBLE
-            (targetChat ?: activeChat)?.let { restoreConversationSoftkeys(it) }
+            needsUiRestore = true
         }
         if (voiceRecorder.isRecording()) {
             voiceRecorder.cancelRecording()
+            needsUiRestore = true
+        }
+        if (clearPendingVoiceRecording()) {
+            needsUiRestore = true
+        } else {
+            voicePlayer.stop()
+        }
+        if (needsUiRestore) {
             layoutVoiceRecording?.visibility = View.GONE
             layoutCompose?.visibility = View.VISIBLE
             (targetChat ?: activeChat)?.let { restoreConversationSoftkeys(it) }
         }
-        voicePlayer.stop()
     }
 
     private fun cancelVoiceRecordingUI(chat: ChatModel) {
@@ -4436,6 +4620,7 @@ class MainActivity : AppCompatActivity() {
         layoutCompose?.visibility = View.GONE
         layoutVoiceRecording?.visibility = View.VISIBLE
         tvRecordTimer?.text = "00:00"
+        tvRecordStatus?.text = "Recording… (Press OK to Transcribe)"
 
         val onTick: (Int) -> Unit = { elapsedSec ->
             val min = elapsedSec / 60
@@ -4554,12 +4739,12 @@ class MainActivity : AppCompatActivity() {
         showToast("Recording discarded")
     }
 
-    /** Stop the live recording: transcribe it when dictating, send it as a voice note otherwise. */
+    /** Stop the live recording: transcribe it when dictating, enter review mode otherwise. */
     private fun stopRecordingFlow(chat: ChatModel) {
         if (dictationEngine != null) {
             stopAndTranscribe(chat)
         } else {
-            stopAndSendVoiceRecording(chat)
+            stopVoiceRecordingForReview(chat)
         }
     }
 
@@ -7893,6 +8078,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderInCallScreen(call: ActiveCall) {
+        cancelActiveVoiceOperations(targetChat = null)
         commitActiveInputEngines()
         currentScreen = Screen.IN_CALL
         mainContainer.removeAllViews()
@@ -8610,6 +8796,8 @@ class MainActivity : AppCompatActivity() {
                 activeChat?.let { chat ->
                     if (voiceRecorder.isRecording()) {
                         stopRecordingFlow(chat)
+                    } else if (pendingVoiceRecording != null) {
+                        sendPendingVoiceRecording(chat)
                     } else if (chat.chatType == ChatType.DIRECT) {
                         initiateCallFlow(chat)
                     } else {
@@ -8640,6 +8828,10 @@ class MainActivity : AppCompatActivity() {
             if (event.repeatCount > 0) return true
             if (voiceRecorder.isRecording()) {
                 activeChat?.let { stopRecordingFlow(it) }
+                return true
+            }
+            if (pendingVoiceRecording != null) {
+                activeChat?.let { togglePendingVoicePlayback(it) }
                 return true
             }
             val focused = currentFocus ?: window.decorView.findFocus()
