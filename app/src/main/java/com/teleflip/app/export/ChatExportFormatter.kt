@@ -1,49 +1,121 @@
 package com.teleflip.app.export
 
-import org.json.JSONArray
-import org.json.JSONObject
+import java.io.StringWriter
+import java.io.Writer
+import java.util.Locale
 
 object ChatExportFormatter {
+    private const val JSON_FLUSH_INTERVAL = 200
+
     fun formatToJson(
         chatId: Long,
         chatTitle: String,
         messages: List<ExportMessage>,
         exportedAt: String,
     ): String {
-        val root = JSONObject()
-        root.put("chat_id", chatId)
-        root.put("chat_title", chatTitle)
-        root.put("exported_at", exportedAt)
-        root.put("message_count", messages.size)
+        val writer = StringWriter()
+        writeJsonTo(writer, chatId, chatTitle, messages, exportedAt)
+        return writer.toString()
+    }
 
-        val jsonArray = JSONArray()
-        for (msg in messages) {
-            val msgObj = JSONObject()
-            msgObj.put("id", msg.messageId)
-            msgObj.put("timestamp", msg.timestamp)
-            msgObj.put("date", msg.dateFormatted)
-            msgObj.put("sender_id", msg.senderId)
-            msgObj.put("sender_name", msg.senderName)
-            msgObj.put("is_outbound", msg.isOutbound)
-            msgObj.put("text", msg.text)
+    fun writeJsonTo(
+        writer: Writer,
+        chatId: Long,
+        chatTitle: String,
+        messages: List<ExportMessage>,
+        exportedAt: String,
+        onFlushProgress: ((Int) -> Unit)? = null,
+    ) {
+        writer.write("{\n")
+        writer.write("  \"chat_id\": ")
+        writer.write(chatId.toString())
+        writer.write(",\n  \"chat_title\": \"")
+        writeJsonEscaped(writer, chatTitle)
+        writer.write("\",\n  \"exported_at\": \"")
+        writeJsonEscaped(writer, exportedAt)
+        writer.write("\",\n  \"message_count\": ")
+        writer.write(messages.size.toString())
+        writer.write(",\n  \"messages\": [\n")
 
-            if (msg.attachmentType != null) {
-                msgObj.put("attachment_type", msg.attachmentType)
-            } else {
-                msgObj.put("attachment_type", JSONObject.NULL)
+        messages.forEachIndexed { index, msg ->
+            writeJsonMessage(writer, msg)
+            if (index < messages.size - 1) {
+                writer.write(",")
             }
+            writer.write("\n")
 
-            if (msg.attachmentDetails != null) {
-                msgObj.put("attachment_details", msg.attachmentDetails)
-            } else {
-                msgObj.put("attachment_details", JSONObject.NULL)
+            val written = index + 1
+            if (written % JSON_FLUSH_INTERVAL == 0 && written < messages.size) {
+                writer.flush()
+                onFlushProgress?.invoke(written)
             }
-
-            jsonArray.put(msgObj)
         }
 
-        root.put("messages", jsonArray)
-        return root.toString(2)
+        writer.write("  ]\n}\n")
+        writer.flush()
+        onFlushProgress?.invoke(messages.size)
+    }
+
+    private fun writeJsonMessage(
+        writer: Writer,
+        msg: ExportMessage,
+    ) {
+        writer.write("    {\n      \"id\": ")
+        writer.write(msg.messageId.toString())
+        writer.write(",\n      \"timestamp\": ")
+        writer.write(msg.timestamp.toString())
+        writer.write(",\n      \"date\": \"")
+        writeJsonEscaped(writer, msg.dateFormatted)
+        writer.write("\",\n      \"sender_id\": ")
+        writer.write(msg.senderId.toString())
+        writer.write(",\n      \"sender_name\": \"")
+        writeJsonEscaped(writer, msg.senderName)
+        writer.write("\",\n      \"is_outbound\": ")
+        writer.write(msg.isOutbound.toString())
+        writer.write(",\n      \"text\": \"")
+        writeJsonEscaped(writer, msg.text)
+        writer.write("\",\n      \"attachment_type\": ")
+        writeJsonNullableString(writer, msg.attachmentType)
+        writer.write(",\n      \"attachment_details\": ")
+        writeJsonNullableString(writer, msg.attachmentDetails)
+        writer.write("\n    }")
+    }
+
+    private fun writeJsonNullableString(
+        writer: Writer,
+        value: String?,
+    ) {
+        if (value == null) {
+            writer.write("null")
+        } else {
+            writer.write("\"")
+            writeJsonEscaped(writer, value)
+            writer.write("\"")
+        }
+    }
+
+    private fun writeJsonEscaped(
+        writer: Writer,
+        text: String,
+    ) {
+        for (i in 0 until text.length) {
+            when (val ch = text[i]) {
+                '\\' -> writer.write("\\\\")
+                '"' -> writer.write("\\\"")
+                '\b' -> writer.write("\\b")
+                '\u000C' -> writer.write("\\f")
+                '\n' -> writer.write("\\n")
+                '\r' -> writer.write("\\r")
+                '\t' -> writer.write("\\t")
+                else -> {
+                    if (ch.code < 0x20) {
+                        writer.write(String.format(Locale.US, "\\u%04x", ch.code))
+                    } else {
+                        writer.write(ch.code)
+                    }
+                }
+            }
+        }
     }
 
     fun formatToHtml(
