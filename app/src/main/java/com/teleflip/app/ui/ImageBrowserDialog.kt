@@ -58,6 +58,17 @@ class ImageBrowserDialog(
     private val onOpenImage: (ImageEntry, List<ImageEntry>, Int) -> Unit,
     private val scanEntries: () -> List<ImageEntry> = { scanSdCardImages(context) },
     initialEntries: List<ImageEntry>? = null,
+    // Pick mode (Joe, Dec 12 2026: the send-photo list showed only
+    // file names — "you really need to be able to see a picture to
+    // decide which ones you're sending"). When set, Center/click
+    // hands the entry to the caller and dismisses instead of
+    // opening the viewer; rows, thumbnails, paging and the SD scan
+    // are the browser's, so the picker can never drift from it.
+    private val onPickImage: ((ImageEntry) -> Unit)? = null,
+    // Pick-mode escape hatch for pictures outside the scanned SD
+    // folders: LSK menu row that dismisses and lets the caller
+    // launch the system picker.
+    private val onBrowseSystem: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private val dialogJob = SupervisorJob()
     private val dialogScope =
@@ -101,7 +112,7 @@ class ImageBrowserDialog(
 
         setupSoftkeys(
             left = "Menu",
-            center = "Open",
+            center = if (onPickImage != null) "Send" else "Open",
             right = "Back",
             onLeft = { showLskMenu() },
             onCenter = { openFocusedRow() },
@@ -143,7 +154,7 @@ class ImageBrowserDialog(
     }
 
     private fun render(focusPosition: Int? = 0) {
-        tvTitle?.text = TITLE
+        tvTitle?.text = if (onPickImage != null) PICK_TITLE else TITLE
         adapter?.submit(displayRows())
         tvHint?.text = hintText()
         if (loaded && focusPosition == 0) {
@@ -162,7 +173,7 @@ class ImageBrowserDialog(
         } else if (allEntries.isEmpty()) {
             "No pictures here"
         } else {
-            "${allEntries.size} pictures • D-pad: Move • Center: Open • LSK: Menu • RSK: Back"
+            "${allEntries.size} pictures • D-pad: Move • Center: ${if (onPickImage != null) "Send" else "Open"} • LSK: Menu • RSK: Back"
         }
 
     private fun displayRows(): List<DisplayRow> {
@@ -185,9 +196,22 @@ class ImageBrowserDialog(
         val position = holder.adapterPosition
         if (position == RecyclerView.NO_POSITION) return
         when (val row = adapter?.rowAt(position)) {
-            is ImageRow -> onOpenImage(row.entry, allEntries, position)
+            is ImageRow -> activateRow(row.entry, position)
             is MoreRow -> showMore()
             else -> Unit
+        }
+    }
+
+    private fun activateRow(
+        entry: ImageEntry,
+        position: Int,
+    ) {
+        val pick = onPickImage
+        if (pick != null) {
+            pick(entry)
+            dismiss()
+        } else {
+            onOpenImage(entry, allEntries, position)
         }
     }
 
@@ -200,7 +224,7 @@ class ImageBrowserDialog(
     private fun showLskMenu() {
         val sortLabel = if (newestFirst) "Sort: Newest first" else "Sort: Oldest first"
         val options =
-            listOf(
+            mutableListOf(
                 MenuOption(1, "Source: SD card ✓") {
                     Toast.makeText(context, "Already showing the SD card", Toast.LENGTH_SHORT).show()
                 },
@@ -218,6 +242,13 @@ class ImageBrowserDialog(
                     reload()
                 },
             )
+        if (onBrowseSystem != null) {
+            options +=
+                MenuOption(5, "📂 Browse System Gallery...") {
+                    dismiss()
+                    onBrowseSystem.invoke()
+                }
+        }
         OptionsMenuDialog(context, "Pictures Menu", options).show()
     }
 
@@ -274,11 +305,13 @@ class ImageBrowserDialog(
                 thumb.load(File(entry.path)) {
                     size(THUMB_SIZE_PX, THUMB_SIZE_PX)
                     crossfade(false)
+                    placeholder(android.R.drawable.ic_menu_gallery)
+                    error(android.R.drawable.ic_menu_gallery)
                 }
                 name.text = entry.name
                 meta.text = ImageBrowserHelper.formatMeta(entry.dateAdded, entry.sizeBytes)
                 itemView.contentDescription = "${entry.name}, ${position + 1} of ${allEntries.size}"
-                itemView.setOnClickListener { onOpenImage(entry, allEntries, position) }
+                itemView.setOnClickListener { activateRow(entry, position) }
             }
         }
 
@@ -302,6 +335,7 @@ class ImageBrowserDialog(
         private const val PREFS_NAME = "teleflip_prefs"
         private const val PREF_SORT_NEWEST = "image_browser_sort_newest"
         private const val TITLE = "🖼 Pictures — SD card"
+        private const val PICK_TITLE = "📷 Send Photo"
         private const val THUMB_SIZE_PX = 96
         private const val VIEW_IMAGE = 0
         private const val VIEW_MORE = 1
