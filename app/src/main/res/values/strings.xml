@@ -49,6 +49,7 @@
     <string name="browser_download_cancelling">Cancelling download…</string>
     <string name="browser_download_cancelled">Download cancelled — tap the link again to resume</string>
     <string name="browser_download_incomplete">Download stopped short — tap the link again to resume</string>
+    <string name="browser_download_permission">Allow storage permission so downloads go to the Downloads folder, then download again</string>
     <string name="browser_error_load_title">Page didn\'t load</string>
     <string name="browser_error_load_detail">The page didn\'t load — check the address and try again.</string>
     <string name="browser_error_host_detail">That address couldn\'t be found — check the spelling and try again.</string>

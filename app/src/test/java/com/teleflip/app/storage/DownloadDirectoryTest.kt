@@ -233,6 +233,17 @@ class DownloadDirectoryTest {
     }
 
     @Test
+    fun needsStoragePermissionAskOnlyOnApi28AndBelowWithoutGrant() {
+        // Joe's Schok is API 27: no grant means ask, never silently
+        // fall back to the app-private folder.
+        assertEquals(true, DownloadDirectory.needsStoragePermissionAsk(27, false))
+        assertEquals(true, DownloadDirectory.needsStoragePermissionAsk(28, false))
+        assertEquals(false, DownloadDirectory.needsStoragePermissionAsk(27, true))
+        assertEquals(false, DownloadDirectory.needsStoragePermissionAsk(29, false))
+        assertEquals(false, DownloadDirectory.needsStoragePermissionAsk(34, false))
+    }
+
+    @Test
     fun migrateIsNoopWhenLegacyDirMissingOrSameAsTarget() {
         val tmp = Files.createTempDirectory("dlpublic").toFile()
         try {

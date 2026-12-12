@@ -148,11 +148,12 @@ class ForwardSaveDialogs(
      * outcome.
      */
     private fun ensurePublicDownloadsPermission(): Boolean {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return true
         val granted =
             ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
-        if (granted) return true
+        if (!com.teleflip.app.storage.DownloadDirectory.needsStoragePermissionAsk(Build.VERSION.SDK_INT, granted)) {
+            return true
+        }
         ActivityCompat.requestPermissions(
             activity,
             arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),

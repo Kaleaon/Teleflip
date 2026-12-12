@@ -468,6 +468,7 @@ class BrowserActivity : AppCompatActivity() {
         filename: String,
         contentLength: Long,
     ) {
+        if (!BrowserDownloadPermission.ensure(this)) return
         val directory = StorageManager.getDownloadDirectory(this)
         val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
         downloadingFileName = target.name

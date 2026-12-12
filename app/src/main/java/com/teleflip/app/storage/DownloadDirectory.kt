@@ -141,6 +141,21 @@ object DownloadDirectory {
         ).distinct()
 
     /**
+     * Whether a download/save must ask for WRITE_EXTERNAL_STORAGE
+     * first (Joe, Dec 12, 2026): on API 28 and below the public
+     * Downloads File path needs the grant, and without it the save
+     * silently fell back to the app-private TeleFlip folder. Callers
+     * ask at download/save time and stop that attempt instead of
+     * landing the file in the wrong folder. API 29+ needs no ask
+     * (scoped storage / MediaStore; the manifest caps the permission
+     * at maxSdk 28).
+     */
+    fun needsStoragePermissionAsk(
+        sdkInt: Int,
+        permissionGranted: Boolean,
+    ): Boolean = sdkInt <= 28 && !permissionGranted
+
+    /**
      * The folder downloads actually go to: the public one when it can
      * be created and written, the legacy app-private one otherwise.
      * The mkdirs/canWrite probe is the permission check — on Android
