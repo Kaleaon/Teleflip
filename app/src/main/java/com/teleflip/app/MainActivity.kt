@@ -3320,6 +3320,10 @@ class MainActivity : AppCompatActivity() {
                 onReactionsClick = { rxnMsg ->
                     showReactionPickerDialog(rxnMsg)
                 },
+                onInlineControlFocused = { focusedMsg, controlId ->
+                    focusedMessageId = focusedMsg.id
+                    updateSoftkeysForInlineControl(focusedMsg, controlId)
+                },
             )
         rvMessages?.adapter = messageAdapter
 
@@ -5800,9 +5804,56 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun isCenterClickableView(view: View): Boolean = view is Button || view is Spinner || isConversationBannerView(view)
+    private fun updateSoftkeysForInlineControl(
+        msg: MessageModel,
+        controlId: Int,
+    ) {
+        if (voiceRecorder.isRecording()) return
+        val (centerLabel, onCenter) =
+            when (controlId) {
+                R.id.tv_reply_quote ->
+                    "Jump" to {
+                        jumpToQuotedMessage(msg.replyToMessageId)
+                        Unit
+                    }
+                R.id.btn_transcribe ->
+                    "Transcribe" to {
+                        handleTranscribeVoiceMessage(msg)
+                    }
+                R.id.tv_reactions ->
+                    "React" to {
+                        showReactionPickerDialog(msg)
+                    }
+                else -> return
+            }
+        softkeyManager.update(
+            left = "Options",
+            center = centerLabel,
+            right = conversationRightSoftkeyLabel(),
+            onLeft = { showMessageOptionsMenu(msg) },
+            onCenter = onCenter,
+            onRight = { handleConversationRightSoftkey() },
+        )
+    }
+
+    private fun isCenterClickableView(view: View): Boolean =
+        when {
+            view is Button || view is Spinner -> true
+            isConversationBannerView(view) -> true
+            isMessageInlineControlView(view) -> true
+            else -> false
+        }
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+
+    private fun isMessageInlineControlView(view: View): Boolean =
+        when (view.id) {
+            R.id.tv_reply_quote,
+            R.id.btn_transcribe,
+            R.id.tv_reactions,
+            -> true
+            else -> false
+        }
 
     private fun isConversationControlFocused(view: View? = currentFocus): Boolean =
         when (view?.id) {
@@ -6175,11 +6226,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
+        buildList {
+            add(vh.itemView)
+            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
+                val child = vh.itemView.findViewById<View>(id)
+                if (isViewVisible(child) && child?.isFocusable == true) {
+                    add(child)
+                }
+            }
+        }
+
+    private fun handleConversationMessageHorizontalDpad(
+        keyCode: Int,
+        vh: RecyclerView.ViewHolder,
+    ): Boolean {
+        val targets = messageInlineFocusTargets(vh)
+        val focused = currentFocus ?: window.decorView.findFocus()
+        val currentIndex = targets.indexOf(focused)
+        val target =
+            if (currentIndex == -1) {
+                vh.itemView
+            } else {
+                val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                targets[(currentIndex + delta).coerceIn(0, targets.lastIndex)]
+            }
+        if (!target.requestFocus()) {
+            target.requestFocusFromTouch()
+        }
+        return true
+    }
+
     private fun handleConversationMessageListDpad(
         keyCode: Int,
         vh: RecyclerView.ViewHolder,
         count: Int,
     ): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return handleConversationMessageHorizontalDpad(keyCode, vh)
+        }
         val rv = rvMessages ?: return false
         val pos = vh.adapterPosition
         val portTop = rv.paddingTop

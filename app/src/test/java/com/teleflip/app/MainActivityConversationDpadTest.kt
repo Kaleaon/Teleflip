@@ -460,4 +460,164 @@ class MainActivityConversationDpadTest {
         assertNull(getField("activeReplyMessage"))
         assertEquals(View.GONE, replyBar.visibility)
     }
+
+    private fun messagesWithInlineControls(): List<MessageModel> =
+        listOf(
+            sampleMessages[0].copy(isPinned = false),
+            MessageModel(
+                id = 102L,
+                chatId = chatId,
+                senderName = "Alice",
+                text = "🎤 [Voice Note]",
+                time = "10:01",
+                isOutbound = false,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.VOICE,
+                durationSeconds = 5,
+                replyToMessageId = 101L,
+                replyToPreview = "Alice: First pinned message",
+                reactions = listOf("👍", "❤️"),
+            ),
+            MessageModel(
+                id = 103L,
+                chatId = chatId,
+                senderName = "Bob",
+                text = "Bottom plain message",
+                time = "10:02",
+                isOutbound = true,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.NONE,
+            ),
+        )
+
+    @Test
+    fun testInlineControlsDpadSteppingSoftkeySyncAndVerticalExit() {
+        openTestConversation(pinnedIds = emptyList(), messages = messagesWithInlineControls())
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_messages)
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
+
+        val vh0 = rv.findViewHolderForAdapterPosition(0)!!
+        val vh1 = rv.findViewHolderForAdapterPosition(1)!!
+        val vh2 = rv.findViewHolderForAdapterPosition(2)!!
+        val tvQuote = vh1.itemView.findViewById<View>(R.id.tv_reply_quote)
+        val btnTranscribe = vh1.itemView.findViewById<View>(R.id.btn_transcribe)
+        val tvReactions = vh1.itemView.findViewById<View>(R.id.tv_reactions)
+
+        // Plain row clamps Left/Right on itemView and consumes the key
+        focusMessage(0)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(vh0.itemView.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(vh0.itemView.isFocused)
+
+        // Row with all three inline controls steps Right and syncs softkeys
+        focusMessage(1)
+        assertEquals("Play", tvCenter.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvQuote.isFocused)
+        assertEquals(102L, getField("focusedMessageId"))
+        assertEquals("Options", tvLeft.text.toString())
+        assertEquals("Jump", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(btnTranscribe.isFocused)
+        assertEquals("Transcribe", tvCenter.text.toString())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvReactions.isFocused)
+        assertEquals("React", tvCenter.text.toString())
+
+        // Clamps at end and steps back Left to itemView restoring row softkeys
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvReactions.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(btnTranscribe.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(tvQuote.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(vh1.itemView.isFocused)
+        assertEquals("Play", tvCenter.text.toString())
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(vh1.itemView.isFocused)
+
+        // Vertical Up/Down exits directly to adjacent rows even from a child control
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(btnTranscribe.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(101L, getField("focusedMessageId"))
+        assertTrue(vh0.itemView.isFocused)
+
+        focusMessage(1)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvReactions.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(103L, getField("focusedMessageId"))
+        assertTrue(vh2.itemView.isFocused)
+    }
+
+    @Test
+    fun testInlineControlsCenterActivationAndTouchClickParity() {
+        openTestConversation(pinnedIds = emptyList(), messages = messagesWithInlineControls())
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_messages)
+        val vh1 = rv.findViewHolderForAdapterPosition(1)!!
+        val tvQuote = vh1.itemView.findViewById<View>(R.id.tv_reply_quote)
+        val btnTranscribe = vh1.itemView.findViewById<View>(R.id.btn_transcribe)
+        val tvReactions = vh1.itemView.findViewById<View>(R.id.tv_reactions)
+
+        // Center on tv_reply_quote jumps to quoted message 101L
+        focusMessage(1)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvQuote.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(101L, getField("focusedMessageId"))
+
+        // Center on btn_transcribe triggers TdApi.RecognizeSpeech
+        focusMessage(1)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(btnTranscribe.isFocused)
+        Mockito.reset(mockClient)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        val dpadCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(dpadCaptor.capture(), Mockito.any())
+        assertTrue(dpadCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
+
+        // Center on tv_reactions opens reaction picker dialog
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvReactions.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
+        val dpadDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(getDialogOptions(dpadDialog).any { it.title.contains("Thumbs Up") })
+        dpadDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Touchscreen performClick() parity on all three inline controls
+        focusMessage(1)
+        assertTrue(tvQuote.performClick())
+        ShadowLooper.idleMainLooper()
+        assertEquals(101L, getField("focusedMessageId"))
+
+        Mockito.reset(mockClient)
+        assertTrue(btnTranscribe.performClick())
+        ShadowLooper.idleMainLooper()
+        val touchCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(touchCaptor.capture(), Mockito.any())
+        assertTrue(touchCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
+
+        assertTrue(tvReactions.performClick())
+        ShadowLooper.idleMainLooper()
+        val touchDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(getDialogOptions(touchDialog).any { it.title.contains("Thumbs Up") })
+        touchDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+    }
 }
