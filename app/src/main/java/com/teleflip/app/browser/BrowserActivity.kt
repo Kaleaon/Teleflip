@@ -193,6 +193,7 @@ class BrowserActivity : AppCompatActivity() {
             BrowserLightModeController(webView, this, ::announce) {
                 readerMode = false
                 controller.forceScrollMode()
+                updateSoftkeys()
             }
         webView.layoutParams =
             FrameLayout.LayoutParams(
@@ -296,11 +297,7 @@ class BrowserActivity : AppCompatActivity() {
                     // load is not history.
                     if (url == errorUrl) return
                     errorUrl = null
-                    BrowserFocusIndexer.install(view)
-                    BrowserFocusIndexer.collect(view) { count ->
-                        controller.onPageLoaded(count)
-                        updateSoftkeys()
-                    }
+                    lightModeController.onPageFinished(controller, ::updateSoftkeys)
                     if (!miniAppSession) recordHistory(url)
                 }
             }
@@ -573,7 +570,7 @@ class BrowserActivity : AppCompatActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> handleDpadKey(keyCode)
+            -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode)
             KeyEvent.KEYCODE_STAR -> {
                 toggleLinkMode()
                 true
@@ -632,7 +629,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun pageStep(): Int = webView.height.coerceAtLeast(1)
 
     private fun toggleLinkMode() {
-        if (!lightModeController.linkModeAllowed(controller.mode)) return
+        if (lightModeController.handleLightModeLinkToggle(controller)) return updateSoftkeys()
         val before = controller.mode
         val after = controller.toggleMode()
         if (before == BrowserMode.SCROLL && after == BrowserMode.SCROLL) {
@@ -696,48 +693,22 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateSoftkeys() {
         if (!::softkeyManager.isInitialized) return
         val barFocused = ::addressBar.isInitialized && addressBar.editText.hasFocus()
-        when {
-            barFocused -> {
-                softkeyManager.update(
-                    left = "Menu",
-                    center = "Go",
-                    right = "Back",
-                    onLeft = { showBrowserMenu() },
-                    onCenter = { goFromAddressBar() },
-                    onRight = { handleBack() },
-                )
+        val (center, onCenter) =
+            when {
+                barFocused -> "Go" to { goFromAddressBar() }
+                errorUrl != null -> "Retry" to { retryErrorPage() }
+                controller.mode != BrowserMode.SCROLL ->
+                    "Open" to { lightModeController.activateLink(controller.mode, linkStepper::clickCurrentLink) }
+                else -> "" to null
             }
-            errorUrl != null -> {
-                softkeyManager.update(
-                    left = "Menu",
-                    center = "Retry",
-                    right = "Back",
-                    onLeft = { showBrowserMenu() },
-                    onCenter = { retryErrorPage() },
-                    onRight = { handleBack() },
-                )
-            }
-            controller.mode == BrowserMode.LINK_JUMP -> {
-                softkeyManager.update(
-                    left = "Menu",
-                    center = "Open",
-                    right = "Back",
-                    onLeft = { showBrowserMenu() },
-                    onCenter = { linkStepper.clickCurrentLink() },
-                    onRight = { handleBack() },
-                )
-            }
-            else -> {
-                softkeyManager.update(
-                    left = "Menu",
-                    center = "",
-                    right = "Back",
-                    onLeft = { showBrowserMenu() },
-                    onCenter = null,
-                    onRight = { handleBack() },
-                )
-            }
-        }
+        softkeyManager.update(
+            left = "Menu",
+            center = center,
+            right = "Back",
+            onLeft = { showBrowserMenu() },
+            onCenter = onCenter,
+            onRight = { handleBack() },
+        )
     }
 
     private fun showBrowserMenu() {
