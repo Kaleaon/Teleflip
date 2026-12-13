@@ -101,6 +101,9 @@ import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
+import com.teleflip.app.ui.ConversationDpadActions
+import com.teleflip.app.ui.ConversationDpadFlow
+import com.teleflip.app.ui.ConversationDpadViews
 import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
@@ -531,6 +534,38 @@ class MainActivity : AppCompatActivity() {
             rvChats = { rvChats },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
+        )
+    }
+
+    // CODE-01 slice 49: conversation D-pad routing, extracted into
+    // ui/ConversationDpadFlow (providers force nothing early; the
+    // stub keeps the dispatchKeyEvent call site unchanged).
+    private val conversationDpadFlow by lazy {
+        ConversationDpadFlow(
+            activity = this,
+            inlineBotDrawerController = { inlineBotDrawerController },
+            views =
+                ConversationDpadViews(
+                    rvMessages = { rvMessages },
+                    etComposeInput = { etComposeInput },
+                    btnSendMessage = { btnSendMessage },
+                    btnCancelReplyEdit = { btnCancelReplyEdit },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                ),
+            actions =
+                ConversationDpadActions(
+                    messageCount = { messageAdapter?.itemCount ?: 0 },
+                    composeHasPendingInput = { composeInputEngine?.hasPendingInput == true },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
+                    focusConversationZoneBelowMessages = { focusConversationZoneBelowMessages() },
+                    focusConversationZoneAboveCompose = { count, reply, jump, drawer ->
+                        focusConversationZoneAboveCompose(count, reply, jump, drawer)
+                    },
+                    requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                ),
         )
     }
 
@@ -6212,285 +6247,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleConversationDpadKey(keyCode: Int): Boolean {
-        val count = messageAdapter?.itemCount ?: 0
-        val focused = currentFocus ?: window.decorView.findFocus()
-        val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
-        return when {
-            focused?.id == R.id.et_message_input -> handleConversationComposeDpad(keyCode, count)
-            focused?.id == R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
-            focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
-            focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
-            focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
-            focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
-            inlineBotDrawerController.handleDpadKey(keyCode, focused) -> true
-            vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
-            else -> false
-        }
-    }
-
-    private fun handleConversationPinnedBannerDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusActiveCallOverlayIfVisible()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (count > 0) {
-                    focusMessageAt(0, fromDirection = 1)
-                    true
-                } else {
-                    focusConversationZoneBelowMessages()
-                }
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationJumpToBottomDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = false,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (isViewVisible(layoutReplyEditBar)) {
-                    layoutReplyEditBar?.requestFocus()
-                } else {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationReplyBarDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (!inlineBotDrawerController.focusFromAbove()) {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (isViewVisible(btnCancelReplyEdit)) {
-                    btnCancelReplyEdit?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationCancelReplyDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (!inlineBotDrawerController.focusFromAbove()) {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun isComposeCursorOnTopLine(editText: EditText): Boolean {
-        val cursor = editText.selectionStart.coerceAtLeast(0)
-        return (editText.layout?.getLineForOffset(cursor) ?: 0) == 0
-    }
-
-    private fun isComposeCursorOnLastLine(editText: EditText): Boolean {
-        val cursor = editText.selectionStart.coerceAtLeast(0)
-        val layout = editText.layout
-        val line = layout?.getLineForOffset(cursor) ?: 0
-        val lastLine = ((layout?.lineCount ?: 1) - 1).coerceAtLeast(0)
-        return line >= lastLine
-    }
-
-    private fun canStepRightFromComposeToSend(editText: EditText): Boolean {
-        val textLen = editText.text?.length ?: 0
-        val atEnd = editText.selectionStart == editText.selectionEnd && (textLen == 0 || editText.selectionEnd >= textLen)
-        return composeInputEngine?.hasPendingInput != true && atEnd && isViewVisible(btnSendMessage)
-    }
-
-    private fun handleConversationComposeDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        val editText = etComposeInput ?: return false
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (isComposeCursorOnTopLine(editText)) {
-                    focusConversationZoneAboveCompose(
-                        count = count,
-                        includeReplyEditBar = true,
-                        includeJumpToBottom = true,
-                        includeInlineDrawer = true,
-                    )
-                } else {
-                    false
-                }
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> isComposeCursorOnLastLine(editText)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (canStepRightFromComposeToSend(editText)) {
-                    btnSendMessage?.requestFocus()
-                    true
-                } else {
-                    false
-                }
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationSendButtonDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                etComposeInput?.requestFocus()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = true,
-                    includeJumpToBottom = true,
-                    includeInlineDrawer = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> true
-            else -> false
-        }
-    }
-
-    private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
-        buildList {
-            add(vh.itemView)
-            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
-                val child = vh.itemView.findViewById<View>(id)
-                if (isViewVisible(child) && child?.isFocusable == true) {
-                    add(child)
-                }
-            }
-        }
-
-    private fun handleConversationMessageHorizontalDpad(
-        keyCode: Int,
-        vh: RecyclerView.ViewHolder,
-    ): Boolean {
-        val targets = messageInlineFocusTargets(vh)
-        val focused = currentFocus ?: window.decorView.findFocus()
-        val currentIndex = targets.indexOf(focused)
-        val target =
-            if (currentIndex == -1) {
-                vh.itemView
-            } else {
-                val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                targets[(currentIndex + delta).coerceIn(0, targets.lastIndex)]
-            }
-        if (!target.requestFocus()) {
-            target.requestFocusFromTouch()
-        }
-        return true
-    }
-
-    private fun handleConversationMessageListDpad(
-        keyCode: Int,
-        vh: RecyclerView.ViewHolder,
-        count: Int,
-    ): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            return handleConversationMessageHorizontalDpad(keyCode, vh)
-        }
-        val rv = rvMessages ?: return false
-        val pos = vh.adapterPosition
-        val portTop = rv.paddingTop
-        val portBottom = rv.height - rv.paddingBottom
-        val portHeight = (portBottom - portTop).coerceAtLeast(1)
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (vh.itemView.top < portTop) {
-                val delta = maxOf(vh.itemView.top - portTop, -(portHeight * 2 / 3))
-                rv.scrollBy(0, delta)
-                return true
-            }
-            if (pos > 0) {
-                if (pos - 1 <= 3) {
-                    requestOlderMessagesFromTop()
-                }
-                focusMessageAt(pos - 1, fromDirection = -1)
-                return true
-            }
-            requestOlderMessagesFromTop()
-            when {
-                isViewVisible(layoutPinnedBanner) -> {
-                    focusedMessageId = null
-                    layoutPinnedBanner?.requestFocus()
-                }
-                focusActiveCallOverlayIfVisible() -> {
-                    focusedMessageId = null
-                }
-                else -> vh.itemView.requestFocus()
-            }
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (vh.itemView.bottom > portBottom) {
-                val delta = minOf(vh.itemView.bottom - portBottom, portHeight * 2 / 3)
-                rv.scrollBy(0, delta)
-                return true
-            }
-            if (pos in 0 until (count - 1)) {
-                focusMessageAt(pos + 1, fromDirection = 1)
-                return true
-            }
-            return focusConversationZoneBelowMessages()
-        }
-
-        return false
-    }
+    private fun handleConversationDpadKey(keyCode: Int): Boolean = conversationDpadFlow.handleConversationDpadKey(keyCode)
 
     private fun handleCallOverlayDpad(
         keyCode: Int,
