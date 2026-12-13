@@ -9,20 +9,38 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+private fun File.isNonEmptyFile(): Boolean = exists() && isFile && length() > 0
+
+private fun isInsideDirectory(
+    file: File,
+    dir: File,
+): Boolean =
+    try {
+        file.canonicalPath.startsWith(dir.canonicalPath)
+    } catch (_: Exception) {
+        file.absolutePath.startsWith(dir.absolutePath)
+    }
+
+private fun resolveInActiveDirectory(
+    activeTelegramDir: File,
+    originalFile: File,
+    relativeSubPath: String?,
+): String? {
+    if (relativeSubPath != null) {
+        val activeCandidate = File(activeTelegramDir, relativeSubPath)
+        if (activeCandidate.isNonEmptyFile()) {
+            return activeCandidate.absolutePath
+        }
+    } else if (originalFile.exists() && isInsideDirectory(originalFile, activeTelegramDir)) {
+        return originalFile.absolutePath
+    }
+    return null
+}
 
 /**
- * Thread-safe file transfer locks to synchronize background migration and lazy copying.
- *
- * Lock striping (heap slice 7, Dec 12 2026): this was a
- * ConcurrentHashMap<String, Any> that gained one retained entry
- * per distinct file name ever resolved or migrated and never
- * evicted — unbounded retention on the 48 MiB heap, the same
- * family as the TelegramManager caches. A fixed stripe table
- * keeps the guarantee that matters (the same file name always
- * maps to the same lock, so migration vs lazy-copy exclusion
- * per file is unchanged) with constant memory; unrelated names
- * that share a stripe merely serialize against each other,
- * which the exists/length checks and the copy both tolerate.
+ * Thread-safe file transfer locks retained for compatibility with callers/tests.
  */
 object FileTransferLocks {
     private const val STRIPE_COUNT = 64
@@ -43,6 +61,19 @@ object FileTransferLocks {
 object FallbackMediaResolver {
     private const val TAG = "FallbackMediaResolver"
     private const val TELEGRAM_DIR_NAME = "Telegram"
+    private const val RESOLVED_PATH_CACHE_SIZE = 256
+    private const val NEGATIVE_CACHE_SIZE = 256
+    internal const val NEGATIVE_CACHE_TTL_MS = 5_000L
+
+    private data class MissingPathEntry(
+        val fallbackPath: String,
+        val timestampMs: Long,
+    )
+
+    private data class ResolveOutcome(
+        val path: String,
+        val exists: Boolean,
+    )
 
     private val resolverScope =
         CoroutineScope(
@@ -53,18 +84,41 @@ object FallbackMediaResolver {
     @Volatile
     var applicationContext: Context? = null
 
+    internal var timeProvider: () -> Long = System::currentTimeMillis
+
+    internal var onResolvePathInvoked: ((String) -> Unit)? = null
+
+    internal var lazyMigrationCopyAction: (File, File) -> Unit = { source, dest ->
+        source.copyTo(dest, overwrite = true)
+    }
+
+    internal val inFlightMigrations: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /**
-     * Resolved-path cache (render audit Dec 12 2026): resolvePath
-     * runs on the main thread on every row bind while scrolling,
-     * and the full path does prefs reads, SD detection, and
-     * exists/isFile/length stats under a lock. Only resolutions
-     * whose file existed are cached, so a download landing later
-     * is never masked; storage/slot switches clear it.
+     * Bounded positive resolution cache. Cache hits return immediately without
+     * calling File.exists(); Coil error listeners evict stale entries via [invalidatePath].
      */
-    private val resolvedPathCache = BoundedCache<String, String>(256)
+    private val resolvedPathCache = BoundedCache<String, String>(RESOLVED_PATH_CACHE_SIZE)
+
+    /**
+     * Bounded short-TTL negative cache so missing paths skip repeated fallback scans.
+     * Cleared on [clearResolvedPathCache], [clearNegativeCache], and TDLib download completion.
+     */
+    private val missingPathCache = BoundedCache<String, MissingPathEntry>(NEGATIVE_CACHE_SIZE)
 
     fun clearResolvedPathCache() {
         resolvedPathCache.clear()
+        missingPathCache.clear()
+    }
+
+    fun clearNegativeCache() {
+        missingPathCache.clear()
+    }
+
+    fun invalidatePath(path: String?) {
+        if (path.isNullOrBlank()) return
+        resolvedPathCache.remove(path)
+        missingPathCache.remove(path)
     }
 
     /**
@@ -76,85 +130,89 @@ object FallbackMediaResolver {
         path: String?,
     ): String? {
         if (path.isNullOrBlank()) return null
+        onResolvePathInvoked?.invoke(path)
         resolvedPathCache[path]?.let { cached ->
-            if (File(cached).exists()) return cached
+            return cached
         }
-        val resolved = resolvePathUncached(context, path)
-        if (resolved != null && File(resolved).exists()) {
-            resolvedPathCache[path] = resolved
+        missingPathCache[path]?.let { missing ->
+            val age = timeProvider() - missing.timestampMs
+            if (age in 0 until NEGATIVE_CACHE_TTL_MS) {
+                return missing.fallbackPath
+            }
+            missingPathCache.remove(path)
         }
-        return resolved
+        val outcome = resolvePathUncached(context, path)
+        if (outcome.exists) {
+            missingPathCache.remove(path)
+            resolvedPathCache[path] = outcome.path
+        } else {
+            missingPathCache[path] = MissingPathEntry(outcome.path, timeProvider())
+        }
+        return outcome.path
     }
 
     private fun resolvePathUncached(
         context: Context?,
         path: String,
-    ): String? {
+    ): ResolveOutcome {
         val ctx = context?.applicationContext ?: applicationContext
         val originalFile = File(path)
 
         if (ctx == null) {
-            return if (originalFile.exists()) originalFile.absolutePath else path
+            val exists = originalFile.exists()
+            return ResolveOutcome(if (exists) originalFile.absolutePath else path, exists)
         }
 
         val activeTelegramDir = StorageManager.getFilesDirectory(ctx)
         val relativeSubPath = extractRelativeTelegramPath(originalFile, ctx)
 
-        // 1. Check active storage directory first
-        if (relativeSubPath != null) {
-            val activeCandidate = File(activeTelegramDir, relativeSubPath)
-            val lock = FileTransferLocks.getLock(activeCandidate.name)
-            val activeExists =
-                synchronized(lock) {
-                    activeCandidate.exists() && activeCandidate.isFile && activeCandidate.length() > 0
-                }
-            if (activeExists) {
-                return activeCandidate.absolutePath
-            }
-        } else if (originalFile.exists() && isInsideDirectory(originalFile, activeTelegramDir)) {
-            return originalFile.absolutePath
+        // 1. Check active storage directory first (lock-free)
+        resolveInActiveDirectory(activeTelegramDir, originalFile, relativeSubPath)?.let {
+            return ResolveOutcome(it, exists = true)
         }
 
-        // 2. Check fallback storage directories
-        val fallbackDirs = getFallbackTelegramDirectories(ctx, activeTelegramDir)
-        for (fallbackDir in fallbackDirs) {
-            val fallbackCandidate =
-                if (relativeSubPath != null) {
-                    File(fallbackDir, relativeSubPath)
-                } else if (originalFile.exists() && isInsideDirectory(originalFile, fallbackDir)) {
-                    originalFile
-                } else {
-                    null
-                }
-
-            if (fallbackCandidate != null) {
-                val lock = FileTransferLocks.getLock(fallbackCandidate.name)
-                val exists =
-                    synchronized(lock) {
-                        fallbackCandidate.exists() && fallbackCandidate.isFile && fallbackCandidate.length() > 0
-                    }
-                if (exists) {
-                    // Lazily copy to active directory if target candidate is defined
-                    if (relativeSubPath != null) {
-                        val targetCandidate = File(activeTelegramDir, relativeSubPath)
-                        triggerLazyMigration(fallbackCandidate, targetCandidate)
-                    }
-                    return fallbackCandidate.absolutePath
-                }
-            }
+        // 2. Check fallback storage directories (lock-free)
+        resolveInFallbackDirectories(ctx, activeTelegramDir, originalFile, relativeSubPath)?.let {
+            return ResolveOutcome(it, exists = true)
         }
 
         // 3. Fallback: If original file exists at its literal path anywhere, return it
-        if (originalFile.exists() && originalFile.isFile && originalFile.length() > 0) {
-            return originalFile.absolutePath
+        if (originalFile.isNonEmptyFile()) {
+            return ResolveOutcome(originalFile.absolutePath, exists = true)
         }
 
         // If target file was constructed, return target path or original path
-        return if (relativeSubPath != null) {
-            File(activeTelegramDir, relativeSubPath).absolutePath
-        } else {
-            path
+        val fallbackPath =
+            if (relativeSubPath != null) {
+                File(activeTelegramDir, relativeSubPath).absolutePath
+            } else {
+                path
+            }
+        return ResolveOutcome(fallbackPath, exists = false)
+    }
+
+    private fun resolveInFallbackDirectories(
+        ctx: Context,
+        activeTelegramDir: File,
+        originalFile: File,
+        relativeSubPath: String?,
+    ): String? {
+        val fallbackDirs = getFallbackTelegramDirectories(ctx, activeTelegramDir)
+        for (fallbackDir in fallbackDirs) {
+            val fallbackCandidate =
+                when {
+                    relativeSubPath != null -> File(fallbackDir, relativeSubPath)
+                    originalFile.exists() && isInsideDirectory(originalFile, fallbackDir) -> originalFile
+                    else -> null
+                }
+            if (fallbackCandidate != null && fallbackCandidate.isNonEmptyFile()) {
+                if (relativeSubPath != null) {
+                    triggerLazyMigration(fallbackCandidate, File(activeTelegramDir, relativeSubPath))
+                }
+                return fallbackCandidate.absolutePath
+            }
         }
+        return null
     }
 
     /**
@@ -206,17 +264,6 @@ object FallbackMediaResolver {
         return null
     }
 
-    private fun isInsideDirectory(
-        file: File,
-        dir: File,
-    ): Boolean {
-        return try {
-            file.canonicalPath.startsWith(dir.canonicalPath)
-        } catch (_: Exception) {
-            file.absolutePath.startsWith(dir.absolutePath)
-        }
-    }
-
     /**
      * Retrieves alternative Telegram storage directories to inspect during fallback.
      */
@@ -244,26 +291,36 @@ object FallbackMediaResolver {
     }
 
     /**
-     * Asynchronously and safely copies a file from source to target storage.
+     * Asynchronously and safely copies a file from source to target storage
+     * without blocking readers, deduplicating concurrent writers per target path.
      */
     internal fun triggerLazyMigration(
         sourceFile: File,
         targetFile: File,
     ) {
         if (sourceFile.absolutePath == targetFile.absolutePath) return
+        val migrationKey = targetFile.absolutePath
+        if (!inFlightMigrations.add(migrationKey)) return
         resolverScope.launch {
-            val lock = FileTransferLocks.getLock(sourceFile.name)
-            synchronized(lock) {
+            try {
+                if (!sourceFile.exists()) return@launch
+                if (targetFile.exists() && targetFile.length() == sourceFile.length()) return@launch
+                targetFile.parentFile?.mkdirs()
+                val uniqueSuffix = "${Thread.currentThread().id}_${System.nanoTime()}"
+                val tempTarget = File(targetFile.parentFile, "${targetFile.name}.$uniqueSuffix.tmp")
                 try {
-                    if (!sourceFile.exists()) return@synchronized
-                    if (targetFile.exists() && targetFile.length() == sourceFile.length()) return@synchronized
-                    targetFile.parentFile?.mkdirs()
-                    val tempTarget = File(targetFile.parentFile, "${targetFile.name}.tmp")
-                    sourceFile.copyTo(tempTarget, overwrite = true)
-                    tempTarget.renameTo(targetFile)
+                    lazyMigrationCopyAction(sourceFile, tempTarget)
+                    if (!tempTarget.renameTo(targetFile)) {
+                        tempTarget.delete()
+                    }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Lazy migration failed for ${sourceFile.name}: ${e.message}")
+                    tempTarget.delete()
+                    throw e
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Lazy migration failed for ${sourceFile.name}: ${e.message}")
+            } finally {
+                inFlightMigrations.remove(migrationKey)
             }
         }
     }

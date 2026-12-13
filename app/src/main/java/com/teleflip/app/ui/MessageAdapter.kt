@@ -738,8 +738,7 @@ class MessageAdapter(
                 ivPhoto.layoutParams = lp
 
                 if (!message.mediaFilePath.isNullOrEmpty()) {
-                    val resolvedMedia = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, message.mediaFilePath)
-                    ivPhoto.loadMediaFromFile(resolvedMedia, tvMedia)
+                    ivPhoto.loadMediaFromFile(message.mediaFilePath, tvMedia)
                 } else if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
                     ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
                     ivPhoto.visibility = View.VISIBLE
@@ -776,10 +775,7 @@ class MessageAdapter(
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .joinToString(": ")
-                val resolved =
-                    com.teleflip.app.storage.FallbackMediaResolver
-                        .resolvePath(context, preview.photoFilePath)
-                ivPhoto.loadMediaFromFile(resolved)
+                ivPhoto.loadMediaFromFile(preview.photoFilePath)
                 tvStarBadge?.visibility = View.GONE
             } else {
                 ivPhoto.setImageDrawable(null)
@@ -999,14 +995,18 @@ class MessageAdapter(
         val context = tvReactions.context
         val filePath = customEmojiResolver?.invoke(key) ?: TelegramManager.getCustomEmojiFilePath(key)
         if (filePath.isNullOrBlank()) return
-        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, filePath) ?: filePath
         val request =
             ImageRequest.Builder(context)
-                .data(File(resolvedPath))
+                .data(File(filePath))
                 // 16dp slot: cap the decode instead
                 // of full sticker size per bind
                 // (perf round 2, Dec 12 2026).
                 .size(targetSize, targetSize)
+                .listener(
+                    onError = { _, _ ->
+                        com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(filePath)
+                    },
+                )
                 .target(
                     onSuccess = { drawable ->
                         val bitmap =

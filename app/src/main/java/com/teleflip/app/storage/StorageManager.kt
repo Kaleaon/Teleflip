@@ -7,11 +7,17 @@ import android.net.NetworkCapabilities
 import android.os.Environment
 import androidx.core.content.ContextCompat
 import com.teleflip.app.model.AccountSlotPolicy
+import com.teleflip.app.report.CoroutineFailureHandler
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class StorageLocationType {
     INTERNAL,
@@ -68,8 +74,28 @@ object StorageManager {
         val timestamp: Long,
     )
 
+    private data class CachedFilesDir(
+        val baseDirPath: String,
+        val telegramDir: File,
+    )
+
     @Volatile
     private var sdCardCache: SdCardCache? = null
+
+    private val sdRefreshInFlight = AtomicBoolean(false)
+
+    private val sdRefreshScope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                CoroutineFailureHandler.handler("StorageManager"),
+        )
+
+    internal var sdRefreshDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    internal var sdCardDetector: (Context) -> File? = ::performSdCardDetection
+
+    private val internalFilesDirCache = ConcurrentHashMap<Int, File>()
+    private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
 
     @Volatile
     private var cacheMigrationDone = false
@@ -82,8 +108,18 @@ object StorageManager {
     fun invalidateCache() {
         FallbackMediaResolver.clearResolvedPathCache()
         sdCardCache = null
+        sdRefreshInFlight.set(false)
+        internalFilesDirCache.clear()
+        sdFilesDirCache.clear()
         cacheMigrationDone = false
         migratedDownloadSources.clear()
+    }
+
+    /**
+     * Warms the SD card detection cache asynchronously on [sdRefreshDispatcher].
+     */
+    fun warmCacheAsync(context: Context) {
+        scheduleBackgroundSdRefresh(context)
     }
 
     fun formatStorageSize(bytes: Long): String {
@@ -121,7 +157,7 @@ object StorageManager {
             )
 
             // 2. MicroSD Card / Removable External Storage
-            val sdCardDir = detectSdCardDirectory(context)
+            val sdCardDir = detectSdCardDirectorySyncIfExpired(context)
             if (sdCardDir != null && sdCardDir.exists() && sdCardDir.canWrite()) {
                 val sdFree = sdCardDir.freeSpace
                 val sdTotal = sdCardDir.totalSpace
@@ -158,17 +194,43 @@ object StorageManager {
     fun detectSdCardDirectory(
         context: Context,
         forceRefresh: Boolean = false,
-    ): File? {
+    ): File? = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).directory
+
+    private fun detectSdCardDirectorySyncIfExpired(context: Context): File? {
+        return getSdCardCacheEntry(context, forceRefresh = false, allowStaleAsync = false).directory
+    }
+
+    private fun getSdCardCacheEntry(
+        context: Context,
+        forceRefresh: Boolean,
+        allowStaleAsync: Boolean,
+    ): SdCardCache {
         if (!forceRefresh) {
             val cache = sdCardCache
             if (cache != null) {
                 val age = timeProvider() - cache.timestamp
                 if (age in 0 until DEFAULT_CACHE_TTL_MS) {
-                    return cache.directory
+                    return cache
+                }
+                if (allowStaleAsync) {
+                    scheduleBackgroundSdRefresh(context)
+                    return cache
                 }
             }
         }
-        return refreshSdCardCache(context, forceRefresh).directory
+        return refreshSdCardCache(context, forceRefresh)
+    }
+
+    private fun scheduleBackgroundSdRefresh(context: Context) {
+        if (!sdRefreshInFlight.compareAndSet(false, true)) return
+        val appContext = context.applicationContext ?: context
+        sdRefreshScope.launch(sdRefreshDispatcher) {
+            try {
+                refreshSdCardCache(appContext, forceRefresh = true)
+            } finally {
+                sdRefreshInFlight.set(false)
+            }
+        }
     }
 
     private fun refreshSdCardCache(
@@ -185,10 +247,14 @@ object StorageManager {
                     }
                 }
             }
-            val dir = performSdCardDetection(context)
+            val prevDir = sdCardCache?.directory?.absolutePath
+            val dir = sdCardDetector(context)
             val available = dir != null && dir.exists() && dir.canWrite()
             val newCache = SdCardCache(dir, available, timeProvider())
             sdCardCache = newCache
+            if (dir?.absolutePath != prevDir) {
+                sdFilesDirCache.clear()
+            }
             return newCache
         }
     }
@@ -231,18 +297,7 @@ object StorageManager {
     fun isSdCardAvailable(
         context: Context,
         forceRefresh: Boolean = false,
-    ): Boolean {
-        if (!forceRefresh) {
-            val cache = sdCardCache
-            if (cache != null) {
-                val age = timeProvider() - cache.timestamp
-                if (age in 0 until DEFAULT_CACHE_TTL_MS) {
-                    return cache.isAvailable
-                }
-            }
-        }
-        return refreshSdCardCache(context, forceRefresh).isAvailable
-    }
+    ): Boolean = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).isAvailable
 
     fun getSelectedStorageType(context: Context): StorageLocationType {
         val prefs = getPrefs(context)
@@ -276,20 +331,34 @@ object StorageManager {
         context: Context,
         type: StorageLocationType,
     ): File {
-        val baseDir =
-            if (type == StorageLocationType.SD_CARD) {
-                detectSdCardDirectory(context) ?: context.getExternalFilesDir(null) ?: context.filesDir
-            } else {
-                context.getExternalFilesDir(null) ?: context.filesDir
+        val slot = AccountSlots.activeSlot(context)
+        if (type == StorageLocationType.SD_CARD) {
+            val sdDir = detectSdCardDirectory(context)
+            if (sdDir != null) {
+                val sdBasePath = sdDir.absolutePath
+                sdFilesDirCache[slot]?.let { cached ->
+                    if (cached.baseDirPath == sdBasePath) return cached.telegramDir
+                }
+                val telegramDir = ensureTelegramDir(sdDir, slot)
+                sdFilesDirCache[slot] = CachedFilesDir(sdBasePath, telegramDir)
+                return telegramDir
             }
+        }
+        internalFilesDirCache[slot]?.let { return it }
+        val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val telegramDir = ensureTelegramDir(baseDir, slot)
+        internalFilesDirCache[slot] = telegramDir
+        return telegramDir
+    }
+
+    private fun ensureTelegramDir(
+        baseDir: File,
+        slot: Int,
+    ): File {
         // Multi-account (B12): the active slot's files directory;
         // slot 1 is the original "Telegram", later slots are
         // siblings so TDLib file ids cannot collide across accounts.
-        val telegramDir =
-            File(
-                baseDir,
-                com.teleflip.app.model.AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)),
-            )
+        val telegramDir = File(baseDir, AccountSlotPolicy.filesDirName(slot))
         if (!telegramDir.exists()) {
             telegramDir.mkdirs()
         }

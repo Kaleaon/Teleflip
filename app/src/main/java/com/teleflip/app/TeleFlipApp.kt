@@ -10,6 +10,7 @@ import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.teleflip.app.media.TgsDecoder
+import com.teleflip.app.media.addTeleFlipMediaResolver
 import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -52,6 +53,7 @@ class TeleFlipApp : Application() {
         }
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
+        StorageManager.warmCacheAsync(this)
         NotificationHelper.ensureChannels(this)
 
         // Daily self-update check (1.0.7): KEEP means one schedule only.
@@ -82,6 +84,7 @@ class TeleFlipApp : Application() {
                         .maxSizeBytes(ImageCachePolicy.DISK_CACHE_BYTES)
                         .build()
                 }.components {
+                    addTeleFlipMediaResolver()
                     add(TgsDecoder.Factory())
                     add(VideoFrameDecoder.Factory())
                     if (Build.VERSION.SDK_INT >= 28) {
