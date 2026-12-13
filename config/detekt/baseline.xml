@@ -3,10 +3,9 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CollapsibleIfStatements:KeypadInputEngine.kt$KeypadInputEngine.&lt;no name provided&gt;$if (eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) { if (lastKeyCode != -1) { val curStart = editText.selectionStart val curEnd = editText.selectionEnd if (curStart != expectedSelection || curEnd != curStart) { commitCurrentChar() } } }</ID>
-    <ID>CollapsibleIfStatements:MainActivity.kt$MainActivity$if (SoftkeyUtils.isSoftLeftKey(keyCode)) { if (softkeyManager.handleKeyEvent(keyCode, event)) return true }</ID>
-    <ID>CollapsibleIfStatements:MainActivity.kt$MainActivity$if (SoftkeyUtils.isSoftRightKey(keyCode)) { if (softkeyManager.handleKeyEvent(keyCode, event)) return true }</ID>
-    <ID>CollapsibleIfStatements:MainActivity.kt$MainActivity$if (keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (vh != null) { val pos = vh.adapterPosition if (pos &gt; 0) { focusChatAt(pos - 1) return true } else if (pos == 0) { focusSelectedTabView() return true } } }</ID>
-    <ID>CollapsibleIfStatements:MainActivity.kt$MainActivity$if (keyCode == KeyEvent.KEYCODE_ENDCALL &amp;&amp; event.action == KeyEvent.ACTION_DOWN) { if (telegramManager.hasOngoingCall) { telegramManager.endCurrentCall() return true } }</ID>
+    <ID>CollapsibleIfStatements:KeyDispatchFlow.kt$KeyDispatchFlow$if (SoftkeyUtils.isSoftLeftKey(keyCode)) { if (state.softkeyManager().handleKeyEvent(keyCode, event)) return true }</ID>
+    <ID>CollapsibleIfStatements:KeyDispatchFlow.kt$KeyDispatchFlow$if (SoftkeyUtils.isSoftRightKey(keyCode)) { if (state.softkeyManager().handleKeyEvent(keyCode, event)) return true }</ID>
+    <ID>CollapsibleIfStatements:KeyDispatchFlow.kt$KeyDispatchFlow$if (keyCode == KeyEvent.KEYCODE_ENDCALL &amp;&amp; event.action == KeyEvent.ACTION_DOWN) { if (flows.telegramManager().hasOngoingCall) { flows.telegramManager().endCurrentCall() return true } }</ID>
     <ID>CollapsibleIfStatements:SearchDialog.kt$SearchDialog$if (SoftkeyUtils.isCenterKey(keyCode)) { if ((rvResults.adapter?.itemCount ?: 0) &gt; 0) { focusResultAt(0) return true } }</ID>
     <ID>CollapsibleIfStatements:SearchDialog.kt$SearchDialog$if (SoftkeyUtils.isCenterKey(keyCode)) { if (handleCenterPress()) { return true } }</ID>
     <ID>CollapsibleIfStatements:SearchDialog.kt$SearchDialog.&lt;no name provided&gt;$if (!isMessageLoading &amp;&amp; messageNextOffset.isNotEmpty() &amp;&amp; totalItemCount &lt; maxResultsLimit) { if (visibleItemCount + firstVisibleItem &gt;= totalItemCount - 2) { loadMoreMessageResults() } }</ID>
@@ -41,7 +40,7 @@
     <ID>CyclomaticComplexMethod:KeypadInputEngine.kt$KeypadInputEngine$fun handleKeyEvent( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
+    <ID>CyclomaticComplexMethod:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onRequestPermissionsResult( requestCode: Int, permissions: Array&lt;out String&gt;, grantResults: IntArray, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onWindowFocusChanged(hasFocus: Boolean)</ID>
     <ID>CyclomaticComplexMethod:FocusNavigationFlow.kt$FocusNavigationFlow$fun focusMessageAt( position: Int, fromDirection: Int = 0, )</ID>
@@ -96,7 +95,7 @@
     <ID>LargeClass:TelegramManager.kt$TelegramManager : ResultHandler</ID>
     <ID>LongMethod:ChatExportManager.kt$ChatExportManager$private fun generateHtmlFile( exportDir: File, chatTitle: String, messages: List&lt;MessageModel&gt;, mediaPaths: Map&lt;Long, String&gt;, )</ID>
     <ID>LongMethod:ChatExportManager.kt$ChatExportManager$suspend fun exportChat( context: Context, chatId: Long, chatTitle: String, messages: List&lt;MessageModel&gt;, options: ChatExportOptions, fileDownloader: (suspend (fileId: Int) -&gt; String?)? = null, onProgress: ((ChatExportProgress) -&gt; Unit)? = null, ): Result&lt;File&gt;</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
+    <ID>LongMethod:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
@@ -165,7 +164,7 @@
     <ID>NestedBlockDepth:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@RequiresApi(Build.VERSION_CODES.TIRAMISU) private fun getDevicePhoneNumberApi33(): String?</ID>
     <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
-    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$override fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
+    <ID>NestedBlockDepth:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>NestedBlockDepth:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>NestedBlockDepth:SearchDialog.kt$SearchDialog$private fun handleCenterPress(): Boolean</ID>
     <ID>NestedBlockDepth:StorageManager.kt$StorageManager$private fun performSdCardDetection(context: Context): File?</ID>

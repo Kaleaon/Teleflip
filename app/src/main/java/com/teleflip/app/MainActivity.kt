@@ -148,6 +148,11 @@ import com.teleflip.app.ui.InCallStateHost
 import com.teleflip.app.ui.InlineBotDrawerController
 import com.teleflip.app.ui.InlineBotDrawerHost
 import com.teleflip.app.ui.InviteJoinDialogs
+import com.teleflip.app.ui.KeyDispatchActions
+import com.teleflip.app.ui.KeyDispatchFlow
+import com.teleflip.app.ui.KeyDispatchFlows
+import com.teleflip.app.ui.KeyDispatchState
+import com.teleflip.app.ui.KeyDispatchViews
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.LocationFlow
@@ -689,6 +694,60 @@ class MainActivity : AppCompatActivity() {
                     applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
                         applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
                     },
+                ),
+        )
+    }
+
+    // CODE-01 slice 53: top-level hardware key routing, extracted
+    // into ui/KeyDispatchFlow (providers force nothing early; the
+    // dispatchKeyEvent override delegates).
+    private val keyDispatchFlow by lazy {
+        KeyDispatchFlow(
+            views =
+                KeyDispatchViews(
+                    currentFocus = { currentFocus },
+                    decorFindFocus = { window?.decorView?.findFocus() },
+                    etLoginInput = { etLoginInput },
+                    etRegisterFirstName = { etRegisterFirstName },
+                    etRegisterLastName = { etRegisterLastName },
+                    rvChats = { rvChats },
+                    viewById = { id -> findViewById<View>(id) },
+                ),
+            state =
+                KeyDispatchState(
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    chatListAdapter = { chatListAdapter },
+                    settingsInputEngines = { settingsInputEngines },
+                    loginInputEngine = { loginInputEngine },
+                    registerFirstNameEngine = { registerFirstNameEngine },
+                    registerLastNameEngine = { registerLastNameEngine },
+                    pendingVoiceRecording = { pendingVoiceRecording },
+                    softkeyManager = { softkeyManager },
+                ),
+            flows =
+                KeyDispatchFlows(
+                    telegramManager = { telegramManager },
+                    voiceRecorder = { voiceRecorder },
+                    inCallScreen = { inCallScreen },
+                    focusNavigationFlow = { focusNavigationFlow },
+                    conversationDpadFlow = { conversationDpadFlow },
+                    conversationKeypadSoftkeyFlow = { conversationKeypadSoftkeyFlow },
+                    conversationFocusFlow = { conversationFocusFlow },
+                    overlaySoftkeySync = { overlaySoftkeySync },
+                    chatListTabFilter = { chatListTabFilter },
+                ),
+            actions =
+                KeyDispatchActions(
+                    handlePasscodeLockKeyDown = { keyCode, event -> handlePasscodeLockKeyDown(keyCode, event) },
+                    stopRecordingFlow = { chat -> stopRecordingFlow(chat) },
+                    sendPendingVoiceRecording = { chat -> sendPendingVoiceRecording(chat) },
+                    togglePendingVoicePlayback = { chat -> togglePendingVoicePlayback(chat) },
+                    initiateCallFlow = { chat -> initiateCallFlow(chat) },
+                    startVoiceRecordingFlow = { chat -> startVoiceRecordingFlow(chat) },
+                    showSettingsScreen = { showSettingsScreen() },
+                    openConversation = { chat -> openConversation(chat) },
+                    superDispatch = { event -> super.dispatchKeyEvent(event) },
                 ),
         )
     }
@@ -5806,264 +5865,9 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // HARDWARE KEYPAD & D-PAD EVENT ROUTING
     // =========================================================================
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val keyCode = event.keyCode
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_UP) return true
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.repeatCount > 0) return true
-        if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK && telegramManager.hasOngoingCall) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val call = telegramManager.activeCall.value
-                if (call != null && !call.isOutgoing && call.state == CallState.PENDING) {
-                    inCallScreen.acceptAudioCall(call.callId)
-                } else {
-                    telegramManager.endCurrentCall()
-                }
-            }
-            return true
-        }
-
-        // Top Left hardware softkey always triggers softkey action
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            if (softkeyManager.handleKeyEvent(keyCode, event)) return true
-        }
-
-        // Top Right hardware softkey handling (isolated from KEYCODE_BACK)
-        if (SoftkeyUtils.isSoftRightKey(keyCode)) {
-            if (softkeyManager.handleKeyEvent(keyCode, event)) return true
-        }
-
-        // Passcode Unlock Screen Key Routing
-        if (currentScreen == Screen.PASSCODE_LOCK &&
-            event.action == KeyEvent.ACTION_DOWN &&
-            handlePasscodeLockKeyDown(keyCode, event)
-        ) {
-            return true
-        }
-
-        // Dedicated Call button: Start call in direct chat or accept if incoming call
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_DOWN) {
-            val call = telegramManager.activeCall.value
-            if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
-                if (!call.isOutgoing && call.state == CallState.PENDING) {
-                    inCallScreen.acceptAudioCall(call.callId)
-                    return true
-                } else if (currentScreen != Screen.IN_CALL) {
-                    inCallScreen.returnToCall()
-                    return true
-                }
-                return true
-            }
-            if (currentScreen == Screen.PROFILE) {
-                activeChat?.let { chat ->
-                    if (chat.chatType == ChatType.DIRECT) {
-                        val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                        inCallScreen.initiateAudioCall(userId)
-                        return true
-                    }
-                }
-            } else if (currentScreen == Screen.CONVERSATION) {
-                activeChat?.let { chat ->
-                    if (voiceRecorder.isRecording()) {
-                        stopRecordingFlow(chat)
-                    } else if (pendingVoiceRecording != null) {
-                        sendPendingVoiceRecording(chat)
-                    } else if (chat.chatType == ChatType.DIRECT) {
-                        initiateCallFlow(chat)
-                    } else {
-                        startVoiceRecordingFlow(chat)
-                    }
-                }
-                return true
-            } else if (currentScreen == Screen.LOGIN && softkeyManager.handleKeyEvent(keyCode, event)) {
-                return true
-            }
-        }
-
-        // Dedicated End Call button
-        if (keyCode == KeyEvent.KEYCODE_ENDCALL && event.action == KeyEvent.ACTION_DOWN) {
-            if (telegramManager.hasOngoingCall) {
-                telegramManager.endCurrentCall()
-                return true
-            }
-        }
-
-        // D-Pad Center / Enter Key
-        if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
-            // A held Center key repeats DOWN events, and each repeat would
-            // re-run the softkey action — for a play/pause toggle that means
-            // one long press looks like two taps (play, then stop). Only the
-            // first DOWN of a press acts; repeats are swallowed. Same guard
-            // the Call key already has at the top of this function.
-            if (event.repeatCount > 0) return true
-            if (voiceRecorder.isRecording()) {
-                activeChat?.let { stopRecordingFlow(it) }
-                return true
-            }
-            if (pendingVoiceRecording != null) {
-                activeChat?.let { togglePendingVoicePlayback(it) }
-                return true
-            }
-            val focused = currentFocus ?: window.decorView.findFocus()
-            if (focused != null && isCenterClickableView(focused)) {
-                focused.performClick()
-                return true
-            }
-            if (softkeyManager.handleKeyEvent(keyCode, event)) {
-                return true
-            }
-        }
-
-        if (handleCallOverlayDpad(keyCode, event)) {
-            return true
-        }
-
-        // In Conversation: D-Pad navigation across banners, message list, and compose controls
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && handleConversationDpadKey(keyCode)) {
-            return true
-        }
-
-        // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
-        if (currentScreen == Screen.CONVERSATION && handleConversationKeypadEvent(keyCode, event)) {
-            return true
-        }
-
-        // In Login: Route keypad keys to login input engine
-        if (currentScreen == Screen.LOGIN) {
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL ||
-                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-            if (isInputKey && etRegisterFirstName?.isShown == true) {
-                val handled =
-                    if (etRegisterLastName?.hasFocus() == true) {
-                        registerLastNameEngine?.handleKeyEvent(keyCode, event) == true
-                    } else {
-                        if (etRegisterFirstName?.hasFocus() != true) {
-                            etRegisterFirstName?.requestFocus()
-                        }
-                        registerFirstNameEngine?.handleKeyEvent(keyCode, event) == true
-                    }
-                if (handled) {
-                    return true
-                }
-            } else if (isInputKey && etLoginInput?.isShown == true) {
-                if (etLoginInput?.hasFocus() != true) {
-                    etLoginInput?.requestFocus()
-                }
-                if (loginInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
-        }
-
-        // In Settings: Route keypad keys to settings input engine matching focused field
-        if (currentScreen == Screen.SETTINGS) {
-            val focusedView =
-                currentFocus
-                    ?: settingsInputEngines.keys
-                        .mapNotNull { findViewById<View>(it) }
-                        .firstOrNull { it.hasFocus() }
-            val focusedId = focusedView?.id
-            if (focusedId != null) {
-                val engine = settingsInputEngines[focusedId]
-                if (engine != null && engine.handleKeyEvent(keyCode, event)) {
-                    return true
-                }
-            }
-        }
-
-        // In Chat List: Keypad 0 opens Settings, numbers 1-9 directly open chat 1-9!
-        if (currentScreen == Screen.CHAT_LIST && event.action == KeyEvent.ACTION_DOWN) {
-            if (keyCode == KeyEvent.KEYCODE_0) {
-                showSettingsScreen()
-                return true
-            }
-            if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
-                val index = keyCode - KeyEvent.KEYCODE_1
-                val target = chatListAdapter?.getItemAt(index)
-                if (target != null) {
-                    openConversation(target)
-                    return true
-                }
-            }
-
-            if (isTabViewFocused()) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    cycleTabs(-1)
-                    focusSelectedTabView()
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    cycleTabs(1)
-                    focusSelectedTabView()
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    val itemCount = chatListAdapter?.itemCount ?: 0
-                    if (itemCount > 0) {
-                        focusChatAt(0)
-                    }
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && focusActiveCallOverlayIfVisible()) {
-                    return true
-                }
-            } else {
-                // Left/Right D-pad keys cycle filter tabs when list is focused
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    cycleTabs(-1)
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    cycleTabs(1)
-                    return true
-                }
-                val vh = currentFocus?.let { rvChats?.findContainingViewHolder(it) }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    val total = chatListAdapter?.itemCount ?: 0
-                    if (vh != null) {
-                        val pos = vh.adapterPosition
-                        if (pos in 0 until (total - 1)) {
-                            if (pos + 1 >= total - 4 && total >= 10) {
-                                loadMoreChatsForActiveTab()
-                            }
-                            focusChatAt(pos + 1)
-                            return true
-                        } else if (pos >= total - 1) {
-                            loadMoreChatsForActiveTab()
-                            vh.itemView.requestFocus()
-                            return true
-                        }
-                    } else if (total > 0) {
-                        focusChatAt(0)
-                        return true
-                    }
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (vh != null) {
-                        val pos = vh.adapterPosition
-                        if (pos > 0) {
-                            focusChatAt(pos - 1)
-                            return true
-                        } else if (pos == 0) {
-                            focusSelectedTabView()
-                            return true
-                        }
-                    } else if (focusActiveCallOverlayIfVisible()) {
-                        return true
-                    }
-                }
-            }
-        }
-
-        if (handleTopControlUpToCallOverlay(keyCode, event)) {
-            return true
-        }
-
-        return super.dispatchKeyEvent(event)
-    }
+    // CODE-01 slice 53: hardware key routing lives in
+    // ui/KeyDispatchFlow; this override delegates.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = keyDispatchFlow.dispatchKeyEvent(event)
 
     private fun handleConversationKeypadEvent(
         keyCode: Int,
