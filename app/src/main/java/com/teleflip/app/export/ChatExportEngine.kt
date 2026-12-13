@@ -13,6 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +40,11 @@ data class ExportedFile(
 )
 
 object ChatExportEngine {
+    private data class SenderKey(
+        val isChat: Boolean,
+        val id: Long,
+    )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun exportChatHistory(
         context: Context,
@@ -51,6 +59,7 @@ object ChatExportEngine {
     ): Job {
         return scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
             val allMessages = mutableListOf<ExportMessage>()
+            val resolvedSenders = mutableMapOf<SenderKey, String>()
             var fromMessageId = 0L
             val limit = 100
             val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -62,9 +71,11 @@ object ChatExportEngine {
                     if (batch.isEmpty()) {
                         hasMore = false
                     } else {
+                        if (!coroutineContext.isActive) break
+                        prefetchSenders(batch, telegramManager, resolvedSenders)
                         for (msg in batch) {
                             if (!coroutineContext.isActive) break
-                            val senderName = telegramManager.resolveSenderName(msg.senderId)
+                            val senderName = lookupResolvedSenderName(msg.senderId, resolvedSenders)
                             val parsed = parseMessage(msg, senderName, dateFormat)
                             allMessages.add(parsed)
                         }
@@ -126,6 +137,67 @@ object ChatExportEngine {
             }
         }
     }
+
+    private suspend fun prefetchSenders(
+        messages: List<TdApi.Message>,
+        telegramManager: TelegramManager,
+        resolvedSenders: MutableMap<SenderKey, String>,
+    ) {
+        val uncachedSenders = LinkedHashMap<SenderKey, TdApi.MessageSender>()
+        for (msg in messages) {
+            val sender = msg.senderId ?: continue
+            val key = senderKey(sender) ?: continue
+            if (key !in resolvedSenders && key !in uncachedSenders) {
+                uncachedSenders[key] = sender
+            }
+        }
+
+        if (uncachedSenders.isEmpty()) return
+
+        val fetched =
+            coroutineScope {
+                uncachedSenders.entries.map { (key, sender) ->
+                    async(Dispatchers.IO) {
+                        val name =
+                            try {
+                                val resolved: String? = telegramManager.resolveSenderName(sender)
+                                resolved ?: fallbackSenderName(sender)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                fallbackSenderName(sender)
+                            }
+                        key to name
+                    }
+                }.awaitAll()
+            }
+
+        for ((key, name) in fetched) {
+            resolvedSenders[key] = name
+        }
+    }
+
+    private fun lookupResolvedSenderName(
+        sender: TdApi.MessageSender?,
+        resolvedSenders: Map<SenderKey, String>,
+    ): String {
+        val key = senderKey(sender) ?: return "Unknown"
+        return resolvedSenders[key] ?: fallbackSenderName(sender)
+    }
+
+    private fun senderKey(sender: TdApi.MessageSender?): SenderKey? =
+        when (sender) {
+            is TdApi.MessageSenderUser -> SenderKey(isChat = false, id = sender.userId)
+            is TdApi.MessageSenderChat -> SenderKey(isChat = true, id = sender.chatId)
+            else -> null
+        }
+
+    private fun fallbackSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> "User ${sender.userId}"
+            is TdApi.MessageSenderChat -> "Chat ${sender.chatId}"
+            else -> "Unknown"
+        }
 
     fun parseMessage(
         msg: TdApi.Message,

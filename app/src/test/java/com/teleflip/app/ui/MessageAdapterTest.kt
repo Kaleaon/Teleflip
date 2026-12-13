@@ -7,10 +7,14 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -281,7 +285,11 @@ class MessageAdapterTest {
                 isOutbound = false,
                 replyToMessageId = 101L,
                 replyToPreview = "Original quote",
-                reactions = listOf("👍", "❤️"),
+                reactions =
+                    listOf(
+                        MessageReactionSummary("👍", totalCount = 2, isChosen = true),
+                        MessageReactionSummary("❤️", totalCount = 1, isChosen = false),
+                    ),
             )
 
         customAdapter.submitList(listOf(msgWithReplyAndReactions))
@@ -305,12 +313,56 @@ class MessageAdapterTest {
         org.junit.Assert.assertTrue("tv_reactions should be clickable", tvReactions.isClickable)
 
         assertEquals("Quoted reply: Original quote", tvReplyQuote.contentDescription.toString())
-        assertEquals("Reactions: 👍, ❤️", tvReactions.contentDescription.toString())
+        assertEquals("Reactions: 👍 2 (chosen), ❤️ 1", tvReactions.contentDescription.toString())
 
         tvReplyQuote.performClick()
         assertEquals(201L, replyQuoteClickedMsg?.id)
 
         tvReactions.performClick()
         assertEquals(201L, reactionsClickedMsg?.id)
+    }
+
+    @Test
+    fun testOnBindViewHolderReusesMemoizedFormattedTextAndInvalidatesOnEdit() {
+        val freshAdapter = MessageAdapter()
+        val formattedMsg =
+            MessageModel(
+                id = 301L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Hello bold world",
+                time = "11:05 AM",
+                isOutbound = false,
+                formatting = listOf(MessageFormatting(offset = 6, length = 4, kind = "bold")),
+            )
+        val parent = FrameLayout(context)
+        val viewHolder = freshAdapter.onCreateViewHolder(parent, 0)
+
+        freshAdapter.submitList(listOf(formattedMsg))
+        freshAdapter.onBindViewHolder(viewHolder, 0)
+
+        val firstCached = formattedMsg.formattedText
+        assertNotNull(firstCached)
+        val tvText = viewHolder.itemView.findViewById<TextView>(R.id.tv_message_text)
+        assertEquals("Hello bold world", tvText.text.toString())
+
+        // Re-binding the same message (as during RecyclerView scroll) reuses the memoized CharSequence.
+        freshAdapter.onBindViewHolder(viewHolder, 0)
+        assertSame(firstCached, formattedMsg.formattedText)
+
+        // Editing the message via copy invalidates the cache and renders the updated body.
+        val editedMsg =
+            formattedMsg.copy(
+                text = "Edited italic body",
+                formatting = listOf(MessageFormatting(offset = 7, length = 6, kind = "italic")),
+                isEdited = true,
+            )
+        freshAdapter.submitList(emptyList())
+        freshAdapter.submitList(listOf(editedMsg))
+        freshAdapter.onBindViewHolder(viewHolder, 0)
+
+        assertNotNull(editedMsg.formattedText)
+        assertNotSame(firstCached, editedMsg.formattedText)
+        assertEquals("Edited italic body", tvText.text.toString())
     }
 }

@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
@@ -8,7 +7,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -103,21 +101,16 @@ class GifStickerPickerDialog(
 
         buildInitialPacks()
 
-        setupSoftkeys(
-            left = "Prev",
-            center = "Send",
-            right = "Next",
-            onLeft = { prevPack() },
-            onCenter = { sendFocusedItem() },
-            onRight = { nextPack() },
-        )
+        updateSoftkeys(currentPack?.items?.firstOrNull())
 
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
         rv?.layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter =
-            PickerGridAdapter(emptyList()) { item ->
-                sendItem(item)
-            }
+            PickerGridAdapter(
+                items = emptyList(),
+                onItemClick = { item -> activateItem(item) },
+                onItemFocused = { item -> updateSoftkeys(item) },
+            )
         rv?.adapter = adapter
 
         updatePackDisplay()
@@ -381,14 +374,30 @@ class GifStickerPickerDialog(
                     else -> "No ${if (pack.isGif) "GIFs" else "stickers"} saved yet"
                 }
             adapter?.submitItems(emptyList())
+            updateSoftkeys(null)
         } else {
             emptyView?.visibility = View.GONE
             adapter?.submitItems(pack.items)
+            updateSoftkeys(pack.items.firstOrNull())
             rv?.scrollToPosition(0)
             rv?.post {
                 rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
             }
         }
+    }
+
+    private fun shouldPreviewGif(item: PickerItem?): Boolean = item != null && item.isGif && !item.filePath.isNullOrBlank()
+
+    private fun updateSoftkeys(activeItem: PickerItem? = focusedItem()) {
+        val centerLabel = if (shouldPreviewGif(activeItem)) "Preview" else "Send"
+        setupSoftkeys(
+            left = "Next",
+            center = centerLabel,
+            right = "Back",
+            onLeft = { nextPack() },
+            onCenter = { activateFocusedItem() },
+            onRight = { dismiss() },
+        )
     }
 
     private fun focusedItem(): PickerItem? {
@@ -407,63 +416,30 @@ class GifStickerPickerDialog(
         return pack.items.firstOrNull()
     }
 
-    internal fun sendFocusedItem() {
-        focusedItem()?.let { sendItem(it) }
+    internal fun activateFocusedItem() {
+        focusedItem()?.let { activateItem(it) }
+    }
+
+    private fun activateItem(item: PickerItem) {
+        if (shouldPreviewGif(item)) {
+            showGifPreview(item)
+        } else {
+            sendItem(item)
+        }
     }
 
     /**
-     * Every GIF gets a popup: Center on a GIF in the picker previews it
-     * full-screen and animated before sending; Center in the preview sends
-     * it, Back closes the preview without sending.
+     * Local GIFs open a full-screen preview before sending; Center in the
+     * preview sends it, Back/RSK closes the preview without sending.
      */
     private fun showGifPreview(item: PickerItem) {
-        val path = item.filePath ?: return
-        val preview = Dialog(context)
-        val container =
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(16, 16, 16, 16)
-            }
-        val title =
-            TextView(context).apply {
-                text = item.title.ifBlank { "GIF" }
-                textSize = 18f
-            }
-        val image =
-            ImageView(context).apply {
-                layoutParams =
-                    LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        0,
-                        1f,
-                    )
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                load(File(path))
-            }
-        val hint =
-            TextView(context).apply {
-                text = "Center: Send • Back: Close"
-                textSize = 14f
-            }
-        container.addView(title)
-        container.addView(image)
-        container.addView(hint)
-        preview.setContentView(container)
-        preview.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) {
-                false
-            } else if (SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL) {
-                preview.dismiss()
-                sendItem(item)
-                true
-            } else if (keyCode == KeyEvent.KEYCODE_BACK || SoftkeyUtils.isSoftRightKey(keyCode)) {
-                preview.dismiss()
-                true
-            } else {
-                false
-            }
-        }
-        preview.show()
+        val path = item.filePath?.takeIf { it.isNotBlank() } ?: return
+        GifPreviewDialog(
+            context = context,
+            title = item.title,
+            filePath = path,
+            onSend = { sendItem(item) },
+        ).show()
     }
 
     private fun sendItem(item: PickerItem) {
@@ -524,30 +500,13 @@ class GifStickerPickerDialog(
     ): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        return when {
-            SoftkeyUtils.isSoftLeftKey(keyCode) -> {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_POUND -> {
                 prevPack()
                 true
             }
-            SoftkeyUtils.isSoftRightKey(keyCode) -> {
-                nextPack()
-                true
-            }
-            SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL -> {
-                val item = focusedItem()
-                if (item != null && item.isGif && !item.filePath.isNullOrBlank()) {
-                    showGifPreview(item)
-                } else {
-                    sendFocusedItem()
-                }
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_STAR || keyCode == KeyEvent.KEYCODE_SEARCH -> {
+            KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_SEARCH -> {
                 openSearch()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_BACK -> {
-                dismiss()
                 true
             }
             else -> super.onKeyDown(keyCode, event)
@@ -561,6 +520,7 @@ class GifStickerPickerDialog(
     private class PickerGridAdapter(
         private var items: List<PickerItem>,
         private val onItemClick: (PickerItem) -> Unit,
+        private val onItemFocused: (PickerItem) -> Unit,
     ) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
         fun submitItems(newItems: List<PickerItem>) {
             this.items = newItems
@@ -572,7 +532,7 @@ class GifStickerPickerDialog(
             viewType: Int,
         ): PickerViewHolder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
-            return PickerViewHolder(view, onItemClick)
+            return PickerViewHolder(view, onItemClick, onItemFocused)
         }
 
         override fun onBindViewHolder(
@@ -587,6 +547,7 @@ class GifStickerPickerDialog(
         class PickerViewHolder(
             itemView: View,
             private val onItemClick: (PickerItem) -> Unit,
+            private val onItemFocused: (PickerItem) -> Unit,
         ) : RecyclerView.ViewHolder(itemView) {
             private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
             private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
@@ -613,6 +574,11 @@ class GifStickerPickerDialog(
                 itemView.contentDescription = item.title
                 itemView.setOnClickListener {
                     onItemClick(item)
+                }
+                itemView.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) {
+                        onItemFocused(item)
+                    }
                 }
             }
         }
