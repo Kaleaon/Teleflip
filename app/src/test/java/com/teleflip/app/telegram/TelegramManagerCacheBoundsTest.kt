@@ -42,6 +42,16 @@ class TelegramManagerCacheBoundsTest {
     }
 
     @Suppress("UNCHECKED_CAST")
+    private fun requestedReplyPreviewsSet(): BoundedSet<Pair<Long, Long>> {
+        val method = TelegramManager::class.java.getDeclaredMethod("getMessageAppendFlow")
+        method.isAccessible = true
+        val flow = method.invoke(manager) as MessageAppendFlow
+        val field = MessageAppendFlow::class.java.getDeclaredField("requestedReplyPreviews")
+        field.isAccessible = true
+        return field.get(flow) as BoundedSet<Pair<Long, Long>>
+    }
+
+    @Suppress("UNCHECKED_CAST")
     private fun companionCustomEmojiCache(): BoundedCache<String, StickerItem> {
         val field = TelegramManager::class.java.getDeclaredField("customEmojiCache")
         field.isAccessible = true
@@ -112,8 +122,7 @@ class TelegramManagerCacheBoundsTest {
         }
         assertEquals(TelegramManager.POLL_MESSAGE_CACHE_LIMIT, pollMessageIds.size())
 
-        val requestedReplyPreviews =
-            getPrivateField<BoundedSet<Pair<Long, Long>>>("requestedReplyPreviews")
+        val requestedReplyPreviews = requestedReplyPreviewsSet()
         for (i in 1L..(TelegramManager.REPLY_PREVIEW_CACHE_LIMIT + 10L)) {
             requestedReplyPreviews.add(1L to i)
         }
@@ -141,8 +150,7 @@ class TelegramManagerCacheBoundsTest {
     fun `clearAccountScopedState clears all seven previously omitted caches`() {
         val downloadedFilePaths = getPrivateField<BoundedCache<Int, String>>("downloadedFilePaths")
         val customEmojiCache = companionCustomEmojiCache()
-        val requestedReplyPreviews =
-            getPrivateField<BoundedSet<Pair<Long, Long>>>("requestedReplyPreviews")
+        val requestedReplyPreviews = requestedReplyPreviewsSet()
         val pinnedSeedRequested = getPrivateField<BoundedSet<Long>>("pinnedSeedRequested")
         val lastReadOutboxIds = getPrivateField<BoundedCache<Long, Long>>("lastReadOutboxIds")
         val replacedMessageIds =

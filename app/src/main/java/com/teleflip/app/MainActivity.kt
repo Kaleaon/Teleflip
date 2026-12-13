@@ -2066,6 +2066,10 @@ class MainActivity : AppCompatActivity() {
                             override fun startEditing(msg: MessageModel) = startEditingMessage(msg)
 
                             override fun currentChat(): ChatModel? = activeChat
+
+                            override fun openConversation(chat: ChatModel) {
+                                this@MainActivity.openConversation(chat)
+                            }
                         },
                     assist =
                         object : MessageAssistHost {
