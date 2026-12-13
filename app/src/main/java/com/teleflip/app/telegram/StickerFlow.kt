@@ -1,0 +1,505 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import com.teleflip.app.model.MediaSearchPolicy
+import com.teleflip.app.model.SavedGifItem
+import com.teleflip.app.model.StickerItem
+import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.storage.StorageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Stickers and saved GIFs (send by emoji/file/local image,
+ * installed sets, custom-emoji fetch, local saved sticker/GIF
+ * records, favorites, keyword search), extracted verbatim from
+ * TelegramManager (CODE-01 slice 90). TelegramManager keeps
+ * delegating stubs (the custom-emoji Companion delegates stay
+ * there); context, prefs, scope, the TDLib client lookup, log
+ * tag, message dispatch, send-options factory, file-download
+ * request, file resolver, custom-emoji registration, and
+ * operation-error reporting arrive as seams so behaviour is
+ * unchanged. The saved-sticker/GIF prefs keys and in-memory
+ * lists moved here with the cluster.
+ */
+@Suppress("LongParameterList")
+class StickerFlow(
+    private val context: Context,
+    private val prefs: SharedPreferences,
+    private val scope: CoroutineScope,
+    private val tdClient: () -> Client?,
+    private val tag: String,
+    private val dispatchMessage: (TdApi.SendMessage) -> Unit,
+    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?) -> TdApi.MessageSendOptions,
+    private val requestFileDownload: (Int, Int) -> Unit,
+    private val resolveFile: (TdApi.File?) -> Pair<Int, String?>,
+    private val registerCustomEmojiSticker: (String, StickerItem) -> Unit,
+    private val reportOperationError: (String) -> Unit,
+) {
+    private val prefSavedStickersKey = "teleflip_saved_stickers"
+    private val prefSavedGifsKey = "teleflip_saved_gifs"
+    private val localSavedStickers = CopyOnWriteArrayList<StickerItem>()
+    private val localSavedGifs = CopyOnWriteArrayList<SavedGifItem>()
+
+    fun sendStickerEmoji(
+        chatId: Long,
+        stickerEmoji: String,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        if (stickerEmoji.isBlank()) return
+        val client = tdClient()
+        if (client == null) {
+            reportOperationError("TDLib is not initialized")
+            return
+        }
+        client.send(TdApi.GetStickers(TdApi.StickerTypeRegular(), stickerEmoji, 1, chatId)) { result ->
+            val sticker = (result as? TdApi.Stickers)?.stickers?.firstOrNull()
+            if (sticker != null) {
+                sendSticker(chatId, sticker.sticker.id, stickerEmoji, disableNotification, schedulingState)
+            } else {
+                reportOperationError((result as? TdApi.Error)?.message ?: "No Telegram sticker found for $stickerEmoji")
+            }
+        }
+    }
+
+    fun sendLocalSticker(
+        chatId: Long,
+        filePath: String,
+    ) {
+        scope.launch {
+            try {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(filePath, bounds)
+                check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Cannot read sticker image" }
+                val options =
+                    android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = com.teleflip.app.ui.calculateInSampleSize(bounds, 512, 512)
+                    }
+                val bitmap = android.graphics.BitmapFactory.decodeFile(filePath, options) ?: error("Cannot read sticker image")
+                val scale = 512f / maxOf(bitmap.width, bitmap.height)
+                val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+                val file = File.createTempFile("sticker_", ".webp", StorageManager.getCacheDirectory(context))
+                try {
+                    file.outputStream().use {
+                        @Suppress("DEPRECATION")
+                        check(resized.compress(android.graphics.Bitmap.CompressFormat.WEBP, 90, it)) { "Could not encode sticker" }
+                    }
+                } finally {
+                    if (resized !== bitmap) resized.recycle()
+                    bitmap.recycle()
+                }
+                dispatchMessage(
+                    TdApi.SendMessage().apply {
+                        this.chatId = chatId
+                        this.options = createSendOptions(false, null)
+                        inputMessageContent =
+                            TdApi.InputMessageSticker().apply {
+                                sticker =
+                                    TdApi.InputSticker().apply {
+                                        this.sticker = TdApi.InputFileLocal(file.absolutePath)
+                                        width = (bounds.outWidth * (512f / maxOf(bounds.outWidth, bounds.outHeight))).toInt().coerceAtLeast(1)
+                                        height = (bounds.outHeight * (512f / maxOf(bounds.outWidth, bounds.outHeight))).toInt().coerceAtLeast(1)
+                                    }
+                                emoji = ""
+                            }
+                    },
+                )
+            } catch (e: Exception) {
+                reportOperationError(e.message ?: "Could not send sticker")
+            }
+        }
+    }
+
+    fun sendSticker(
+        chatId: Long,
+        stickerFileId: Int,
+        emoji: String = "",
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        try {
+            val inputSticker =
+                TdApi.InputSticker().apply {
+                    this.sticker = TdApi.InputFileId(stickerFileId)
+                }
+            val content =
+                TdApi.InputMessageSticker().apply {
+                    this.sticker = inputSticker
+                    this.emoji = emoji
+                }
+            val req =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = content
+                    this.options = createSendOptions(disableNotification, schedulingState)
+                }
+            dispatchMessage(req)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send sticker via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not send message")
+        }
+    }
+
+    fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(emptyList())
+            return
+        }
+        client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
+            if (obj is TdApi.StickerSets) {
+                val resultSets = mutableListOf<StickerSetModel>()
+                val count = obj.sets.size
+                if (count == 0) {
+                    scope.launch(Dispatchers.Main) { onResult(emptyList()) }
+                    return@send
+                }
+                var completed = 0
+                for (info in obj.sets) {
+                    client.send(TdApi.GetStickerSet(info.id)) { setObj ->
+                        if (setObj is TdApi.StickerSet) {
+                            val items =
+                                setObj.stickers.map { st ->
+                                    val localPath =
+                                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                                            st.sticker.local.path
+                                        } else {
+                                            if (!st.sticker.local.isDownloadingActive) {
+                                                requestFileDownload(st.sticker.id, 1)
+                                            }
+                                            null
+                                        }
+                                    StickerItem(
+                                        fileId = st.sticker.id,
+                                        emoji = st.emoji,
+                                        filePath = localPath,
+                                        setName = setObj.title,
+                                    )
+                                }
+                            synchronized(resultSets) {
+                                resultSets.add(StickerSetModel(setObj.id, setObj.title, items))
+                            }
+                        }
+                        completed++
+                        if (completed >= count) {
+                            scope.launch(Dispatchers.Main) {
+                                onResult(resultSets)
+                            }
+                        }
+                    }
+                }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(emptyList()) }
+            }
+        }
+    }
+
+    fun fetchCustomEmojiStickers(onResult: (List<StickerItem>) -> Unit) {
+        val client = tdClient()
+        val resultList = mutableListOf<StickerItem>()
+
+        if (client == null) {
+            onResult(emptyList())
+            return
+        }
+
+        try {
+            client.send(TdApi.GetRecentStickers(false)) { obj ->
+                if (obj is TdApi.Stickers) {
+                    obj.stickers.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }.forEach { st ->
+                        val customEmojiId =
+                            if (st.fullType is TdApi.StickerFullTypeCustomEmoji) {
+                                (st.fullType as TdApi.StickerFullTypeCustomEmoji).customEmojiId
+                            } else {
+                                st.id
+                            }
+                        val item =
+                            StickerItem(
+                                fileId = st.sticker.id,
+                                emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
+                                filePath = if (st.sticker.local.isDownloadingCompleted) st.sticker.local.path else null,
+                                setName = "Custom Emoji $customEmojiId",
+                            )
+                        val key = "custom_emoji_$customEmojiId"
+                        registerCustomEmojiSticker(key, item)
+                        registerCustomEmojiSticker("custom_emoji_${st.sticker.id}", item)
+                        synchronized(resultList) {
+                            resultList.add(item)
+                        }
+                        if (!st.sticker.local.isDownloadingCompleted) {
+                            resolveFile(st.sticker)
+                        }
+                    }
+                }
+                client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeCustomEmoji())) { setObj ->
+                    if (setObj is TdApi.StickerSets) {
+                        var pending = setObj.sets.size
+                        if (pending == 0) {
+                            val finalItems = resultList.distinctBy { it.fileId }
+                            scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                        } else {
+                            for (info in setObj.sets) {
+                                client.send(TdApi.GetStickerSet(info.id)) { set ->
+                                    if (set is TdApi.StickerSet) {
+                                        set.stickers.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }.forEach { st ->
+                                            val customEmojiId =
+                                                if (st.fullType is TdApi.StickerFullTypeCustomEmoji) {
+                                                    (st.fullType as TdApi.StickerFullTypeCustomEmoji).customEmojiId
+                                                } else {
+                                                    st.id
+                                                }
+                                            val item =
+                                                StickerItem(
+                                                    fileId = st.sticker.id,
+                                                    emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
+                                                    filePath = if (st.sticker.local.isDownloadingCompleted) st.sticker.local.path else null,
+                                                    setName = set.title,
+                                                )
+                                            val key = "custom_emoji_$customEmojiId"
+                                            registerCustomEmojiSticker(key, item)
+                                            registerCustomEmojiSticker("custom_emoji_${st.sticker.id}", item)
+                                            synchronized(resultList) {
+                                                resultList.add(item)
+                                            }
+                                            if (!st.sticker.local.isDownloadingCompleted) {
+                                                resolveFile(st.sticker)
+                                            }
+                                        }
+                                    }
+                                    pending--
+                                    if (pending <= 0) {
+                                        val finalItems = resultList.distinctBy { it.fileId }
+                                        scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val finalItems = resultList.distinctBy { it.fileId }
+                        scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to fetch custom emoji stickers: ${e.message}")
+            onResult(emptyList())
+        }
+    }
+
+    fun getLocalSavedStickers(): List<StickerItem> {
+        val set = prefs.getStringSet(prefSavedStickersKey, emptySet()) ?: emptySet()
+        val list =
+            set.mapNotNull { entry ->
+                val parts = entry.split("::")
+                if (parts.size < 4) return@mapNotNull null
+                val it = parts.iterator()
+                val id = it.next().toIntOrNull() ?: return@mapNotNull null
+                val emoji = it.next()
+                val path = it.next().ifBlank { null }
+                val setName = it.next()
+                StickerItem(id, emoji, path, setName)
+            }
+        return (localSavedStickers + list).distinctBy { it.fileId }
+    }
+
+    fun addLocalSavedSticker(item: StickerItem) {
+        localSavedStickers.add(item)
+        val currentSet = prefs.getStringSet(prefSavedStickersKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        currentSet.add("${item.fileId}::${item.emoji}::${item.filePath.orEmpty()}::${item.setName}")
+        prefs.edit().putStringSet(prefSavedStickersKey, currentSet).apply()
+    }
+
+    fun getLocalSavedGifs(): List<SavedGifItem> {
+        val set = prefs.getStringSet(prefSavedGifsKey, emptySet()) ?: emptySet()
+        val list =
+            set.mapNotNull { entry ->
+                val parts = entry.split("::")
+                if (parts.size < 4) return@mapNotNull null
+                val it = parts.iterator()
+                val id = it.next().toIntOrNull() ?: return@mapNotNull null
+                val path = it.next().ifBlank { null }
+                val dur = it.next().toIntOrNull() ?: 0
+                val caption = it.next()
+                SavedGifItem(id, path, dur, caption)
+            }
+        return (localSavedGifs + list).distinctBy { it.fileId }
+    }
+
+    fun addLocalSavedGif(item: SavedGifItem) {
+        localSavedGifs.add(item)
+        val currentSet = prefs.getStringSet(prefSavedGifsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        currentSet.add("${item.fileId}::${item.filePath.orEmpty()}::${item.durationSeconds}::${item.caption}")
+        prefs.edit().putStringSet(prefSavedGifsKey, currentSet).apply()
+    }
+
+    fun saveSticker(
+        fileId: Int,
+        emoji: String = "",
+        setName: String = "",
+        filePath: String? = null,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val item = StickerItem(fileId, emoji, filePath, setName)
+        addLocalSavedSticker(item)
+        val client = tdClient()
+        if (client != null && fileId > 0) {
+            client.send(TdApi.AddFavoriteSticker(TdApi.InputFileId(fileId))) { result ->
+                val success = result is TdApi.Ok
+                scope.launch(Dispatchers.Main) { onResult?.invoke(success) }
+            }
+        } else {
+            onResult?.invoke(true)
+        }
+    }
+
+    fun saveGif(
+        fileId: Int,
+        duration: Int = 0,
+        caption: String = "",
+        filePath: String? = null,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val item = SavedGifItem(fileId, filePath, duration, caption)
+        addLocalSavedGif(item)
+        val client = tdClient()
+        if (client != null && fileId > 0) {
+            client.send(TdApi.AddSavedAnimation(TdApi.InputFileId(fileId))) { result ->
+                val success = result is TdApi.Ok
+                scope.launch(Dispatchers.Main) { onResult?.invoke(success) }
+            }
+        } else {
+            onResult?.invoke(true)
+        }
+    }
+
+    fun loadSavedStickers(onResult: (List<StickerItem>) -> Unit) {
+        val client = tdClient()
+        val localList = getLocalSavedStickers()
+        if (client == null) {
+            onResult(localList)
+            return
+        }
+        client.send(TdApi.GetFavoriteStickers()) { obj ->
+            val remoteList = mutableListOf<StickerItem>()
+            if (obj is TdApi.Stickers) {
+                for (st in obj.stickers) {
+                    val path =
+                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                            st.sticker.local.path
+                        } else {
+                            null
+                        }
+                    remoteList.add(
+                        StickerItem(
+                            fileId = st.sticker.id,
+                            emoji = st.emoji,
+                            filePath = path,
+                            setName = "Favorites",
+                        ),
+                    )
+                }
+            }
+            val merged = (remoteList + localList).distinctBy { it.fileId }
+            scope.launch(Dispatchers.Main) {
+                onResult(merged)
+            }
+        }
+    }
+
+    fun loadSavedGifs(onResult: (List<SavedGifItem>) -> Unit) {
+        val client = tdClient()
+        val localList = getLocalSavedGifs()
+        if (client == null) {
+            onResult(localList)
+            return
+        }
+        client.send(TdApi.GetSavedAnimations()) { obj ->
+            val list = mutableListOf<SavedGifItem>()
+            if (obj is TdApi.Animations) {
+                for (anim in obj.animations) {
+                    val file = anim.animation
+                    val path =
+                        if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
+                            file.local.path
+                        } else {
+                            if (file.local.canBeDownloaded && !file.local.isDownloadingActive) {
+                                requestFileDownload(file.id, 1)
+                            }
+                            null
+                        }
+                    list.add(
+                        SavedGifItem(
+                            fileId = file.id,
+                            filePath = path,
+                            durationSeconds = anim.duration,
+                            caption = anim.fileName.ifBlank { "GIF" },
+                        ),
+                    )
+                }
+            }
+            val merged = (list + localList).distinctBy { it.fileId }
+            scope.launch(Dispatchers.Main) {
+                onResult(merged)
+            }
+        }
+    }
+
+    /**
+     * Keyword sticker search over public sticker sets (parity B4).
+     * Results are plain stickers: sending one by file id works whether
+     * or not its set is installed.
+     */
+    fun searchStickers(
+        query: String,
+        onResult: (List<StickerItem>) -> Unit,
+    ) {
+        val client = tdClient()
+        val normalized = MediaSearchPolicy.normalizeQuery(query)
+        if (client == null || normalized.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val request =
+            TdApi.SearchStickers(
+                TdApi.StickerTypeRegular(),
+                "",
+                normalized,
+                arrayOf("en"),
+                0,
+                MediaSearchPolicy.MAX_RESULTS,
+            )
+        client.send(request) { obj ->
+            val items =
+                if (obj is TdApi.Stickers) {
+                    obj.stickers.map { st ->
+                        val localPath =
+                            if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                                st.sticker.local.path
+                            } else {
+                                if (!st.sticker.local.isDownloadingActive) {
+                                    requestFileDownload(st.sticker.id, 1)
+                                }
+                                null
+                            }
+                        StickerItem(
+                            fileId = st.sticker.id,
+                            emoji = st.emoji,
+                            filePath = localPath,
+                            setName = "Search",
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            scope.launch(Dispatchers.Main) { onResult(items) }
+        }
+    }
+}

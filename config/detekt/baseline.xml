@@ -62,7 +62,7 @@
     <ID>CyclomaticComplexMethod:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:StorageManager.kt$StorageManager$private fun performSdCardDetection(context: Context): File?</ID>
     <ID>CyclomaticComplexMethod:TelegramFeatureMenus.kt$TelegramFeatureMenus$fun buttons(message: MessageModel)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun fetchCustomEmojiStickers(onResult: (List&lt;StickerItem&gt;) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:StickerFlow.kt$StickerFlow$fun fetchCustomEmojiStickers(onResult: (List&lt;StickerItem&gt;) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun handleCallUpdate(call: TdApi.Call)</ID>
     <ID>CyclomaticComplexMethod:ChatProfileFlow.kt$ChatProfileFlow$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ProxyFlow.kt$ProxyFlow$fun parseProxyUri(uri: Uri): ProxyItem?</ID>
@@ -157,7 +157,7 @@
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -&gt; Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$val merged = (existing + convertedList).distinctBy { it.id }.map { it.copy(mediaFilePath = downloadedFilePaths[it.mediaFileId] ?: it.mediaFilePath) }.sortedBy { it.id }</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)</ID>
+    <ID>MaxLineLength:StickerFlow.kt$StickerFlow$val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$}</ID>
     <ID>NestedBlockDepth:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@RequiresApi(Build.VERSION_CODES.TIRAMISU) private fun getDevicePhoneNumberApi33(): String?</ID>
