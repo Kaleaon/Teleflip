@@ -1,0 +1,96 @@
+package com.teleflip.app.ui
+
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.telegram.TelegramManager
+
+/** Live MainActivity state the delete/refresh/logout flow reads. */
+class ChatDeleteRefreshState(
+    val currentScreen: () -> Screen,
+    val activeChat: () -> ChatModel?,
+    val telegramManager: () -> TelegramManager,
+    val pendingUndoController: () -> PendingActionUndoController,
+    val chatListAdapter: () -> ChatListAdapter?,
+    val messageAdapter: () -> MessageAdapter?,
+)
+
+/** MainActivity actions the delete/refresh/logout flow calls back into. */
+class ChatDeleteRefreshActions(
+    val commitActiveInputEngines: () -> Unit,
+    val showChatListScreen: () -> Unit,
+    val filterChatsForCurrentTab: (List<ChatModel>) -> List<ChatModel>,
+)
+
+/**
+ * Delete-chat prompt (pending-undo schedule), visible chat/message
+ * refresh and logout. Extracted verbatim from `MainActivity`
+ * (CODE-01 slice 55); the stubs there delegate here, and live state
+ * plus actions arrive as providers so constructing this holder
+ * forces nothing early.
+ */
+class ChatDeleteRefreshFlow(
+    private val activity: AppCompatActivity,
+    private val state: ChatDeleteRefreshState,
+    private val actions: ChatDeleteRefreshActions,
+) {
+    fun showDeleteChatDialog(chat: ChatModel) {
+        actions.commitActiveInputEngines()
+        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.DELETE_CHAT)
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = { scope ->
+                if (state.currentScreen() == Screen.CONVERSATION && state.activeChat()?.id == chat.id) {
+                    actions.showChatListScreen()
+                }
+                state.pendingUndoController().schedule(
+                    PendingUndoAction.DeleteChat(
+                        chatId = chat.id,
+                        chatTitle = chat.title,
+                        chatType = chat.chatType,
+                        isSecretChat = chat.isSecretChat,
+                        secretChatId = chat.secretChatId,
+                        revoke = scope.revoke,
+                        deleteForAllMembers = scope.deleteForAllMembers,
+                    ),
+                )
+                refreshVisibleChats()
+            },
+        ).show()
+    }
+
+    fun refreshVisibleChats() {
+        if (state.currentScreen() != Screen.CHAT_LIST) return
+        val filtered = actions.filterChatsForCurrentTab(state.telegramManager().chats.value)
+        state.chatListAdapter()?.submitList(filtered)
+        val emptyView = activity.findViewById<View>(R.id.layout_empty_state)
+        emptyView?.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    fun refreshVisibleConversationMessages(chatId: Long) {
+        if (state.currentScreen() != Screen.CONVERSATION || state.activeChat()?.id != chatId) return
+        val chat = state.activeChat() ?: return
+        val rawList =
+            if (state.pendingUndoController().isHistoryHidden(chatId)) {
+                emptyList()
+            } else {
+                state.telegramManager().messages.value[chatId] ?: emptyList()
+            }
+        val list =
+            if (chat.isForum && chat.activeTopicId != 0L) {
+                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+            } else {
+                rawList
+            }
+        state.messageAdapter()?.submitList(list)
+    }
+
+    fun performLogout() {
+        state.pendingUndoController().commitPendingImmediately()
+        state.telegramManager().logOut()
+    }
+}
