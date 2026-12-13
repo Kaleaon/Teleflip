@@ -109,17 +109,35 @@ object UpdateDialogText {
                     title = "Installing update",
                     message = "The installer is open — follow the prompts to finish.",
                 )
-            UpdateState.Cancelled ->
-                UpdateDialogContent(
-                    title = "Download cancelled",
-                    message = "The download was cancelled. What already downloaded is kept — tap Download to resume it.",
-                )
-            is UpdateState.Error ->
-                UpdateDialogContent(
-                    title = "Update failed",
-                    message = state.reason,
-                )
+            is UpdateState.Cancelled -> forCancelled(state)
+            is UpdateState.Error -> forError(state)
         }
+
+    private fun forCancelled(state: UpdateState.Cancelled): UpdateDialogContent {
+        val label = if (state.info != null) "Resume" else ""
+        val message =
+            if (state.info != null) {
+                "The download was cancelled. What already downloaded is kept — tap Resume to resume the download."
+            } else {
+                "The download was cancelled. What already downloaded is kept — check for updates again to resume it."
+            }
+        return UpdateDialogContent(
+            title = "Download cancelled",
+            message = message,
+            leftLabel = label,
+            centerLabel = label,
+        )
+    }
+
+    private fun forError(state: UpdateState.Error): UpdateDialogContent {
+        val label = if (state.info != null) "Retry" else ""
+        return UpdateDialogContent(
+            title = "Update failed",
+            message = state.reason,
+            leftLabel = label,
+            centerLabel = label,
+        )
+    }
 
     /** Copy for the one-time unknown-sources prompt (not a manager state). */
     fun forInstallNotAllowed(): UpdateDialogContent =
