@@ -41,14 +41,13 @@
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
     <ID>CyclomaticComplexMethod:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onWindowFocusChanged(hasFocus: Boolean)</ID>
     <ID>CyclomaticComplexMethod:FocusNavigationFlow.kt$FocusNavigationFlow$fun focusMessageAt( position: Int, fromDirection: Int = 0, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>CyclomaticComplexMethod:PickerResultHandlers.kt$PickerResultHandlers$fun receivePhotoAlbum( resultCode: Int, data: Intent?, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderChatListScreen()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
+    <ID>CyclomaticComplexMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
     <ID>CyclomaticComplexMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>CyclomaticComplexMethod:ConversationMenus.kt$ConversationMenus$fun showSendMediaPicker( chat: ChatModel, isPhoto: Boolean, isSticker: Boolean = false, )</ID>
@@ -98,7 +97,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
+    <ID>LongMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
     <ID>LongMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>LongMethod:FocusedMessageSoftkeys.kt$FocusedMessageSoftkeys$fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
