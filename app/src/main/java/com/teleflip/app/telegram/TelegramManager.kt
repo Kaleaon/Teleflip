@@ -2490,37 +2490,7 @@ class TelegramManager(
         chatId: Long,
         currentArchived: Boolean,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        val newValue = !currentArchived
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(isArchived = newValue, isPinned = if (newValue) false else existing.isPinned)
-            }
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(newValue)
-            return
-        }
-
-        val request = TdApi.AddChatToList(chatId, if (newValue) TdApi.ChatListArchive() else TdApi.ChatListMain())
-        client.send(request) { result ->
-            if (result is TdApi.Error) {
-                reportOperationError(result.message)
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) {
-                        chatMap[chatId] = existing.copy(isArchived = currentArchived)
-                    }
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-            }
-            scope.launch(Dispatchers.Main) { onResult?.invoke(if (result is TdApi.Ok) newValue else currentArchived) }
-        }
-    }
+    ) = chatAdminFlow.toggleChatArchived(chatId, currentArchived, onResult)
 
     fun assignChatToFolder(
         chatId: Long,
@@ -2806,56 +2776,7 @@ class TelegramManager(
         messageIds: LongArray,
         text: String,
         onResult: (ReportChatPolicy.Step?, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                ReportChatPolicy.refusalReason(
-                    isSecretChat = chat.type is TdApi.ChatTypeSecret,
-                    isSelfChat =
-                        (chat.type as? TdApi.ChatTypePrivate)?.userId == me.id,
-                )?.let { error(it) }
-                val result =
-                    sendQuery(
-                        TdApi.ReportChat(chatId, optionId, messageIds, text),
-                    ) as TdApi.ReportChatResult
-                val step =
-                    when (result) {
-                        is TdApi.ReportChatResultOk ->
-                            ReportChatPolicy.Step.Done
-                        is TdApi.ReportChatResultOptionRequired ->
-                            ReportChatPolicy.Step.ChooseOption(
-                                title = result.title.orEmpty(),
-                                options =
-                                    result.options.map { option ->
-                                        ReportChatPolicy.OptionInfo(
-                                            id = option.id,
-                                            text = option.text.orEmpty(),
-                                        )
-                                    },
-                            )
-                        is TdApi.ReportChatResultTextRequired ->
-                            ReportChatPolicy.Step.EnterText(
-                                optionId = result.optionId,
-                                isOptional = result.isOptional,
-                            )
-                        is TdApi.ReportChatResultMessagesRequired ->
-                            ReportChatPolicy.Step.MessagesRequired
-                        else -> error("Unexpected report step from Telegram")
-                    }
-                withContext(Dispatchers.Main) { onResult(step, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(null, e.message ?: "Could not report this chat")
-                }
-            }
-        }
-    }
+    ) = chatAdminFlow.reportChat(chatId, optionId, messageIds, text, onResult)
 
     /**
      * C1 slice 1: current title/description of a group or channel
@@ -2914,15 +2835,7 @@ class TelegramManager(
     private fun applyChatTitle(
         chatId: Long,
         title: String,
-    ) {
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(title = title) }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.copy(title = title) }
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-    }
+    ) = chatAdminFlow.applyChatTitle(chatId, title)
 
     fun openSavedMessages(onResult: (ChatModel?, String?) -> Unit) = chatResolveFlow.openSavedMessages(onResult)
 
@@ -2940,61 +2853,7 @@ class TelegramManager(
         title: String,
         isChannel: Boolean,
         onResult: (ChatModel?, String?) -> Unit,
-    ) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty()) {
-            onResult(null, "Please enter a title for the ${if (isChannel) "channel" else "group"}")
-            return
-        }
-
-        val letters =
-            trimmed.split(" ")
-                .filter { it.isNotBlank() }
-                .take(2)
-                .map { it.first().uppercaseChar() }
-                .joinToString("")
-                .ifEmpty { if (isChannel) "CH" else "GR" }
-
-        val client = tdClient
-        if (client == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-
-        scope.launch {
-            try {
-                val req =
-                    TdApi.CreateNewSupergroupChat().apply {
-                        this.title = trimmed
-                        this.isChannel = isChannel
-                        this.description = ""
-                    }
-                val chatObj = withTimeoutOrNull(5000L) { sendQuery(req) } as? TdApi.Chat
-                if (chatObj != null) {
-                    addOrUpdateChat(chatObj)
-                    val model =
-                        ChatModel(
-                            id = chatObj.id,
-                            title = chatObj.title.ifBlank { trimmed },
-                            lastMessage = if (isChannel) "Channel created" else "Group created",
-                            time = formatTime(System.currentTimeMillis()),
-                            unreadCount = 0,
-                            chatType = if (isChannel) ChatType.CHANNEL else ChatType.GROUP,
-                            avatarLetters = letters,
-                        )
-                    withContext(Dispatchers.Main) { onResult(model, null) }
-                } else {
-                    withContext(Dispatchers.Main) { onResult(null, "Failed to create ${if (isChannel) "channel" else "group"}") }
-                }
-            } catch (e: Exception) {
-                try {
-                    withContext(Dispatchers.Main) { onResult(null, e.message) }
-                } catch (ex: Throwable) {
-                    onResult(null, e.message)
-                }
-            }
-        }
-    }
+    ) = chatAdminFlow.createGroupOrChannel(title, isChannel, onResult)
 
     fun sendVoiceNote(
         chatId: Long,
@@ -8019,6 +7878,20 @@ class TelegramManager(
             parseFormattedText = { caption -> parseFormattedText(caption) },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val chatAdminFlow by lazy {
+        ChatAdminFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            chats = _chats,
+            sendQuery = { query -> sendQuery(query) },
+            addOrUpdateChat = { chat -> addOrUpdateChat(chat) },
+            formatTime = { millis -> formatTime(millis) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
