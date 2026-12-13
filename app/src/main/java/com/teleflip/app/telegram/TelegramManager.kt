@@ -3721,30 +3721,7 @@ class TelegramManager(
         chatId: Long,
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult(false, "Not connected")
-            return
-        }
-        val req =
-            TdApi.AddChatMember().apply {
-                this.chatId = chatId
-                this.userId = userId
-                this.forwardLimit = 50
-            }
-        client.send(req) { obj ->
-            scope.launch(Dispatchers.Main) {
-                if (obj is TdApi.Ok) {
-                    onResult(true, null)
-                } else if (obj is TdApi.Error) {
-                    onResult(false, obj.message)
-                } else {
-                    onResult(false, "Unable to add member")
-                }
-            }
-        }
-    }
+    ) = chatOpsFlow.addChatMember(chatId, userId, onResult)
 
     // =========================================================================
     // Active Sessions & Devices Security
@@ -3764,61 +3741,7 @@ class TelegramManager(
     fun clearMediaCache(
         ttlDays: Int = 0,
         onResult: (Boolean, Long) -> Unit,
-    ) {
-        scope.launch(Dispatchers.IO) {
-            var freedBytes = 0L
-            try {
-                val cacheDir = context.cacheDir
-                cacheDir?.listFiles()?.forEach { file ->
-                    // The persistent chat cache lives in this dir too
-                    // (bug (b)) and survives a media-cache clear: only
-                    // the size cap (or a future explicit clear) drops
-                    // it — Settings "Clear cache" must not silently
-                    // wipe the chats Joe asked to keep.
-                    if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                    freedBytes += file.length()
-                    file.deleteRecursively()
-                }
-                val sdCacheDir = StorageManager.getCacheDirectory(context)
-                if (sdCacheDir != cacheDir) {
-                    sdCacheDir.listFiles()?.forEach { file ->
-                        if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                        freedBytes += file.length()
-                        file.deleteRecursively()
-                    }
-                }
-                val extCache = context.externalCacheDir
-                extCache?.listFiles()?.forEach { file ->
-                    freedBytes += file.length()
-                    file.deleteRecursively()
-                }
-                val client = tdClient
-                if (client != null) {
-                    val ttlSec =
-                        if (ttlDays > 0) {
-                            ttlDays * com.teleflip.app.storage.StorageManager.SECONDS_PER_DAY
-                        } else {
-                            -1
-                        }
-                    val req =
-                        TdApi.OptimizeStorage().apply {
-                            this.size = -1L
-                            this.ttl = ttlSec
-                            this.count = -1
-                            this.immunityDelay = -1
-                        }
-                    client.send(req) {}
-                }
-                withContext(Dispatchers.Main) {
-                    onResult(true, freedBytes)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, 0L)
-                }
-            }
-        }
-    }
+    ) = chatOpsFlow.clearMediaCache(ttlDays, onResult)
 
     fun switchStorageLocation(
         newType: com.teleflip.app.storage.StorageLocationType,
@@ -3908,14 +3831,7 @@ class TelegramManager(
         messageIds: LongArray,
         forceRead: Boolean = false,
         forumTopicId: Long = 0L,
-    ) {
-        if (messageIds.isEmpty()) return
-        // Viewing a forum topic reports that source so TDLib
-        // clears the topic's unread state, not just the chat's.
-        val source =
-            if (forumTopicId != 0L) TdApi.MessageSourceForumTopicHistory() else null
-        tdClient?.send(TdApi.ViewMessages(chatId, messageIds, source, forceRead), this)
-    }
+    ) = chatOpsFlow.markMessagesAsRead(chatId, messageIds, forceRead, forumTopicId)
 
     // Chat actions live in ChatActionFlow (CODE-01 slice 70);
     // these stubs keep every call site and signature unchanged.
@@ -3953,13 +3869,7 @@ class TelegramManager(
     // Telegram API ToS §3.3 Compliance: Sponsored messages
     // If channel content is shown, official sponsored messages must be included
     // =========================================================================
-    fun loadSponsoredMessages(chatId: Long) {
-        try {
-            tdClient?.send(TdApi.GetChatSponsoredMessages(chatId), this)
-        } catch (e: Exception) {
-            Log.w(tag, "Sponsored messages not available in this TDLib version: ${e.message}")
-        }
-    }
+    fun loadSponsoredMessages(chatId: Long) = chatOpsFlow.loadSponsoredMessages(chatId)
 
     fun getUserPhoneNumber(userId: Long): String? = userPhoneCache[userId]
 
@@ -3972,33 +3882,7 @@ class TelegramManager(
         sendCopy: Boolean = false,
         removeCaption: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onComplete?.invoke(false)
-            return
-        }
-
-        try {
-            val req =
-                TdApi.ForwardMessages().apply {
-                    this.chatId = toChatId
-                    this.fromChatId = fromChatId
-                    this.messageIds = longArrayOf(messageId)
-                    this.sendCopy = sendCopy
-                    this.removeCaption = removeCaption
-                }
-            client.send(req) { result ->
-                val success = result is TdApi.Messages
-                scope.launch(Dispatchers.Main) {
-                    onComplete?.invoke(success)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to forward message: ${e.message}")
-            onComplete?.invoke(false)
-        }
-    }
+    ) = chatOpsFlow.forwardMessage(fromChatId, toChatId, messageId, sendCopy, removeCaption, onComplete)
 
     fun downloadFilePriority(fileId: Int) = downloadFlow.downloadFilePriority(fileId)
 
@@ -7716,6 +7600,16 @@ class TelegramManager(
                 createSendOptions(disableNotification, schedulingState, effectId)
             },
             reportOperationError = { message -> reportOperationError(message) },
+            tag = tag,
+        )
+    }
+
+    private val chatOpsFlow by lazy {
+        ChatOpsFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            context = context,
+            resultHandler = this,
             tag = tag,
         )
     }

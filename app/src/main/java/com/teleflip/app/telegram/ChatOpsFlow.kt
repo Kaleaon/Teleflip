@@ -1,0 +1,175 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import android.util.Log
+import com.teleflip.app.storage.ChatCacheStore
+import com.teleflip.app.storage.StorageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Miscellaneous chat operations (add member, media-cache clear,
+ * read receipts, sponsored messages, forwarding), extracted
+ * verbatim from TelegramManager (CODE-01 slice 100).
+ * TelegramManager keeps delegating stubs; the coroutine scope,
+ * TDLib client provider, context, result handler, and log tag
+ * arrive as seams so behaviour is unchanged.
+ * switchStorageLocation stays in TelegramManager: it carries
+ * mutable client-lifecycle state that needs a seam design pass.
+ */
+class ChatOpsFlow(
+    private val scope: CoroutineScope,
+    private val tdClient: () -> Client?,
+    private val context: Context,
+    private val resultHandler: Client.ResultHandler,
+    private val tag: String,
+) {
+    fun addChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Not connected")
+            return
+        }
+        val req =
+            TdApi.AddChatMember().apply {
+                this.chatId = chatId
+                this.userId = userId
+                this.forwardLimit = 50
+            }
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    onResult(true, null)
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Unable to add member")
+                }
+            }
+        }
+    }
+
+    fun clearMediaCache(
+        ttlDays: Int = 0,
+        onResult: (Boolean, Long) -> Unit,
+    ) {
+        scope.launch(Dispatchers.IO) {
+            var freedBytes = 0L
+            try {
+                val cacheDir = context.cacheDir
+                cacheDir?.listFiles()?.forEach { file ->
+                    // The persistent chat cache lives in this dir too
+                    // (bug (b)) and survives a media-cache clear: only
+                    // the size cap (or a future explicit clear) drops
+                    // it — Settings "Clear cache" must not silently
+                    // wipe the chats Joe asked to keep.
+                    if (ChatCacheStore.ownsEntry(file.name)) return@forEach
+                    freedBytes += file.length()
+                    file.deleteRecursively()
+                }
+                val sdCacheDir = StorageManager.getCacheDirectory(context)
+                if (sdCacheDir != cacheDir) {
+                    sdCacheDir.listFiles()?.forEach { file ->
+                        if (ChatCacheStore.ownsEntry(file.name)) return@forEach
+                        freedBytes += file.length()
+                        file.deleteRecursively()
+                    }
+                }
+                val extCache = context.externalCacheDir
+                extCache?.listFiles()?.forEach { file ->
+                    freedBytes += file.length()
+                    file.deleteRecursively()
+                }
+                val client = tdClient()
+                if (client != null) {
+                    val ttlSec =
+                        if (ttlDays > 0) {
+                            ttlDays * com.teleflip.app.storage.StorageManager.SECONDS_PER_DAY
+                        } else {
+                            -1
+                        }
+                    val req =
+                        TdApi.OptimizeStorage().apply {
+                            this.size = -1L
+                            this.ttl = ttlSec
+                            this.count = -1
+                            this.immunityDelay = -1
+                        }
+                    client.send(req) {}
+                }
+                withContext(Dispatchers.Main) {
+                    onResult(true, freedBytes)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, 0L)
+                }
+            }
+        }
+    }
+
+    fun markMessagesAsRead(
+        chatId: Long,
+        messageIds: LongArray,
+        forceRead: Boolean = false,
+        forumTopicId: Long = 0L,
+    ) {
+        if (messageIds.isEmpty()) return
+        // Viewing a forum topic reports that source so TDLib
+        // clears the topic's unread state, not just the chat's.
+        val source =
+            if (forumTopicId != 0L) TdApi.MessageSourceForumTopicHistory() else null
+        tdClient()?.send(TdApi.ViewMessages(chatId, messageIds, source, forceRead), resultHandler)
+    }
+
+    fun loadSponsoredMessages(chatId: Long) {
+        try {
+            tdClient()?.send(TdApi.GetChatSponsoredMessages(chatId), resultHandler)
+        } catch (e: Exception) {
+            Log.w(tag, "Sponsored messages not available in this TDLib version: ${e.message}")
+        }
+    }
+
+    fun forwardMessage(
+        fromChatId: Long,
+        toChatId: Long,
+        messageId: Long,
+        sendCopy: Boolean = false,
+        removeCaption: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onComplete?.invoke(false)
+            return
+        }
+
+        try {
+            val req =
+                TdApi.ForwardMessages().apply {
+                    this.chatId = toChatId
+                    this.fromChatId = fromChatId
+                    this.messageIds = longArrayOf(messageId)
+                    this.sendCopy = sendCopy
+                    this.removeCaption = removeCaption
+                }
+            client.send(req) { result ->
+                val success = result is TdApi.Messages
+                scope.launch(Dispatchers.Main) {
+                    onComplete?.invoke(success)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to forward message: ${e.message}")
+            onComplete?.invoke(false)
+        }
+    }
+}
