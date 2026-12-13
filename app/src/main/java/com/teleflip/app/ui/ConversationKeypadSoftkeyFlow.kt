@@ -1,0 +1,139 @@
+package com.teleflip.app.ui
+
+import android.view.KeyEvent
+import android.widget.EditText
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
+
+/**
+ * Conversation keypad + softkey routing for the keypad UI: digit /
+ * star / pound keys (with the 4/6 voice-seek shortcut and the
+ * voice-capture guard) feeding the compose T9 engine, the right
+ * softkey's Close/Cancel/Back label, and the compose / inline-
+ * control softkey sets. Extracted verbatim from `MainActivity`
+ * (CODE-01 slice 50); the delegating stubs there keep every call
+ * site unchanged, and live state and actions arrive as providers
+ * so constructing this holder forces nothing early.
+ */
+class ConversationKeypadState(
+    val isVoiceRecording: () -> Boolean,
+    val hasPendingVoiceRecording: () -> Boolean,
+    val isDictating: () -> Boolean,
+    val etComposeInput: () -> EditText?,
+    val composeInputEngine: () -> KeypadInputEngine?,
+    val inlineDrawerVisible: () -> Boolean,
+    val replyOrEditActive: () -> Boolean,
+)
+
+class ConversationKeypadActions(
+    val seekFocusedVoiceMessage: (Int) -> Boolean,
+    val softkeyManager: () -> SoftkeyManager,
+    val showAttachMenu: (ChatModel) -> Unit,
+    val dispatchOutbound: (ChatModel) -> Unit,
+    val jumpToQuotedMessage: (Long) -> Boolean,
+    val handleTranscribeVoiceMessage: (MessageModel) -> Unit,
+    val showReactionPickerDialog: (MessageModel) -> Unit,
+    val showMessageOptionsMenu: (MessageModel) -> Unit,
+)
+
+class ConversationKeypadSoftkeyFlow(
+    private val activity: AppCompatActivity,
+    private val state: ConversationKeypadState,
+    private val actions: ConversationKeypadActions,
+) {
+    private fun isVoiceCaptureOrReviewActive(): Boolean = state.isVoiceRecording() || state.hasPendingVoiceRecording() || state.isDictating()
+
+    private fun isConversationKeypadKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND
+
+    fun handleConversationKeypadEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        val isKeypadKey = isConversationKeypadKey(keyCode)
+        if (isVoiceCaptureOrReviewActive()) {
+            return isKeypadKey
+        }
+
+        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
+        // while it is playing or paused (phase110 step 1). Runs before the
+        // compose engine below, which owns the digits as T9 input while
+        // typing; when no seek runs, the keys fall through unchanged.
+        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
+        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (actions.seekFocusedVoiceMessage(delta)) return true
+        }
+
+        val isFocusedComposeEditKey =
+            state.etComposeInput()?.hasFocus() == true &&
+                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (!isKeypadKey && !isFocusedComposeEditKey) return false
+        if (state.etComposeInput()?.isShown != true) return false
+
+        if (state.etComposeInput()?.hasFocus() != true) {
+            state.etComposeInput()?.requestFocus()
+        }
+        return state.composeInputEngine()?.handleKeyEvent(keyCode, event) == true
+    }
+
+    fun conversationRightSoftkeyLabel(): String =
+        when {
+            state.inlineDrawerVisible() -> "Close"
+            state.replyOrEditActive() -> "Cancel"
+            else -> "Back"
+        }
+
+    fun handleConversationRightSoftkey() {
+        activity.onBackPressedDispatcher.onBackPressed()
+    }
+
+    fun updateComposeSoftkeys(chat: ChatModel) {
+        if (state.isVoiceRecording()) return
+        actions.softkeyManager().update(
+            left = "Attach",
+            center = "Send",
+            right = conversationRightSoftkeyLabel(),
+            onLeft = { actions.showAttachMenu(chat) },
+            onCenter = { actions.dispatchOutbound(chat) },
+            onRight = { handleConversationRightSoftkey() },
+        )
+    }
+
+    fun updateSoftkeysForInlineControl(
+        msg: MessageModel,
+        controlId: Int,
+    ) {
+        if (state.isVoiceRecording()) return
+        val (centerLabel, onCenter) =
+            when (controlId) {
+                R.id.tv_reply_quote ->
+                    "Jump" to {
+                        actions.jumpToQuotedMessage(msg.replyToMessageId)
+                        Unit
+                    }
+                R.id.btn_transcribe ->
+                    "Transcribe" to {
+                        actions.handleTranscribeVoiceMessage(msg)
+                    }
+                R.id.tv_reactions ->
+                    "React" to {
+                        actions.showReactionPickerDialog(msg)
+                    }
+                else -> return
+            }
+        actions.softkeyManager().update(
+            left = "Options",
+            center = centerLabel,
+            right = conversationRightSoftkeyLabel(),
+            onLeft = { actions.showMessageOptionsMenu(msg) },
+            onCenter = onCenter,
+            onRight = { handleConversationRightSoftkey() },
+        )
+    }
+}

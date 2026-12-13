@@ -1,0 +1,74 @@
+package com.teleflip.app.ui
+
+import android.content.Intent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.browser.BrowserActivity
+import com.teleflip.app.media.ImageBrowserHelper
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.McpStorage
+
+/**
+ * Launchers for the in-app browser (incl. mini-apps), the SD-card
+ * image browser (synthetic viewer models, playlist stepping) and
+ * the MCP test dialog. Extracted verbatim from `MainActivity`
+ * (CODE-01 slice 54); the stubs there delegate here, and the
+ * media-viewer action plus keypad timeout arrive as providers so
+ * constructing this holder forces nothing early.
+ */
+class BrowserImageMcpLaunchers(
+    private val activity: AppCompatActivity,
+    private val openMediaViewer: (MessageModel, List<MessageModel>, Int) -> Unit,
+    private val keypadTimeoutMs: () -> Long,
+) {
+    fun openBrowser(
+        url: String? = null,
+        miniApp: Boolean = false,
+    ) {
+        val intent = Intent(activity, BrowserActivity::class.java)
+        if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
+        if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+        activity.startActivity(intent)
+    }
+
+    /**
+     * Image browser (phase108 spec §2a/§2b): the dialog lists SD-card
+     * pictures; opening one builds a synthetic [MessageModel] so the
+     * media viewer can show it — `.gif` maps to ANIMATION so it routes
+     * through the animated path, the rest are PHOTO. `mediaFileId = 0`
+     * is the guard: the viewer's `!= 0` checks never fire a download
+     * request for a gallery file, and Save copies the file to the
+     * phone's Pictures folder. The whole sorted list rides along as
+     * the viewer's playlist, so `7`/`9` step through it (step 4).
+     */
+    fun showImageBrowser() {
+        ImageBrowserDialog(
+            context = activity,
+            onOpenImage = { _, entries, position ->
+                val playlist = entries.map { galleryMessage(it) }
+                openMediaViewer(playlist[position], playlist, position)
+            },
+        ).show()
+    }
+
+    /** Synthetic viewer model for one gallery file (phase108 spec §2b). */
+    fun galleryMessage(entry: ImageBrowserHelper.ImageEntry): MessageModel =
+        MessageModel(
+            id = -1L,
+            chatId = 0L,
+            senderName = "",
+            text = entry.name,
+            time = "",
+            isOutbound = false,
+            mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
+            mediaFilePath = entry.path,
+            mediaFileId = 0,
+        )
+
+    fun showMcpTestDialog() {
+        val config = McpStorage.getConfig(activity)
+        McpTestDialog(activity, activity.lifecycleScope, config) {
+            McpSettingsDialog(activity, keypadTimeoutMs()).show()
+        }.show()
+    }
+}

@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
@@ -47,7 +48,10 @@ class PinnedBannerFlow(
     private val views: PinnedBannerViews,
     private val host: PinnedBannerHost,
 ) {
-    private val activePinnedIndexMap: MutableMap<Long, Int> = mutableMapOf()
+    // Heap slice 9: one entry per chat whose pinned banner was
+    // ever shown, retained for the life of the process. Bounded
+    // LRU — an evicted chat simply restarts pin cycling at 0.
+    private val activePinnedIndexMap = BoundedCache<Long, Int>(MAX_PINNED_INDEX_CHATS)
 
     fun updatePinnedMessageBanner(
         chat: ChatModel,
@@ -66,7 +70,7 @@ class PinnedBannerFlow(
         views.layoutPinnedBanner()?.visibility = View.VISIBLE
         views.layoutPinnedBanner()?.isFocusable = true
         views.layoutPinnedBanner()?.isClickable = true
-        val currentIndex = activePinnedIndexMap.getOrDefault(chat.id, 0)
+        val currentIndex = (activePinnedIndexMap[chat.id] ?: 0)
         val idx = if (currentIndex in pinnedIds.indices) currentIndex else 0
         activePinnedIndexMap[chat.id] = idx
 
@@ -84,7 +88,7 @@ class PinnedBannerFlow(
             val currentPinnedIds = chat.getEffectivePinnedMessageIds()
             if (currentPinnedIds.isEmpty()) return@setOnClickListener
 
-            val activeIdx = activePinnedIndexMap.getOrDefault(chat.id, 0) % currentPinnedIds.size
+            val activeIdx = (activePinnedIndexMap[chat.id] ?: 0) % currentPinnedIds.size
             val currentTargetId = currentPinnedIds[activeIdx]
 
             val pos = views.messageAdapter()?.getPositionForMessageId(currentTargetId) ?: -1
@@ -122,5 +126,6 @@ class PinnedBannerFlow(
 
     private companion object {
         const val PINNED_MESSAGE_LOAD_TIMEOUT_MS = 5000L
+        const val MAX_PINNED_INDEX_CHATS = 64
     }
 }
