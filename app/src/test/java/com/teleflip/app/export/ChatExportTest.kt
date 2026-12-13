@@ -122,6 +122,50 @@ class ChatExportTest {
     }
 
     @Test
+    fun testWriteJsonTo_streamsValidJsonAndReportsFlushProgress() {
+        val messages =
+            (1..450).map { i ->
+                ExportMessage(
+                    messageId = i.toLong(),
+                    timestamp = 1700000000L + i,
+                    dateFormatted = "2026-10-19 08:00:00",
+                    senderId = i.toLong(),
+                    senderName = "Sender \"$i\"",
+                    text = "Line $i\nTab\tSlash\\",
+                    attachmentType = if (i % 2 == 0) "Document" else null,
+                    attachmentDetails = if (i % 2 == 0) "doc_$i.pdf" else null,
+                    isOutbound = i % 2 == 0,
+                )
+            }
+
+        val flushedCounts = mutableListOf<Int>()
+        val writer = java.io.StringWriter()
+        ChatExportFormatter.writeJsonTo(
+            writer = writer,
+            chatId = 555L,
+            chatTitle = "Stream \"Check\"",
+            messages = messages,
+            exportedAt = "2026-10-19 08:30:00",
+            onFlushProgress = { count -> flushedCounts.add(count) },
+        )
+
+        assertEquals(listOf(200, 400, 450), flushedCounts)
+
+        val streamedJson = writer.toString()
+        val jsonObj = JSONObject(streamedJson)
+        assertEquals(555L, jsonObj.getLong("chat_id"))
+        assertEquals("Stream \"Check\"", jsonObj.getString("chat_title"))
+        assertEquals(450, jsonObj.getInt("message_count"))
+
+        val array = jsonObj.getJSONArray("messages")
+        assertEquals(450, array.length())
+        assertEquals("Line 1\nTab\tSlash\\", array.getJSONObject(0).getString("text"))
+        assertTrue(array.getJSONObject(0).isNull("attachment_type"))
+        assertEquals("Document", array.getJSONObject(1).getString("attachment_type"))
+        assertEquals("doc_2.pdf", array.getJSONObject(1).getString("attachment_details"))
+    }
+
+    @Test
     fun testFormatToHtml_validStructureAndEscaping() {
         val messages =
             listOf(

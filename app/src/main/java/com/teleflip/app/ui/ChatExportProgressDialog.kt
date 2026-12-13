@@ -186,8 +186,18 @@ class ChatExportProgressDialog : BaseDialog {
                     progressBar?.isIndeterminate = true
                     tvDetail?.text = "Retrieved ${progress.messagesProcessed} messages from cloud..."
                 } else if (progress.stage == ExportStage.GENERATING_FILES) {
-                    progressBar?.isIndeterminate = true
-                    tvDetail?.text = "Writing HTML, TXT, and JSON files..."
+                    if (progress.totalMessages > 0) {
+                        progressBar?.isIndeterminate = false
+                        val pct =
+                            ((progress.messagesProcessed.toDouble() / progress.totalMessages.toDouble()) * 100)
+                                .toInt()
+                                .coerceIn(0, 100)
+                        progressBar?.progress = pct
+                        tvDetail?.text = "Written ${progress.messagesProcessed}/${progress.totalMessages} messages ($pct%)"
+                    } else {
+                        progressBar?.isIndeterminate = true
+                        tvDetail?.text = "Writing HTML, TXT, and JSON files..."
+                    }
                 } else if (progress.stage == ExportStage.COMPLETED) {
                     progressBar?.isIndeterminate = false
                     progressBar?.progress = 100

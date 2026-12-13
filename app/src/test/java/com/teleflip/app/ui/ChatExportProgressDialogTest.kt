@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -139,6 +140,33 @@ class ChatExportProgressDialogTest {
         dialog.updateProgress(progress)
 
         assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun chatExportProgressDialog_generatingFiles_updatesDeterminateDiskFlushProgress() {
+        val dialog = ChatExportProgressDialog(context) {}
+        dialog.show()
+
+        val progress =
+            ChatExportProgress(
+                stage = ExportStage.GENERATING_FILES,
+                messagesProcessed = 400,
+                totalMessages = 1000,
+                statusText = "Writing JSON chat log: 400/1000",
+            )
+        dialog.updateProgress(progress)
+
+        val progressBar = dialog.findViewById<ProgressBar>(R.id.pb_export_progress)
+        val tvDetail = dialog.findViewById<TextView>(R.id.tv_progress_detail)
+        val tvStatus = dialog.findViewById<TextView>(R.id.tv_progress_status)
+
+        assertNotNull(progressBar)
+        assertFalse(progressBar.isIndeterminate)
+        assertEquals(40, progressBar.progress)
+        assertEquals("Writing JSON chat log: 400/1000", tvStatus.text.toString())
+        assertEquals("Written 400/1000 messages (40%)", tvDetail.text.toString())
+
         dialog.dismiss()
     }
 
