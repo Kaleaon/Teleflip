@@ -45,6 +45,31 @@ class BoundedCache<K, V>(
         entries[key] = value
     }
 
+    /**
+     * Set-style insert for dedupe guards: returns true when [key]
+     * was absent (and is now recorded), false when already present.
+     * A present key is refreshed to most-recently-used, matching
+     * the access-order eviction of [get].
+     */
+    @Synchronized
+    fun add(
+        key: K,
+        value: V,
+    ): Boolean {
+        if (entries.containsKey(key)) {
+            entries[key]
+            return false
+        }
+        entries[key] = value
+        return true
+    }
+
+    @Synchronized
+    fun remove(key: K): V? = entries.remove(key)
+
+    @Synchronized
+    fun containsKey(key: K): Boolean = entries.containsKey(key)
+
     @Synchronized
     fun clear() {
         entries.clear()

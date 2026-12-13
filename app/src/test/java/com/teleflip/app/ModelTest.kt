@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 class ModelTest {
     @Test
@@ -119,6 +120,38 @@ class ModelTest {
         assertEquals(0, msg.pollTotalVoters)
         assertEquals(0L, msg.messageThreadId)
         assertEquals(0, msg.selfDestructSeconds)
+        assertNull(msg.formattedText)
+        assertNull(msg.formattedCaption)
+    }
+
+    @Test
+    fun testMessageModelFormattedTextIsTransientAndExcludedFromEqualityAndCopy() {
+        val msg =
+            MessageModel(
+                id = 501L,
+                chatId = 1001L,
+                senderName = "Alice",
+                text = "Hello",
+                time = "12:02 PM",
+                isOutbound = false,
+            )
+        val same = msg.copy()
+        msg.formattedText = "Hello"
+        msg.formattedCaption = "Caption"
+
+        assertEquals(msg, same)
+        assertEquals(msg.hashCode(), same.hashCode())
+        assertNull(msg.copy(text = "Updated").formattedText)
+        assertNull(msg.copy(mediaCaption = "Updated caption").formattedCaption)
+
+        val formattedTextField = MessageModel::class.java.getDeclaredField("formattedText")
+        val formattedCaptionField = MessageModel::class.java.getDeclaredField("formattedCaption")
+        assertTrue(Modifier.isTransient(formattedTextField.modifiers))
+        assertTrue(Modifier.isTransient(formattedCaptionField.modifiers))
+
+        msg.invalidateFormattedText()
+        assertNull(msg.formattedText)
+        assertNull(msg.formattedCaption)
     }
 
     @Test

@@ -92,6 +92,11 @@ import com.teleflip.app.ui.ChatListMenuHolders
 import com.teleflip.app.ui.ChatListNavHost
 import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.ChatListOptionsHosts
+import com.teleflip.app.ui.ChatListRenderFlow
+import com.teleflip.app.ui.ChatListRenderHost
+import com.teleflip.app.ui.ChatListRenderState
+import com.teleflip.app.ui.ChatListRenderTabs
+import com.teleflip.app.ui.ChatListRenderViews
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ContactsProfileDialogs
@@ -455,6 +460,100 @@ class MainActivity : AppCompatActivity() {
             rvChats = { rvChats },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
+        )
+    }
+
+    // CODE-01 slice 48: chat-list screen render, extracted into
+    // ui/ChatListRenderFlow (providers force nothing early; the
+    // render stub keeps call sites unchanged).
+    private val chatListRenderFlow by lazy {
+        ChatListRenderFlow(
+            activity = this,
+            telegramManager = { telegramManager },
+            state =
+                ChatListRenderState(
+                    currentScreen = { currentScreen },
+                    setCurrentScreen = { currentScreen = it },
+                    activeChat = { activeChat },
+                    setActiveChat = { activeChat = it },
+                    activeEditMessage = { activeEditMessage },
+                    setActiveEditMessage = { activeEditMessage = it },
+                    setActiveReplyMessage = { activeReplyMessage = it },
+                    focusedChatId = { focusedChatId },
+                    setFocusedChatId = { focusedChatId = it },
+                ),
+            views =
+                ChatListRenderViews(
+                    mainContainer = { mainContainer },
+                    rvChats = { rvChats },
+                    setRvChats = { rvChats = it },
+                    chatListAdapter = { chatListAdapter },
+                    setChatListAdapter = { chatListAdapter = it },
+                    etComposeInput = { etComposeInput },
+                    setTvConvSubtitle = { tvConvSubtitle = it },
+                    draftSyncJob = { draftSyncJob },
+                    setDraftSyncJob = { draftSyncJob = it },
+                ),
+            host =
+                object : ChatListRenderHost {
+                    override fun commitActiveInputEngines() {
+                        this@MainActivity.commitActiveInputEngines()
+                    }
+
+                    override fun cancelStatusUpdates() {
+                        conversationPresenceReadFlow.cancelStatusUpdates()
+                    }
+
+                    override fun cancelActiveVoiceOperations() {
+                        this@MainActivity.cancelActiveVoiceOperations(targetChat = null)
+                    }
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun handleChatAccessibilityAction(
+                        actionId: Int,
+                        chat: ChatModel,
+                    ): Boolean = this@MainActivity.handleChatAccessibilityAction(actionId, chat)
+
+                    override fun loadMoreChatsForActiveTab() {
+                        this@MainActivity.loadMoreChatsForActiveTab()
+                    }
+
+                    override fun focusChatAt(position: Int) {
+                        this@MainActivity.focusChatAt(position)
+                    }
+
+                    override fun updateActiveCallOverlay() {
+                        this@MainActivity.updateActiveCallOverlay()
+                    }
+                },
+            tabs =
+                object : ChatListRenderTabs {
+                    override fun setupTabs(rootView: View) {
+                        this@MainActivity.setupTabs(rootView)
+                    }
+
+                    override fun renderChatFolderTabs(rootView: View) {
+                        this@MainActivity.renderChatFolderTabs(
+                            rootView,
+                            telegramManager.chatFolders.value,
+                        )
+                    }
+
+                    override fun applyChatListSoftkeys() {
+                        this@MainActivity.applyChatListSoftkeys()
+                    }
+
+                    override fun applyChatFilterAndDebounce() {
+                        this@MainActivity.applyChatFilterAndDebounce(
+                            currentChatTypeFilter,
+                            archivedMode = isArchivedTabSelected,
+                            foldersMode = isFoldersTabSelected,
+                        )
+                    }
+                },
         )
     }
 
@@ -1436,10 +1535,6 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.showPollVoteMenu(msg)
                     }
 
-                    override fun showChatListScreen() {
-                        this@MainActivity.showChatListScreen()
-                    }
-
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
@@ -2137,6 +2232,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_backup_session to "Back Up",
                 R.id.btn_restore_session to "Restore",
                 R.id.btn_check_updates to "Check",
+                R.id.btn_ask_question to "Open",
+                R.id.btn_telegram_faq to "Open",
                 R.id.btn_send_bug_reports to "Send",
                 R.id.btn_save_config to "Save",
                 R.id.btn_logout to "Log Out",
@@ -2902,92 +2999,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // CODE-01 slice 48: chat-list render lives in
+    // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
-        commitActiveInputEngines()
-        draftSyncJob?.cancel()
-        draftSyncJob = null
-        conversationPresenceReadFlow.cancelStatusUpdates()
-        tvConvSubtitle = null
-        if (currentScreen == Screen.CONVERSATION && activeEditMessage == null) {
-            activeChat?.let { chat ->
-                val currentDraft = etComposeInput?.text?.toString()?.trim().orEmpty()
-                telegramManager.saveChatDraft(chat.id, currentDraft)
-            }
-        }
-        activeReplyMessage = null
-        activeEditMessage = null
-        currentScreen = Screen.CHAT_LIST
-        activeChat?.let { telegramManager.closeChat(it.id) }
-        activeChat = null
-        cancelActiveVoiceOperations(targetChat = null)
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_chat_list, mainContainer, true)
-        findViewById<TextView>(R.id.tv_connection_status)?.text = telegramManager.connectionState.value
-
-        rvChats = view.findViewById(R.id.rv_chats)
-        rvChats?.layoutManager = LinearLayoutManager(this)
-        rvChats?.itemAnimator = null
-        chatListAdapter =
-            ChatListAdapter(
-                onChatFocused = { chat ->
-                    focusedChatId = chat.id
-                },
-                onChatSelected = { chat ->
-                    focusedChatId = chat.id
-                    openConversation(chat)
-                },
-                onChatAction = { actionId, chat ->
-                    handleChatAccessibilityAction(actionId, chat)
-                },
-            )
-        rvChats?.adapter = chatListAdapter
-
-        // Lazy loading / pagination on scroll
-        rvChats?.addOnScrollListener(
-            object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(
-                    recyclerView: RecyclerView,
-                    dx: Int,
-                    dy: Int,
-                ) {
-                    if (dy > 0) {
-                        val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                        val visibleItemCount = lm.childCount
-                        val totalItemCount = lm.itemCount
-                        val firstVisibleItem = lm.findFirstVisibleItemPosition()
-                        if ((visibleItemCount + firstVisibleItem) >= totalItemCount - 2 && totalItemCount >= 10) {
-                            loadMoreChatsForActiveTab()
-                        }
-                    }
-                }
-            },
-        )
-
-        setupTabs(view)
-        renderChatFolderTabs(view, telegramManager.chatFolders.value)
-
-        applyChatListSoftkeys()
-
-        applyChatFilterAndDebounce(
-            currentChatTypeFilter,
-            archivedMode = isArchivedTabSelected,
-            foldersMode = isFoldersTabSelected,
-        )
-
-        rvChats?.post {
-            val count = chatListAdapter?.itemCount ?: 0
-            if (count > 0) {
-                val targetPos =
-                    focusedChatId?.let { id ->
-                        chatListAdapter?.getPositionForChatId(id)?.takeIf { it in 0 until count }
-                    } ?: 0
-                focusChatAt(targetPos)
-            } else {
-                view.findViewById<View>(R.id.tab_all)?.requestFocus()
-            }
-        }
-        updateActiveCallOverlay()
+        chatListRenderFlow.renderChatListScreen()
     }
 
     // CODE-01 slice 43: tab focus / paging / filtering live in
@@ -5013,6 +5028,8 @@ class MainActivity : AppCompatActivity() {
                 btnBackupSession,
                 btnRestoreSession,
                 btnCheckUpdates,
+                btnAskQuestion,
+                btnTelegramFaq,
                 btnSendBugReports,
                 btnSave,
                 btnLogout,
@@ -5619,31 +5636,9 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
-        }
-
-        // In Conversation: Route keypad keys (digits, *, #) to compose box engine even if scrolling messages
-        if (currentScreen == Screen.CONVERSATION) {
-            val isComposeInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    (etComposeInput?.hasFocus() == true && (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
-            if (isComposeInputKey) {
-                if (etComposeInput?.hasFocus() != true) {
-                    etComposeInput?.requestFocus()
-                }
-                if (composeInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
+        // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
+        if (currentScreen == Screen.CONVERSATION && handleConversationKeypadEvent(keyCode, event)) {
+            return true
         }
 
         // In Login: Route keypad keys to login input engine
@@ -5784,6 +5779,44 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun isVoiceCaptureOrReviewActive(): Boolean = voiceRecorder.isRecording() || pendingVoiceRecording != null || dictationFlow.isDictating()
+
+    private fun isConversationKeypadKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND
+
+    private fun handleConversationKeypadEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        val isKeypadKey = isConversationKeypadKey(keyCode)
+        if (isVoiceCaptureOrReviewActive()) {
+            return isKeypadKey
+        }
+
+        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
+        // while it is playing or paused (phase110 step 1). Runs before the
+        // compose engine below, which owns the digits as T9 input while
+        // typing; when no seek runs, the keys fall through unchanged.
+        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
+        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
+        }
+
+        val isFocusedComposeEditKey =
+            etComposeInput?.hasFocus() == true &&
+                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (!isKeypadKey && !isFocusedComposeEditKey) return false
+        if (etComposeInput?.isShown != true) return false
+
+        if (etComposeInput?.hasFocus() != true) {
+            etComposeInput?.requestFocus()
+        }
+        return composeInputEngine?.handleKeyEvent(keyCode, event) == true
+    }
+
     private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
 
     private fun conversationRightSoftkeyLabel(): String = if (isReplyOrEditModeActive()) "Cancel" else "Back"
@@ -5841,7 +5874,7 @@ class MainActivity : AppCompatActivity() {
             view is Button || view is Spinner -> true
             isConversationBannerView(view) -> true
             isMessageInlineControlView(view) -> true
-            else -> false
+            else -> chatListTabFilter.isTabView(view)
         }
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
@@ -6354,17 +6387,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun focusSelectedTabView() {
-        val targetTabId =
-            when {
-                isArchivedTabSelected -> R.id.tab_archived
-                isFoldersTabSelected -> R.id.tab_folders
-                currentChatTypeFilter == ChatType.DIRECT -> R.id.tab_direct
-                currentChatTypeFilter == ChatType.GROUP -> R.id.tab_groups
-                currentChatTypeFilter == ChatType.CHANNEL -> R.id.tab_channels
-                currentChatTypeFilter == ChatType.BOT -> R.id.tab_bots
-                else -> R.id.tab_all
-            }
-        findViewById<View>(targetTabId)?.requestFocus()
+        chatListTabFilter.findSelectedTabView()?.requestFocus()
     }
 
     private fun focusChatAt(position: Int) {
@@ -6463,9 +6486,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
+        val folders = telegramManager.chatFolders.value
         val currentIndex =
-            TabCycle.indexFor(currentChatTypeFilter, isArchivedTabSelected, isFoldersTabSelected)
-        val selection = TabCycle.selectionForIndex(TabCycle.nextIndex(currentIndex, direction))
+            TabCycle.indexFor(
+                currentChatTypeFilter,
+                isArchivedTabSelected,
+                isFoldersTabSelected,
+                activeFolderId,
+                folders,
+            )
+        val selection =
+            TabCycle.selectionForIndex(
+                TabCycle.nextIndex(currentIndex, direction, folders),
+                folders,
+            )
+        activeFolderId = selection.folderId
+        activeFolderFilter = selection.folderTitle
+        selection.folderId?.let { telegramManager.loadFolderChats(it) }
         applyChatFilterAndDebounce(
             selection.filter,
             archivedMode = selection.archivedMode,

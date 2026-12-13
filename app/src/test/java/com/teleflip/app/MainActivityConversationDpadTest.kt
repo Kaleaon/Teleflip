@@ -10,6 +10,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.MenuOption
@@ -476,7 +477,11 @@ class MainActivityConversationDpadTest {
                 durationSeconds = 5,
                 replyToMessageId = 101L,
                 replyToPreview = "Alice: First pinned message",
-                reactions = listOf("👍", "❤️"),
+                reactions =
+                    listOf(
+                        MessageReactionSummary("👍", totalCount = 1, isChosen = false),
+                        MessageReactionSummary("❤️", totalCount = 1, isChosen = false),
+                    ),
             ),
             MessageModel(
                 id = 103L,
@@ -592,11 +597,13 @@ class MainActivityConversationDpadTest {
         assertTrue(dpadCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
 
         // Center on tv_reactions opens reaction picker dialog
+        ShadowAlertDialog.reset()
+        stubAvailableReactions()
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(tvReactions.isFocused)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
-        val dpadDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
-        assertTrue(getDialogOptions(dpadDialog).any { it.title.contains("Thumbs Up") })
+        val dpadDialog = waitForOptionsDialog()
+        assertTrue(getDialogOptions(dpadDialog).any { it.title.contains("👍") })
         dpadDialog.dismiss()
         ShadowLooper.idleMainLooper()
 
@@ -613,11 +620,43 @@ class MainActivityConversationDpadTest {
         verify(mockClient, atLeastOnce()).send(touchCaptor.capture(), Mockito.any())
         assertTrue(touchCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
 
+        ShadowAlertDialog.reset()
+        stubAvailableReactions()
         assertTrue(tvReactions.performClick())
-        ShadowLooper.idleMainLooper()
-        val touchDialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
-        assertTrue(getDialogOptions(touchDialog).any { it.title.contains("Thumbs Up") })
+        val touchDialog = waitForOptionsDialog()
+        assertTrue(getDialogOptions(touchDialog).any { it.title.contains("👍") })
         touchDialog.dismiss()
         ShadowLooper.idleMainLooper()
+    }
+
+    private fun waitForOptionsDialog(): OptionsMenuDialog {
+        repeat(40) {
+            ShadowLooper.idleMainLooper()
+            val dialog = ShadowAlertDialog.getLatestDialog() as? OptionsMenuDialog
+            if (dialog != null && dialog.isShowing) return dialog
+            Thread.sleep(25)
+        }
+        ShadowLooper.idleMainLooper()
+        return ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+    }
+
+    private fun stubAvailableReactions() {
+        Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            if (fn is TdApi.GetMessageAvailableReactions) {
+                handler?.onResult(
+                    TdApi.AvailableReactions(
+                        arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypeEmoji("👍"), false)),
+                        emptyArray(),
+                        emptyArray(),
+                        false,
+                        false,
+                        null,
+                    ),
+                )
+            }
+            null
+        }.`when`(mockClient).send(Mockito.any(), Mockito.any())
     }
 }

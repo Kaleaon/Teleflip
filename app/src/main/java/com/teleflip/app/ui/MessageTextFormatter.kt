@@ -15,6 +15,21 @@ object MessageTextFormatter {
         message: MessageModel,
         revealSpoilers: Boolean = false,
     ): CharSequence {
+        if (!revealSpoilers) {
+            val cached = message.formattedText
+            if (cached != null) return cached
+        }
+        val result = buildFormattedText(message, revealSpoilers)
+        if (!revealSpoilers) {
+            message.formattedText = result
+        }
+        return result
+    }
+
+    private fun buildFormattedText(
+        message: MessageModel,
+        revealSpoilers: Boolean,
+    ): CharSequence {
         val result = SpannableStringBuilder(message.text)
         val offset = if (message.mediaCaption.isNotEmpty() && message.text.endsWith(message.mediaCaption)) message.text.length - message.mediaCaption.length else 0
         if (message.mediaType != com.teleflip.app.model.MediaType.NONE && offset == 0) return result
@@ -29,6 +44,18 @@ object MessageTextFormatter {
                 if (span != null) result.setSpan(span, start.toInt(), end.toInt(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
+        return result
+    }
+
+    /**
+     * Formats and memoizes [MessageModel.mediaCaption] on the message instance
+     * so repeated adapter binds do not re-allocate caption spans.
+     */
+    fun formatCaption(message: MessageModel): CharSequence {
+        val cached = message.formattedCaption
+        if (cached != null) return cached
+        val result = formatCaption(message.mediaCaption, message.formatting.orEmpty())
+        message.formattedCaption = result
         return result
     }
 

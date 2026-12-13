@@ -520,7 +520,7 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_restore_session"
-            android:nextFocusDown="@id/btn_send_bug_reports"
+            android:nextFocusDown="@id/btn_ask_question"
             android:layout_marginBottom="14dp" />
 
         <!-- Help & Support Section -->
@@ -545,6 +545,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_check_updates"
+            android:nextFocusDown="@id/btn_telegram_faq"
             android:layout_marginBottom="12dp" />
 
         <!-- In-App Telegram FAQ -->
@@ -557,6 +559,8 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
+            android:nextFocusUp="@id/btn_ask_question"
+            android:nextFocusDown="@id/btn_send_bug_reports"
             android:layout_marginBottom="12dp" />
 
         <!-- Send Bug Reports Button (queue item 6: mail-composer send) -->
@@ -569,7 +573,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_check_updates"
+            android:nextFocusUp="@id/btn_telegram_faq"
             android:nextFocusDown="@id/btn_save_config"
             android:layout_marginBottom="14dp" />
 

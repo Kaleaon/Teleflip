@@ -2,12 +2,17 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ImageSpan
+import android.text.style.StyleSpan
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.StickerItem
+import com.teleflip.app.model.ViewCountLabel
+import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
 
@@ -54,7 +59,7 @@ object StickerEffectDecorator {
 
     fun formatReactions(
         context: Context,
-        reactions: List<String>,
+        reactions: List<MessageReactionSummary>,
         customEmojiResolver: ((String) -> String?)? = null,
         customEmojiStickerResolver: ((String) -> StickerItem?)? = { TelegramManager.getCustomEmojiSticker(it) },
     ): CharSequence {
@@ -65,12 +70,15 @@ object StickerEffectDecorator {
         val targetSize = (16 * density).toInt().coerceAtLeast(1)
 
         reactions.forEachIndexed { idx, reaction ->
-            if (idx > 0) ssb.append(" ")
+            if (idx > 0) ssb.append("  ")
+            val chipStart = ssb.length
+            if (reaction.isChosen) ssb.append("✓")
+            val key = reaction.key
 
-            if (reaction.startsWith("custom_emoji_")) {
+            if (key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
                 val filePath =
-                    customEmojiResolver?.invoke(reaction)
-                        ?: TelegramManager.getCustomEmojiFilePath(reaction)
+                    customEmojiResolver?.invoke(key)
+                        ?: TelegramManager.getCustomEmojiFilePath(key)
                 var drawableAdded = false
                 if (!filePath.isNullOrBlank()) {
                     try {
@@ -96,13 +104,23 @@ object StickerEffectDecorator {
                 }
                 if (!drawableAdded) {
                     val sticker =
-                        customEmojiStickerResolver?.invoke(reaction)
-                            ?: TelegramManager.getCustomEmojiSticker(reaction)
+                        customEmojiStickerResolver?.invoke(key)
+                            ?: TelegramManager.getCustomEmojiSticker(key)
                     val fallbackSymbol = sticker?.emoji?.ifBlank { "✨" } ?: "✨"
                     ssb.append(fallbackSymbol)
                 }
             } else {
-                ssb.append(reaction)
+                ssb.append(key)
+            }
+            ssb.append(" ")
+            ssb.append(ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
+            if (reaction.isChosen) {
+                ssb.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    chipStart,
+                    ssb.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
         }
         return ssb
@@ -120,4 +138,27 @@ object StickerEffectDecorator {
             customEmojiResolver = customEmojiResolver,
             customEmojiStickerResolver = customEmojiStickerResolver,
         )
+
+    fun formatReactionsContentDescription(
+        reactions: List<MessageReactionSummary>,
+        customEmojiStickerResolver: ((String) -> StickerItem?)? = { TelegramManager.getCustomEmojiSticker(it) },
+    ): String {
+        if (reactions.isEmpty()) return ""
+        val parts =
+            reactions.map { reaction ->
+                val symbol =
+                    if (reaction.key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
+                        val sticker =
+                            customEmojiStickerResolver?.invoke(reaction.key)
+                                ?: TelegramManager.getCustomEmojiSticker(reaction.key)
+                        sticker?.emoji?.ifBlank { "custom emoji" } ?: "custom emoji"
+                    } else {
+                        reaction.key
+                    }
+                val countLabel = ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1))
+                val chosenSuffix = if (reaction.isChosen) " (chosen)" else ""
+                "$symbol $countLabel$chosenSuffix"
+            }
+        return "Reactions: ${parts.joinToString(", ")}"
+    }
 }

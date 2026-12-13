@@ -186,9 +186,11 @@ class OverlaySoftkeySync(
             right = "Exit",
             onLeft = { host.showChatListOptionsMenu() },
             onCenter = {
-                val focusedView = activity.currentFocus
+                val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus()
                 val rv = views.rvChats()
-                if (focusedView != null && rv != null) {
+                if (focusedView != null && focusHost.isTabViewFocused()) {
+                    focusedView.performClick()
+                } else if (focusedView != null && rv != null) {
                     val itemView = rv.findContainingItemView(focusedView)
                     if (itemView != null) {
                         val pos = rv.getChildAdapterPosition(itemView)
