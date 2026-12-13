@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,6 +43,27 @@ class ChatExportTest {
         val raw = "<script>alert('xss & \"hello\"')</script>"
         val escaped = ChatExportFormatter.escapeHtml(raw)
         assertEquals("&lt;script&gt;alert(&#39;xss &amp; &quot;hello&quot;&#39;)&lt;/script&gt;", escaped)
+    }
+
+    @Test
+    fun testEscapeHtml_emptyAndPlainStringsReturnOriginalInstance() {
+        val empty = ""
+        assertSame(empty, ChatExportFormatter.escapeHtml(empty))
+
+        val plain = "Hello world 123! Unicode: 📎 日本語"
+        assertSame(plain, ChatExportFormatter.escapeHtml(plain))
+    }
+
+    @Test
+    fun testEscapeHtml_repeatedAndEdgePositionSpecialCharacters() {
+        assertEquals("&amp;&amp;&lt;&lt;&gt;&gt;&quot;&quot;&#39;&#39;", ChatExportFormatter.escapeHtml("&&<<>>\"\"''"))
+        assertEquals("&amp;amp;&amp;lt;&amp;gt;&amp;quot;&amp;#39;", ChatExportFormatter.escapeHtml("&amp;&lt;&gt;&quot;&#39;"))
+        assertEquals("&lt;start", ChatExportFormatter.escapeHtml("<start"))
+        assertEquals("end&gt;", ChatExportFormatter.escapeHtml("end>"))
+        assertEquals(
+            "A &amp; B &lt; C &gt; D &quot;E&quot; &#39;F&#39; &amp; &lt;tag attr=&quot;val&quot;&gt;it&#39;s ok&lt;/tag&gt;",
+            ChatExportFormatter.escapeHtml("A & B < C > D \"E\" 'F' & <tag attr=\"val\">it's ok</tag>"),
+        )
     }
 
     @Test
