@@ -55,6 +55,7 @@ class ReplyEditComposeFlow(
     private val commitInputEngines: () -> Unit,
     private val views: ReplyEditComposeViews,
     private val host: ReplyEditComposeHost,
+    private val mentionDraftTracker: MentionDraftTracker? = null,
 ) {
     fun startReplyToMessage(msg: MessageModel) {
         host.setActiveReplyMessage(msg)
@@ -77,6 +78,7 @@ class ReplyEditComposeFlow(
 
     @androidx.annotation.VisibleForTesting
     fun startEditingMessage(msg: MessageModel) {
+        mentionDraftTracker?.clear()
         host.setActiveEditMessage(msg)
         host.setActiveReplyMessage(null)
         views.layoutReplyEditBar()?.visibility = View.VISIBLE
@@ -101,6 +103,7 @@ class ReplyEditComposeFlow(
         host.setActiveEditMessage(null)
         views.layoutReplyEditBar()?.visibility = View.GONE
         if (wasEditing) {
+            mentionDraftTracker?.clear()
             views.etComposeInput()?.setText("")
         }
         views.etComposeInput()?.requestFocus()
@@ -153,7 +156,8 @@ class ReplyEditComposeFlow(
     ) {
         commitInputEngines()
         host.cancelDraftSync()
-        val text = views.etComposeInput()?.text?.toString()?.trim() ?: ""
+        val rawText = views.etComposeInput()?.text?.toString().orEmpty()
+        val text = rawText.trim()
         val editing = host.activeEditMessage()
         val replying = host.activeReplyMessage()
         if (text.isEmpty() && (editing == null || !isCaptionableMedia(editing))) {
@@ -182,9 +186,11 @@ class ReplyEditComposeFlow(
                     notify("Message edited", false)
                 }
             }
+            mentionDraftTracker?.clear()
             clearReplyOrEditMode()
             views.etComposeInput()?.setText("")
         } else if (replying != null) {
+            val entities = consumeOutboundEntities(rawText)
             telegramManager.sendMessage(
                 chatId = chat.id,
                 text = text,
@@ -193,10 +199,12 @@ class ReplyEditComposeFlow(
                 schedulingState = schedulingState,
                 disableLinkPreview = disableLinkPreview,
                 effectId = effectId,
+                entities = entities,
             )
             clearReplyOrEditMode()
             views.etComposeInput()?.setText("")
         } else {
+            val entities = consumeOutboundEntities(rawText)
             telegramManager.sendMessage(
                 chatId = chat.id,
                 text = text,
@@ -204,6 +212,7 @@ class ReplyEditComposeFlow(
                 schedulingState = schedulingState,
                 disableLinkPreview = disableLinkPreview,
                 effectId = effectId,
+                entities = entities,
             )
             views.etComposeInput()?.setText("")
         }
@@ -217,5 +226,12 @@ class ReplyEditComposeFlow(
         } else if (effectId != 0L) {
             notify("Sending with message effect ✨", false)
         }
+    }
+
+    private fun consumeOutboundEntities(rawText: String): List<org.drinkless.tdlib.TdApi.TextEntity> {
+        val tracker = mentionDraftTracker ?: return emptyList()
+        val entities = tracker.buildEntitiesForTrimmedText(rawText)
+        tracker.clear()
+        return entities
     }
 }

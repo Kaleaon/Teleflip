@@ -99,6 +99,47 @@ class MessageTextFormatterTest {
     }
 
     @Test
+    fun testFormatAppliesBoldSpanForMentionEntity() {
+        val message =
+            MessageModel(
+                id = 2L,
+                chatId = 10L,
+                senderName = "Alice",
+                text = "Hey @bob and Charlie",
+                time = "12:01",
+                isOutbound = false,
+                formatting =
+                    listOf(
+                        MessageFormatting(offset = 4, length = 4, kind = "mention"),
+                        MessageFormatting(offset = 13, length = 7, kind = "mention"),
+                    ),
+            )
+        val formatted = MessageTextFormatter.format(message)
+        val spans = (formatted as Spannable).getSpans(0, formatted.length, StyleSpan::class.java)
+        assertEquals(2, spans.size)
+        assertEquals(android.graphics.Typeface.BOLD, spans[0].style)
+        assertEquals(4, formatted.getSpanStart(spans[0]))
+        assertEquals(8, formatted.getSpanEnd(spans[0]))
+        assertEquals(android.graphics.Typeface.BOLD, spans[1].style)
+        assertEquals(13, formatted.getSpanStart(spans[1]))
+        assertEquals(20, formatted.getSpanEnd(spans[1]))
+    }
+
+    @Test
+    fun testFormatCaptionAppliesBoldSpanForMentionEntity() {
+        val formatted =
+            MessageTextFormatter.formatCaption(
+                "Photo with Bob Jones",
+                listOf(MessageFormatting(offset = 11, length = 9, kind = "mention")),
+            )
+        val spans = (formatted as Spannable).getSpans(0, formatted.length, StyleSpan::class.java)
+        assertEquals(1, spans.size)
+        assertEquals(android.graphics.Typeface.BOLD, spans[0].style)
+        assertEquals(11, formatted.getSpanStart(spans[0]))
+        assertEquals(20, formatted.getSpanEnd(spans[0]))
+    }
+
+    @Test
     fun testFormatMemoizesFormattedTextOnMessageModel() {
         val message =
             MessageModel(

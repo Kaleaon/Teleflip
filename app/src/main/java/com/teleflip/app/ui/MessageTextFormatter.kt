@@ -83,7 +83,7 @@ object MessageTextFormatter {
 
     private fun spanFor(kind: String): Any? =
         when (kind) {
-            "bold" -> StyleSpan(Typeface.BOLD)
+            "bold", "mention" -> StyleSpan(Typeface.BOLD)
             "italic" -> StyleSpan(Typeface.ITALIC)
             "underline", "url" -> UnderlineSpan()
             "strike" -> StrikethroughSpan()

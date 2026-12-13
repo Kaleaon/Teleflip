@@ -98,6 +98,9 @@ class ConversationRenderActions(
     val showToast: (String) -> Unit,
     val dispatchOutboundMessageWithOptions: (ChatModel) -> Unit,
     val jumpToQuotedMessage: (Long) -> Boolean,
+    val onComposeCharCommitted: (ChatModel) -> Unit = {},
+    val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
+    val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -372,6 +375,7 @@ class ConversationRenderFlow(
                 modeIndicator = tvMode,
                 timeoutMs = state.telegramManager().keypadTimeoutMs,
                 onSymbolRequested = { siblingsB.smallDialogsFlow().showSymbolsDialog { symbol -> viewsC.composeInputEngine()?.insertSymbol(symbol) } },
+                onCharCommitted = { actions.onComposeCharCommitted(chat) },
             )
         composeState.setComposeInputEngine(engine)
 
@@ -402,6 +406,7 @@ class ConversationRenderFlow(
                     before: Int,
                     count: Int,
                 ) {
+                    actions.onComposeTextChanged(start, before, count, s)
                     if (!s.isNullOrEmpty()) {
                         state.telegramManager().sendTypingAction(chat.id, chat.activeTopicId)
                     } else if (before > 0) {
@@ -419,6 +424,7 @@ class ConversationRenderFlow(
                             state.telegramManager().saveChatDraft(chat.id, text)
                         },
                     )
+                    actions.onComposeAfterTextChanged(chat)
                 }
             },
         )

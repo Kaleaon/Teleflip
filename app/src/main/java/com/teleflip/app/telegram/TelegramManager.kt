@@ -1930,6 +1930,7 @@ class TelegramManager(
         return result as? TdApi.FormattedText ?: TdApi.FormattedText(text, emptyArray())
     }
 
+    @Suppress("LongParameterList")
     fun sendMessage(
         chatId: Long,
         text: String,
@@ -1938,6 +1939,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
+        entities: List<TdApi.TextEntity> = emptyList(),
     ) {
         if (text.isBlank()) return
 
@@ -1959,9 +1961,15 @@ class TelegramManager(
             updateSlowModeCooldown(chatId, delay)
         }
 
+        val formattedText =
+            if (entities.isNotEmpty()) {
+                TdApi.FormattedText(text, entities.toTypedArray())
+            } else {
+                parseFormattedText(text)
+            }
         val content =
             TdApi.InputMessageText(
-                parseFormattedText(text),
+                formattedText,
                 // B2 step 2: null keeps TDLib's default (preview
                 // generated); the Send Options choice sends the bare
                 // link with the preview explicitly disabled.
@@ -4223,31 +4231,83 @@ class TelegramManager(
                     }
                 val models =
                     members.mapNotNull { member ->
-                        val userId = (member.memberId as? TdApi.MessageSenderUser)?.userId ?: return@mapNotNull null
-                        val user = userCache[userId] ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User).also { userCache[userId] = it }
-                        val creator = member.status is TdApi.ChatMemberStatusCreator
-                        val admin = creator || member.status is TdApi.ChatMemberStatusAdministrator
-                        GroupMember(
-                            userId = userId,
-                            name = "${user.firstName} ${user.lastName}".trim(),
-                            role =
-                                if (creator) {
-                                    "Owner"
-                                } else if (admin) {
-                                    "Admin"
-                                } else {
-                                    "Member"
-                                },
-                            status = if (user.status is TdApi.UserStatusOnline) "online" else "offline",
-                            isAdmin = admin,
-                            isCreator = creator,
-                        )
+                        mapChatMemberToGroupMember(member)
                     }
                 groupMembersCache[chatId] = models
                 withContext(Dispatchers.Main) { onResult(models, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(groupMembersCache[chatId].orEmpty(), e.message) }
             }
+        }
+    }
+
+    private suspend fun mapChatMemberToGroupMember(member: TdApi.ChatMember): GroupMember? {
+        val userId = (member.memberId as? TdApi.MessageSenderUser)?.userId ?: return null
+        val user = userCache[userId] ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User).also { userCache[userId] = it }
+        val creator = member.status is TdApi.ChatMemberStatusCreator
+        val admin = creator || member.status is TdApi.ChatMemberStatusAdministrator
+        val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+        val displayName = "${user.firstName} ${user.lastName}".trim().ifEmpty { username.ifEmpty { "User $userId" } }
+        return GroupMember(
+            userId = userId,
+            name = displayName,
+            username = username,
+            role =
+                if (creator) {
+                    "Owner"
+                } else if (admin) {
+                    "Admin"
+                } else {
+                    "Member"
+                },
+            status = if (user.status is TdApi.UserStatusOnline) "online" else "offline",
+            isAdmin = admin,
+            isCreator = creator,
+        )
+    }
+
+    fun searchChatMembersForMention(
+        chatId: Long,
+        query: String,
+        limit: Int = 50,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) {
+        val trimmedQuery = query.trim()
+        if (tdClient == null) {
+            onResult(filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val result =
+                    sendQuery(
+                        TdApi.SearchChatMembers(chatId, trimmedQuery, limit, null),
+                    ) as TdApi.ChatMembers
+                val models =
+                    result.members.mapNotNull { member ->
+                        mapChatMemberToGroupMember(member)
+                    }
+                if (trimmedQuery.isEmpty() && models.isNotEmpty() && groupMembersCache[chatId].isNullOrEmpty()) {
+                    groupMembersCache[chatId] = models
+                }
+                withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: Exception) {
+                val fallback = filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery)
+                withContext(Dispatchers.Main) { onResult(fallback, e.message) }
+            }
+        }
+    }
+
+    private fun filterGroupMembersForMention(
+        members: List<GroupMember>,
+        query: String,
+    ): List<GroupMember> {
+        if (query.isBlank()) return members
+        val needle = query.trim().removePrefix("@").lowercase()
+        if (needle.isEmpty()) return members
+        return members.filter { member ->
+            member.name.lowercase().contains(needle) ||
+                member.username.lowercase().contains(needle)
         }
     }
 
@@ -4357,6 +4417,7 @@ class TelegramManager(
                         GroupMember(
                             userId = userId,
                             name = "${user.firstName} ${user.lastName}".trim(),
+                            username = user.usernames?.activeUsernames?.firstOrNull().orEmpty(),
                             role = "Banned",
                             status =
                                 if (user.status is TdApi.UserStatusOnline) {
@@ -10339,6 +10400,7 @@ class TelegramManager(
                     is TdApi.TextEntityTypeCode, is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode -> "code"
                     is TdApi.TextEntityTypeSpoiler -> "spoiler"
                     is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> "url"
+                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> "mention"
                     else -> return@mapNotNull null
                 }
             val start = entity.offset.toLong()
