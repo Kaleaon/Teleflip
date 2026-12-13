@@ -1,0 +1,35 @@
+title = "TeleFlip Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "telegram-api-hash"
+description = "Hardcoded Telegram API hash"
+regex = '''(?i)TELEGRAM_API_HASH\s*[:=]\s*["']?([a-f0-9]{32})["']?'''
+secretGroup = 1
+keywords = ["telegram_api_hash"]
+
+[[rules]]
+id = "teleflip-bug-report-key"
+description = "Hardcoded TeleFlip bug-report ingest key"
+regex = '''(?i)BUG_REPORT_KEY\s*[:=]\s*["']?([A-Za-z0-9_\-]{16,})["']?'''
+secretGroup = 1
+keywords = ["bug_report_key"]
+
+[allowlist]
+description = "Allowlist example templates and unit test mock fixtures"
+paths = [
+    '''(^|/)local\.properties\.example$''',
+    '''(^|/)app/src/test/resources/mocks/.*''',
+]
+regexes = [
+    '''(?i)(fake|mock|placeholder|example)[_-]?(api[_-]?hash|api[_-]?key|token|secret)''',
+    '''(?i)TELEGRAM_API_HASH\s*[:=]\s*["']?(0{32}|1{32}|a{32}|f{32}|deadbeef[0-9a-f]{24})["']?''',
+    '''(?i)(0123456789abcdef|1234567890abcdef|abcdef0123456789)+''',
+]
+stopwords = [
+    "teleflip-signer-a",
+    "teleflip-signer-b",
+    "other-signer",
+]
