@@ -6784,53 +6784,7 @@ class TelegramManager(
     // =========================================================================
     // User Profile Management (View & Edit Profile)
     // =========================================================================
-    fun loadCurrentUser(onResult: ((UserProfileModel?) -> Unit)? = null) {
-        val client = tdClient ?: return
-        // B12 slice 2: remember which slot asked. If the user
-        // switched accounts while GetMe was in flight, this answer
-        // belongs to the old account and must not label (or
-        // render as) the new slot.
-        val slotAtRequest = com.teleflip.app.storage.AccountSlots.activeSlot(context)
-        client.send(TdApi.GetMe()) { meObj ->
-            if (meObj is TdApi.User) {
-                currentUserIsPremium = meObj.isPremium
-                client.send(TdApi.GetUserFullInfo(meObj.id)) { infoObj ->
-                    val bioText = if (infoObj is TdApi.UserFullInfo) infoObj.bio?.text.orEmpty() else ""
-                    val model =
-                        UserProfileModel(
-                            userId = meObj.id,
-                            firstName = meObj.firstName,
-                            lastName = meObj.lastName,
-                            phoneNumber = meObj.phoneNumber,
-                            username = meObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                            bio = bioText,
-                            profilePhotoId = meObj.profilePhoto?.id ?: 0L,
-                        )
-                    if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slotAtRequest) {
-                        _currentUser.value = model
-                        // Name the slot for the account list (name
-                        // or @username, never the phone number)
-                        // and make sure it counts as occupied.
-                        val label =
-                            "${model.firstName} ${model.lastName}".trim().ifBlank {
-                                if (model.username.isNotBlank()) "@${model.username}" else ""
-                            }
-                        if (label.isNotBlank()) {
-                            com.teleflip.app.storage.AccountSlots.setLabel(context, slotAtRequest, label)
-                        }
-                        com.teleflip.app.storage.AccountSlots.markOccupied(context, slotAtRequest)
-                    }
-                    scope.launch(Dispatchers.Main) {
-                        onResult?.invoke(model)
-                    }
-                }
-            } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult?.invoke(null)
-                }
-            }
-        }
-    }
+    fun loadCurrentUser(onResult: ((UserProfileModel?) -> Unit)? = null) = userProfileFlow.loadCurrentUser(onResult)
 
     fun updateProfile(
         firstName: String,
@@ -6838,44 +6792,7 @@ class TelegramManager(
         bio: String,
         username: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult(false, "Client not connected")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.SetName().apply {
-                        this.firstName = firstName
-                        this.lastName = lastName
-                    },
-                )
-                sendQuery(
-                    TdApi.SetBio().apply {
-                        this.bio = bio
-                    },
-                )
-                if (username.isNotBlank()) {
-                    val cleanUsername = username.removePrefix("@").trim()
-                    sendQuery(
-                        TdApi.SetUsername().apply {
-                            this.username = cleanUsername
-                        },
-                    )
-                }
-                loadCurrentUser()
-                withContext(Dispatchers.Main) {
-                    onResult(true, null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message)
-                }
-            }
-        }
-    }
+    ) = userProfileFlow.updateProfile(firstName, lastName, bio, username, onResult)
 
     /**
      * C12: set the account's own profile photo from a local
@@ -6886,53 +6803,14 @@ class TelegramManager(
     fun setProfilePhoto(
         filePath: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val file = java.io.File(filePath)
-        if (!file.isFile || file.length() == 0L) {
-            onResult(false, "That photo file could not be read")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.SetProfilePhoto(
-                        TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(filePath)),
-                        false,
-                    ),
-                )
-                loadCurrentUser()
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not set the profile photo")
-                }
-            }
-        }
-    }
+    ) = userProfileFlow.setProfilePhoto(filePath, onResult)
 
     /**
      * C12: delete the current profile photo by the id TDLib
      * last reported for the account. Refuses when no photo id
      * is known, so it can never delete the wrong thing.
      */
-    fun deleteProfilePhoto(onResult: (Boolean, String?) -> Unit) {
-        val photoId = _currentUser.value?.profilePhotoId ?: 0L
-        if (photoId == 0L) {
-            onResult(false, "No profile photo to remove")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(TdApi.DeleteProfilePhoto(photoId))
-                loadCurrentUser()
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not remove the profile photo")
-                }
-            }
-        }
-    }
+    fun deleteProfilePhoto(onResult: (Boolean, String?) -> Unit) = userProfileFlow.deleteProfilePhoto(onResult)
 
     /**
      * D1: ask Telegram to send a change-phone-number code to
@@ -6947,38 +6825,7 @@ class TelegramManager(
     fun startChangePhoneNumber(
         newNumber: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (_authState.value !is AuthState.Ready) {
-            onResult(false, "Log in first, then change the number.")
-            return
-        }
-        val settings =
-            TdApi.PhoneNumberAuthenticationSettings().apply {
-                allowFlashCall = false
-                allowMissedCall = false
-                isCurrentPhoneNumber = true
-                allowSmsRetrieverApi = false
-            }
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.SendPhoneNumberCode(
-                        newNumber,
-                        settings,
-                        TdApi.PhoneNumberCodeTypeChange(),
-                    ),
-                )
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(
-                        false,
-                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
-                    )
-                }
-            }
-        }
-    }
+    ) = userProfileFlow.startChangePhoneNumber(newNumber, onResult)
 
     /**
      * D1: finish the phone-number change with the code sent to
@@ -6990,51 +6837,10 @@ class TelegramManager(
     fun checkChangePhoneNumberCode(
         code: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (_authState.value !is AuthState.Ready) {
-            onResult(false, "Log in first, then change the number.")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(TdApi.CheckPhoneNumberCode(code))
-                loadCurrentUser()
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(
-                        false,
-                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
-                    )
-                }
-            }
-        }
-    }
+    ) = userProfileFlow.checkChangePhoneNumberCode(code, onResult)
 
     /** D1: ask Telegram to send a fresh change code. */
-    fun resendChangePhoneNumberCode(onResult: (Boolean, String?) -> Unit) {
-        if (_authState.value !is AuthState.Ready) {
-            onResult(false, "Log in first, then change the number.")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.ResendPhoneNumberCode(
-                        TdApi.ResendCodeReasonUserRequest(),
-                    ),
-                )
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(
-                        false,
-                        com.teleflip.app.model.ChangePhonePolicy.plainError(e.message),
-                    )
-                }
-            }
-        }
-    }
+    fun resendChangePhoneNumberCode(onResult: (Boolean, String?) -> Unit) = userProfileFlow.resendChangePhoneNumberCode(onResult)
 
     // =========================================================================
     // Group Administration: Add Member
@@ -11091,6 +10897,19 @@ class TelegramManager(
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
             syncContactsEnabled = { syncContactsEnabled },
             tag = tag,
+        )
+    }
+
+    private val userProfileFlow by lazy {
+        UserProfileFlow(
+            context = context,
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            currentUser = { _currentUser.value },
+            setCurrentUser = { user -> _currentUser.value = user },
+            setCurrentUserIsPremium = { premium -> currentUserIsPremium = premium },
+            isReady = { _authState.value is AuthState.Ready },
         )
     }
 
