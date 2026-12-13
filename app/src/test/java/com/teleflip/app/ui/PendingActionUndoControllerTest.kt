@@ -147,4 +147,67 @@ class PendingActionUndoControllerTest {
             runCurrent()
             assertEquals(1, committed.size)
         }
+
+    @Test
+    fun deleteFolderHidesFolderCountsDownFiveSecondsThenCommits() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                )
+
+            val action = PendingUndoAction.DeleteFolder(folderId = 7, folderTitle = "Work")
+            controller.schedule(action)
+
+            assertTrue(controller.isFolderHidden(7))
+            assertFalse(controller.isFolderHidden(8))
+            assertEquals("Deleting folder Work in 5s", controller.state.value?.bannerText)
+            assertEquals("Undo (5s)", controller.state.value?.undoSoftkeyLabel)
+
+            advanceTimeBy(4_000L)
+            runCurrent()
+            assertEquals(1, controller.state.value?.remainingSeconds)
+            assertTrue(committed.isEmpty())
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertNull(controller.state.value)
+            assertFalse(controller.isFolderHidden(7))
+            assertEquals(listOf(action), committed)
+            assertTrue(undone.isEmpty())
+        }
+
+    @Test
+    fun undoDeleteFolderWithinFiveSecondsCancelsCommitAndRestoresFolder() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                )
+
+            val action = PendingUndoAction.DeleteFolder(folderId = 9, folderTitle = "VIP")
+            controller.schedule(action)
+            assertTrue(controller.isFolderHidden(9))
+
+            advanceTimeBy(2_000L)
+            runCurrent()
+            val cancelled = controller.undo()
+
+            assertEquals(action, cancelled)
+            assertNull(controller.state.value)
+            assertFalse(controller.isFolderHidden(9))
+            assertEquals(listOf(action), undone)
+
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertTrue(committed.isEmpty())
+        }
 }

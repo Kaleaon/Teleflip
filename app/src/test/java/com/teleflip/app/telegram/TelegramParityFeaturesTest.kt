@@ -93,9 +93,10 @@ class TelegramParityFeaturesTest {
         telegramManager.sendPoll(10L, "Question", listOf("One", "Two"))
         telegramManager.sendLocation(10L, 1.0, 2.0, 3f)
         val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
-        Mockito.verify(client, Mockito.times(10)).send(captor.capture(), Mockito.any())
+        Mockito.verify(client, Mockito.times(14)).send(captor.capture(), Mockito.any())
         assertEquals(9, captor.allValues.filterIsInstance<TdApi.SendMessage>().size)
         assertEquals(1, captor.allValues.filterIsInstance<TdApi.GetStickers>().size)
+        assertEquals(4, captor.allValues.filterIsInstance<TdApi.SendChatAction>().size)
         assertTrue(telegramManager.messages.value.isEmpty())
     }
 
@@ -216,8 +217,14 @@ class TelegramParityFeaturesTest {
         telegramManager.onResult(update)
 
         assertEquals("Synced cloud draft", telegramManager.getChatDraft(5L))
-        // Chat-list publication is coalesced (120 ms flush).
-        Thread.sleep(400)
+        // Chat-list publication may be immediate or coalesced (120 ms flush).
+        val deadline = System.currentTimeMillis() + 1_000L
+        while (
+            telegramManager.chats.value.first().draftText != "Synced cloud draft" &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(20)
+        }
         assertEquals("Synced cloud draft", telegramManager.chats.value.first().draftText)
     }
 

@@ -16,7 +16,7 @@ object BotButtonPolicy {
     /** Telegram caps a request-users button at 10 shared users. */
     const val MAX_SHARED_USERS = 10
 
-    enum class Kind { LOGIN_URL, REQUEST_USERS, REQUEST_CHAT, REQUEST_POLL }
+    enum class Kind { LOGIN_URL, REQUEST_USERS, REQUEST_CHAT, REQUEST_POLL, SWITCH_INLINE }
 
     /** Button-row label: the bot's text plus what pressing does. */
     fun buttonLabel(
@@ -30,6 +30,7 @@ object BotButtonPolicy {
                 Kind.REQUEST_USERS -> "👤"
                 Kind.REQUEST_CHAT -> "💬"
                 Kind.REQUEST_POLL -> "📊"
+                Kind.SWITCH_INLINE -> "🔎"
             }
         return "$icon $text"
     }

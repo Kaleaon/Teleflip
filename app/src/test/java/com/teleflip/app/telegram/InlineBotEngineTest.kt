@@ -1,0 +1,247 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.InlineBotResultType
+import com.teleflip.app.model.InlineQueryOutcome
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InlineBotEngineTest {
+    @Test
+    fun `resolves inline bot once and caches user id across queries`() {
+        var searchCalls = 0
+        var getUserCalls = 0
+        val receivedOffsets = mutableListOf<String>()
+
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.SearchPublicChat -> {
+                            searchCalls++
+                            cb(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(42L) })
+                        }
+                        is TdApi.GetUser -> {
+                            getUserCalls++
+                            cb(
+                                TdApi.User().apply {
+                                    id = 42L
+                                    type = TdApi.UserTypeBot().apply { isInline = true }
+                                },
+                            )
+                        }
+                        is TdApi.GetInlineQueryResults -> {
+                            receivedOffsets.add(req.offset)
+                            cb(
+                                TdApi.InlineQueryResults(
+                                    9001L,
+                                    TdApi.InlineQueryResultsButton(
+                                        "Configure @wiki",
+                                        TdApi.InlineQueryResultsButtonTypeStartBot("setup_1"),
+                                    ),
+                                    arrayOf(
+                                        TdApi.InlineQueryResultArticle(
+                                            "art1",
+                                            "https://en.wikipedia.org/wiki/Kotlin",
+                                            "Kotlin",
+                                            "Programming language",
+                                            null,
+                                        ),
+                                    ),
+                                    "page_2",
+                                ),
+                            )
+                        }
+                        else -> cb(TdApi.Error(400, "Unexpected"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+
+        var firstOutcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("wiki", chatId = 100L, query = "kotlin", offset = "") { firstOutcome = it }
+        var secondOutcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("WIKI", chatId = 100L, query = "kotlin", offset = "page_2") { secondOutcome = it }
+
+        assertEquals(1, searchCalls)
+        assertEquals(1, getUserCalls)
+        assertEquals(listOf("", "page_2"), receivedOffsets)
+
+        val page = (firstOutcome as InlineQueryOutcome.Success).page
+        assertEquals(42L, page.botUserId)
+        assertEquals(9001L, page.queryId)
+        assertEquals("page_2", page.nextOffset)
+        assertEquals("Configure @wiki", page.switchPm?.text)
+        assertEquals("setup_1", page.switchPm?.parameter)
+        assertEquals(1, page.items.size)
+        assertEquals("Kotlin", page.items[0].title)
+        assertEquals(InlineBotResultType.ARTICLE, page.items[0].type)
+        assertTrue(secondOutcome is InlineQueryOutcome.Success)
+    }
+
+    @Test
+    fun `non-inline username fails quietly with NotInlineBot`() {
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.SearchPublicChat -> cb(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(77L) })
+                        is TdApi.GetUser ->
+                            cb(
+                                TdApi.User().apply {
+                                    id = 77L
+                                    type = TdApi.UserTypeRegular()
+                                },
+                            )
+                        else -> cb(TdApi.Error(400, "Should not query inline results"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+
+        var outcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("regular_user", chatId = 10L, query = "hello") { outcome = it }
+        assertEquals(InlineQueryOutcome.NotInlineBot, outcome)
+    }
+
+    @Test
+    fun `explicit TDLib errors propagate as InlineQueryOutcome Error`() {
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.SearchPublicChat -> cb(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(55L) })
+                        is TdApi.GetUser ->
+                            cb(
+                                TdApi.User().apply {
+                                    id = 55L
+                                    type = TdApi.UserTypeBot().apply { isInline = true }
+                                },
+                            )
+                        is TdApi.GetInlineQueryResults -> cb(TdApi.Error(504, "BOT_RESPONSE_TIMEOUT"))
+                        else -> cb(TdApi.Error(400, "Unexpected"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+
+        var outcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("slowbot", chatId = 10L, query = "test") { outcome = it }
+        assertEquals(InlineQueryOutcome.Error("BOT_RESPONSE_TIMEOUT"), outcome)
+    }
+
+    @Test
+    fun `maps all supported inline query result subtypes into unified list`() {
+        val downloadedIds = mutableListOf<Int>()
+        val engine = InlineBotEngine(send = { _, _ -> }, requestFileDownload = { id, _ -> downloadedIds.add(id) })
+
+        val animFile =
+            TdApi.File().apply {
+                id = 303
+                local = TdApi.LocalFile().apply { isDownloadingCompleted = false }
+            }
+        val rawResults =
+            listOf<TdApi.InlineQueryResult>(
+                TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", null),
+                TdApi.InlineQueryResultPhoto("2", null, "Photo Title", "Photo Desc"),
+                TdApi.InlineQueryResultAnimation(
+                    "3",
+                    TdApi.Animation().apply {
+                        duration = 4
+                        fileName = "cat.mp4"
+                        animation = animFile
+                    },
+                    "Cat GIF",
+                ),
+                TdApi.InlineQueryResultVideo("4", TdApi.Video().apply { duration = 90 }, "Video Title", ""),
+                TdApi.InlineQueryResultDocument("5", TdApi.Document().apply { fileName = "spec.pdf" }, "", "PDF doc"),
+                TdApi.InlineQueryResultAudio(
+                    "6",
+                    TdApi.Audio().apply {
+                        title = "Track"
+                        performer = "Artist"
+                    },
+                ),
+                TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote().apply { duration = 12 }, "Memo"),
+                TdApi.InlineQueryResultSticker("8", TdApi.Sticker().apply { emoji = "🔥" }),
+                TdApi.InlineQueryResultContact(
+                    "9",
+                    TdApi.Contact("+15551234", "Jane", "Doe", "", 99L),
+                    null,
+                ),
+                TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 0.0), "SF", null),
+                TdApi.InlineQueryResultVenue(
+                    "11",
+                    TdApi.Venue().apply {
+                        title = "Cafe"
+                        address = "123 Main St"
+                    },
+                    null,
+                ),
+                TdApi.InlineQueryResultGame("12", TdApi.Game().apply { title = "Chess" }),
+            )
+
+        val mapped = rawResults.mapNotNull { engine.mapResult(it, queryId = 500L) }
+        assertEquals(12, mapped.size)
+        assertEquals(
+            listOf(
+                InlineBotResultType.ARTICLE,
+                InlineBotResultType.PHOTO,
+                InlineBotResultType.ANIMATION,
+                InlineBotResultType.VIDEO,
+                InlineBotResultType.DOCUMENT,
+                InlineBotResultType.AUDIO,
+                InlineBotResultType.VOICE_NOTE,
+                InlineBotResultType.STICKER,
+                InlineBotResultType.CONTACT,
+                InlineBotResultType.LOCATION,
+                InlineBotResultType.VENUE,
+                InlineBotResultType.GAME,
+            ),
+            mapped.map { it.type },
+        )
+        assertEquals(listOf(303), downloadedIds)
+        assertEquals("Jane Doe", mapped[8].title)
+        assertEquals("+15551234", mapped[8].subtitle)
+        assertEquals("Cafe", mapped[10].title)
+        assertEquals("123 Main St", mapped[10].subtitle)
+    }
+
+    @Test
+    fun `resolveBotUsername caches username and openSwitchPmChat sends start parameter`() {
+        var sentStartParam: String? = null
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.GetUser ->
+                            cb(
+                                TdApi.User().apply {
+                                    id = 88L
+                                    usernames = TdApi.Usernames().apply { activeUsernames = arrayOf("vid") }
+                                    type = TdApi.UserTypeBot().apply { isInline = true }
+                                },
+                            )
+                        is TdApi.CreatePrivateChat -> cb(TdApi.Chat().apply { id = 880L })
+                        is TdApi.SendBotStartMessage -> {
+                            sentStartParam = req.parameter
+                            cb(TdApi.Message())
+                        }
+                        else -> cb(TdApi.Error(400, "Unexpected"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+
+        var resolved: Result<String>? = null
+        engine.resolveBotUsername(88L) { resolved = it }
+        assertEquals("vid", resolved?.getOrNull())
+
+        var chatResult: Result<TdApi.Chat>? = null
+        engine.openSwitchPmChat(88L, "auth_token") { chatResult = it }
+        assertNotNull(chatResult?.getOrNull())
+        assertEquals("auth_token", sentStartParam)
+    }
+}

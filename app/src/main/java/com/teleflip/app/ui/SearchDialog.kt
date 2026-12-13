@@ -112,7 +112,7 @@ class SearchDialog(
             },
         )
 
-        keypadEngine =
+        val engine =
             KeypadInputEngine(
                 editText = etSearchInput,
                 modeIndicator = tvInputMode,
@@ -120,6 +120,8 @@ class SearchDialog(
                     SymbolsDialog(context) { sym -> keypadEngine?.insertSymbol(sym) }.show()
                 },
             )
+        keypadEngine = engine
+        registerKeypadInput(etSearchInput, engine)
 
         setupAdapters()
         tabChats.setOnClickListener { selectTab(SearchTab.CHATS) }
@@ -647,13 +649,7 @@ class SearchDialog(
         dialogScope.cancel()
     }
 
-    override fun onBackPressed() {
-        keypadEngine?.commitCurrentChar()
-        dismiss()
-    }
-
     override fun dismiss() {
-        keypadEngine?.commitCurrentChar()
         searchJob?.cancel()
         dialogScope.cancel()
         super.dismiss()
@@ -702,6 +698,8 @@ class SearchDialog(
         onChatSelected(chatItem)
         return true
     }
+
+    override fun resolveKeypadEngine(event: KeyEvent): KeypadInputEngine? = keyRouter.resolveKeypadEngine(event, isKeypadInputKey(event.keyCode))
 
     override fun onKeyDown(
         keyCode: Int,

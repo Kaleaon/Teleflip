@@ -20,6 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
+import java.io.BufferedWriter
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -110,8 +111,21 @@ object ChatExportEngine {
                 val savedFiles = mutableListOf<ExportedFile>()
 
                 if (format == ExportFormat.JSON || format == ExportFormat.BOTH) {
-                    val jsonContent = ChatExportFormatter.formatToJson(chatId, chatTitle, sortedMessages, exportedAt)
-                    savedFiles.add(writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.json", jsonContent))
+                    savedFiles.add(
+                        writeExportStream(context, "chat_export_${cleanTitle}_$timeStampStr.json") { writer ->
+                            ChatExportFormatter.writeJsonTo(
+                                writer = writer,
+                                chatId = chatId,
+                                chatTitle = chatTitle,
+                                messages = sortedMessages,
+                                exportedAt = exportedAt,
+                            ) {
+                                if (!coroutineContext.isActive) {
+                                    throw CancellationException("Export cancelled")
+                                }
+                            }
+                        },
+                    )
                 }
 
                 if (format == ExportFormat.HTML || format == ExportFormat.BOTH) {
@@ -338,6 +352,36 @@ object ChatExportEngine {
      * Throws when the write fails, like the old File.writeText did, so
      * the caller's catch turns it into a failed Result.
      */
+    private fun writeExportStream(
+        context: Context,
+        fileName: String,
+        writeBlock: (BufferedWriter) -> Unit,
+    ): ExportedFile {
+        val extension = fileName.substringAfterLast('.', "")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val target = MediaSaveTarget.forChatExport(extension, Build.VERSION_CODES.Q)
+            val uri = target?.let { MediaStoreSaver.writeStream(context, fileName, it, writeBlock) }
+            if (uri != null && target != null) {
+                return ExportedFile(fileName, target.relativePath, null)
+            }
+            throw IllegalStateException("Could not save export $fileName")
+        }
+        val targetDir = getExportDirectory(context)
+        val file = File(targetDir, fileName)
+        try {
+            file.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writeBlock(writer)
+                writer.flush()
+            }
+        } catch (t: Throwable) {
+            if (file.exists()) {
+                file.delete()
+            }
+            throw t
+        }
+        return ExportedFile(file.name, file.parent ?: "", file)
+    }
+
     private fun writeExportFile(
         context: Context,
         fileName: String,

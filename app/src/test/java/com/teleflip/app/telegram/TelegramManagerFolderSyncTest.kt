@@ -230,4 +230,70 @@ class TelegramManagerFolderSyncTest {
         assertEquals("Deleting a folder must never leave member chats", 0, deleteReq.leaveChatIds.size)
         assertEquals(listOf(1), m.chatFolders.value.map { it.id })
     }
+
+    @Test
+    fun updateUnreadChatCountTracksChatListFolderAndIgnoresOtherLists() {
+        val m = manager()
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListMain(), 20, 7, 5, 1, 1))
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListArchive(), 4, 2, 0, 0, 0))
+        assertTrue("Non-folder lists must not populate folderUnreadCounts", m.folderUnreadCounts.value.isEmpty())
+
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(10), 12, 4, 3, 1, 1))
+        val count = m.folderUnreadCounts.value[10]
+        assertEquals(12, count?.totalCount)
+        assertEquals(4, count?.unreadCount)
+        assertEquals(3, count?.unreadUnmutedCount)
+        assertEquals(1, count?.markedAsUnreadCount)
+        assertEquals(1, count?.markedAsUnreadUnmutedCount)
+
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(10), 12, 0, 0, 0, 0))
+        assertEquals(0, m.folderUnreadCounts.value[10]?.unreadCount)
+    }
+
+    @Test
+    fun updateChatFoldersAndChatFolderMetadataPreserveFolderUnreadCounts() {
+        val m = manager()
+        folderStore[10] = tdFolder("Work", includeGroups = true)
+        folderStore[20] = tdFolder("News", includeGroups = true)
+
+        // Unread counts arrive before folder metadata sync
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(10), 8, 3, 2, 0, 0))
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(20), 5, 1, 1, 0, 0))
+        m.onResult(TdApi.UpdateUnreadChatCount(TdApi.ChatListFolder(99), 2, 2, 2, 0, 0))
+
+        val info10 =
+            TdApi.ChatFolderInfo(
+                10,
+                TdApi.ChatFolderName(TdApi.FormattedText("Work", emptyArray()), false),
+                null,
+                -1,
+                false,
+                false,
+            )
+        val info20 =
+            TdApi.ChatFolderInfo(
+                20,
+                TdApi.ChatFolderName(TdApi.FormattedText("News", emptyArray()), false),
+                null,
+                -1,
+                false,
+                false,
+            )
+        m.onResult(TdApi.UpdateChatFolders(arrayOf(info10, info20), 0, false))
+        Thread.sleep(300)
+
+        assertEquals(3, m.folderUnreadCounts.value[10]?.unreadCount)
+        assertEquals(1, m.folderUnreadCounts.value[20]?.unreadCount)
+        assertFalse("Removed folder unread counts should be pruned", m.folderUnreadCounts.value.containsKey(99))
+
+        // Direct ChatFolder update preserves unread counts
+        m.onResult(tdFolder("Work", includeGroups = true, excludeMuted = true))
+        assertEquals(3, m.folderUnreadCounts.value[10]?.unreadCount)
+
+        // Deleting a folder clears its unread count
+        m.deleteChatFolder(20)
+        Thread.sleep(250)
+        assertFalse(m.folderUnreadCounts.value.containsKey(20))
+        assertEquals(3, m.folderUnreadCounts.value[10]?.unreadCount)
+    }
 }

@@ -46,6 +46,7 @@ class MessageAdapter(
     private val onQuoteClick: ((Long) -> Unit)? = null,
     private val onReplyQuoteClick: ((MessageModel) -> Unit)? = null,
     private val onReactionsClick: ((MessageModel) -> Unit)? = null,
+    private val onInlineControlFocused: ((MessageModel, Int) -> Unit)? = null,
 ) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
     private val differ = BoundedListDiffer(this, MessageDiffCallback())
 
@@ -298,6 +299,53 @@ class MessageAdapter(
         AccessibilityActionManager.clearActions(holder.itemView)
     }
 
+    private fun bindInlineControlFocus(
+        view: View?,
+        message: MessageModel,
+        visible: Boolean,
+    ) {
+        if (visible) {
+            view?.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus) {
+                    onInlineControlFocused?.invoke(message, v.id)
+                }
+            }
+        } else {
+            view?.onFocusChangeListener = null
+        }
+    }
+
+    private fun bindTranscribeButton(
+        btnTranscribe: TextView?,
+        tvTranscript: TextView?,
+        message: MessageModel,
+    ) {
+        if (message.mediaType == MediaType.VOICE) {
+            btnTranscribe?.visibility = View.VISIBLE
+            btnTranscribe?.isFocusable = true
+            btnTranscribe?.isFocusableInTouchMode = true
+            btnTranscribe?.isClickable = true
+            btnTranscribe?.setOnClickListener {
+                onTranscribeClick?.invoke(message)
+            }
+            bindInlineControlFocus(btnTranscribe, message, visible = true)
+            if (message.transcript.isNotBlank()) {
+                tvTranscript?.visibility = View.VISIBLE
+                tvTranscript?.text = "💬 ${message.transcript}"
+            } else {
+                tvTranscript?.visibility = View.GONE
+            }
+        } else {
+            btnTranscribe?.visibility = View.GONE
+            btnTranscribe?.setOnClickListener(null)
+            btnTranscribe?.isFocusable = false
+            btnTranscribe?.isFocusableInTouchMode = false
+            btnTranscribe?.isClickable = false
+            bindInlineControlFocus(btnTranscribe, message, visible = false)
+            tvTranscript?.visibility = View.GONE
+        }
+    }
+
     inner class MessageViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootLayout: LinearLayout = itemView.findViewById(R.id.layout_message_root)
         private val bubbleLayout: LinearLayout = itemView.findViewById(R.id.layout_bubble)
@@ -482,10 +530,12 @@ class MessageAdapter(
                     onQuoteClick?.invoke(message.replyToMessageId)
                     onReplyQuoteClick?.invoke(message)
                 }
+                bindInlineControlFocus(tvReplyQuote, message, visible = true)
             } else {
+                tvReplyQuote?.setOnClickListener(null)
                 tvReplyQuote?.isFocusable = false
                 tvReplyQuote?.isClickable = false
-                tvReplyQuote?.setOnClickListener(null)
+                bindInlineControlFocus(tvReplyQuote, message, visible = false)
             }
 
             // Media attachment preview
@@ -796,31 +846,18 @@ class MessageAdapter(
                 }
             }
 
-            if (message.mediaType == MediaType.VOICE) {
-                btnTranscribe?.visibility = View.VISIBLE
-                btnTranscribe?.setOnClickListener {
-                    onTranscribeClick?.invoke(message)
-                }
-                btnTranscribe?.isFocusable = true
-                btnTranscribe?.isFocusableInTouchMode = true
-                if (message.transcript.isNotBlank()) {
-                    tvTranscript?.visibility = View.VISIBLE
-                    tvTranscript?.text = "💬 ${message.transcript}"
-                } else {
-                    tvTranscript?.visibility = View.GONE
-                }
-            } else {
-                btnTranscribe?.visibility = View.GONE
-                tvTranscript?.visibility = View.GONE
-            }
+            bindTranscribeButton(btnTranscribe, tvTranscript, message)
 
             bindMessageReactions(tvReactions, message, reactionDisposables)
-            if (message.reactions.isEmpty()) {
+            if (message.reactions.isNotEmpty()) {
+                bindInlineControlFocus(tvReactions, message, visible = true)
+            } else {
                 tvReactions?.visibility = View.GONE
+                tvReactions?.setOnClickListener(null)
                 tvReactions?.isFocusable = false
                 tvReactions?.isClickable = false
                 tvReactions?.contentDescription = null
-                tvReactions?.setOnClickListener(null)
+                bindInlineControlFocus(tvReactions, message, visible = false)
             }
 
             val metaPrefix =

@@ -2,7 +2,9 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.BotButtonPolicy
+import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.telegram.TelegramFeatures
@@ -23,6 +25,7 @@ class BotButtonMenus(
     private val confirm: (String, String, () -> Unit) -> Unit,
     private val notify: (String, Boolean) -> Unit,
     private val browse: (String) -> Unit,
+    private val onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> },
 ) {
     private fun <T> display(
         result: Result<T>,
@@ -48,6 +51,8 @@ class BotButtonMenus(
                 BotButtonPolicy.buttonLabel(button.label, BotButtonPolicy.Kind.REQUEST_POLL)
             button.inlineType is TdApi.InlineKeyboardButtonTypeBuy ->
                 button.label.ifBlank { "Pay" }
+            button.inlineType is TdApi.InlineKeyboardButtonTypeSwitchInline ->
+                BotButtonPolicy.buttonLabel(button.label, BotButtonPolicy.Kind.SWITCH_INLINE)
             else -> button.label
         }
 
@@ -272,5 +277,59 @@ class BotButtonMenus(
                 },
             ).show()
         }
+    }
+
+    /**
+     * Switch-inline button: resolve the carrying bot's `@username`, then either
+     * prefill `@bot query` in the active chat or open a D-pad chat picker first
+     * when the button targets another chat.
+     */
+    fun switchInline(
+        button: TelegramFeatures.BotButton,
+        type: TdApi.InlineKeyboardButtonTypeSwitchInline,
+    ) {
+        manager.inlineBots.resolveBotUsername(button.botUserId) { result ->
+            display(result) { username ->
+                val prefill = InlineBotPolicy.formatSwitchInlineDraft(username, type.query.orEmpty())
+                when (val target = type.targetChat) {
+                    is TdApi.TargetChatChosen -> pickSwitchInlineChat(username, prefill, target.types)
+                    else -> onSwitchInline(null, prefill)
+                }
+            }
+        }
+    }
+
+    private fun pickSwitchInlineChat(
+        username: String,
+        prefill: String,
+        types: TdApi.TargetChatTypes?,
+    ) {
+        val allowUser = types?.allowUserChats ?: true
+        val allowBot = types?.allowBotChats ?: true
+        val allowGroup = types?.allowGroupChats ?: true
+        val allowChannel = types?.allowChannelChats ?: true
+        val candidates =
+            manager.chats.value
+                .filter { chat ->
+                    InlineBotPolicy.switchInlineTargetMatches(
+                        allowUserChats = allowUser,
+                        allowBotChats = allowBot,
+                        allowGroupChats = allowGroup,
+                        allowChannelChats = allowChannel,
+                        chatType = chat.chatType,
+                        isSecretChat = chat.isSecretChat,
+                    )
+                }
+                .sortedBy { it.title.lowercase() }
+        if (candidates.isEmpty()) {
+            notify("No matching chats available for @$username", true)
+            return
+        }
+        menu(
+            "Choose chat for @$username",
+            candidates.mapIndexed { idx, chat ->
+                MenuOption(idx + 1, chat.title) { onSwitchInline(chat, prefill) }
+            },
+        )
     }
 }

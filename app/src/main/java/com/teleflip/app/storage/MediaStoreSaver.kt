@@ -8,8 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileInputStream
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
 
 /**
  * MAN-02 (standards gap list §277 item 12): the Android half of the
@@ -68,6 +71,32 @@ object MediaStoreSaver {
             }
             stream.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
+            }
+            clearPending(context, uri)
+            uri
+        } catch (ignored: Throwable) {
+            deleteQuietly(context, uri)
+            null
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun writeStream(
+        context: Context,
+        displayName: String,
+        target: MediaSaveDestination,
+        writeBlock: (BufferedWriter) -> Unit,
+    ): Uri? {
+        val uri = insert(context, displayName, target) ?: return null
+        return try {
+            val stream = context.contentResolver.openOutputStream(uri)
+            if (stream == null) {
+                deleteQuietly(context, uri)
+                return null
+            }
+            BufferedWriter(OutputStreamWriter(stream, StandardCharsets.UTF_8)).use { writer ->
+                writeBlock(writer)
+                writer.flush()
             }
             clearPending(context, uri)
             uri

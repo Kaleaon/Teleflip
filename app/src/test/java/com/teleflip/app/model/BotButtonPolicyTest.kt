@@ -43,6 +43,7 @@ class BotButtonPolicyTest {
         assertEquals("👤 Choose", BotButtonPolicy.buttonLabel(" Choose ", BotButtonPolicy.Kind.REQUEST_USERS))
         assertEquals("💬 Bot button", BotButtonPolicy.buttonLabel("", BotButtonPolicy.Kind.REQUEST_CHAT))
         assertEquals("📊 Poll", BotButtonPolicy.buttonLabel("Poll", BotButtonPolicy.Kind.REQUEST_POLL))
+        assertEquals("🔎 Search", BotButtonPolicy.buttonLabel("Search", BotButtonPolicy.Kind.SWITCH_INLINE))
     }
 
     @Test

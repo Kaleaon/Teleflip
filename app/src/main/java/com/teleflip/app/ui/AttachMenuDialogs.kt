@@ -84,7 +84,7 @@ interface AttachHistoryHost {
 
     fun pickPhotoAlbum(chat: ChatModel)
 
-    fun sendFormattedDraft(chat: ChatModel)
+    fun showFormattingMenu()
 
     fun showDeleteChat(chat: ChatModel)
 
@@ -346,7 +346,7 @@ class AttachMenuDialogs(
         options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
         options.add(MenuOption(options.size + 1, "Select / forward / delete messages") { menus.featureMenus.selectMessages(chat) })
         options.add(MenuOption(options.size + 1, "Scheduled messages") { menus.featureMenus.scheduled(chat) })
-        options.add(MenuOption(options.size + 1, "Send formatted draft") { historyHost.sendFormattedDraft(chat) })
+        options.add(MenuOption(options.size + 1, "Insert formatting") { historyHost.showFormattingMenu() })
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(MenuOption(options.size + 1, "Join group / channel") { menus.featureMenus.join(chat) })
         }

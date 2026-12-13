@@ -4,7 +4,13 @@ import com.teleflip.app.model.MiniAppPolicy
 import org.drinkless.tdlib.TdApi
 
 /** Server-backed actions; callers choose how results are presented on the keypad UI. */
-class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit) {
+class TelegramFeatures(
+    private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
+    private val parseFormattedText: (String) -> TdApi.FormattedText,
+) {
+    constructor(send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit) :
+        this(send, { TdApi.FormattedText(it, emptyArray()) })
+
     internal inline fun <reified T : TdApi.Object> query(
         request: TdApi.Function<*>,
         crossinline done: (Result<T>) -> Unit,
@@ -78,7 +84,7 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
         text: String,
         done: (Result<TdApi.Message>) -> Unit,
     ) = query(
-        TdApi.EditMessageCaption(chatId, messageId, null, TdApi.FormattedText(text, emptyArray()), false),
+        TdApi.EditMessageCaption(chatId, messageId, null, parseFormattedText(text), false),
         done,
     )
 
@@ -440,7 +446,7 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
                 chatId = info.chatId
                 topicId = TdApi.MessageTopicThread(info.messageThreadId)
                 replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyId }
-                inputMessageContent = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
+                inputMessageContent = TdApi.InputMessageText(parseFormattedText(text), null, true)
             },
             done,
         )
@@ -474,7 +480,7 @@ class TelegramFeatures(private val send: (TdApi.Function<*>, (TdApi.Object) -> U
             paths.mapIndexed { i, path ->
                 TdApi.InputMessagePhoto().apply {
                     photo = TdApi.InputPhoto().apply { photo = TdApi.InputFileLocal(path) }
-                    this.caption = TdApi.FormattedText(if (i == 0) caption else "", emptyArray())
+                    this.caption = if (i == 0) parseFormattedText(caption) else TdApi.FormattedText("", emptyArray())
                 }
             }.toTypedArray<TdApi.InputMessageContent>()
         query(

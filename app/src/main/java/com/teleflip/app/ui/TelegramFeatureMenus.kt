@@ -29,20 +29,27 @@ class TelegramFeatureMenus(
     private val shareLocation: (Long) -> Unit,
     private val openBrowserUrl: (String) -> Unit,
     private val openMiniAppUrl: (String) -> Unit = openBrowserUrl,
+    private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
 ) {
     private val api get() = manager.features
+
+    var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
 
     // Advanced bot buttons (C10): login URL + request pickers, own holder.
-    val botButtons by lazy { BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) }
+    val botButtons by lazy {
+        BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) { chat, prefill ->
+            onSwitchInline(chat, prefill)
+        }
+    }
 
     // Bot invoices & Stars checkout: confirmation menus, unsupported checkout summaries, receipts.
-    val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify) }
+    val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify, starsTopUpRecovery) }
 
     // Star channel subscriptions: paid invite checkout + Settings renewal management.
-    val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat) }
+    val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat, starsTopUpRecovery) }
 
     private fun <T> display(
         result: Result<T>,
@@ -405,6 +412,7 @@ class TelegramFeatureMenus(
                                 is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
                                 is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
                                 is TdApi.InlineKeyboardButtonTypeBuy -> payments.openInvoice(message)
+                                is TdApi.InlineKeyboardButtonTypeSwitchInline -> botButtons.switchInline(button, type)
                                 else ->
                                     when (val keyboardType = button.keyboardType) {
                                         is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)
@@ -524,31 +532,22 @@ class TelegramFeatureMenus(
         }
     }
 
-    fun formatting(
-        chatId: Long,
-        text: String,
-        replyToId: Long,
-        accepted: () -> Unit,
-    ) {
-        val types =
+    fun formatting(onInsertTag: (prefix: String, suffix: String) -> Unit) {
+        val tags =
             listOf(
-                "Bold" to TdApi.TextEntityTypeBold(),
-                "Italic" to TdApi.TextEntityTypeItalic(),
-                "Monospace" to TdApi.TextEntityTypeCode(),
-                "Spoiler" to TdApi.TextEntityTypeSpoiler(),
-                "Underline" to TdApi.TextEntityTypeUnderline(),
-                "Strikethrough" to TdApi.TextEntityTypeStrikethrough(),
+                Triple("Bold (*text*)", "*", "*"),
+                Triple("Italic (_text_)", "_", "_"),
+                Triple("Monospace (`code`)", "`", "`"),
+                Triple("Spoiler (||text||)", "||", "||"),
+                Triple("Underline (__text__)", "__", "__"),
+                Triple("Strikethrough (~text~)", "~", "~"),
+                Triple("Link ([text](url))", "[", "](https://)"),
             )
         menu(
-            "Send formatted draft",
-            types.mapIndexed { i, (name, type) ->
-                MenuOption(i + 1, name) {
-                    api.sendFormatted(chatId, text, type, replyToId) {
-                        display(it) {
-                            accepted()
-                            notify("Message queued for sending", false)
-                        }
-                    }
+            "Insert formatting",
+            tags.mapIndexed { i, (label, prefix, suffix) ->
+                MenuOption(i + 1, label) {
+                    onInsertTag(prefix, suffix)
                 }
             },
         )

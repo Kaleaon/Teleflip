@@ -86,7 +86,7 @@ class ProxySettingsDialog(
         val editTexts = listOfNotNull(etServer, etPort, etUsername, etPassword, etSecret)
         editTexts.forEach { field ->
             field.onFocusChangeListener = focusChangeListener
-            engines[field.id] =
+            val engine =
                 KeypadInputEngine(
                     editText = field,
                     modeIndicator = tvMode,
@@ -95,6 +95,8 @@ class ProxySettingsDialog(
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
                 )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
         }
         etPort?.id?.let { portId ->
             engines[portId]?.setMode(InputMode.NUMERIC)
@@ -320,7 +322,7 @@ class ProxySettingsDialog(
         updateSoftkeys()
 
         btnSaveEnable?.setOnClickListener {
-            engines.values.forEach { it.commitCurrentChar() }
+            commitAllKeypadEngines()
 
             val server = etServer?.text?.toString()?.trim().orEmpty()
             val portStr = etPort?.text?.toString()?.trim().orEmpty()
@@ -372,7 +374,7 @@ class ProxySettingsDialog(
         }
 
         btnClose?.setOnClickListener {
-            engines.values.forEach { it.commitCurrentChar() }
+            commitAllKeypadEngines()
             dismiss()
         }
     }
@@ -389,11 +391,11 @@ class ProxySettingsDialog(
                     focused.setText("")
                 },
                 onCenter = {
-                    engines.values.forEach { it.commitCurrentChar() }
+                    commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_proxy_save_enable)?.performClick()
                 },
                 onRight = {
-                    engines.values.forEach { it.commitCurrentChar() }
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
@@ -404,7 +406,7 @@ class ProxySettingsDialog(
                 right = "Close",
                 onLeft = null,
                 onCenter = {
-                    engines.values.forEach { it.commitCurrentChar() }
+                    commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
                         current.performClick()
@@ -413,21 +415,11 @@ class ProxySettingsDialog(
                     }
                 },
                 onRight = {
-                    engines.values.forEach { it.commitCurrentChar() }
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
         }
-    }
-
-    override fun dismiss() {
-        engines.values.forEach { it.commitCurrentChar() }
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        engines.values.forEach { it.commitCurrentChar() }
-        dismiss()
     }
 
     override fun onKeyDown(
@@ -439,38 +431,18 @@ class ProxySettingsDialog(
         }
 
         if (isBackOrRightSoftKey(keyCode)) {
-            engines.values.forEach { it.commitCurrentChar() }
+            commitAllKeypadEngines()
             dismiss()
             return true
         }
 
-        if (isDpadNavigationKey(keyCode)) {
-            engines.values.forEach { it.commitCurrentChar() }
-        }
-
         val focusedEdit = currentFocus as? EditText
-        if (focusedEdit != null) {
-            if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-                engines[focusedEdit.id]?.commitCurrentChar()
-                focusedEdit.setText("")
-                return true
-            }
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL
-            if (isInputKey && engines[focusedEdit.id]?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            engines[focusedEdit.id]?.commitCurrentChar()
+            focusedEdit.setText("")
+            return true
         }
 
         return super.onKeyDown(keyCode, event)
     }
-
-    private fun isDpadNavigationKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 }

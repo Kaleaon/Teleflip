@@ -131,7 +131,9 @@ class InvoicePaymentPolicyTest {
     fun paymentFailureMessageHandlesVerificationAndErrors() {
         val verify = InvoicePaymentPolicy.paymentFailureMessage(null, "https://example.com/3ds")
         assertTrue(verify.contains("external verification"))
-        assertEquals("BALANCE_TOO_LOW", InvoicePaymentPolicy.paymentFailureMessage("BALANCE_TOO_LOW", ""))
+        assertTrue(InvoicePaymentPolicy.paymentFailureMessage("BALANCE_TOO_LOW", "").contains("Insufficient Telegram Stars"))
+        assertTrue(InvoicePaymentPolicy.paymentFailureMessage("INSUFFICIENT_STARS", "").contains("Insufficient Telegram Stars"))
+        assertEquals("NETWORK_ERROR", InvoicePaymentPolicy.paymentFailureMessage("NETWORK_ERROR", ""))
         assertTrue(InvoicePaymentPolicy.paymentFailureMessage(null, null).contains("not completed"))
     }
 }

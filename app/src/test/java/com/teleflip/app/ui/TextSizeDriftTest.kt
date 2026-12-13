@@ -110,6 +110,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_destructive_action.xml",
             "app/src/main/res/layout/dialog_mention_picker.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
+            "app/src/main/res/layout/item_inline_bot_result.xml",
         )
 
     /**

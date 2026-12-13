@@ -70,6 +70,14 @@ data class ChatFolderRules(
     }
 }
 
+data class FolderUnreadCount(
+    val totalCount: Int = 0,
+    val unreadCount: Int = 0,
+    val unreadUnmutedCount: Int = 0,
+    val markedAsUnreadCount: Int = 0,
+    val markedAsUnreadUnmutedCount: Int = 0,
+)
+
 data class ChatFolderModel(
     val id: Int,
     val title: String,
@@ -115,6 +123,7 @@ data class ChatModel(
     val lastMessageId: Long = 0L,
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
+    val activeChatAction: String = "",
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
