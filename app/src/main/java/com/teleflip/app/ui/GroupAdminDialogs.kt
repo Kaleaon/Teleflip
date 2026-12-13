@@ -255,8 +255,15 @@ class GroupAdminDialogs(
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "💬 Message ${member.name}") {
-                telegramManager.resolveAndCreateChat(member.name) { directChat, _ ->
-                    if (directChat != null) host.openConversation(directChat)
+                // By user id, not display name: name resolution
+                // (SearchPublicChat) only finds public usernames,
+                // so this silently did nothing for most members.
+                telegramManager.openDirectChat(member.userId) { directChat, error ->
+                    if (directChat != null) {
+                        host.openConversation(directChat)
+                    } else {
+                        notify(error ?: "Could not open a chat with ${member.name}", true)
+                    }
                 }
             },
         )

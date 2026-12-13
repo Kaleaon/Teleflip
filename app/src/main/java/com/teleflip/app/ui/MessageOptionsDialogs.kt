@@ -30,6 +30,8 @@ interface MessageComposeHost {
     fun startEditing(msg: MessageModel)
 
     fun currentChat(): ChatModel?
+
+    fun openConversation(chat: ChatModel)
 }
 
 /** MCP-assist host seams for [MessageOptionsDialogs]. */
@@ -114,6 +116,24 @@ class MessageOptionsDialogs(
                 hosts.compose.startReply(msg)
             },
         )
+        // Joe, Dec 13 2026: from a group/channel message, jump
+        // straight into a DM with its sender.
+        if (!msg.isOutbound &&
+            msg.senderUserId != 0L &&
+            hosts.compose.currentChat()?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)
+        ) {
+            options.add(
+                MenuOption(options.size + 1, "💬 Message ${msg.senderName}") {
+                    telegramManager.openDirectChat(msg.senderUserId) { directChat, error ->
+                        if (directChat != null) {
+                            hosts.compose.openConversation(directChat)
+                        } else {
+                            notify(error ?: "Could not open a chat with ${msg.senderName}", true)
+                        }
+                    }
+                },
+            )
+        }
         if (msg.replyToMessageId != 0L) {
             options.add(
                 MenuOption(options.size + 1, "⤴ Jump to Quoted Message") {
@@ -147,13 +167,16 @@ class MessageOptionsDialogs(
                 }
             },
         )
-        options.add(
-            MenuOption(options.size + 1, "Copy Text") {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", msg.text))
-                notify("Copied to clipboard", false)
-            },
-        )
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "Copy Text") {
+                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val copyText = msg.text.ifBlank { msg.mediaCaption }
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", copyText))
+                    notify("Copied to clipboard", false)
+                },
+            )
+        }
         if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_read_aloud)) {

@@ -2508,6 +2508,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun openDirectChat(
+        userId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.openDirectChat(userId, onResult)
+
     fun createGroupOrChannel(
         title: String,
         isChannel: Boolean,
@@ -2634,135 +2639,22 @@ class TelegramManager(
         chatId: Long,
         messageId: Long,
         newStatus: MessageStatus,
-    ) {
-        val currentMap = _messages.value.toMutableMap()
-        val chatMsgs = (currentMap[chatId] ?: emptyList()).toMutableList()
-        val index = chatMsgs.indexOfFirst { it.id == messageId }
-        if (index >= 0) {
-            val oldMsg = chatMsgs[index]
-            chatMsgs[index] = oldMsg.copy(status = newStatus)
-            currentMap[chatId] = chatMsgs
-            _messages.value = currentMap
-        }
-    }
+    ) = messageAppendFlow.updateMessageStatus(chatId, messageId, newStatus)
 
     fun resendMessage(
         chatId: Long,
         messageId: Long,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("Cannot retry message: TDLib is not initialized")
-            return
-        }
-        client.send(
-            TdApi.ResendMessages().apply {
-                this.chatId = chatId
-                messageIds = longArrayOf(messageId)
-            },
-        ) { result ->
-            if (result is TdApi.Error) reportOperationError(result.message)
-        }
-    }
-
-    // Heap slice 5: dedupe set for reply-preview fetches, LRU-bounded;
-    // an evicted entry only risks one repeat GetMessage if that old
-    // reply row re-renders with a blank preview.
-    private val requestedReplyPreviews =
-        BoundedCache<Pair<Long, Long>, Boolean>(REPLY_PREVIEW_CACHE_LIMIT)
+    ) = messageAppendFlow.resendMessage(chatId, messageId)
 
     private fun resolveReplyPreviewAsync(
         chatId: Long,
         replyToId: Long,
-    ) {
-        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId, true)) return
-        tdClient?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
-            val msg = result as? TdApi.Message ?: return@send
-            val sender = getSenderDisplayName(msg)
-            val snippet = extractMessageTextForMessage(msg).replace('\n', ' ').trim().take(40)
-            val preview = if (snippet.isNotBlank()) "$sender: $snippet" else sender
-            if (preview.isNotBlank()) {
-                _messages.update { current ->
-                    val existing = current[chatId] ?: return@update current
-                    if (existing.none { it.replyToMessageId == replyToId && it.replyToPreview.isBlank() }) {
-                        current
-                    } else {
-                        current + (
-                            chatId to
-                                existing.map { m ->
-                                    if (m.replyToMessageId == replyToId && m.replyToPreview.isBlank()) {
-                                        m.copy(replyToPreview = preview)
-                                    } else {
-                                        m
-                                    }
-                                }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ) = messageAppendFlow.resolveReplyPreviewAsync(chatId, replyToId)
 
     private fun appendMessage(
         chatId: Long,
         message: MessageModel,
-    ) {
-        var needAsyncReplyLookup = false
-        _messages.update { current ->
-            val messages = current[chatId].orEmpty()
-            val index = messages.indexOfFirst { it.id == message.id }
-            val updated = messages.toMutableList()
-            val replyTarget =
-                if (message.replyToMessageId != 0L && message.replyToPreview.isBlank()) {
-                    messages.find { it.id == message.replyToMessageId }
-                } else {
-                    null
-                }
-            val resolvedPreview =
-                if (replyTarget != null) {
-                    val snippet = replyTarget.text.ifBlank { replyTarget.mediaCaption }.replace('\n', ' ').trim().take(40)
-                    "${replyTarget.senderName}: $snippet"
-                } else {
-                    if (message.replyToMessageId != 0L && message.replyToPreview.isBlank()) {
-                        needAsyncReplyLookup = true
-                    }
-                    message.replyToPreview
-                }
-            val resolved =
-                message.copy(
-                    mediaFilePath = downloadedFilePaths[message.mediaFileId] ?: message.mediaFilePath,
-                    replyToPreview = resolvedPreview,
-                )
-            if (index < 0) updated.add(resolved) else updated[index] = resolved
-            applyLiveMessageRetention(
-                current = current,
-                chatId = chatId,
-                updatedMessages = updated,
-                anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
-            )
-        }
-        if (needAsyncReplyLookup) {
-            resolveReplyPreviewAsync(chatId, message.replyToMessageId)
-        }
-
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null && message.id >= existing.lastMessageId) {
-                val nowSec = System.currentTimeMillis() / 1000L
-                chatMap[chatId] =
-                    existing.copy(
-                        lastMessage = message.text,
-                        time = message.time,
-                        lastMessageId = message.id,
-                        lastMessageDate = maxOf(existing.lastMessageDate, nowSec),
-                    )
-                val sortedList = sortChatList(chatMap.values.toList())
-                chatMap.clear()
-                sortedList.forEach { chatMap[it.id] = it }
-            }
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-    }
+    ) = messageAppendFlow.appendMessage(chatId, message)
 
     fun loadChats(limit: Int = 30) {
         val client = tdClient ?: return
@@ -5543,6 +5435,7 @@ class TelegramManager(
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
+                senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
@@ -7519,6 +7412,28 @@ class TelegramManager(
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
             activeChatCacheStore = { activeChatCacheStore() },
+            sortChatList = { chats -> sortChatList(chats) },
+            reportOperationError = { message -> reportOperationError(message) },
+            applyMessageRetention = { current, chatId, updated ->
+                applyLiveMessageRetention(
+                    current = current,
+                    chatId = chatId,
+                    updatedMessages = updated,
+                    anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                )
+            },
+        )
+    }
+
+    private val messageAppendFlow by lazy {
+        MessageAppendFlow(
+            tdClient = { tdClient },
+            messages = _messages,
+            chats = _chats,
+            chatMap = chatMap,
+            downloadedFilePaths = downloadedFilePaths,
+            getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
+            extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },
             sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },
             applyMessageRetention = { current, chatId, updated ->
