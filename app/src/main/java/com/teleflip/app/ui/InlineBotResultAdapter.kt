@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.model.InlineBotResult
@@ -25,21 +26,77 @@ class InlineBotResultAdapter(
     private var hasMore: Boolean = false
     private var loadingMore: Boolean = false
 
+    init {
+        setHasStableIds(true)
+    }
+
     fun submitResults(
         results: List<InlineBotResult>,
         hasMorePages: Boolean,
         isLoadingMore: Boolean = false,
     ) {
+        val oldItems = items.toList()
+        val oldHasMore = hasMore
+        val oldLoadingMore = loadingMore
+        val newItems = results.toList()
+        val diff =
+            DiffUtil.calculateDiff(
+                object : DiffUtil.Callback() {
+                    override fun getOldListSize(): Int = oldItems.size + if (oldHasMore) 1 else 0
+
+                    override fun getNewListSize(): Int = newItems.size + if (hasMorePages) 1 else 0
+
+                    override fun areItemsTheSame(
+                        oldItemPosition: Int,
+                        newItemPosition: Int,
+                    ): Boolean {
+                        val oldIsLoadMore = oldHasMore && oldItemPosition == oldItems.size
+                        val newIsLoadMore = hasMorePages && newItemPosition == newItems.size
+                        return when {
+                            oldIsLoadMore || newIsLoadMore -> oldIsLoadMore && newIsLoadMore
+                            else ->
+                                oldItems[oldItemPosition].id == newItems[newItemPosition].id &&
+                                    oldItems[oldItemPosition].queryId == newItems[newItemPosition].queryId
+                        }
+                    }
+
+                    override fun areContentsTheSame(
+                        oldItemPosition: Int,
+                        newItemPosition: Int,
+                    ): Boolean {
+                        val oldIsLoadMore = oldHasMore && oldItemPosition == oldItems.size
+                        val newIsLoadMore = hasMorePages && newItemPosition == newItems.size
+                        return if (oldIsLoadMore && newIsLoadMore) {
+                            oldLoadingMore == isLoadingMore
+                        } else {
+                            oldItems[oldItemPosition] == newItems[newItemPosition]
+                        }
+                    }
+                },
+            )
         items.clear()
-        items.addAll(results)
+        items.addAll(newItems)
         hasMore = hasMorePages
         loadingMore = isLoadingMore
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     fun itemAt(position: Int): InlineBotResult? = items.getOrNull(position)
 
     fun isLoadMoreRow(position: Int): Boolean = hasMore && position == items.size
+
+    override fun getItemId(position: Int): Long =
+        if (isLoadMoreRow(position)) {
+            LOAD_MORE_ITEM_ID
+        } else {
+            val item = items.getOrNull(position)
+            if (item == null) {
+                RecyclerView.NO_ID
+            } else {
+                val raw = 31L * item.queryId + item.id.hashCode().toLong()
+                if (raw == RecyclerView.NO_ID || raw == LOAD_MORE_ITEM_ID) 1L else raw
+            }
+        }
 
     override fun getItemCount(): Int = items.size + if (hasMore) 1 else 0
 
@@ -103,5 +160,9 @@ class InlineBotResultAdapter(
                 if (!isLoading) onSelected()
             }
         }
+    }
+
+    companion object {
+        private const val LOAD_MORE_ITEM_ID = Long.MIN_VALUE
     }
 }
