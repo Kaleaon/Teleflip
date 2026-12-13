@@ -42,6 +42,7 @@ import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChangePhonePolicy
+import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
@@ -88,6 +89,11 @@ import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatListChatHost
+import com.teleflip.app.ui.ChatListFolderActions
+import com.teleflip.app.ui.ChatListFolderFlow
+import com.teleflip.app.ui.ChatListFolderSiblings
+import com.teleflip.app.ui.ChatListFolderState
+import com.teleflip.app.ui.ChatListFolderViews
 import com.teleflip.app.ui.ChatListMenuHolders
 import com.teleflip.app.ui.ChatListNavHost
 import com.teleflip.app.ui.ChatListOptionsDialogs
@@ -115,6 +121,15 @@ import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
 import com.teleflip.app.ui.ConversationPresenceReadFlow
+import com.teleflip.app.ui.ConversationRenderActions
+import com.teleflip.app.ui.ConversationRenderComposeState
+import com.teleflip.app.ui.ConversationRenderFlow
+import com.teleflip.app.ui.ConversationRenderSiblingsA
+import com.teleflip.app.ui.ConversationRenderSiblingsB
+import com.teleflip.app.ui.ConversationRenderState
+import com.teleflip.app.ui.ConversationRenderViewsA
+import com.teleflip.app.ui.ConversationRenderViewsB
+import com.teleflip.app.ui.ConversationRenderViewsC
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DictationFlow
@@ -253,9 +268,7 @@ import com.teleflip.app.ui.VoiceRecordingHost
 import com.teleflip.app.ui.VoiceRecordingViews
 import com.teleflip.app.ui.WaitCodeFlow
 import com.teleflip.app.ui.WaitCodeViews
-import com.teleflip.app.ui.loadCircularAvatarOrFallback
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1135,6 +1148,152 @@ class MainActivity : AppCompatActivity() {
                     phonePermRequestCode = REQ_PHONE_PERM,
                     notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                     extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                ),
+        )
+    }
+
+    // CODE-01 slice 65: conversation screen render.
+    private val conversationRenderFlow by lazy {
+        ConversationRenderFlow(
+            activity = this,
+            state =
+                ConversationRenderState(
+                    telegramManager = { telegramManager },
+                    activeChat = { activeChat },
+                    setActiveChat = { activeChat = it },
+                    setPendingTargetMessageId = { pendingTargetMessageId = it },
+                    currentScreen = { currentScreen },
+                    setCurrentScreen = { currentScreen = it },
+                    setFocusedMessageId = { focusedMessageId = it },
+                    setInitialConversationScrollDone = { initialConversationScrollDone = it },
+                    setLastAutoLoadedOldestMsgId = { lastAutoLoadedOldestMsgId = it },
+                ),
+            composeState =
+                ConversationRenderComposeState(
+                    activeReplyMessage = { activeReplyMessage },
+                    setActiveReplyMessage = { activeReplyMessage = it },
+                    activeEditMessage = { activeEditMessage },
+                    setActiveEditMessage = { activeEditMessage = it },
+                    draftSyncJob = { draftSyncJob },
+                    setDraftSyncJob = { draftSyncJob = it },
+                    pendingVoiceRecording = { pendingVoiceRecording },
+                    voiceRecorder = { voiceRecorder },
+                    setComposeInputEngine = { composeInputEngine = it },
+                ),
+            viewsA =
+                ConversationRenderViewsA(
+                    mainContainer = { mainContainer },
+                    setTvConvSubtitle = { tvConvSubtitle = it },
+                    rvMessages = { rvMessages },
+                    setRvMessages = { rvMessages = it },
+                    setLayoutVoiceRecording = { layoutVoiceRecording = it },
+                    setLayoutCompose = { layoutCompose = it },
+                    setTvRecordTimer = { tvRecordTimer = it },
+                    setTvRecordStatus = { tvRecordStatus = it },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                ),
+            viewsB =
+                ConversationRenderViewsB(
+                    setLayoutReplyEditBar = { layoutReplyEditBar = it },
+                    setTvReplyEditPreview = { tvReplyEditPreview = it },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    setLayoutPinnedBanner = { layoutPinnedBanner = it },
+                    setTvPinnedBannerText = { tvPinnedBannerText = it },
+                    setLayoutSlowModeBanner = { layoutSlowModeBanner = it },
+                    setTvSlowModeBannerText = { tvSlowModeBannerText = it },
+                    btnCancelReplyEdit = { btnCancelReplyEdit },
+                    setBtnCancelReplyEdit = { btnCancelReplyEdit = it },
+                ),
+            viewsC =
+                ConversationRenderViewsC(
+                    btnJumpToBottom = { btnJumpToBottom },
+                    setBtnJumpToBottom = { btnJumpToBottom = it },
+                    messageAdapter = { messageAdapter },
+                    setMessageAdapter = { messageAdapter = it },
+                    etComposeInput = { etComposeInput },
+                    setEtComposeInput = { etComposeInput = it },
+                    btnSendMessage = { btnSendMessage },
+                    setBtnSendMessage = { btnSendMessage = it },
+                    composeInputEngine = { composeInputEngine },
+                ),
+            actions =
+                ConversationRenderActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    showProfileScreen = { showProfileScreen(it) },
+                    focusMessageAt = { focusMessageAt(it) },
+                    showToast = { showToast(it) },
+                    dispatchOutboundMessageWithOptions = { dispatchOutboundMessageWithOptions(it) },
+                    jumpToQuotedMessage = { jumpToQuotedMessage(it) },
+                    onComposeCharCommitted = { maybeOpenMentionPickerForCompose(it) },
+                    onComposeTextChanged = { start, before, count, s ->
+                        if (!isApplyingMentionInsertion) {
+                            mentionDraftTracker.onTextChanged(start, before, count, s)
+                        }
+                    },
+                    onComposeAfterTextChanged = { chat ->
+                        if (!isApplyingMentionInsertion && composeInputEngine?.hasPendingInput != true) {
+                            maybeOpenMentionPickerForCompose(chat)
+                        }
+                    },
+                ),
+            siblingsA =
+                ConversationRenderSiblingsA(
+                    conversationPresenceReadFlow = { conversationPresenceReadFlow },
+                    chatFolderAppearanceDialogs = { chatFolderAppearanceDialogs },
+                    slowModeResendFlow = { slowModeResendFlow },
+                    replyEditComposeFlow = { replyEditComposeFlow },
+                    focusedMessageSoftkeys = { focusedMessageSoftkeys },
+                    mediaMessageActions = { mediaMessageActions },
+                    accessibilityActions = { accessibilityActions },
+                    conversationMenus = { conversationMenus },
+                    pinnedBannerFlow = { pinnedBannerFlow },
+                ),
+            siblingsB =
+                ConversationRenderSiblingsB(
+                    inlineBotDrawerController = { inlineBotDrawerController },
+                    smallDialogsFlow = { smallDialogsFlow },
+                    conversationKeypadSoftkeyFlow = { conversationKeypadSoftkeyFlow },
+                    conversationFocusFlow = { conversationFocusFlow },
+                    attachMenuDialogs = { attachMenuDialogs },
+                    overlaySoftkeySync = { overlaySoftkeySync },
+                    starsTopUpRecovery = { starsTopUpRecovery },
+                    softkeyManager = { softkeyManager },
+                ),
+        )
+    }
+
+    // CODE-01 slice 64: chat-list folder cluster + shared toast,
+    // extracted into ui/ChatListFolderFlow (providers force nothing
+    // early; the stubs keep call sites unchanged).
+    private val chatListFolderFlow by lazy {
+        ChatListFolderFlow(
+            activity = this,
+            state =
+                ChatListFolderState(
+                    telegramManager = { telegramManager },
+                    currentScreen = { currentScreen },
+                    isFoldersTabSelected = { isFoldersTabSelected },
+                    activeFolderId = { activeFolderId },
+                    setActiveFolderId = { activeFolderId = it },
+                    setActiveFolderFilter = { activeFolderFilter = it },
+                    activeDialogCount = { activeDialogCount },
+                    savedFocusView = { savedFocusView },
+                    setSavedFocusView = { savedFocusView = it },
+                ),
+            views =
+                ChatListFolderViews(
+                    mainContainer = { mainContainer },
+                ),
+            actions =
+                ChatListFolderActions(
+                    renderChatFolderTabs = { rootView, folders -> renderChatFolderTabs(rootView, folders) },
+                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
+                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+                    },
+                ),
+            siblings =
+                ChatListFolderSiblings(
+                    pendingUndoController = { pendingUndoController },
                 ),
         )
     }
@@ -3476,50 +3635,26 @@ class MainActivity : AppCompatActivity() {
         chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
     }
 
-    private fun visibleFolders(folders: List<com.teleflip.app.model.ChatFolderModel>): List<com.teleflip.app.model.ChatFolderModel> {
-        return folders.filterNot { pendingUndoController.isFolderHidden(it.id) }
-    }
+    // CODE-01 slice 64: chat-list folder cluster + shared toast
+    // live in ui/ChatListFolderFlow; stubs keep call sites unchanged.
+    private fun visibleFolders(folders: List<ChatFolderModel>): List<ChatFolderModel> = chatListFolderFlow.visibleFolders(folders)
 
     private fun renderChatFolderTabs(
         rootView: View,
-        folders: List<com.teleflip.app.model.ChatFolderModel>,
+        folders: List<ChatFolderModel>,
     ) {
         chatFolderTabs.renderChatFolderTabs(rootView, folders, telegramManager.folderUnreadCounts.value)
     }
 
     private fun refreshVisibleFolders() {
-        if (currentScreen != Screen.CHAT_LIST) return
-        val visible = visibleFolders(telegramManager.chatFolders.value)
-        val view = mainContainer.getChildAt(0)
-        if (view != null) {
-            renderChatFolderTabs(view, visible)
-        }
-        if (isFoldersTabSelected && activeFolderId != null) {
-            val activeFolder = visible.find { it.id == activeFolderId }
-            if (activeFolder != null) {
-                activeFolderFilter = activeFolder.title
-                applyChatFilterAndDebounce(null, foldersMode = true)
-            } else {
-                activeFolderId = null
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(null)
-            }
-        } else if (isFoldersTabSelected) {
-            applyChatFilterAndDebounce(null, foldersMode = true)
-        }
+        chatListFolderFlow.refreshVisibleFolders()
     }
 
     private fun scheduleFolderDeletionWithUndo(
         folderId: Int,
         folderTitle: String,
     ) {
-        pendingUndoController.schedule(
-            PendingUndoAction.DeleteFolder(
-                folderId = folderId,
-                folderTitle = folderTitle,
-            ),
-        )
-        refreshVisibleFolders()
+        chatListFolderFlow.scheduleFolderDeletionWithUndo(folderId, folderTitle)
     }
 
     private fun setupTabs(rootView: View) {
@@ -3532,31 +3667,14 @@ class MainActivity : AppCompatActivity() {
         openerView: View? = null,
         onChanged: (() -> Unit)? = null,
     ) {
-        if (openerView != null && activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = openerView
-        }
-        com.teleflip.app.ui.ChatFoldersDialog(
-            context = this,
-            telegramManager = telegramManager,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-            startInCreateMode = startInCreateMode,
-            initialIncludedChatId = initialIncludedChatId,
-            onFoldersChanged = onChanged,
-            onRequestDeleteFolder = { folderId, folderTitle ->
-                scheduleFolderDeletionWithUndo(folderId, folderTitle)
-                onChanged?.invoke()
-            },
-            isFolderHidden = { folderId -> pendingUndoController.isFolderHidden(folderId) },
-        ).show()
+        chatListFolderFlow.showChatFoldersManagerDialog(startInCreateMode, initialIncludedChatId, openerView, onChanged)
     }
 
     private fun showToast(
         msg: String,
         isError: Boolean = false,
     ) {
-        com.teleflip.app.report.AdbReporter.reportPopup("UI_Popup", msg, isError)
-        android.widget.Toast.makeText(this, msg, if (isError) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
-        com.teleflip.app.ui.StatusMessageDispatcher.showStatus(this, msg, isError)
+        chatListFolderFlow.showToast(msg, isError)
     }
 
     // CODE-01 slice 47: dialog focus state lives in
@@ -3631,6 +3749,9 @@ class MainActivity : AppCompatActivity() {
         conversationPresenceReadFlow.markReadBounded(chatId, list, forumTopicId)
     }
 
+    // CODE-01 slice 65: the conversation render lives in
+    // ui/ConversationRenderFlow; this delegating stub keeps the
+    // call sites and the reflection test unchanged.
     private fun renderConversation(
         chat: ChatModel,
         targetMessageId: Long? = null,
@@ -3639,316 +3760,7 @@ class MainActivity : AppCompatActivity() {
         mentionDraftTracker.clear()
         activeMentionPickerDialog?.dismiss()
         activeMentionPickerDialog = null
-        activeChat = chat
-        pendingTargetMessageId = targetMessageId
-        currentScreen = Screen.CONVERSATION
-        telegramManager.openChat(chat.id)
-        if (chat.chatType == ChatType.CHANNEL) {
-            telegramManager.loadSponsoredMessages(chat.id)
-        }
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_chat_conversation, mainContainer, true)
-
-        val tvConvTitle = view.findViewById<TextView>(R.id.tv_conv_title)
-        tvConvTitle.text = chat.title
-        val tvConvStarBadge = view.findViewById<TextView>(R.id.tv_conv_star_badge)
-        tvConvStarBadge?.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
-        val subtitle = view.findViewById<TextView>(R.id.tv_conv_subtitle)
-        tvConvSubtitle = subtitle
-        subtitle.text = conversationPresenceReadFlow.conversationHeaderSubtitle(chat)
-        startConversationStatusUpdates(chat)
-
-        val ivConvAvatar = view.findViewById<ImageView>(R.id.iv_conv_avatar)
-        val tvConvAvatar = view.findViewById<TextView>(R.id.tv_conv_avatar)
-        ivConvAvatar?.contentDescription = com.teleflip.app.ui.ContentDescriptionFormatter.getAvatarDescription(this, chat.title)
-        ivConvAvatar?.loadCircularAvatarOrFallback(chat.avatarPath, chat.avatarLetters, tvConvAvatar)
-
-        val openProfileListener = View.OnClickListener { showProfileScreen(chat) }
-        tvConvTitle.setOnClickListener(openProfileListener)
-        tvConvTitle.isFocusable = false
-        ivConvAvatar?.setOnClickListener(openProfileListener)
-        ivConvAvatar?.isFocusable = false
-        tvConvAvatar?.setOnClickListener(openProfileListener)
-        tvConvAvatar?.isFocusable = false
-
-        focusedMessageId = null
-        initialConversationScrollDone = false
-        lastAutoLoadedOldestMsgId = 0L
-
-        rvMessages = view.findViewById(R.id.rv_messages)
-        val layoutManager =
-            object : LinearLayoutManager(this) {
-                init {
-                    stackFromEnd = true
-                }
-
-                override fun onRequestChildFocus(
-                    parent: RecyclerView,
-                    state: RecyclerView.State,
-                    child: View,
-                    focused: View?,
-                ): Boolean {
-                    // Prevent RecyclerView from performing unexpected jump-scrolls on tall messages
-                    // when focus is managed deterministically via D-Pad in dispatchKeyEvent.
-                    return true
-                }
-            }
-        rvMessages?.layoutManager = layoutManager
-        rvMessages?.itemAnimator = null
-        chatFolderAppearanceDialogs.applyChatWallpaper(chat.id)
-
-        layoutVoiceRecording = view.findViewById(R.id.layout_voice_recording)
-        layoutCompose = view.findViewById(R.id.layout_compose)
-        tvRecordTimer = view.findViewById(R.id.tv_record_timer)
-        tvRecordStatus = view.findViewById(R.id.tv_record_status)
-        layoutReplyEditBar = view.findViewById(R.id.layout_reply_edit_bar)
-        layoutReplyEditBar?.isFocusable = true
-        layoutReplyEditBar?.isClickable = true
-        layoutReplyEditBar?.setOnClickListener {
-            val targetId = activeReplyMessage?.id ?: activeEditMessage?.id
-            if (targetId != null) {
-                val pos = messageAdapter?.getPositionForMessageId(targetId) ?: -1
-                if (pos >= 0) {
-                    focusMessageAt(pos)
-                } else {
-                    showToast("Quoted message not found")
-                }
-            }
-        }
-        tvReplyEditPreview = view.findViewById(R.id.tv_reply_edit_preview)
-        layoutPinnedBanner = view.findViewById(R.id.layout_pinned_banner)
-        layoutPinnedBanner?.isFocusable = true
-        layoutPinnedBanner?.isClickable = true
-        tvPinnedBannerText = view.findViewById(R.id.tv_pinned_banner_text)
-        layoutSlowModeBanner = view.findViewById(R.id.layout_slow_mode_banner)
-        tvSlowModeBannerText = view.findViewById(R.id.tv_slow_mode_banner_text)
-        startSlowModeTicker(chat.id)
-        btnCancelReplyEdit = view.findViewById(R.id.btn_cancel_reply_edit)
-        btnCancelReplyEdit?.setOnClickListener {
-            clearReplyOrEditMode()
-        }
-        btnJumpToBottom = view.findViewById(R.id.btn_jump_to_bottom)
-        btnJumpToBottom?.setOnClickListener {
-            val count = messageAdapter?.itemCount ?: 0
-            if (count > 0) {
-                rvMessages?.smoothScrollToPosition(count - 1)
-                focusMessageAt(count - 1)
-            }
-        }
-        activeReplyMessage = null
-        activeEditMessage = null
-
-        messageAdapter =
-            MessageAdapter(
-                onMessageFocused = { focusedMsg ->
-                    focusedMessageId = focusedMsg.id
-                    updateSoftkeysForFocusedMessage(chat, focusedMsg)
-                },
-                onMessageAction = { clickedMsg ->
-                    handleMessageActionClick(clickedMsg)
-                },
-                onTranscribeClick = { msg ->
-                    handleTranscribeVoiceMessage(msg)
-                },
-                customEmojiResolver = { key ->
-                    telegramManager.getCustomEmojiFilePath(key)
-                },
-                onMessageAccessibilityAction = { actionId, msg ->
-                    handleMessageAccessibilityAction(actionId, msg)
-                },
-                onQuoteClick = { quotedMessageId ->
-                    jumpToQuotedMessage(quotedMessageId)
-                },
-                onReplyQuoteClick = { quoteMsg ->
-                    jumpToQuotedMessage(quoteMsg.replyToMessageId)
-                },
-                onReactionsClick = { rxnMsg ->
-                    showReactionPickerDialog(rxnMsg)
-                },
-                onInlineControlFocused = { focusedMsg, controlId ->
-                    focusedMessageId = focusedMsg.id
-                    updateSoftkeysForInlineControl(focusedMsg, controlId)
-                },
-            )
-        rvMessages?.adapter = messageAdapter
-
-        val currentMsgs =
-            visibleTopicMessages(chat, telegramManager.messages.value[chat.id] ?: emptyList())
-        messageAdapter?.submitList(currentMsgs)
-        updatePinnedMessageBanner(chat, currentMsgs)
-        // Fresh open: forget the watermark so a chat Joe marked
-        // unread by hand is marked read again on opening.
-        conversationPresenceReadFlow.resetReadMark()
-        markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
-        var needsTargetHistoryFetch = false
-        if (targetMessageId != null) {
-            val pos = messageAdapter?.getPositionForMessageId(targetMessageId) ?: -1
-            if (pos != -1) {
-                rvMessages?.scrollToPosition(pos)
-                rvMessages?.post {
-                    rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                }
-                pendingTargetMessageId = null
-                initialConversationScrollDone = true
-            } else {
-                pendingTargetMessageId = targetMessageId
-                initialConversationScrollDone = true
-                needsTargetHistoryFetch = true
-            }
-        } else if (currentMsgs.isNotEmpty()) {
-            rvMessages?.scrollToPosition(currentMsgs.size - 1)
-            initialConversationScrollDone = true
-        }
-
-        // Fetch live chat history from TDLib (or surrounding window when jumping to an uncached message)
-        if (needsTargetHistoryFetch && targetMessageId != null) {
-            telegramManager.jumpToMessage(chat.id, targetMessageId) { found ->
-                if (!found && activeChat?.id == chat.id && currentScreen == Screen.CONVERSATION) {
-                    telegramManager.loadMessages(chat.id)
-                }
-            }
-        } else {
-            telegramManager.loadMessages(chat.id)
-        }
-
-        // Lazy load older messages when scrolling up to the top
-        rvMessages?.addOnScrollListener(
-            object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(
-                    recyclerView: RecyclerView,
-                    dx: Int,
-                    dy: Int,
-                ) {
-                    val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                    val lastVisible = lm.findLastVisibleItemPosition()
-                    val totalCount = lm.itemCount
-                    if (totalCount > 0 && lastVisible < totalCount - 2) {
-                        btnJumpToBottom?.visibility = View.VISIBLE
-                    } else {
-                        val hadFocus = btnJumpToBottom?.hasFocus() == true
-                        btnJumpToBottom?.visibility = View.GONE
-                        if (hadFocus) {
-                            restoreFocusAfterConversationControlHidden(preferTopMessage = false)
-                        }
-                    }
-
-                    if (dy < 0) {
-                        val firstVisible = lm.findFirstVisibleItemPosition()
-                        if (firstVisible <= 1) {
-                            val msgs =
-                                visibleTopicMessages(
-                                    chat,
-                                    telegramManager.messages.value[chat.id] ?: emptyList(),
-                                )
-                            if (msgs.isNotEmpty()) {
-                                telegramManager.loadMessages(chat.id, fromMessageId = msgs.first().id)
-                            }
-                        }
-                    }
-                }
-            },
-        )
-
-        etComposeInput = view.findViewById(R.id.et_message_input)
-        inlineBotDrawerController.bind(view, etComposeInput)
-        val tvMode = view.findViewById<TextView>(R.id.tv_input_mode)
-        btnSendMessage = view.findViewById(R.id.btn_send)
-
-        composeInputEngine =
-            KeypadInputEngine(
-                editText = etComposeInput!!,
-                modeIndicator = tvMode,
-                timeoutMs = telegramManager.keypadTimeoutMs,
-                onSymbolRequested = { showSymbolsDialog { symbol -> composeInputEngine?.insertSymbol(symbol) } },
-                onCharCommitted = { maybeOpenMentionPickerForCompose(chat) },
-            )
-
-        val savedDraft = telegramManager.getChatDraft(chat.id)
-        if (savedDraft.isNotBlank()) {
-            etComposeInput?.setText(savedDraft)
-            etComposeInput?.setSelection(savedDraft.length)
-        }
-
-        val doSend = {
-            dispatchOutboundMessageWithOptions(chat)
-        }
-
-        btnSendMessage?.setOnClickListener { doSend() }
-
-        etComposeInput?.addTextChangedListener(
-            object : android.text.TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {}
-
-                override fun onTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    before: Int,
-                    count: Int,
-                ) {
-                    if (!isApplyingMentionInsertion) {
-                        mentionDraftTracker.onTextChanged(start, before, count, s)
-                    }
-                    if (!s.isNullOrEmpty()) {
-                        telegramManager.sendTypingAction(chat.id, chat.activeTopicId)
-                    } else if (before > 0) {
-                        telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
-                    }
-                }
-
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    inlineBotDrawerController.onComposeTextChanged(s?.toString().orEmpty())
-                    draftSyncJob?.cancel()
-                    draftSyncJob =
-                        lifecycleScope.launch {
-                            delay(500L)
-                            val text = s?.toString()?.trim().orEmpty()
-                            telegramManager.saveChatDraft(chat.id, text)
-                        }
-                    if (!isApplyingMentionInsertion && composeInputEngine?.hasPendingInput != true) {
-                        maybeOpenMentionPickerForCompose(chat)
-                    }
-                }
-            },
-        )
-
-        etComposeInput?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                focusedMessageId = null
-            }
-            if (hasFocus && !voiceRecorder.isRecording() && pendingVoiceRecording == null) {
-                updateComposeSoftkeys(chat)
-            } else if (!hasFocus) {
-                composeInputEngine?.commitCurrentChar()
-            }
-        }
-
-        bindConversationControlFocusListeners(chat)
-
-        // Default softkeys
-        softkeyManager.update(
-            left = "Attach",
-            center = "Send",
-            right = conversationRightSoftkeyLabel(),
-            onLeft = { showAttachMenu(chat) },
-            onCenter = {
-                if (etComposeInput?.hasFocus() == true) {
-                    doSend()
-                } else {
-                    etComposeInput?.requestFocus()
-                }
-            },
-            onRight = { handleConversationRightSoftkey() },
-        )
-
-        etComposeInput?.requestFocus()
-        updateActiveCallOverlay()
-        starsTopUpRecovery.maybePromptRetry(chat)
+        conversationRenderFlow.renderConversation(chat, targetMessageId)
     }
 
     private fun maybeOpenMentionPickerForCompose(chat: ChatModel) {

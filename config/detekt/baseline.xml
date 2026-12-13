@@ -45,7 +45,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>CyclomaticComplexMethod:PickerResultHandlers.kt$PickerResultHandlers$fun receivePhotoAlbum( resultCode: Int, data: Intent?, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderChatListScreen()</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
+    <ID>CyclomaticComplexMethod:ConversationRenderFlow.kt$ConversationRenderFlow$fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
     <ID>CyclomaticComplexMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
@@ -95,7 +95,7 @@
     <ID>LongMethod:ChatExportManager.kt$ChatExportManager$suspend fun exportChat( context: Context, chatId: Long, chatTitle: String, messages: List&lt;MessageModel&gt;, options: ChatExportOptions, fileDownloader: (suspend (fileId: Int) -&gt; String?)? = null, onProgress: ((ChatExportProgress) -&gt; Unit)? = null, ): Result&lt;File&gt;</ID>
     <ID>LongMethod:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
+    <ID>LongMethod:ConversationRenderFlow.kt$ConversationRenderFlow$fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
     <ID>LongMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
