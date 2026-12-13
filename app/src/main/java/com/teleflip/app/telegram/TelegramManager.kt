@@ -6637,154 +6637,7 @@ class TelegramManager(
     fun loadChatProfile(
         chatId: Long,
         onResult: (ChatProfile) -> Unit,
-    ) {
-        val chatModel = chatMap[chatId]
-
-        scope.launch {
-            try {
-                val chatObj =
-                    withTimeoutOrNull(4000L) {
-                        sendQuery(TdApi.GetChat(chatId))
-                    } as? TdApi.Chat
-
-                val title = chatObj?.title ?: chatModel?.title ?: "Chat"
-                val chatType = chatModel?.chatType ?: ChatType.DIRECT
-                val avatarPath = chatModel?.avatarPath
-                val avatarLetters = chatModel?.avatarLetters ?: "TG"
-                val isPremium = chatModel?.isPremium ?: false
-                val isMuted =
-                    chatObj?.notificationSettings?.let {
-                        isNotificationSettingsMuted(it, chatType)
-                    } ?: isChatMuted(chatId)
-
-                var username = ""
-                var phone = ""
-                var bio = ""
-                var memberCount = 0
-                var statusText = ""
-
-                if (chatObj?.type is TdApi.ChatTypePrivate) {
-                    val userId = (chatObj.type as TdApi.ChatTypePrivate).userId
-                    val userObj =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetUser(userId))
-                        } as? TdApi.User
-                    val fullInfo =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetUserFullInfo(userId))
-                        } as? TdApi.UserFullInfo
-
-                    if (userObj != null) {
-                        username = userObj.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" } ?: ""
-                        phone = userObj.phoneNumber ?: ""
-                        statusText = userStatusText(userObj.status, is24Hour = is24HourClock())
-                    }
-                    bio = fullInfo?.bio?.text ?: ""
-                } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
-                    val basicGroupId = (chatObj.type as TdApi.ChatTypeBasicGroup).basicGroupId
-                    val groupFull =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetBasicGroupFullInfo(basicGroupId))
-                        } as? TdApi.BasicGroupFullInfo
-                    bio = groupFull?.description ?: ""
-                    memberCount = groupFull?.members?.size ?: 0
-                    statusText = "$memberCount members"
-                } else if (chatObj?.type is TdApi.ChatTypeSupergroup) {
-                    val supergroupId = (chatObj.type as TdApi.ChatTypeSupergroup).supergroupId
-                    supergroupToChatIdMap[supergroupId] = chatId
-                    val supergroupFull =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetSupergroupFullInfo(supergroupId))
-                        } as? TdApi.SupergroupFullInfo
-                    bio = supergroupFull?.description ?: ""
-                    memberCount = supergroupFull?.memberCount ?: 0
-                    statusText = if (chatType == ChatType.CHANNEL) "$memberCount subscribers" else "$memberCount members"
-                    if (!supergroupFull?.inviteLink?.inviteLink.isNullOrBlank()) {
-                        username = supergroupFull?.inviteLink?.inviteLink ?: ""
-                    }
-                    if (supergroupFull != null) {
-                        updateSlowModeStateFromSupergroupInfo(
-                            chatId = chatId,
-                            delaySeconds = supergroupFull.slowModeDelay,
-                            expiresInSeconds = supergroupFull.slowModeDelayExpiresIn,
-                        )
-                    }
-                }
-
-                val membersList =
-                    if (chatType == ChatType.GROUP || chatType == ChatType.CHANNEL) {
-                        getGroupMembers(chatId)
-                    } else {
-                        emptyList()
-                    }
-                val profile =
-                    ChatProfile(
-                        chatId = chatId,
-                        title = title,
-                        chatType = chatType,
-                        avatarPath = avatarPath,
-                        avatarLetters = avatarLetters,
-                        statusText = statusText,
-                        username = username,
-                        phoneNumber = phone,
-                        bio = bio,
-                        memberCount = if (memberCount > 0) memberCount else membersList.size,
-                        isMuted = isMuted,
-                        isPremium = isPremium,
-                        isForum = chatModel?.isForum ?: false,
-                        isSecretChat = chatModel?.isSecretChat ?: false,
-                        selfDestructTimerSec = chatModel?.selfDestructTimerSec ?: 0,
-                        members = membersList,
-                        slowModeDelay =
-                            (chatObj?.type as? TdApi.ChatTypeSupergroup)?.let {
-                                _slowModeStates.value[chatId]?.delaySeconds ?: 0
-                            } ?: 0,
-                        slowModeDelayExpiresIn =
-                            (chatObj?.type as? TdApi.ChatTypeSupergroup)?.let {
-                                _slowModeStates.value[chatId]?.remainingSeconds()?.toDouble() ?: 0.0
-                            } ?: 0.0,
-                    )
-
-                try {
-                    withContext(Dispatchers.Main) {
-                        onResult(profile)
-                    }
-                } catch (e: Throwable) {
-                    onResult(profile)
-                }
-            } catch (e: Exception) {
-                Log.e(tag, "Failed to load chat profile: ${e.message}")
-                val fallbackType = chatModel?.chatType ?: ChatType.DIRECT
-                val fallbackMembers =
-                    if (fallbackType == ChatType.GROUP || fallbackType == ChatType.CHANNEL) {
-                        getGroupMembers(chatId)
-                    } else {
-                        emptyList()
-                    }
-                val fallback =
-                    ChatProfile(
-                        chatId = chatId,
-                        title = chatModel?.title ?: "Chat",
-                        chatType = fallbackType,
-                        avatarPath = chatModel?.avatarPath,
-                        avatarLetters = chatModel?.avatarLetters ?: "TG",
-                        statusText = "Details unavailable",
-                        isPremium = chatModel?.isPremium ?: false,
-                        isForum = chatModel?.isForum ?: false,
-                        isSecretChat = chatModel?.isSecretChat ?: false,
-                        selfDestructTimerSec = chatModel?.selfDestructTimerSec ?: 0,
-                        members = fallbackMembers,
-                    )
-                try {
-                    withContext(Dispatchers.Main) {
-                        onResult(fallback)
-                    }
-                } catch (e: Throwable) {
-                    onResult(fallback)
-                }
-            }
-        }
-    }
+    ) = chatProfileFlow.loadChatProfile(chatId, onResult)
 
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
@@ -9891,6 +9744,26 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
+        )
+    }
+
+    private val chatProfileFlow by lazy {
+        ChatProfileFlow(
+            scope = scope,
+            sendQuery = { query -> sendQuery(query) },
+            chatMap = chatMap,
+            supergroupToChatIdMap = supergroupToChatIdMap,
+            slowModeStates = _slowModeStates,
+            isNotificationSettingsMuted = { settings, chatType ->
+                isNotificationSettingsMuted(settings, chatType)
+            },
+            isChatMuted = { chatId -> isChatMuted(chatId) },
+            is24HourClock = { is24HourClock() },
+            updateSlowModeStateFromSupergroupInfo = { chatId, delaySeconds, expiresInSeconds ->
+                updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
+            },
+            getGroupMembers = { chatId -> getGroupMembers(chatId) },
+            tag = tag,
         )
     }
 
