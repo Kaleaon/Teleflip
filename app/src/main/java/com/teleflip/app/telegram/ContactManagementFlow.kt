@@ -1,0 +1,298 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ContactsImportPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Contact management (load, deferred automatic phonebook sync,
+ * explicit sync, add), extracted verbatim from TelegramManager
+ * (CODE-01 slice 77). TelegramManager keeps delegating stubs for
+ * every entry point; context, prefs, the coroutine scope, TDLib
+ * client lookup, the chat list, contacts publishing, presence
+ * application, the sync-enabled setting, and the log tag arrive
+ * as seams so behaviour is unchanged. The once-per-process
+ * automatic-sync flag moved here with the cluster.
+ */
+class ContactManagementFlow(
+    private val context: Context,
+    private val prefs: SharedPreferences,
+    private val scope: CoroutineScope,
+    private val tdClient: () -> Client?,
+    private val chats: () -> List<ChatModel>,
+    private val setContacts: (List<ContactModel>) -> Unit,
+    private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
+    private val syncContactsEnabled: () -> Boolean,
+    private val tag: String,
+) {
+    // =========================================================================
+    // Contact Management
+    // =========================================================================
+    fun loadContacts(onResult: ((List<ContactModel>) -> Unit)? = null) {
+        val client = tdClient()
+        if (client == null) {
+            val fallbackContacts =
+                chats().filter { it.chatType == ChatType.DIRECT }.map {
+                    ContactModel(
+                        userId = it.id,
+                        firstName = it.title,
+                        lastName = "",
+                        phoneNumber = "",
+                        username = "",
+                        isOnline = false,
+                    )
+                }
+            setContacts(fallbackContacts)
+            onResult?.invoke(fallbackContacts)
+            return
+        }
+
+        client.send(TdApi.GetContacts()) { obj ->
+            if (obj is TdApi.Users) {
+                val userIds = obj.userIds
+                if (userIds.isEmpty()) {
+                    setContacts(emptyList())
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(emptyList()) }
+                    return@send
+                }
+                val contacts = mutableListOf<ContactModel>()
+                val latch = java.util.concurrent.atomic.AtomicInteger(userIds.size)
+                for (uid in userIds) {
+                    client.send(TdApi.GetUser(uid)) { uObj ->
+                        if (uObj is TdApi.User) {
+                            applyUserStatus(uObj.id, uObj.status)
+                            contacts.add(
+                                ContactModel(
+                                    userId = uObj.id,
+                                    firstName = uObj.firstName,
+                                    lastName = uObj.lastName,
+                                    phoneNumber = uObj.phoneNumber,
+                                    username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
+                                    isOnline = isUserOnline(uObj.status),
+                                    lastSeenMillis = lastSeenMillis(uObj.status),
+                                ),
+                            )
+                        }
+                        if (latch.decrementAndGet() == 0) {
+                            val sorted = contacts.sortedBy { "${it.firstName} ${it.lastName}".trim().lowercase() }
+                            setContacts(sorted)
+                            scope.launch(Dispatchers.Main) { onResult?.invoke(sorted) }
+                        }
+                    }
+                }
+            } else {
+                setContacts(emptyList())
+                scope.launch(Dispatchers.Main) { onResult?.invoke(emptyList()) }
+            }
+        }
+    }
+
+    @Volatile
+    private var autoContactSyncDone = false
+
+    /**
+     * Automatic contact sync, deferred off the startup path
+     * (Joe-reported 1.1.6 startup, Dec 12 2026): Ready used to
+     * read the whole phonebook and ImportContacts (~395 entries
+     * on Joe's Schok) in the same breath as initial chat sync,
+     * on every reconnect. Contacts do not need to land in the
+     * first seconds; explicit Settings/permission syncs still
+     * run immediately via force.
+     */
+    fun scheduleAutoContactSync() {
+        if (autoContactSyncDone) return
+        scope.launch {
+            delay(TelegramManager.AUTO_CONTACT_SYNC_DELAY_MS)
+            syncContacts()
+        }
+    }
+
+    /**
+     * Heap slice 2 (Dec 12 OOM family): contact sync runs on every
+     * authorization Ready and used to re-send the whole phonebook
+     * (395 contacts on Joe's Schok) through ImportContacts in the
+     * same connect window where 1.1.6 kept dying. An unchanged
+     * phonebook is already imported server-side — skip the send,
+     * still load the contacts list, and report completion. The
+     * fingerprint is per account slot: another account has never
+     * imported this phonebook, whatever another slot stored.
+     *
+     * Returns the pref key + fingerprint to store after a successful
+     * import, or null when the import was skipped (completion
+     * already reported through [onComplete]).
+     */
+    private suspend fun skipUnchangedPhonebook(
+        importedList: List<TdApi.ImportedContact>,
+        force: Boolean,
+        onComplete: ((Boolean, Int) -> Unit)?,
+    ): Pair<String, String>? {
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val fingerprintKey = "pref_contacts_import_fingerprint_$slot"
+        val fingerprint =
+            ContactsImportPolicy.fingerprint(
+                importedList.map {
+                    ContactsImportPolicy.Entry(it.phoneNumber, it.firstName, it.lastName)
+                },
+            )
+        if (ContactsImportPolicy.shouldImport(prefs.getString(fingerprintKey, null), fingerprint, force)) {
+            return fingerprintKey to fingerprint
+        }
+        com.teleflip.app.report.AdbReporter.reportInfo(
+            tag,
+            "Phonebook unchanged (${importedList.size} contacts); skipping re-import",
+        )
+        withContext(Dispatchers.Main) {
+            loadContacts { onComplete?.invoke(true, importedList.size) }
+        }
+        return null
+    }
+
+    fun syncContacts(
+        force: Boolean = false,
+        onComplete: ((Boolean, Int) -> Unit)? = null,
+    ) {
+        if (!syncContactsEnabled()) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "Contact sync disabled in settings")
+            onComplete?.invoke(false, 0)
+            return
+        }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.READ_CONTACTS,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "READ_CONTACTS permission not granted; skipping contact sync")
+            onComplete?.invoke(false, 0)
+            return
+        }
+        if (!force && autoContactSyncDone) {
+            onComplete?.invoke(false, 0)
+            return
+        }
+        autoContactSyncDone = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                val contentResolver = context.contentResolver
+                val projection =
+                    arrayOf(
+                        android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    )
+                val cursor =
+                    contentResolver.query(
+                        android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        projection,
+                        null,
+                        null,
+                        null,
+                    )
+                val importedList = mutableListOf<TdApi.ImportedContact>()
+                val seenPhones = mutableSetOf<String>()
+                cursor?.use { c ->
+                    val numIdx = c.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    val nameIdx = c.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    while (c.moveToNext()) {
+                        val rawNum = if (numIdx >= 0) c.getString(numIdx) else null
+                        val rawName = if (nameIdx >= 0) c.getString(nameIdx) else null
+                        if (rawNum.isNullOrBlank()) continue
+                        val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(rawNum, true) ?: continue
+                        if (cleanPhone.isBlank()) continue
+                        val normalizedPhone = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
+                        if (seenPhones.add(normalizedPhone)) {
+                            val nameStr = rawName?.trim().orEmpty()
+                            val parts = nameStr.split("\\s+".toRegex(), 2)
+                            val first = parts.getOrNull(0)?.ifBlank { normalizedPhone } ?: normalizedPhone
+                            val last = parts.getOrNull(1) ?: ""
+                            importedList.add(
+                                TdApi.ImportedContact().apply {
+                                    phoneNumber = normalizedPhone
+                                    firstName = first
+                                    lastName = last
+                                },
+                            )
+                        }
+                    }
+                }
+                if (importedList.isEmpty()) {
+                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "No contacts found in device phonebook to sync")
+                    withContext(Dispatchers.Main) { onComplete?.invoke(true, 0) }
+                    return@launch
+                }
+                val (fingerprintKey, fingerprint) = skipUnchangedPhonebook(importedList, force, onComplete) ?: return@launch
+                val client = tdClient()
+                if (client == null) {
+                    com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib client null during contact sync")
+                    withContext(Dispatchers.Main) { onComplete?.invoke(false, 0) }
+                    return@launch
+                }
+                client.send(TdApi.ImportContacts(importedList.toTypedArray())) { obj ->
+                    scope.launch(Dispatchers.Main) {
+                        if (obj is TdApi.ImportedContacts) {
+                            prefs.edit().putString(fingerprintKey, fingerprint).apply()
+                            com.teleflip.app.report.AdbReporter.reportInfo(
+                                tag,
+                                "Successfully imported ${importedList.size} contacts to Telegram",
+                            )
+                            loadContacts { onComplete?.invoke(true, importedList.size) }
+                        } else {
+                            com.teleflip.app.report.AdbReporter.reportError(
+                                tag,
+                                "ImportContacts returned unexpected object: $obj",
+                            )
+                            onComplete?.invoke(false, 0)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                com.teleflip.app.report.AdbReporter.reportError(tag, "Error during phonebook contact sync", e)
+                withContext(Dispatchers.Main) { onComplete?.invoke(false, 0) }
+            }
+        }
+    }
+
+    fun addContact(
+        phoneNumber: String,
+        firstName: String,
+        lastName: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Client not connected")
+            return
+        }
+        val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phoneNumber, true) ?: phoneNumber
+        val normalized = if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
+        val newContact =
+            TdApi.ImportedContact().apply {
+                this.phoneNumber = normalized
+                this.firstName = firstName
+                this.lastName = lastName
+            }
+        val req =
+            TdApi.ImportContacts().apply {
+                this.contacts = arrayOf(newContact)
+            }
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.ImportedContacts) {
+                    onResult(true, null)
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Failed to add contact")
+                }
+            }
+        }
+    }
+}
