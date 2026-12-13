@@ -4466,128 +4466,21 @@ class TelegramManager(
     fun loadInviteLinks(
         chatId: Long,
         onResult: (List<InviteLinkPolicy.InviteLinkInfo>, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                inviteRefusal(chatId)?.let { error(it) }
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val result =
-                    sendQuery(
-                        TdApi.GetChatInviteLinks(chatId, me.id, false, 0, "", 50),
-                    ) as TdApi.ChatInviteLinks
-                val links = result.inviteLinks.map { inviteLinkInfoOf(it) }
-                withContext(Dispatchers.Main) { onResult(links, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
-            }
-        }
-    }
+    ) = inviteJoinFlow.loadInviteLinks(chatId, onResult)
 
     /** C3: create an unlimited, non-expiring invite link. */
     fun createInviteLink(
         chatId: Long,
         rawName: String,
         onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
-    ) {
-        val name = InviteLinkPolicy.cleanName(rawName)
-        if (name == null) {
-            onResult(
-                null,
-                "Link name must be at most " +
-                    "${InviteLinkPolicy.MAX_NAME_LENGTH} characters",
-            )
-            return
-        }
-        if (tdClient == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                inviteRefusal(chatId)?.let { error(it) }
-                val created =
-                    sendQuery(
-                        TdApi.CreateChatInviteLink(chatId, name, 0, 0, false),
-                    ) as TdApi.ChatInviteLink
-                withContext(Dispatchers.Main) {
-                    onResult(inviteLinkInfoOf(created), null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(null, e.message ?: "Could not create invite link")
-                }
-            }
-        }
-    }
+    ) = inviteJoinFlow.createInviteLink(chatId, rawName, onResult)
 
     /** C3: revoke a link; revoking the primary replaces it. */
     fun revokeInviteLink(
         chatId: Long,
         link: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                inviteRefusal(chatId)?.let { error(it) }
-                sendQuery(TdApi.RevokeChatInviteLink(chatId, link))
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not revoke invite link")
-                }
-            }
-        }
-    }
-
-    private fun inviteLinkInfoOf(link: TdApi.ChatInviteLink): InviteLinkPolicy.InviteLinkInfo =
-        InviteLinkPolicy.InviteLinkInfo(
-            link = link.inviteLink.orEmpty(),
-            name = link.name.orEmpty(),
-            isPrimary = link.isPrimary,
-            memberCount = link.memberCount,
-            memberLimit = link.memberLimit,
-            expirationDate = link.expirationDate,
-            createsJoinRequest = link.createsJoinRequest,
-            pendingJoinRequestCount = link.pendingJoinRequestCount,
-        )
-
-    /** C3 gate: creator, invite-right admin, or allowed member. */
-    private suspend fun inviteRefusal(chatId: Long): String? {
-        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-        val self =
-            sendQuery(
-                TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-            ) as TdApi.ChatMember
-        val status =
-            when (self.status) {
-                is TdApi.ChatMemberStatusCreator ->
-                    GroupInfoEditPolicy.SelfStatus.CREATOR
-                is TdApi.ChatMemberStatusAdministrator ->
-                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                is TdApi.ChatMemberStatusMember ->
-                    GroupInfoEditPolicy.SelfStatus.MEMBER
-                else -> GroupInfoEditPolicy.SelfStatus.OTHER
-            }
-        return InviteLinkPolicy.refusalReason(
-            selfStatus = status,
-            adminCanInviteUsers =
-                (self.status as? TdApi.ChatMemberStatusAdministrator)
-                    ?.rights?.canInviteUsers == true,
-            memberCanInviteUsers = chat.permissions?.canInviteUsers == true,
-            isGroupOrChannel =
-                chat.type is TdApi.ChatTypeBasicGroup ||
-                    chat.type is TdApi.ChatTypeSupergroup,
-        )
-    }
+    ) = inviteJoinFlow.revokeInviteLink(chatId, link, onResult)
 
     /**
      * C4: pending join requests for this group/channel. The
@@ -4597,40 +4490,7 @@ class TelegramManager(
     fun loadJoinRequests(
         chatId: Long,
         onResult: (List<JoinRequestPolicy.RequestInfo>, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                joinRequestRefusal(chatId)?.let { error(it) }
-                val result =
-                    sendQuery(
-                        TdApi.GetChatJoinRequests(chatId, "", "", null, 100),
-                    ) as TdApi.ChatJoinRequests
-                val requests =
-                    result.requests.map { request ->
-                        val user =
-                            userCache[request.userId]
-                                ?: (sendQuery(TdApi.GetUser(request.userId)) as TdApi.User)
-                                    .also { userCache[request.userId] = it }
-                        JoinRequestPolicy.RequestInfo(
-                            userId = request.userId,
-                            name = "${user.firstName} ${user.lastName}".trim(),
-                            username =
-                                user.usernames?.activeUsernames
-                                    ?.firstOrNull().orEmpty(),
-                            bio = request.bio.orEmpty(),
-                            date = request.date,
-                        )
-                    }
-                withContext(Dispatchers.Main) { onResult(requests, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
-            }
-        }
-    }
+    ) = inviteJoinFlow.loadJoinRequests(chatId, onResult)
 
     /** C4: approve or decline one pending join request. */
     fun processJoinRequest(
@@ -4638,75 +4498,14 @@ class TelegramManager(
         userId: Long,
         approve: Boolean,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                joinRequestRefusal(chatId)?.let { error(it) }
-                sendQuery(TdApi.ProcessChatJoinRequest(chatId, userId, approve))
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not handle join request")
-                }
-            }
-        }
-    }
+    ) = inviteJoinFlow.processJoinRequest(chatId, userId, approve, onResult)
 
     /** C4: approve or decline every pending join request at once. */
     fun processAllJoinRequests(
         chatId: Long,
         approve: Boolean,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                joinRequestRefusal(chatId)?.let { error(it) }
-                sendQuery(TdApi.ProcessChatJoinRequests(chatId, "", approve))
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not handle join requests")
-                }
-            }
-        }
-    }
-
-    /** C4 gate: creator or invite-users administrator only. */
-    private suspend fun joinRequestRefusal(chatId: Long): String? {
-        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-        val self =
-            sendQuery(
-                TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-            ) as TdApi.ChatMember
-        val status =
-            when (self.status) {
-                is TdApi.ChatMemberStatusCreator ->
-                    GroupInfoEditPolicy.SelfStatus.CREATOR
-                is TdApi.ChatMemberStatusAdministrator ->
-                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                is TdApi.ChatMemberStatusMember ->
-                    GroupInfoEditPolicy.SelfStatus.MEMBER
-                else -> GroupInfoEditPolicy.SelfStatus.OTHER
-            }
-        return JoinRequestPolicy.refusalReason(
-            selfStatus = status,
-            adminCanInviteUsers =
-                (self.status as? TdApi.ChatMemberStatusAdministrator)
-                    ?.rights?.canInviteUsers == true,
-            isGroupOrChannel =
-                chat.type is TdApi.ChatTypeBasicGroup ||
-                    chat.type is TdApi.ChatTypeSupergroup,
-        )
-    }
+    ) = inviteJoinFlow.processAllJoinRequests(chatId, approve, onResult)
 
     /**
      * C6: group/channel statistics as plain menu rows. The
@@ -12371,6 +12170,15 @@ class TelegramManager(
             tdClient = { tdClient },
             localFilePath = { file -> localFilePath(file) },
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
+        )
+    }
+
+    private val inviteJoinFlow by lazy {
+        InviteJoinFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            userCache = userCache,
         )
     }
 
