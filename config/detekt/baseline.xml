@@ -66,7 +66,7 @@
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun handleCallUpdate(call: TdApi.Call)</ID>
     <ID>CyclomaticComplexMethod:ChatProfileFlow.kt$ChatProfileFlow$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ProxyFlow.kt$ProxyFlow$fun parseProxyUri(uri: Uri): ProxyItem?</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun resolveAndCreateChat( query: String, onResult: (ChatModel?, String?) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:ChatResolveFlow.kt$ChatResolveFlow$fun resolveAndCreateChat( query: String, onResult: (ChatModel?, String?) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ContactManagementFlow.kt$ContactManagementFlow$fun syncContacts( force: Boolean = false, onComplete: ((Boolean, Int) -&gt; Unit)? = null, )</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun updateUserCache(user: TdApi.User)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
