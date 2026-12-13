@@ -88,7 +88,9 @@ class MediaViewerDialogTest {
         val dialog = MediaViewerDialog(context, message, {}, {})
         dialog.show()
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
-        assertEquals("Play", centerSoftkey.text.toString())
+        // Button mode names the highlighted button (paid media
+        // shows the photo control row); stage keys still work.
+        assertEquals("Zoom +", centerSoftkey.text.toString())
         dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
         assertEquals(1.25f, dialog.playbackSpeed)
         dialog.dismiss()

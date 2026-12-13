@@ -256,11 +256,9 @@ class MediaViewerDialog(
             )
 
         renderMedia()
-        // Buttons first (Joe, Dec 13 2026); stories keep stage
-        // mode so Left/Right step between stories (`*` for buttons).
-        if (onStepAdjacent == null) {
-            buttonFocus.enter()
-        }
+        // Button mode is entered in onStart, not here: a focus
+        // request in onCreate runs before the window attaches and
+        // does not stick, leaving no button highlighted (CI #1125).
         dialogScope.launch {
             messageUpdates?.collect { chats ->
                 val messages = chats[message.chatId].orEmpty()
@@ -812,6 +810,19 @@ class MediaViewerDialog(
         updateProgressUI(currentMs = target, totalMs = duration)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Buttons first (Joe, Dec 13 2026); stories keep stage
+        // mode so Left/Right step between stories (`*` for
+        // buttons), and locked paid media has nothing to press.
+        // Entered here, once the window is attached, so the
+        // initial highlight actually sticks (CI #1125).
+        val lockedPaid = message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked
+        if (::buttonFocus.isInitialized) {
+            buttonFocus.enterOnStart(enabled = onStepAdjacent == null && !lockedPaid)
+        }
+    }
+
     override fun onStop() {
         // Save first: stopPlayback() below zeroes the position.
         saveVideoResumePosition()
@@ -851,17 +862,6 @@ class MediaViewerDialog(
         renderMedia()
         announce("${message.text}, ${playlistIndex + 1} of ${playlist.size}")
         return true
-    }
-
-    /** Maps the `7`/`9` keys onto [stepPicture]; any other key is untouched. */
-    private fun stepPictureKey(keyCode: Int): Boolean {
-        val delta =
-            when (keyCode) {
-                KeyEvent.KEYCODE_7 -> -1
-                KeyEvent.KEYCODE_9 -> 1
-                else -> return false
-            }
-        return stepPicture(delta)
     }
 
     private fun announce(text: String) {
@@ -906,7 +906,9 @@ class MediaViewerDialog(
             return true
         }
 
-        if (stepPictureKey(keyCode)) {
+        // `7`/`9` step the playlist; any other key is untouched.
+        val stepDelta = playlistStepDelta(keyCode)
+        if (stepDelta != 0 && stepPicture(stepDelta)) {
             return true
         }
 

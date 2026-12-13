@@ -28,6 +28,22 @@ private val STATIC_BUTTON_LABELS =
         R.id.btn_pan_down to "Pan ▼",
     )
 
+private val ARROW_KEYS =
+    setOf(
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+    )
+
+/** Playlist step for the `7`/`9` keys; 0 for any other key. */
+internal fun playlistStepDelta(keyCode: Int): Int =
+    when (keyCode) {
+        KeyEvent.KEYCODE_7 -> -1
+        KeyEvent.KEYCODE_9 -> 1
+        else -> 0
+    }
+
 internal fun mediaViewerButtonLabel(
     button: Button,
     isVideoPlaying: Boolean,
@@ -128,6 +144,11 @@ class MediaViewerButtonFocus(
         return true
     }
 
+    /** Initial entry from the dialog's onStart, when enabled. */
+    fun enterOnStart(enabled: Boolean) {
+        if (enabled && !buttonMode) enter()
+    }
+
     fun enter() {
         buttonMode = true
         val target = focusedButton() ?: visibleRows().firstOrNull()?.firstOrNull()
@@ -192,6 +213,11 @@ class MediaViewerButtonFocus(
      * arrow in button mode so it can never pan/seek by surprise.
      */
     fun move(keyCode: Int): Boolean {
+        // Arrows only: with no button highlighted yet, every other
+        // key (digits for speed/mute/playlist/restart) must fall
+        // through to the dialog's stage handling, not be eaten
+        // here while re-landing the highlight (CI #1125).
+        if (keyCode !in ARROW_KEYS) return false
         val visible = visibleRows()
         if (visible.isEmpty()) return false
         val current = focusedButton()
