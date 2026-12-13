@@ -1,0 +1,326 @@
+package com.teleflip.app.ui
+
+import android.view.KeyEvent
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.media.VoicePlayer
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+
+class FocusedMessageSoftkeysTest {
+    private lateinit var activity: AppCompatActivity
+    private lateinit var tvLeft: TextView
+    private lateinit var tvCenter: TextView
+    private lateinit var tvRight: TextView
+    private lateinit var softkeyManager: SoftkeyManager
+    private lateinit var voicePlayer: VoicePlayer
+    private lateinit var featureMenus: TelegramFeatureMenus
+    private lateinit var paymentMenus: InvoicePaymentMenus
+    private lateinit var readAloudDialogs: ReadAloudDialogs
+    private lateinit var voicePlaybackFlow: VoicePlaybackFlow
+    private lateinit var paidMediaDialogs: PaidMediaDialogs
+    private lateinit var messageAdapter: MessageAdapter
+    private lateinit var host: FakeHost
+    private lateinit var softkeys: FocusedMessageSoftkeys
+
+    private var leftLabel: String = ""
+    private var centerLabel: String = ""
+    private var rightLabel: String = ""
+
+    private val chat =
+        ChatModel(
+            id = 1L,
+            title = "Test Chat",
+            lastMessage = "",
+            time = "12:00",
+            unreadCount = 0,
+            chatType = ChatType.DIRECT,
+            avatarLetters = "TC",
+        )
+
+    private class FakeHost(
+        var rightSoftkeyLabel: String = "Back",
+    ) : FocusedMessageSoftkeyHost {
+        val optionsMessages = mutableListOf<MessageModel>()
+        val resentMessages = mutableListOf<MessageModel>()
+        var rightSoftkeyClicks = 0
+        var activeCallOverlayUpdates = 0
+
+        override fun conversationRightSoftkeyLabel(): String = rightSoftkeyLabel
+
+        override fun showMessageOptionsMenu(msg: MessageModel) {
+            optionsMessages.add(msg)
+        }
+
+        override fun handleResendMessage(msg: MessageModel) {
+            resentMessages.add(msg)
+        }
+
+        override fun handleConversationRightSoftkey() {
+            rightSoftkeyClicks++
+        }
+
+        override fun openMediaViewer(msg: MessageModel) = Unit
+
+        override fun openDocument(msg: MessageModel) = Unit
+
+        override fun showPollVoteMenu(msg: MessageModel) = Unit
+
+        override fun updateActiveCallOverlay() {
+            activeCallOverlayUpdates++
+        }
+    }
+
+    @Before
+    fun setUp() {
+        activity = mock(AppCompatActivity::class.java)
+        tvLeft = mock(TextView::class.java)
+        tvCenter = mock(TextView::class.java)
+        tvRight = mock(TextView::class.java)
+        doAnswer {
+            leftLabel = it.getArgument<CharSequence>(0).toString()
+            null
+        }.`when`(tvLeft).setText(any(CharSequence::class.java))
+        doAnswer {
+            centerLabel = it.getArgument<CharSequence>(0).toString()
+            null
+        }.`when`(tvCenter).setText(any(CharSequence::class.java))
+        doAnswer {
+            rightLabel = it.getArgument<CharSequence>(0).toString()
+            null
+        }.`when`(tvRight).setText(any(CharSequence::class.java))
+
+        softkeyManager = SoftkeyManager(tvLeft, tvCenter, tvRight)
+        voicePlayer = mock(VoicePlayer::class.java)
+        featureMenus = mock(TelegramFeatureMenus::class.java)
+        paymentMenus = mock(InvoicePaymentMenus::class.java)
+        `when`(featureMenus.payments).thenReturn(paymentMenus)
+        readAloudDialogs = mock(ReadAloudDialogs::class.java)
+        voicePlaybackFlow = mock(VoicePlaybackFlow::class.java)
+        paidMediaDialogs = mock(PaidMediaDialogs::class.java)
+        messageAdapter = mock(MessageAdapter::class.java)
+        host = FakeHost()
+
+        softkeys =
+            FocusedMessageSoftkeys(
+                activity = activity,
+                softkeyManager = { softkeyManager },
+                voicePlayer = { voicePlayer },
+                menus =
+                    FocusedMessageSoftkeyMenus(
+                        featureMenus = featureMenus,
+                        readAloud = { readAloudDialogs },
+                        voicePlayback = { voicePlaybackFlow },
+                        paidMedia = { paidMediaDialogs },
+                    ),
+                views =
+                    FocusedMessageSoftkeyViews(
+                        messageAdapter = { messageAdapter },
+                        etComposeInput = { null },
+                    ),
+                host = host,
+            )
+    }
+
+    private fun pressSoftkey(keyCode: Int) {
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+        assertTrue(softkeyManager.handleKeyEvent(keyCode, event))
+    }
+
+    private fun message(
+        id: Long = 10L,
+        mediaType: MediaType,
+        mediaFilePath: String? = null,
+        latitude: Double = 0.0,
+        longitude: Double = 0.0,
+        invoiceReceiptMessageId: Long = 0L,
+    ): MessageModel =
+        MessageModel(
+            id = id,
+            chatId = chat.id,
+            senderName = "Alice",
+            text = "",
+            time = "12:00",
+            isOutbound = false,
+            mediaType = mediaType,
+            mediaFilePath = mediaFilePath,
+            latitude = latitude,
+            longitude = longitude,
+            invoiceReceiptMessageId = invoiceReceiptMessageId,
+        )
+
+    @Test
+    fun playingVoiceNoteUsesSpeedLeftSoftkeyAndPauseCenterSoftkey() {
+        val path = "/tmp/voice.ogg"
+        val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
+        `when`(voicePlayer.isPlayingPath(path)).thenReturn(true)
+        `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
+        `when`(voicePlayer.currentSpeed).thenReturn(1.0f, 1.5f, 1.5f)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+
+        assertEquals("Speed 1.0x", leftLabel)
+        assertEquals("Pause", centerLabel)
+        assertEquals("Back", rightLabel)
+        assertEquals(1, host.activeCallOverlayUpdates)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        verify(voicePlayer).cyclePlaybackSpeed()
+        verify(messageAdapter).setPlaybackSpeed(1.5f)
+        assertEquals("Speed 1.5x", leftLabel)
+        assertTrue(host.optionsMessages.isEmpty())
+
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun pausedVoiceNoteRestoresOptionsLeftSoftkeyAndResumeCenterSoftkey() {
+        val path = "/tmp/voice.ogg"
+        val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
+        `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+        `when`(voicePlayer.isPausedPath(path)).thenReturn(true)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Resume", centerLabel)
+        assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(msg), host.optionsMessages)
+        verify(voicePlayer, never()).cyclePlaybackSpeed()
+
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun pausedAudioNoteRestoresOptionsLeftSoftkeyAndResumeCenterSoftkey() {
+        val path = "/tmp/audio.mp3"
+        val msg = message(mediaType = MediaType.AUDIO, mediaFilePath = path)
+        `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+        `when`(voicePlayer.isPausedPath(path)).thenReturn(true)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Resume", centerLabel)
+        assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(msg), host.optionsMessages)
+    }
+
+    @Test
+    fun idleVoiceNoteUsesOptionsLeftSoftkeyAndPlayCenterSoftkey() {
+        val path = "/tmp/voice.ogg"
+        val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
+        `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+        `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Play", centerLabel)
+        assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(msg), host.optionsMessages)
+
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+    }
+
+    @Test
+    fun locationMessageRestoresOptionsLeftSoftkeyAndKeepsOrganicMapsCenterSoftkey() {
+        val msg = message(mediaType = MediaType.LOCATION, latitude = 37.7749, longitude = -122.4194)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Organic Maps", centerLabel)
+        assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(msg), host.optionsMessages)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun invoiceRightSoftkeyFollowsHostInNormalAndReplyOrEditModes() {
+        val unpaidInvoice = message(id = 20L, mediaType = MediaType.INVOICE, invoiceReceiptMessageId = 0L)
+        host.rightSoftkeyLabel = "Back"
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, unpaidInvoice)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Pay", centerLabel)
+        assertEquals("Back", rightLabel)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(unpaidInvoice), host.optionsMessages)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(paymentMenus).openInvoice(unpaidInvoice)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+
+        val paidInvoice = message(id = 21L, mediaType = MediaType.INVOICE, invoiceReceiptMessageId = 99L)
+        host.rightSoftkeyLabel = "Cancel"
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, paidInvoice)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Receipt", centerLabel)
+        assertEquals("Cancel", rightLabel)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(paymentMenus).openInvoice(paidInvoice)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(2, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun paymentReceiptRightSoftkeyFollowsHostInNormalAndReplyOrEditModes() {
+        val receipt = message(id = 30L, mediaType = MediaType.PAYMENT_RECEIPT)
+        host.rightSoftkeyLabel = "Back"
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, receipt)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Receipt", centerLabel)
+        assertEquals("Back", rightLabel)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(receipt), host.optionsMessages)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(paymentMenus).showReceipt(receipt)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+
+        host.rightSoftkeyLabel = "Cancel"
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, receipt)
+
+        assertEquals("Cancel", rightLabel)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(2, host.rightSoftkeyClicks)
+    }
+}

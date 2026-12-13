@@ -47,8 +47,6 @@ interface FocusedMessageSoftkeyHost {
 
     fun showPollVoteMenu(msg: MessageModel)
 
-    fun showChatListScreen()
-
     fun updateActiveCallOverlay()
 }
 
@@ -100,11 +98,11 @@ class FocusedMessageSoftkeys(
             MediaType.VOICE, MediaType.AUDIO -> {
                 val isPlaying = msg.mediaFilePath != null && voicePlayer().isPlayingPath(msg.mediaFilePath)
                 val isPaused = msg.mediaFilePath != null && voicePlayer().isPausedPath(msg.mediaFilePath)
-                if (isPlaying || isPaused) {
+                if (isPlaying) {
                     val speedText = String.format(Locale.US, "Speed %.1fx", voicePlayer().currentSpeed)
                     softkeyManager().update(
                         left = speedText,
-                        center = if (isPlaying) "Pause" else "Resume",
+                        center = "Pause",
                         right = rightLabel,
                         onLeft = {
                             voicePlayer().cyclePlaybackSpeed()
@@ -117,7 +115,7 @@ class FocusedMessageSoftkeys(
                 } else {
                     softkeyManager().update(
                         left = "Options",
-                        center = "Play",
+                        center = if (isPaused) "Resume" else "Play",
                         right = rightLabel,
                         onLeft = { host.showMessageOptionsMenu(msg) },
                         onCenter = { menus.voicePlayback().handlePlayVoiceMessage(msg) },
@@ -127,10 +125,10 @@ class FocusedMessageSoftkeys(
             }
             MediaType.LOCATION -> {
                 softkeyManager().update(
-                    left = "Copy Link",
+                    left = "Options",
                     center = "Organic Maps",
                     right = rightLabel,
-                    onLeft = { LocationHelper.copyGoogleMapsLink(activity, msg.latitude, msg.longitude) },
+                    onLeft = { host.showMessageOptionsMenu(msg) },
                     onCenter = { LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude) },
                     onRight = { host.handleConversationRightSoftkey() },
                 )
@@ -203,20 +201,20 @@ class FocusedMessageSoftkeys(
                 softkeyManager().update(
                     left = "Options",
                     center = if (isPaid) "Receipt" else "Pay",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { host.showMessageOptionsMenu(msg) },
                     onCenter = { menus.featureMenus.payments.openInvoice(msg) },
-                    onRight = { host.showChatListScreen() },
+                    onRight = { host.handleConversationRightSoftkey() },
                 )
             }
             MediaType.PAYMENT_RECEIPT -> {
                 softkeyManager().update(
                     left = "Options",
                     center = "Receipt",
-                    right = "Back",
+                    right = rightLabel,
                     onLeft = { host.showMessageOptionsMenu(msg) },
                     onCenter = { menus.featureMenus.payments.showReceipt(msg) },
-                    onRight = { host.showChatListScreen() },
+                    onRight = { host.handleConversationRightSoftkey() },
                 )
             }
             else -> {
