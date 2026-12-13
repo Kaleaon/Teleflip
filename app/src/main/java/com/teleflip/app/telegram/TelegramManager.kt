@@ -2479,6 +2479,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun openDirectChat(
+        userId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.openDirectChat(userId, onResult)
+
     fun createGroupOrChannel(
         title: String,
         isChannel: Boolean,
@@ -5308,6 +5313,7 @@ class TelegramManager(
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
+                senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
