@@ -266,15 +266,17 @@ class KeypadReferenceTest {
     }
 
     @Test
-    fun mainActivityOpensReferenceFromSettings() {
-        val source = repoFile("app/src/main/java/com/teleflip/app/MainActivity.kt").readText()
+    fun settingsRenderOpensReferenceFromSettings() {
+        // CODE-01 slice 68 moved the settings render (and this wiring)
+        // out of MainActivity into ui/SettingsRenderFlow.
+        val source = repoFile("app/src/main/java/com/teleflip/app/ui/SettingsRenderFlow.kt").readText()
         assertTrue(
-            "MainActivity must wire the Settings keypad button",
+            "SettingsRenderFlow must wire the Settings keypad button",
             source.contains("R.id.btn_keypad"),
         )
         assertTrue(
-            "MainActivity must open the keypad reference dialog",
-            source.contains("KeypadReferenceDialog(this).show()"),
+            "SettingsRenderFlow must open the keypad reference dialog",
+            source.contains("KeypadReferenceDialog(activity).show()"),
         )
     }
 }
