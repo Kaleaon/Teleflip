@@ -1,0 +1,612 @@
+package com.teleflip.app.ui
+
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.media.VoicePlayer
+import com.teleflip.app.media.VoiceRecording
+import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.LooperMode
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+class AudioCaptureModeFlowTest {
+    private lateinit var controller: ActivityController<AppCompatActivity>
+    private lateinit var activity: AppCompatActivity
+    private lateinit var tvLeft: TextView
+    private lateinit var tvCenter: TextView
+    private lateinit var tvRight: TextView
+    private lateinit var softkeyManager: SoftkeyManager
+
+    private val directChat =
+        ChatModel(
+            id = 1L,
+            title = "Alice",
+            lastMessage = "",
+            time = "12:00",
+            unreadCount = 0,
+            chatType = ChatType.DIRECT,
+            avatarLetters = "AL",
+        )
+
+    private val groupChat =
+        ChatModel(
+            id = 2L,
+            title = "Group",
+            lastMessage = "",
+            time = "12:00",
+            unreadCount = 0,
+            chatType = ChatType.GROUP,
+            avatarLetters = "GR",
+        )
+
+    @Before
+    fun setUp() {
+        controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        tvLeft = TextView(activity)
+        tvCenter = TextView(activity)
+        tvRight = TextView(activity)
+        softkeyManager = SoftkeyManager(tvLeft, tvCenter, tvRight)
+    }
+
+    @After
+    fun tearDown() {
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun resolve_prioritizesDictationThenVoiceRecordingThenReviewThenNone() {
+        assertEquals(
+            AudioCaptureMode.DICTATION_RECORDING,
+            AudioCaptureMode.resolve(isDictating = true, isVoiceRecording = true, hasPendingVoiceRecording = true),
+        )
+        assertEquals(
+            AudioCaptureMode.DICTATION_RECORDING,
+            AudioCaptureMode.resolve(isDictating = true, isVoiceRecording = false, hasPendingVoiceRecording = false),
+        )
+        assertEquals(
+            AudioCaptureMode.VOICE_RECORDING,
+            AudioCaptureMode.resolve(isDictating = false, isVoiceRecording = true, hasPendingVoiceRecording = true),
+        )
+        assertEquals(
+            AudioCaptureMode.VOICE_REVIEW,
+            AudioCaptureMode.resolve(isDictating = false, isVoiceRecording = false, hasPendingVoiceRecording = true),
+        )
+        assertEquals(
+            AudioCaptureMode.NONE,
+            AudioCaptureMode.resolve(isDictating = false, isVoiceRecording = false, hasPendingVoiceRecording = false),
+        )
+    }
+
+    @Test
+    fun keyDispatchFlow_routesCallAndCenterExhaustivelyAcrossAudioCaptureModes() {
+        var mode = AudioCaptureMode.DICTATION_RECORDING
+        var chat = directChat
+        var stopCount = 0
+        var sendPendingCount = 0
+        var togglePlaybackCount = 0
+        var callCount = 0
+        var startRecordCount = 0
+
+        val telegramManager = mock(TelegramManager::class.java)
+        `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
+        val dpadFlow = mock(ConversationDpadFlow::class.java)
+        val focusNavFlow = mock(FocusNavigationFlow::class.java)
+        val keypadFlow = mock(ConversationKeypadSoftkeyFlow::class.java)
+        val convFocusFlow = mock(ConversationFocusFlow::class.java)
+
+        val flow =
+            buildKeyDispatchFlow(
+                activeChat = { chat },
+                audioCaptureMode = { mode },
+                telegramManager = telegramManager,
+                focusNavigationFlow = focusNavFlow,
+                conversationDpadFlow = dpadFlow,
+                conversationKeypadSoftkeyFlow = keypadFlow,
+                conversationFocusFlow = convFocusFlow,
+                onStopRecording = { stopCount++ },
+                onSendPending = { sendPendingCount++ },
+                onTogglePlayback = { togglePlaybackCount++ },
+                onInitiateCall = { callCount++ },
+                onStartVoiceRecording = { startRecordCount++ },
+            )
+
+        val callDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)
+        val centerDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+
+        assertTrue(flow.dispatchKeyEvent(callDown))
+        assertTrue(flow.dispatchKeyEvent(centerDown))
+        assertEquals(2, stopCount)
+        assertEquals(0, callCount)
+
+        mode = AudioCaptureMode.VOICE_RECORDING
+        assertTrue(flow.dispatchKeyEvent(callDown))
+        assertTrue(flow.dispatchKeyEvent(centerDown))
+        assertEquals(4, stopCount)
+
+        mode = AudioCaptureMode.VOICE_REVIEW
+        assertTrue(flow.dispatchKeyEvent(callDown))
+        assertTrue(flow.dispatchKeyEvent(centerDown))
+        assertEquals(1, sendPendingCount)
+        assertEquals(1, togglePlaybackCount)
+
+        mode = AudioCaptureMode.NONE
+        assertTrue(flow.dispatchKeyEvent(callDown))
+        assertEquals(1, callCount)
+
+        chat = groupChat
+        assertTrue(flow.dispatchKeyEvent(callDown))
+        assertEquals(1, startRecordCount)
+    }
+
+    @Test
+    fun keyDispatchFlow_blocksConversationDpadDuringCaptureButKeepsCallOverlayPrecedence() {
+        var mode = AudioCaptureMode.DICTATION_RECORDING
+        var superDispatchCount = 0
+
+        val telegramManager = mock(TelegramManager::class.java)
+        `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
+        val dpadFlow = mock(ConversationDpadFlow::class.java)
+        val focusNavFlow = mock(FocusNavigationFlow::class.java)
+        val keypadFlow = mock(ConversationKeypadSoftkeyFlow::class.java)
+        val convFocusFlow = mock(ConversationFocusFlow::class.java)
+
+        val flow =
+            buildKeyDispatchFlow(
+                activeChat = { directChat },
+                audioCaptureMode = { mode },
+                telegramManager = telegramManager,
+                focusNavigationFlow = focusNavFlow,
+                conversationDpadFlow = dpadFlow,
+                conversationKeypadSoftkeyFlow = keypadFlow,
+                conversationFocusFlow = convFocusFlow,
+                onSuperDispatch = {
+                    superDispatchCount++
+                    false
+                },
+            )
+
+        val dpadKeys =
+            listOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+        for (activeMode in listOf(AudioCaptureMode.VOICE_RECORDING, AudioCaptureMode.VOICE_REVIEW, AudioCaptureMode.DICTATION_RECORDING)) {
+            mode = activeMode
+            for (key in dpadKeys) {
+                assertTrue(flow.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            }
+        }
+        verify(dpadFlow, never()).handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_UP)
+        verify(dpadFlow, never()).handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(0, superDispatchCount)
+
+        val overlayDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        `when`(focusNavFlow.handleCallOverlayDpad(KeyEvent.KEYCODE_DPAD_DOWN, overlayDown)).thenReturn(true)
+        assertTrue(flow.dispatchKeyEvent(overlayDown))
+        verify(focusNavFlow).handleCallOverlayDpad(KeyEvent.KEYCODE_DPAD_DOWN, overlayDown)
+
+        mode = AudioCaptureMode.NONE
+        val normalUp = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
+        `when`(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_UP)).thenReturn(true)
+        assertTrue(flow.dispatchKeyEvent(normalUp))
+        verify(dpadFlow).handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_UP)
+    }
+
+    @Test
+    fun activityCreateFlow_backCancelsActiveCaptureInsteadOfExitingConversation() {
+        var mode = AudioCaptureMode.DICTATION_RECORDING
+        var canceledCount = 0
+        var showChatListCount = 0
+
+        val telegramManager = mock(TelegramManager::class.java)
+        val inlineDrawer = mock(InlineBotDrawerController::class.java)
+        val starsTopUp = mock(StarsTopUpRecoveryCoordinator::class.java)
+        val createFlow =
+            ActivityCreateFlow(
+                activity = activity,
+                state =
+                    ActivityCreateState(
+                        currentScreen = { Screen.CONVERSATION },
+                        activeChat = { directChat },
+                        audioCaptureMode = { mode },
+                        activeReplyMessage = { null },
+                        activeEditMessage = { null },
+                        telegramManager = { telegramManager },
+                        setPendingTargetChatId = {},
+                        setPendingOpenMissedCalls = {},
+                    ),
+                views =
+                    ActivityCreateViews(
+                        setMainContainer = {},
+                        setSoftkeyManager = {},
+                        setupActiveCallOverlay = {},
+                        setTelegramManager = {},
+                        setVoiceRecorder = {},
+                        setVoicePlayer = {},
+                        setLocationHelper = {},
+                    ),
+                actions =
+                    ActivityCreateActions(
+                        cancelVoiceRecordingUI = { canceledCount++ },
+                        clearReplyOrEditMode = {},
+                        showChatListScreen = { showChatListCount++ },
+                        openConversation = {},
+                        showLoginScreen = {},
+                        showSettingsScreen = {},
+                        observeTelegramState = {},
+                        handleInitialNotificationTargets = { false },
+                    ),
+                dialogs =
+                    ActivityCreateDialogs(
+                        selfUpdateReportFlow = { mock(SelfUpdateReportFlow::class.java) },
+                        inlineBotDrawerController = { inlineDrawer },
+                        starsTopUpRecovery = { starsTopUp },
+                        forumTopicDialogs = { mock(ForumTopicDialogs::class.java) },
+                        inCallScreen = { mock(InCallScreen::class.java) },
+                        shareDeepLinkDialogs = { mock(ShareDeepLinkDialogs::class.java) },
+                    ),
+                constants = ActivityCreateConstants(1, 2, "reopen"),
+            )
+
+        val registerBack = ActivityCreateFlow::class.java.getDeclaredMethod("registerBackCallback")
+        registerBack.isAccessible = true
+        registerBack.invoke(createFlow)
+
+        for (activeMode in listOf(AudioCaptureMode.DICTATION_RECORDING, AudioCaptureMode.VOICE_RECORDING, AudioCaptureMode.VOICE_REVIEW)) {
+            mode = activeMode
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        assertEquals(3, canceledCount)
+        assertEquals(0, showChatListCount)
+
+        mode = AudioCaptureMode.NONE
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertEquals(3, canceledCount)
+        assertEquals(1, showChatListCount)
+    }
+
+    @Test
+    fun conversationFocusFlow_guardsAllFiveFocusListenersDuringAudioCapture() {
+        var mode = AudioCaptureMode.VOICE_REVIEW
+        val pinnedBanner = LinearLayout(activity)
+        val btnJump = Button(activity)
+        val replyBar = LinearLayout(activity)
+        val btnCancelReply = Button(activity)
+        val btnSend = Button(activity)
+
+        val focusFlow =
+            ConversationFocusFlow(
+                views =
+                    ConversationFocusViews(
+                        layoutPinnedBanner = { pinnedBanner },
+                        btnJumpToBottom = { btnJump },
+                        layoutReplyEditBar = { replyBar },
+                        btnCancelReplyEdit = { btnCancelReply },
+                        btnSendMessage = { btnSend },
+                        etComposeInput = { null },
+                        rvMessages = { null },
+                        messageAdapter = { null },
+                    ),
+                state =
+                    ConversationFocusState(
+                        audioCaptureMode = { mode },
+                        isTabView = { false },
+                        isViewInsideDrawer = { false },
+                        drawerFocusFromAbove = { false },
+                        drawerFocusFromCompose = { false },
+                        currentFocus = { null },
+                        clearFocusedMessageId = {},
+                    ),
+                actions =
+                    ConversationFocusActions(
+                        softkeyManager = { softkeyManager },
+                        conversationRightSoftkeyLabel = { "Back" },
+                        handleConversationRightSoftkey = {},
+                        showAttachMenu = {},
+                        focusMessageAt = { _, _ -> },
+                        focusActiveCallOverlayIfVisible = { false },
+                    ),
+            )
+
+        focusFlow.bindConversationControlFocusListeners(directChat)
+        val controls = listOf<View>(pinnedBanner, btnJump, replyBar, btnCancelReply, btnSend)
+
+        for (activeMode in listOf(AudioCaptureMode.VOICE_RECORDING, AudioCaptureMode.VOICE_REVIEW, AudioCaptureMode.DICTATION_RECORDING)) {
+            mode = activeMode
+            softkeyManager.update(left = "Discard", center = "Play", right = "Send")
+            for (control in controls) {
+                control.onFocusChangeListener?.onFocusChange(control, true)
+                assertEquals("Send", tvRight.text.toString())
+            }
+        }
+
+        mode = AudioCaptureMode.NONE
+        pinnedBanner.onFocusChangeListener?.onFocusChange(pinnedBanner, true)
+        assertEquals("Jump", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+    }
+
+    @Test
+    fun conversationKeypadSoftkeyFlow_guardsComposeAndInlineSoftkeysDuringCapture() {
+        var mode = AudioCaptureMode.VOICE_REVIEW
+        val composeInput = EditText(activity)
+        val keypadFlow =
+            ConversationKeypadSoftkeyFlow(
+                activity = activity,
+                state =
+                    ConversationKeypadState(
+                        audioCaptureMode = { mode },
+                        etComposeInput = { composeInput },
+                        composeInputEngine = { null },
+                        inlineDrawerVisible = { false },
+                        replyOrEditActive = { false },
+                    ),
+                actions =
+                    ConversationKeypadActions(
+                        seekFocusedVoiceMessage = { false },
+                        softkeyManager = { softkeyManager },
+                        showAttachMenu = {},
+                        dispatchOutbound = {},
+                        jumpToQuotedMessage = { false },
+                        handleTranscribeVoiceMessage = {},
+                        showReactionPickerDialog = {},
+                        showMessageOptionsMenu = {},
+                    ),
+            )
+        val msg =
+            MessageModel(
+                id = 5L,
+                chatId = directChat.id,
+                senderName = "Alice",
+                text = "hi",
+                time = "12:00",
+                isOutbound = false,
+            )
+
+        for (activeMode in listOf(AudioCaptureMode.VOICE_RECORDING, AudioCaptureMode.VOICE_REVIEW, AudioCaptureMode.DICTATION_RECORDING)) {
+            mode = activeMode
+            softkeyManager.update(left = "Discard", center = "Play", right = "Send")
+            keypadFlow.updateComposeSoftkeys(directChat)
+            keypadFlow.updateSoftkeysForInlineControl(msg, R.id.tv_reactions)
+            assertEquals("Send", tvRight.text.toString())
+            assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        }
+
+        mode = AudioCaptureMode.NONE
+        keypadFlow.updateComposeSoftkeys(directChat)
+        assertEquals("Attach", tvLeft.text.toString())
+        assertEquals("Send", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+
+        keypadFlow.updateSoftkeysForInlineControl(msg, R.id.tv_reactions)
+        assertEquals("Options", tvLeft.text.toString())
+        assertEquals("React", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+    }
+
+    @Test
+    fun overlaySoftkeySync_restoresDictationAndVoiceReviewSoftkeysByMode() {
+        var mode = AudioCaptureMode.DICTATION_RECORDING
+        val tempFile = File.createTempFile("preview", ".m4a")
+        tempFile.deleteOnExit()
+        val pending = VoiceRecording(file = tempFile, durationSeconds = 3)
+        val voicePlayer = mock(VoicePlayer::class.java)
+        `when`(voicePlayer.isPlayingPath(tempFile.absolutePath)).thenReturn(false)
+
+        var dictationSyncCount = 0
+        var voiceReviewSyncCount = 0
+        var composeSyncCount = 0
+
+        val sync =
+            OverlaySoftkeySync(
+                activity = activity,
+                telegramManager = { mock(TelegramManager::class.java) },
+                siblings =
+                    OverlaySoftkeySiblings(
+                        softkeyManager = { softkeyManager },
+                        inCallScreen = { mock(InCallScreen::class.java) },
+                    ),
+                voicePlayer = { voicePlayer },
+                state =
+                    OverlaySoftkeyState(
+                        currentScreen = { Screen.CONVERSATION },
+                        activeDialogCount = { 0 },
+                        activeChat = { directChat },
+                        settingsSoftkeyUpdater = { null },
+                        profileSoftkeyUpdater = { null },
+                        focusedMessageId = { null },
+                        setFocusedMessageId = {},
+                        pendingVoiceRecording = { if (mode == AudioCaptureMode.VOICE_REVIEW) pending else null },
+                        audioCaptureMode = { mode },
+                    ),
+                views =
+                    OverlaySoftkeyViews(
+                        rvChats = { null },
+                        chatListAdapter = { null },
+                        messageAdapter = { null },
+                        etComposeInput = { null },
+                        layoutPinnedBanner = { null },
+                        mainContainer = { FrameLayout(activity) },
+                        profileFocusControls = { emptyList() },
+                        settingsFocusControls = { emptyList() },
+                    ),
+                host =
+                    object : OverlaySoftkeyHost {
+                        override fun showChatListOptionsMenu() = Unit
+
+                        override fun openConversation(chat: ChatModel) = Unit
+
+                        override fun updateVoiceReviewSoftkeys(
+                            chat: ChatModel,
+                            isPlaying: Boolean,
+                        ) {
+                            voiceReviewSyncCount++
+                            softkeyManager.update(left = "Discard", center = if (isPlaying) "Pause" else "Play", right = "Send")
+                        }
+
+                        override fun updateDictationSoftkeys(chat: ChatModel) {
+                            dictationSyncCount++
+                            softkeyManager.update(left = "Cancel", center = "Stop & Transcribe", right = "Discard")
+                        }
+
+                        override fun updateSoftkeysForFocusedMessage(
+                            chat: ChatModel,
+                            msg: MessageModel,
+                        ) = Unit
+
+                        override fun isConversationControlFocused(): Boolean = false
+
+                        override fun updateComposeSoftkeys(chat: ChatModel) {
+                            composeSyncCount++
+                        }
+                    },
+                focusHost =
+                    object : OverlayFocusHost {
+                        override fun focusSelectedTabView() = Unit
+
+                        override fun isTabViewFocused(): Boolean = false
+
+                        override fun focusChatAt(position: Int) = Unit
+
+                        override fun isViewVisible(view: View?): Boolean = false
+
+                        override fun focusMessageAt(
+                            position: Int,
+                            fromDirection: Int,
+                        ) = Unit
+
+                        override fun focusConversationZoneBelowMessages(): Boolean = false
+
+                        override fun rebuildProfileFocusChain(allViews: List<View>) = Unit
+                    },
+            )
+
+        sync.syncConversationSoftkeys(directChat)
+        assertEquals(1, dictationSyncCount)
+        assertEquals("Cancel", tvLeft.text.toString())
+        assertEquals("Stop & Transcribe", tvCenter.text.toString())
+        assertEquals("Discard", tvRight.text.toString())
+
+        mode = AudioCaptureMode.VOICE_REVIEW
+        sync.syncConversationSoftkeys(directChat)
+        assertEquals(1, voiceReviewSyncCount)
+        assertEquals("Discard", tvLeft.text.toString())
+        assertEquals("Play", tvCenter.text.toString())
+        assertEquals("Send", tvRight.text.toString())
+
+        mode = AudioCaptureMode.VOICE_RECORDING
+        sync.syncConversationSoftkeys(directChat)
+        assertEquals(0, composeSyncCount)
+
+        mode = AudioCaptureMode.NONE
+        sync.syncConversationSoftkeys(directChat)
+        assertEquals(1, composeSyncCount)
+    }
+
+    @Test
+    fun conversationLayout_recordingBarIsFocusableWithoutTouchModeFocus() {
+        val root = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, null)
+        val recordingBar = root.findViewById<View>(R.id.layout_voice_recording)
+        assertTrue(recordingBar.isFocusable)
+        assertFalse(recordingBar.isFocusableInTouchMode)
+    }
+
+    @Suppress("LongParameterList")
+    private fun buildKeyDispatchFlow(
+        activeChat: () -> ChatModel?,
+        audioCaptureMode: () -> AudioCaptureMode,
+        telegramManager: TelegramManager,
+        focusNavigationFlow: FocusNavigationFlow,
+        conversationDpadFlow: ConversationDpadFlow,
+        conversationKeypadSoftkeyFlow: ConversationKeypadSoftkeyFlow,
+        conversationFocusFlow: ConversationFocusFlow,
+        onStopRecording: () -> Unit = {},
+        onSendPending: () -> Unit = {},
+        onTogglePlayback: () -> Unit = {},
+        onInitiateCall: () -> Unit = {},
+        onStartVoiceRecording: () -> Unit = {},
+        onSuperDispatch: () -> Boolean = { false },
+    ): KeyDispatchFlow =
+        KeyDispatchFlow(
+            views =
+                KeyDispatchViews(
+                    currentFocus = { null },
+                    decorFindFocus = { null },
+                    etLoginInput = { null },
+                    etRegisterFirstName = { null },
+                    etRegisterLastName = { null },
+                    rvChats = { null },
+                    viewById = { null },
+                ),
+            state =
+                KeyDispatchState(
+                    currentScreen = { Screen.CONVERSATION },
+                    activeChat = activeChat,
+                    chatListAdapter = { null },
+                    settingsInputEngines = { emptyMap() },
+                    loginInputEngine = { null },
+                    registerFirstNameEngine = { null },
+                    registerLastNameEngine = { null },
+                    audioCaptureMode = audioCaptureMode,
+                    softkeyManager = { softkeyManager },
+                ),
+            flows =
+                KeyDispatchFlows(
+                    telegramManager = { telegramManager },
+                    inCallScreen = { mock(InCallScreen::class.java) },
+                    focusNavigationFlow = { focusNavigationFlow },
+                    conversationDpadFlow = { conversationDpadFlow },
+                    conversationKeypadSoftkeyFlow = { conversationKeypadSoftkeyFlow },
+                    conversationFocusFlow = { conversationFocusFlow },
+                    overlaySoftkeySync = { mock(OverlaySoftkeySync::class.java) },
+                    chatListTabFilter = { mock(ChatListTabFilter::class.java) },
+                ),
+            actions =
+                KeyDispatchActions(
+                    handlePasscodeLockKeyDown = { _, _ -> false },
+                    stopRecordingFlow = { onStopRecording() },
+                    sendPendingVoiceRecording = { onSendPending() },
+                    togglePendingVoicePlayback = { onTogglePlayback() },
+                    initiateCallFlow = { onInitiateCall() },
+                    startVoiceRecordingFlow = { onStartVoiceRecording() },
+                    showSettingsScreen = {},
+                    openConversation = {},
+                    superDispatch = { onSuperDispatch() },
+                ),
+            callsScreen = { mock(CallsScreen::class.java) },
+            showCallsScreen = {},
+        )
+}

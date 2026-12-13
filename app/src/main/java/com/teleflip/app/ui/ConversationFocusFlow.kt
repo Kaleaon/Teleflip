@@ -32,7 +32,7 @@ class ConversationFocusViews(
 )
 
 class ConversationFocusState(
-    val isVoiceRecording: () -> Boolean,
+    val audioCaptureMode: () -> AudioCaptureMode,
     val isTabView: (View) -> Boolean,
     val isViewInsideDrawer: (View?) -> Boolean,
     val drawerFocusFromAbove: () -> Boolean,
@@ -87,7 +87,7 @@ class ConversationFocusFlow(
 
     fun bindConversationControlFocusListeners(chat: ChatModel) {
         views.layoutPinnedBanner()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !state.isVoiceRecording()) {
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
                 actions.softkeyManager().update(
                     left = "",
@@ -102,7 +102,7 @@ class ConversationFocusFlow(
             }
         }
         views.btnJumpToBottom()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !state.isVoiceRecording()) {
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
                 actions.softkeyManager().update(
                     left = "",
@@ -117,7 +117,7 @@ class ConversationFocusFlow(
             }
         }
         views.layoutReplyEditBar()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !state.isVoiceRecording()) {
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
                 actions.softkeyManager().update(
                     left = "",
@@ -132,7 +132,7 @@ class ConversationFocusFlow(
             }
         }
         views.btnCancelReplyEdit()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !state.isVoiceRecording()) {
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
                 actions.softkeyManager().update(
                     left = "",
@@ -147,7 +147,7 @@ class ConversationFocusFlow(
             }
         }
         views.btnSendMessage()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !state.isVoiceRecording()) {
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
                 actions.softkeyManager().update(
                     left = "Attach",

@@ -6,8 +6,6 @@ import android.widget.EditText
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
-import com.teleflip.app.media.VoiceRecorder
-import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -43,13 +41,12 @@ class KeyDispatchState(
     val loginInputEngine: () -> KeypadInputEngine?,
     val registerFirstNameEngine: () -> KeypadInputEngine?,
     val registerLastNameEngine: () -> KeypadInputEngine?,
-    val pendingVoiceRecording: () -> VoiceRecording?,
+    val audioCaptureMode: () -> AudioCaptureMode,
     val softkeyManager: () -> SoftkeyManager,
 )
 
 class KeyDispatchFlows(
     val telegramManager: () -> TelegramManager,
-    val voiceRecorder: () -> VoiceRecorder,
     val inCallScreen: () -> InCallScreen,
     val focusNavigationFlow: () -> FocusNavigationFlow,
     val conversationDpadFlow: () -> ConversationDpadFlow,
@@ -136,14 +133,18 @@ class KeyDispatchFlow(
                 }
             } else if (state.currentScreen() == Screen.CONVERSATION) {
                 state.activeChat()?.let { chat ->
-                    if (flows.voiceRecorder().isRecording()) {
-                        actions.stopRecordingFlow(chat)
-                    } else if (state.pendingVoiceRecording() != null) {
-                        actions.sendPendingVoiceRecording(chat)
-                    } else if (chat.chatType == ChatType.DIRECT) {
-                        actions.initiateCallFlow(chat)
-                    } else {
-                        actions.startVoiceRecordingFlow(chat)
+                    when (state.audioCaptureMode()) {
+                        AudioCaptureMode.VOICE_RECORDING,
+                        AudioCaptureMode.DICTATION_RECORDING,
+                        -> actions.stopRecordingFlow(chat)
+                        AudioCaptureMode.VOICE_REVIEW -> actions.sendPendingVoiceRecording(chat)
+                        AudioCaptureMode.NONE -> {
+                            if (chat.chatType == ChatType.DIRECT) {
+                                actions.initiateCallFlow(chat)
+                            } else {
+                                actions.startVoiceRecordingFlow(chat)
+                            }
+                        }
                     }
                 }
                 return true
@@ -174,13 +175,18 @@ class KeyDispatchFlow(
             // first DOWN of a press acts; repeats are swallowed. Same guard
             // the Call key already has at the top of this function.
             if (event.repeatCount > 0) return true
-            if (flows.voiceRecorder().isRecording()) {
-                state.activeChat()?.let { actions.stopRecordingFlow(it) }
-                return true
-            }
-            if (state.pendingVoiceRecording() != null) {
-                state.activeChat()?.let { actions.togglePendingVoicePlayback(it) }
-                return true
+            when (state.audioCaptureMode()) {
+                AudioCaptureMode.VOICE_RECORDING,
+                AudioCaptureMode.DICTATION_RECORDING,
+                -> {
+                    state.activeChat()?.let { actions.stopRecordingFlow(it) }
+                    return true
+                }
+                AudioCaptureMode.VOICE_REVIEW -> {
+                    state.activeChat()?.let { actions.togglePendingVoicePlayback(it) }
+                    return true
+                }
+                AudioCaptureMode.NONE -> Unit
             }
             val focused = views.currentFocus() ?: views.decorFindFocus()
             if (focused != null && flows.conversationFocusFlow().isCenterClickableView(focused)) {
@@ -200,12 +206,15 @@ class KeyDispatchFlow(
             return true
         }
 
-        // In Conversation: D-Pad navigation across banners, message list, and compose controls
-        if (state.currentScreen() == Screen.CONVERSATION &&
-            event.action == KeyEvent.ACTION_DOWN &&
-            flows.conversationDpadFlow().handleConversationDpadKey(keyCode)
-        ) {
-            return true
+        // In Conversation: Block D-pad navigation while audio capture/review is active,
+        // otherwise route D-pad across banners, message list, and compose controls.
+        if (state.currentScreen() == Screen.CONVERSATION) {
+            if (state.audioCaptureMode() != AudioCaptureMode.NONE && isDpadDirectionKey(keyCode)) {
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && flows.conversationDpadFlow().handleConversationDpadKey(keyCode)) {
+                return true
+            }
         }
 
         // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
@@ -350,4 +359,14 @@ class KeyDispatchFlow(
 
         return actions.superDispatch(event)
     }
+
+    private fun isDpadDirectionKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> true
+            else -> false
+        }
 }

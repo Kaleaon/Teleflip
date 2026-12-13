@@ -29,7 +29,7 @@ class OverlaySoftkeyState(
     val focusedMessageId: () -> Long?,
     val setFocusedMessageId: (Long?) -> Unit,
     val pendingVoiceRecording: () -> VoiceRecording?,
-    val isVoiceRecording: () -> Boolean,
+    val audioCaptureMode: () -> AudioCaptureMode,
 )
 
 /** Live view getters for [OverlaySoftkeySync]; the views are
@@ -65,6 +65,8 @@ interface OverlaySoftkeyHost {
         chat: ChatModel,
         isPlaying: Boolean,
     )
+
+    fun updateDictationSoftkeys(chat: ChatModel)
 
     fun updateSoftkeysForFocusedMessage(
         chat: ChatModel,
@@ -209,11 +211,20 @@ class OverlaySoftkeySync(
     }
 
     fun syncConversationSoftkeys(chat: ChatModel) {
-        if (state.isVoiceRecording()) return
-        val pending = state.pendingVoiceRecording()
-        if (pending != null) {
-            host.updateVoiceReviewSoftkeys(chat, voicePlayer().isPlayingPath(pending.file.absolutePath))
-            return
+        when (state.audioCaptureMode()) {
+            AudioCaptureMode.VOICE_RECORDING -> return
+            AudioCaptureMode.DICTATION_RECORDING -> {
+                host.updateDictationSoftkeys(chat)
+                return
+            }
+            AudioCaptureMode.VOICE_REVIEW -> {
+                val pending = state.pendingVoiceRecording()
+                if (pending != null) {
+                    host.updateVoiceReviewSoftkeys(chat, voicePlayer().isPlayingPath(pending.file.absolutePath))
+                }
+                return
+            }
+            AudioCaptureMode.NONE -> Unit
         }
         val focusedMsg =
             state.focusedMessageId()?.let { id ->

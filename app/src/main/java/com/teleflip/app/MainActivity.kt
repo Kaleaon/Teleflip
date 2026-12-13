@@ -52,6 +52,7 @@ import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
+import com.teleflip.app.ui.AudioCaptureMode
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.CallsScreenHost
@@ -286,6 +287,14 @@ class MainActivity : AppCompatActivity() {
         set(value) {
             voiceRecordingFlow.pendingRecording = value
         }
+
+    internal fun currentAudioCaptureMode(): AudioCaptureMode =
+        AudioCaptureMode.resolve(
+            isDictating = dictationFlow.isDictating(),
+            isVoiceRecording = ::voiceRecorder.isInitialized && voiceRecorder.isRecording(),
+            hasPendingVoiceRecording = pendingVoiceRecording != null,
+        )
+
     private lateinit var locationHelper: LocationHelper
     private val starsTopUpRecovery by lazy {
         StarsTopUpRecoveryCoordinator(
@@ -464,7 +473,7 @@ class MainActivity : AppCompatActivity() {
                     focusedMessageId = { focusedMessageId },
                     setFocusedMessageId = { focusedMessageId = it },
                     pendingVoiceRecording = { pendingVoiceRecording },
-                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                 ),
             views =
                 OverlaySoftkeyViews(
@@ -492,6 +501,10 @@ class MainActivity : AppCompatActivity() {
                         isPlaying: Boolean,
                     ) {
                         voiceRecordingFlow.updateVoiceReviewSoftkeys(chat, isPlaying = isPlaying)
+                    }
+
+                    override fun updateDictationSoftkeys(chat: ChatModel) {
+                        dictationFlow.updateDictationSoftkeys(chat)
                     }
 
                     override fun updateSoftkeysForFocusedMessage(
@@ -620,9 +633,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             state =
                 ConversationKeypadState(
-                    isVoiceRecording = { voiceRecorder.isRecording() },
-                    hasPendingVoiceRecording = { pendingVoiceRecording != null },
-                    isDictating = { dictationFlow.isDictating() },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                     etComposeInput = { etComposeInput },
                     composeInputEngine = { composeInputEngine },
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
@@ -660,7 +671,7 @@ class MainActivity : AppCompatActivity() {
                 ),
             state =
                 ConversationFocusState(
-                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                     isTabView = { view -> chatListTabFilter.isTabView(view) },
                     isViewInsideDrawer = { view -> inlineBotDrawerController.isViewInsideDrawer(view) },
                     drawerFocusFromAbove = { inlineBotDrawerController.focusFromAbove() },
@@ -750,13 +761,12 @@ class MainActivity : AppCompatActivity() {
                     loginInputEngine = { loginInputEngine },
                     registerFirstNameEngine = { registerFirstNameEngine },
                     registerLastNameEngine = { registerLastNameEngine },
-                    pendingVoiceRecording = { pendingVoiceRecording },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                     softkeyManager = { softkeyManager },
                 ),
             flows =
                 KeyDispatchFlows(
                     telegramManager = { telegramManager },
-                    voiceRecorder = { voiceRecorder },
                     inCallScreen = { inCallScreen },
                     focusNavigationFlow = { focusNavigationFlow },
                     conversationDpadFlow = { conversationDpadFlow },
@@ -1095,10 +1105,9 @@ class MainActivity : AppCompatActivity() {
                 ActivityCreateState(
                     currentScreen = { currentScreen },
                     activeChat = { activeChat },
-                    pendingVoiceRecording = { pendingVoiceRecording },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                     activeReplyMessage = { activeReplyMessage },
                     activeEditMessage = { activeEditMessage },
-                    voiceRecorder = { voiceRecorder },
                     telegramManager = { telegramManager },
                     setPendingTargetChatId = { pendingTargetChatId = it },
                     setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
@@ -1166,8 +1175,7 @@ class MainActivity : AppCompatActivity() {
                     setActiveEditMessage = { activeEditMessage = it },
                     draftSyncJob = { draftSyncJob },
                     setDraftSyncJob = { draftSyncJob = it },
-                    pendingVoiceRecording = { pendingVoiceRecording },
-                    voiceRecorder = { voiceRecorder },
+                    audioCaptureMode = { currentAudioCaptureMode() },
                     setComposeInputEngine = { composeInputEngine = it },
                 ),
             viewsA =
@@ -2596,6 +2604,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
                 },
+            audioCaptureMode = { currentAudioCaptureMode() },
         )
     }
 
