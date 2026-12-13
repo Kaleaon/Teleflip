@@ -187,6 +187,10 @@ import com.teleflip.app.ui.PasscodeUnlockPendingState
 import com.teleflip.app.ui.PasscodeUnlockState
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
+import com.teleflip.app.ui.PermissionResultActions
+import com.teleflip.app.ui.PermissionResultCodes
+import com.teleflip.app.ui.PermissionResultFlow
+import com.teleflip.app.ui.PermissionResultState
 import com.teleflip.app.ui.PickerResultHandlers
 import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
@@ -882,6 +886,40 @@ class MainActivity : AppCompatActivity() {
             actions =
                 SmallDialogsActions(
                     commitActiveInputEngines = { commitActiveInputEngines() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 59: permission-result handling, extracted into
+    // ui/PermissionResultFlow (providers force nothing early; the
+    // override keeps the super call and delegates).
+    private val permissionResultFlow by lazy {
+        PermissionResultFlow(
+            activity = this,
+            codes =
+                PermissionResultCodes(
+                    callAudio = REQ_CALL_AUDIO_PERM,
+                    videoNote = REQ_VIDEO_NOTE_PERM,
+                    audio = REQ_AUDIO_PERM,
+                    location = REQ_LOC_PERM,
+                    phone = REQ_PHONE_PERM,
+                    storage = REQ_STORAGE_PERM,
+                    notification = REQ_NOTIFICATION_PERM,
+                ),
+            state =
+                PermissionResultState(
+                    telegramManager = { telegramManager },
+                    activeChat = { activeChat },
+                    currentScreen = { currentScreen },
+                ),
+            actions =
+                PermissionResultActions(
+                    takePendingCallPermission = { inCallScreen.takePendingCallPermission() },
+                    showToast = { msg, isError -> showToast(msg, isError) },
+                    startVoiceRecording = { chat -> startVoiceRecordingFlow(chat) },
+                    startVideoNote = { chat -> startVideoNoteFlow(chat) },
+                    sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
+                    showLoginScreen = { authState -> showLoginScreen(authState) },
                 ),
         )
     }
@@ -5914,47 +5952,6 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CALL_AUDIO_PERM) {
-            val action = inCallScreen.takePendingCallPermission()
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                action?.invoke()
-            } else {
-                showToast("Microphone permission is required for calls", isError = true)
-            }
-        }
-        if (requestCode == REQ_AUDIO_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            activeChat?.let { startVoiceRecordingFlow(it) }
-        }
-        if (requestCode == REQ_VIDEO_NOTE_PERM) {
-            if (VideoNoteRecorder.hasPermissions(this)) {
-                activeChat?.let { startVideoNoteFlow(it) }
-            } else {
-                showToast("Camera and microphone permission are needed for video notes", isError = true)
-            }
-        }
-        if (requestCode == REQ_LOC_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            activeChat?.let { locationFlow.sendLocationFlow(it) }
-        }
-        if (requestCode == REQ_STORAGE_PERM) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                showToast("Downloads will save to the public Downloads folder")
-            } else {
-                showToast("Storage permission denied — downloads stay in the app folder", isError = true)
-            }
-        }
-        if (requestCode == REQ_NOTIFICATION_PERM && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-            showToast("Notifications are off — allow them in Settings to get message alerts", isError = true)
-        }
-        if (requestCode == REQ_PHONE_PERM && grantResults.isNotEmpty()) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-                telegramManager.authState.value is AuthState.Ready &&
-                telegramManager.syncContactsEnabled
-            ) {
-                telegramManager.syncContacts(force = true)
-            }
-            if (currentScreen == Screen.LOGIN) {
-                showLoginScreen(telegramManager.authState.value)
-            }
-        }
+        permissionResultFlow.onRequestPermissionsResult(requestCode, grantResults)
     }
 }

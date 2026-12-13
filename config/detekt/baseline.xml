@@ -41,7 +41,6 @@
     <ID>CyclomaticComplexMethod:LocationHelper.kt$LocationHelper$@SuppressLint("MissingPermission") fun fetchCurrentLocation( onSuccess: (LocationInfo) -&gt; Unit, onError: (String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
     <ID>CyclomaticComplexMethod:KeyDispatchFlow.kt$KeyDispatchFlow$fun dispatchKeyEvent(event: KeyEvent): Boolean</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onRequestPermissionsResult( requestCode: Int, permissions: Array&lt;out String&gt;, grantResults: IntArray, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onWindowFocusChanged(hasFocus: Boolean)</ID>
     <ID>CyclomaticComplexMethod:FocusNavigationFlow.kt$FocusNavigationFlow$fun focusMessageAt( position: Int, fromDirection: Int = 0, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
