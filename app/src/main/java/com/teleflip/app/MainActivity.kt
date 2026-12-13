@@ -180,6 +180,10 @@ import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
+import com.teleflip.app.ui.PasscodeUnlockActions
+import com.teleflip.app.ui.PasscodeUnlockFlow
+import com.teleflip.app.ui.PasscodeUnlockPendingState
+import com.teleflip.app.ui.PasscodeUnlockState
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PickerResultHandlers
@@ -205,7 +209,6 @@ import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
 import com.teleflip.app.ui.SoftkeyManager
-import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
@@ -785,6 +788,50 @@ class MainActivity : AppCompatActivity() {
                         filterChatsForCurrentTab(allChats)
                     },
                 ),
+        )
+    }
+
+    // CODE-01 slice 56: passcode-unlock continuations, extracted
+    // into ui/PasscodeUnlockFlow (providers force nothing early;
+    // stubs delegate).
+    private val passcodeUnlockFlow by lazy {
+        PasscodeUnlockFlow(
+            activity = this,
+            state =
+                PasscodeUnlockState(
+                    currentScreen = { currentScreen },
+                    telegramManager = { telegramManager },
+                    passcodeLockDialogs = { passcodeLockDialogs },
+                    pending =
+                        PasscodeUnlockPendingState(
+                            pendingProxyItem = { pendingProxyItem },
+                            setPendingProxyItem = { pendingProxyItem = it },
+                            pendingTargetChatId = { pendingTargetChatId },
+                            setPendingTargetChatId = { pendingTargetChatId = it },
+                            pendingNavigationAction = { pendingNavigationAction },
+                            setPendingNavigationAction = { pendingNavigationAction = it },
+                        ),
+                    passcodeEntryLength = { passcodeEntry.length },
+                ),
+            actions =
+                PasscodeUnlockActions(
+                    updateLoginConnectionState = { status ->
+                        updateLoginConnectionState(status)
+                    },
+                    maybeOpenPendingShare = { shareDeepLinkDialogs.maybeOpenPendingShare() },
+                    maybeOpenPendingTelegramLink = {
+                        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
+                    },
+                    openConversation = { chat -> openConversation(chat) },
+                    showChatListScreen = { showChatListScreen() },
+                    showLoginScreen = { state -> showLoginScreen(state) },
+                    performLogout = { performLogout() },
+                    attemptPasscodeUnlock = { attemptPasscodeUnlock() },
+                    softkeyHandleKeyEvent = { keyCode, event ->
+                        softkeyManager.handleKeyEvent(keyCode, event)
+                    },
+                ),
+            passcodePinLength = PASSCODE_PIN_LENGTH,
         )
     }
 
@@ -4109,112 +4156,18 @@ class MainActivity : AppCompatActivity() {
         passcodeLockDialogs.attemptPasscodeUnlock()
     }
 
-    // Post-unlock continuation, verbatim from the old
-    // attemptPasscodeUnlock: a pending proxy prompt, share, Telegram
-    // link or navigation action runs first; otherwise the chat list
-    // or the login screen.
-    private fun handlePasscodeUnlocked() {
-        if (pendingProxyItem != null) {
-            val proxyItem = pendingProxyItem
-            pendingProxyItem = null
-            ProxySettingsDialog(
-                context = this,
-                telegramManager = telegramManager,
-                initialProxyItem = proxyItem,
-                onProxyChanged = {
-                    if (currentScreen == Screen.LOGIN) {
-                        updateLoginConnectionState(telegramManager.connectionState.value)
-                    }
-                },
-            ).show()
-        }
-        shareDeepLinkDialogs.maybeOpenPendingShare()
-        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
-        if (pendingTargetChatId != 0L) {
-            val targetId = pendingTargetChatId
-            pendingTargetChatId = 0L
-            pendingNavigationAction = null
-            val targetChat =
-                telegramManager.chats.value.find { it.id == targetId }
-                    ?: ChatModel(
-                        id = targetId,
-                        title = "Chat #$targetId",
-                        lastMessage = "",
-                        time = "",
-                        unreadCount = 0,
-                        chatType = ChatType.DIRECT,
-                        avatarLetters = "TG",
-                    )
-            openConversation(targetChat)
-        } else {
-            val pending = pendingNavigationAction
-            pendingNavigationAction = null
-            if (pending != null) {
-                pending.invoke()
-            } else {
-                showMainOrLogin()
-            }
-        }
-    }
+    // CODE-01 slice 56: passcode-unlock continuations live in
+    // ui/PasscodeUnlockFlow; stubs delegate.
+    private fun handlePasscodeUnlocked(): Unit = passcodeUnlockFlow.handlePasscodeUnlocked()
 
-    // Shared by the biometric unlock success path (via the host) and
-    // the post-unlock continuation above: the chat list when signed
-    // in, otherwise the login screen for the current auth state.
-    private fun showMainOrLogin() {
-        if (telegramManager.authState.value is AuthState.Ready) {
-            showChatListScreen()
-        } else {
-            showLoginScreen(telegramManager.authState.value)
-        }
-    }
+    private fun showMainOrLogin(): Unit = passcodeUnlockFlow.showMainOrLogin()
 
-    // "Log Out & Reset" from the forgot-passcode dialog: clear pending
-    // navigation state, clear the passcode, sign out, and show login.
-    private fun handlePasscodeReset() {
-        pendingTargetChatId = 0L
-        pendingNavigationAction = null
-        PasscodeManager.disablePasscode(this)
-        performLogout()
-        showLoginScreen(AuthState.WaitPhoneNumber())
-    }
+    private fun handlePasscodeReset(): Unit = passcodeUnlockFlow.handlePasscodeReset()
 
     private fun handlePasscodeLockKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        return when {
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                passcodeLockDialogs.focusForgotButton()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                true
-            }
-            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                passcodeLockDialogs.onDigitPressed(digit)
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DEL -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                passcodeLockDialogs.onBackspacePressed()
-                true
-            }
-            SoftkeyUtils.isCenterKey(keyCode) -> {
-                if (passcodeLockDialogs.isForgotButtonFocused()) {
-                    passcodeLockDialogs.performForgotClick()
-                } else if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                    attemptPasscodeUnlock()
-                } else {
-                    softkeyManager.handleKeyEvent(keyCode, event)
-                }
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean = passcodeUnlockFlow.handlePasscodeLockKeyDown(keyCode, event)
 
     private fun formatAutoDeleteTimer(sec: Int): String = conversationMenus.formatAutoDeleteTimer(sec)
 
