@@ -71,6 +71,7 @@ class LoginStatusFlow(
             is AuthState.WaitOtherDeviceConfirmation -> authState.errorMessage
             is AuthState.WaitCode -> authState.errorMessage
             is AuthState.WaitPassword -> authState.errorMessage
+            is AuthState.WaitPasswordRecoveryCode -> authState.errorMessage
             is AuthState.WaitRegistration -> authState.errorMessage
             is AuthState.Error -> authState.message
             else -> null
@@ -95,16 +96,20 @@ class LoginStatusFlow(
             val currentAuth = telegramManager.authState.value
             if (currentAuth is AuthState.WaitCode && btnResendCode != null && currentAuth.nextDeliveryMethod != null) {
                 waitCodeFlow.updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
+            } else if (currentAuth is AuthState.WaitPasswordRecoveryCode && btnResendCode != null) {
+                btnResendCode.isEnabled = true
             }
-            val defaultText =
-                when (currentAuth) {
-                    is AuthState.WaitCode -> "Verify Code"
-                    is AuthState.WaitPassword -> "Submit Password"
-                    is AuthState.WaitRegistration -> "Register"
-                    is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
-                    else -> "Send Code"
-                }
-            btnSubmit.text = defaultText
+            btnSubmit.text = defaultSubmitButtonText(currentAuth)
         }
     }
+
+    private fun defaultSubmitButtonText(authState: AuthState): String =
+        when (authState) {
+            is AuthState.WaitCode -> "Verify Code"
+            is AuthState.WaitPassword -> "Submit Password"
+            is AuthState.WaitPasswordRecoveryCode -> "Submit Recovery Code"
+            is AuthState.WaitRegistration -> "Register"
+            is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
+            else -> "Send Code"
+        }
 }

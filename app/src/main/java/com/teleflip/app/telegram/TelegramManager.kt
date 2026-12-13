@@ -1669,6 +1669,8 @@ class TelegramManager(
 
     fun showPhoneNumberLogin() = authFlow.showPhoneNumberLogin()
 
+    fun showPasswordLogin() = authFlow.showPasswordLogin()
+
     fun checkCode(code: String) = authFlow.checkCode(code)
 
     fun resendAuthenticationCode() = authFlow.resendAuthenticationCode()
@@ -4454,6 +4456,7 @@ class TelegramManager(
                 handleFileUpdate(file)
             }
             TdApi.EmailAddressAuthenticationCodeInfo.CONSTRUCTOR -> {
+                clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val info = obj as TdApi.EmailAddressAuthenticationCodeInfo
                 _authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")

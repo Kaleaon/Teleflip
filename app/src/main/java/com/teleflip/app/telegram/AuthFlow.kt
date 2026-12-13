@@ -42,6 +42,7 @@ class AuthFlow(
         }
 
     private var authTimeoutJob: Job? = null
+    private var lastWaitPassword: AuthState.WaitPassword? = null
 
     private fun startAuthTimeoutSafeguard() {
         authTimeoutJob?.cancel()
@@ -57,6 +58,7 @@ class AuthFlow(
                         is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitPasswordRecoveryCode -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         else -> authState.value = AuthState.Error(timeoutMsg)
                     }
@@ -82,6 +84,7 @@ class AuthFlow(
             is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitPasswordRecoveryCode -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = msg)
             else -> authState.value = AuthState.WaitPhoneNumber(errorMessage = msg)
         }
@@ -164,6 +167,26 @@ class AuthFlow(
         authState.value = AuthState.WaitPhoneNumber(initialPhoneNumber = phoneToEdit)
     }
 
+    fun showPasswordLogin() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "showPasswordLogin ignored: authorization query already in flight")
+            return
+        }
+        val currentState = authState.value
+        val cached = lastWaitPassword
+        authState.value =
+            if (cached != null) {
+                cached.copy(errorMessage = null)
+            } else {
+                val pattern = (currentState as? AuthState.WaitPasswordRecoveryCode)?.recoveryEmailPattern.orEmpty()
+                AuthState.WaitPassword(
+                    hasRecoveryEmailAddress = pattern.isNotBlank(),
+                    recoveryEmailAddressPattern = pattern,
+                    errorMessage = null,
+                )
+            }
+    }
+
     fun checkCode(code: String) {
         if (isAuthQueryInProgress) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "checkCode ignored: authorization query already in flight")
@@ -212,11 +235,16 @@ class AuthFlow(
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "requestPasswordRecovery ignored: authorization query already in flight")
             return
         }
+        val currentState = authState.value
+        if (currentState is AuthState.WaitPassword) {
+            lastWaitPassword = currentState
+        }
         if (!isClientActive()) {
             handleClientUnavailable()
             return
         }
         isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
         tdClient()?.send(TdApi.RequestAuthenticationPasswordRecovery(), resultHandler)
     }
 
@@ -230,6 +258,7 @@ class AuthFlow(
             return
         }
         isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
         tdClient()?.send(TdApi.RecoverAuthenticationPassword(code, "", ""), resultHandler)
     }
 
@@ -243,6 +272,7 @@ class AuthFlow(
             return
         }
         isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
         tdClient()?.send(TdApi.DeleteAccount("Account reset requested from login view", ""), resultHandler)
     }
 

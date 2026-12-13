@@ -317,15 +317,26 @@ class LoginRenderFlow(
                 stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
                 btnUseSim?.visibility = View.GONE
                 btnForgotPassword?.visibility = View.GONE
-                btnResetAccount?.visibility = View.GONE
+                btnResendCode?.visibility = View.VISIBLE
+                btnResendCode?.text = "Resend Recovery Code"
+                btnResendCode?.isEnabled = true
+                btnResendCode?.setOnClickListener {
+                    stateA.telegramManager().requestPasswordRecovery()
+                }
+                btnResetAccount?.visibility = View.VISIBLE
+                btnResetAccount?.setOnClickListener {
+                    actionsA.showAccountResetConfirmationDialog()
+                }
 
                 stateA.etLoginInput()?.hint = "123456"
                 stateA.etLoginInput()?.setText("")
                 btnSubmit.text = "Submit Recovery Code"
 
                 if (state.errorMessage != null) {
-                    tvStatus.text = "⚠️ Error: ${state.errorMessage}"
+                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
+                    tvStatus.text = errorMessage
                     tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                    tvStatus.announceForAccessibility(errorMessage)
                 } else {
                     tvStatus.text =
                         if (state.recoveryEmailPattern.isNotBlank()) {
@@ -500,16 +511,22 @@ class LoginRenderFlow(
             stateA.softkeyManager().update(
                 left = if (isPasswordScreen || isRegistrationScreen) "Symbols" else "Settings",
                 center = centerLabel,
-                right = if (state is AuthState.WaitCode) "Back" else "Exit",
+                right = if (state is AuthState.WaitCode || state is AuthState.WaitPasswordRecoveryCode) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
                 onCenter = centerAction,
                 onRight = {
-                    if (state is AuthState.WaitCode) {
-                        if (!stateA.telegramManager().isAuthQueryInProgress) {
-                            stateA.telegramManager().showPhoneNumberLogin()
+                    when (state) {
+                        is AuthState.WaitCode -> {
+                            if (!stateA.telegramManager().isAuthQueryInProgress) {
+                                stateA.telegramManager().showPhoneNumberLogin()
+                            }
                         }
-                    } else {
-                        activity.finish()
+                        is AuthState.WaitPasswordRecoveryCode -> {
+                            if (!stateA.telegramManager().isAuthQueryInProgress) {
+                                stateA.telegramManager().showPasswordLogin()
+                            }
+                        }
+                        else -> activity.finish()
                     }
                 },
             )

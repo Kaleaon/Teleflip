@@ -201,12 +201,18 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.LOGIN -> {
-                            if (state.telegramManager().authState.value is AuthState.WaitCode) {
-                                if (!state.telegramManager().isAuthQueryInProgress) {
-                                    state.telegramManager().showPhoneNumberLogin()
+                            when (state.telegramManager().authState.value) {
+                                is AuthState.WaitCode -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPhoneNumberLogin()
+                                    }
                                 }
-                            } else {
-                                activity.finish()
+                                is AuthState.WaitPasswordRecoveryCode -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPasswordLogin()
+                                    }
+                                }
+                                else -> activity.finish()
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()
