@@ -3,6 +3,9 @@ package com.teleflip.app.storage
 import android.content.Context
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -13,6 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class StorageManagerTest {
@@ -116,14 +121,67 @@ class StorageManagerTest {
     }
 
     @Test
-    fun testGetStorageOptionsAlwaysIncludesInternal() {
-        val options = StorageManager.getStorageOptions(context)
-        assertTrue(options.isNotEmpty())
-        val internalOpt = options.find { it.type == StorageLocationType.INTERNAL }
-        assertNotNull(internalOpt)
-        assertTrue(internalOpt!!.isAvailable)
-        assertFalse(internalOpt.isRemovable)
-    }
+    fun testGetStorageOptionsAlwaysIncludesInternal() =
+        runTest {
+            val options = StorageManager.getStorageOptions(context)
+            assertTrue(options.isNotEmpty())
+            val internalOpt = options.find { it.type == StorageLocationType.INTERNAL }
+            assertNotNull(internalOpt)
+            assertTrue(internalOpt!!.isAvailable)
+            assertFalse(internalOpt.isRemovable)
+        }
+
+    @Test
+    fun testGetStorageOptionsRunsOffCallingThreadOnIoDispatcher() =
+        runBlocking {
+            val callingThread = Thread.currentThread().name
+            val scanThread = AtomicReference<String?>()
+            StorageManager.timeProvider = {
+                scanThread.compareAndSet(null, Thread.currentThread().name)
+                System.currentTimeMillis()
+            }
+
+            val options = StorageManager.getStorageOptions(context)
+            assertTrue(options.isNotEmpty())
+            assertNotNull(scanThread.get())
+            assertNotEquals(callingThread, scanThread.get())
+        }
+
+    @Test
+    fun testGetStorageOptionsRespectsCustomDispatcherAndPreservesTtlCache() =
+        runBlocking {
+            var currentTime = 2_000_000L
+            var timeCalls = 0
+            StorageManager.timeProvider = {
+                timeCalls++
+                currentTime
+            }
+            val executor =
+                Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, "test-storage-io")
+                }
+            val dispatcher = executor.asCoroutineDispatcher()
+            try {
+                val first = StorageManager.getStorageOptions(context, dispatcher)
+                val callsAfterFirst = timeCalls
+                assertTrue(first.isNotEmpty())
+
+                // Within 15s TTL: cache hit only checks age once without refreshing
+                currentTime += 5_000L
+                val second = StorageManager.getStorageOptions(context, dispatcher)
+                assertEquals(first.size, second.size)
+                assertEquals(callsAfterFirst + 1, timeCalls)
+
+                // Past 15s TTL: cache expires and refreshes
+                currentTime += StorageManager.DEFAULT_CACHE_TTL_MS
+                val third = StorageManager.getStorageOptions(context, dispatcher)
+                assertEquals(first.size, third.size)
+                assertTrue(timeCalls > callsAfterFirst + 2)
+            } finally {
+                dispatcher.close()
+                executor.shutdownNow()
+            }
+        }
 
     @Test
     fun testDefaultStorageLocationPrefersSdCardWhenAvailable() {

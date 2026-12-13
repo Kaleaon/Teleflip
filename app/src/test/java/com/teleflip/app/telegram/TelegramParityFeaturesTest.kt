@@ -2,18 +2,24 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PollOption
+import com.teleflip.app.ui.MediaMessageActions
+import com.teleflip.app.ui.MenuOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -357,6 +363,211 @@ class TelegramParityFeaturesTest {
         assertTrue(quizMsg?.pollIsQuiz == true)
         assertEquals(2, quizMsg?.pollCorrectOptionIndex)
         assertEquals("Key # switches between Abc, abc, ABC, and 123", quizMsg?.pollExplanation)
+    }
+
+    @Test
+    fun testVotePollWithMultipleOptionIdsAndSingleIndexOverload() {
+        val client = mock(Client::class.java)
+        telegramManager.setTdClientForTesting(client)
+
+        telegramManager.votePoll(chatId = 55L, messageId = 900L, optionIds = intArrayOf(0, 2))
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        Mockito.verify(client).send(captor.capture(), Mockito.any())
+        val multiReq = captor.value as TdApi.SetPollAnswer
+        assertEquals(55L, multiReq.chatId)
+        assertEquals(900L, multiReq.messageId)
+        assertArrayEquals(intArrayOf(0, 2), multiReq.optionIds)
+
+        Mockito.reset(client)
+        telegramManager.votePoll(chatId = 55L, messageId = 900L, optionIndex = 1)
+        Mockito.verify(client).send(captor.capture(), Mockito.any())
+        val singleReq = captor.value as TdApi.SetPollAnswer
+        assertArrayEquals(intArrayOf(1), singleReq.optionIds)
+    }
+
+    @Test
+    fun testRetractPollVoteSendsEmptyOptionIds() {
+        val client = mock(Client::class.java)
+        telegramManager.setTdClientForTesting(client)
+
+        telegramManager.retractPollVote(chatId = 55L, messageId = 901L)
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        Mockito.verify(client).send(captor.capture(), Mockito.any())
+        val req = captor.value as TdApi.SetPollAnswer
+        assertEquals(55L, req.chatId)
+        assertEquals(901L, req.messageId)
+        assertEquals(0, req.optionIds.size)
+    }
+
+    @Test
+    fun testGetPollVotersResolvesSendersAndHandlesErrors() =
+        runBlocking {
+            val client = mock(Client::class.java)
+            Mockito.doAnswer { invocation ->
+                val fn = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                when (fn) {
+                    is TdApi.GetPollVoters -> {
+                        assertEquals(55L, fn.chatId)
+                        assertEquals(902L, fn.messageId)
+                        assertEquals(1, fn.optionId)
+                        handler.onResult(
+                            TdApi.PollVoters(
+                                2,
+                                arrayOf(
+                                    TdApi.PollVoter(TdApi.MessageSenderUser(101L), 1000),
+                                    TdApi.PollVoter(TdApi.MessageSenderChat(202L), 1001),
+                                ),
+                            ),
+                        )
+                    }
+                    is TdApi.GetUser -> {
+                        val user =
+                            TdApi.User().apply {
+                                id = 101L
+                                firstName = "Alice"
+                                lastName = "Smith"
+                            }
+                        handler.onResult(user)
+                    }
+                    is TdApi.GetChat -> {
+                        val chat =
+                            TdApi.Chat().apply {
+                                id = 202L
+                                title = "Team Chat"
+                            }
+                        handler.onResult(chat)
+                    }
+                }
+                null
+            }.`when`(client).send(Mockito.any<TdApi.Function<*>>(), Mockito.any<Client.ResultHandler>())
+            telegramManager.setTdClientForTesting(client)
+
+            val result = telegramManager.getPollVoters(chatId = 55L, messageId = 902L, optionId = 1)
+            assertTrue(result.isSuccess)
+            assertEquals(listOf("Alice Smith", "Team Chat"), result.getOrNull())
+
+            clientWithResponse(TdApi.Error(400, "POLL_RESULTS_HIDDEN"))
+            val errorResult = telegramManager.getPollVoters(chatId = 55L, messageId = 902L, optionId = 1)
+            assertTrue(errorResult.isFailure)
+        }
+
+    @Test
+    fun testShowPollVoteMenuMultiChoiceToggleSubmitAndRetract() {
+        val client = mock(Client::class.java)
+        telegramManager.setTdClientForTesting(client)
+        val dialogs = mutableListOf<Triple<String, List<MenuOption>, Int>>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val actions =
+            MediaMessageActions(
+                activity = mock(AppCompatActivity::class.java),
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> toasts.add(msg to isErr) },
+                commitInputEngines = {},
+                saveMessageToDevice = {},
+                requestVideoNotePermissions = {},
+                showOptionsDialog = { title, opts, page -> dialogs.add(Triple(title, opts, page)) },
+            )
+        val multiPoll =
+            MessageModel(
+                id = 910L,
+                chatId = 55L,
+                senderName = "You",
+                text = "",
+                time = "12:00",
+                isOutbound = true,
+                mediaType = MediaType.POLL,
+                pollQuestion = "Favorite colors?",
+                pollOptions =
+                    listOf(
+                        PollOption("Red", voterCount = 2, votePercentage = 50, isChosen = true),
+                        PollOption("Blue", voterCount = 1, votePercentage = 25, isChosen = false),
+                        PollOption("Green", voterCount = 1, votePercentage = 25, isChosen = false),
+                    ),
+                pollIsAnonymous = false,
+                pollIsClosed = false,
+                pollIsQuiz = false,
+                pollAllowsMultipleAnswers = true,
+            )
+
+        actions.showPollVoteMenu(multiPoll)
+        assertEquals(1, dialogs.size)
+        val firstTitles = dialogs.last().second.map { it.title }
+        assertTrue(firstTitles.any { it.startsWith("☑ Red") })
+        assertTrue(firstTitles.any { it.startsWith("☐ Green") })
+        assertTrue(firstTitles.any { it == "✓ Submit Vote (1 selected)" })
+        assertTrue(firstTitles.any { it == "↩ Retract Vote" })
+        assertTrue(firstTitles.any { it == "👥 View Voters" })
+        assertTrue(firstTitles.any { it == "🛑 Close / Stop Poll" })
+
+        dialogs.last().second.first { it.title.startsWith("☐ Green") }.action()
+        assertEquals(2, dialogs.size)
+        assertTrue(dialogs.last().second.any { it.title.startsWith("☑ Green") })
+        assertTrue(dialogs.last().second.any { it.title == "✓ Submit Vote (2 selected)" })
+
+        dialogs.last().second.first { it.title == "✓ Submit Vote (2 selected)" }.action()
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        Mockito.verify(client).send(captor.capture(), Mockito.any())
+        assertArrayEquals(intArrayOf(0, 2), (captor.value as TdApi.SetPollAnswer).optionIds)
+
+        Mockito.reset(client)
+        dialogs.last().second.first { it.title == "↩ Retract Vote" }.action()
+        Mockito.verify(client).send(captor.capture(), Mockito.any())
+        assertEquals(0, (captor.value as TdApi.SetPollAnswer).optionIds.size)
+    }
+
+    @Test
+    fun testShowPollVoteMenuActionVisibilityForQuizAndClosedPolls() {
+        val dialogs = mutableListOf<Triple<String, List<MenuOption>, Int>>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val actions =
+            MediaMessageActions(
+                activity = mock(AppCompatActivity::class.java),
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> toasts.add(msg to isErr) },
+                commitInputEngines = {},
+                saveMessageToDevice = {},
+                requestVideoNotePermissions = {},
+                showOptionsDialog = { title, opts, page -> dialogs.add(Triple(title, opts, page)) },
+            )
+        val basePoll =
+            MessageModel(
+                id = 911L,
+                chatId = 55L,
+                senderName = "Alice",
+                text = "",
+                time = "12:00",
+                isOutbound = false,
+                mediaType = MediaType.POLL,
+                pollQuestion = "Quiz?",
+                pollOptions =
+                    listOf(
+                        PollOption("A", voterCount = 2, votePercentage = 100, isChosen = true),
+                        PollOption("B", voterCount = 0, votePercentage = 0, isChosen = false),
+                    ),
+            )
+
+        // Open anonymous quiz: no retract, no voters, no multi-select submit
+        actions.showPollVoteMenu(basePoll.copy(pollIsQuiz = true, pollIsAnonymous = true, pollIsClosed = false))
+        val quizTitles = dialogs.last().second.map { it.title }
+        assertTrue(quizTitles.any { it.startsWith("✓ Vote: A") })
+        assertFalse(quizTitles.any { it.contains("Retract") })
+        assertFalse(quizTitles.any { it.contains("Voters") })
+        assertFalse(quizTitles.any { it.contains("Submit") })
+
+        // Closed anonymous poll: toast only, no new dialog
+        val countBeforeClosedAnon = dialogs.size
+        actions.showPollVoteMenu(basePoll.copy(pollIsClosed = true, pollIsAnonymous = true))
+        assertEquals(countBeforeClosedAnon, dialogs.size)
+        assertEquals("This poll is closed", toasts.last().first)
+
+        // Closed public poll: opens voter option list instead of closed toast
+        val toastCountBeforeClosedPublic = toasts.size
+        actions.showPollVoteMenu(basePoll.copy(pollIsClosed = true, pollIsAnonymous = false))
+        assertEquals(toastCountBeforeClosedPublic, toasts.size)
+        assertEquals(countBeforeClosedAnon + 1, dialogs.size)
+        assertEquals("Voters: Quiz?", dialogs.last().first)
+        assertEquals(listOf("👥 A (2 voters)", "👥 B (0 voters)"), dialogs.last().second.map { it.title })
     }
 
     @Test

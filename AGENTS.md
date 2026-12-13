@@ -23,7 +23,7 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ```
 
 3. **Pre-Commit Framework**:
-   - Commit guardrails are defined in `.pre-commit-config.yaml` to run Ktlint, Detekt, and Android Lint checks. Those hooks run the Gradle checks and are the CI / dev-machine route — they do not run on the maintainer VM (see 4).
+   - Commit guardrails are defined in `.pre-commit-config.yaml` to run standard file hygiene hooks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) from `pre-commit-hooks` before running Ktlint, Detekt, and Android Lint checks. The local Gradle hooks are the CI / dev-machine route — they do not run on the maintainer VM (see 4).
    - Install the Python `pre-commit` CLI:
      ```bash
      pip install pre-commit

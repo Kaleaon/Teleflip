@@ -20,7 +20,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
@@ -60,6 +62,64 @@ import com.teleflip.app.update.UpdateDownloader
  * interrupted download resumes from its partial file on the next tap.
  */
 private val BrowserActivity.miniAppSession get() = intent?.getBooleanExtra(BrowserActivity.EXTRA_MINI_APP, false) == true // B11
+
+private fun createAddressBarEngine(
+    context: Context,
+    addressBar: LabeledInputView,
+    onSoftkeysChanged: () -> Unit,
+): KeypadInputEngine {
+    var engine: KeypadInputEngine? = null
+    engine =
+        KeypadInputEngine(
+            addressBar.editText,
+            addressBar.modeView,
+            timeoutMs = KeypadInputEngine.readTimeoutMs(context),
+            onSymbolRequested = {
+                SymbolsDialog(context) { symbol ->
+                    engine?.insertSymbol(symbol)
+                }.show()
+            },
+        )
+    engine.setMode(InputMode.LOWER)
+    addressBar.addOnFocusChangeListener { _, _ -> onSoftkeysChanged() }
+    var wasEmpty = addressBar.text.isEmpty()
+    addressBar.editText.doAfterTextChanged { editable ->
+        val isEmpty = editable.isNullOrEmpty()
+        if (isEmpty != wasEmpty) {
+            wasEmpty = isEmpty
+            onSoftkeysChanged()
+        }
+    }
+    return engine
+}
+
+private fun bindAddressBarSoftkeys(
+    softkeyManager: SoftkeyManager,
+    addressBar: LabeledInputView,
+    inputEngine: KeypadInputEngine?,
+    onMenu: () -> Unit,
+    onGo: () -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val hasText = addressBar.text.isNotEmpty()
+    softkeyManager.update(
+        left = if (hasText) "Clear" else "Menu",
+        center = "Go",
+        right = "Back",
+        onLeft = {
+            if (hasText) {
+                inputEngine?.commitCurrentChar()
+                addressBar.text = ""
+                onRefresh()
+            } else {
+                onMenu()
+            }
+        },
+        onCenter = onGo,
+        onRight = onBack,
+    )
+}
 
 class BrowserActivity : AppCompatActivity() {
     private lateinit var webViewContainer: FrameLayout
@@ -147,6 +207,11 @@ class BrowserActivity : AppCompatActivity() {
         }
         webView.requestFocus()
         updateSoftkeys()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
     }
 
     override fun onDestroy() {
@@ -329,17 +394,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setupAddressBar() {
-        inputEngine =
-            KeypadInputEngine(
-                addressBar.editText,
-                addressBar.modeView,
-                onSymbolRequested = {
-                    SymbolsDialog(this) { symbol ->
-                        inputEngine?.insertSymbol(symbol)
-                    }.show()
-                },
-            )
-        addressBar.addOnFocusChangeListener { _, _ -> updateSoftkeys() }
+        inputEngine = createAddressBarEngine(this, addressBar, ::updateSoftkeys)
     }
 
     private fun loadTestPage() {
@@ -697,16 +752,16 @@ class BrowserActivity : AppCompatActivity() {
         if (!::softkeyManager.isInitialized) return
         val barFocused = ::addressBar.isInitialized && addressBar.editText.hasFocus()
         when {
-            barFocused -> {
-                softkeyManager.update(
-                    left = "Menu",
-                    center = "Go",
-                    right = "Back",
-                    onLeft = { showBrowserMenu() },
-                    onCenter = { goFromAddressBar() },
-                    onRight = { handleBack() },
+            barFocused ->
+                bindAddressBarSoftkeys(
+                    softkeyManager,
+                    addressBar,
+                    inputEngine,
+                    ::showBrowserMenu,
+                    ::goFromAddressBar,
+                    ::handleBack,
+                    ::updateSoftkeys,
                 )
-            }
             errorUrl != null -> {
                 softkeyManager.update(
                     left = "Menu",

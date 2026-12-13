@@ -421,7 +421,7 @@ class MessageAdapter(
         ): CharSequence =
             SpannableStringBuilder()
                 .append(prefix)
-                .append(MessageTextFormatter.formatCaption(message.mediaCaption, message.formatting.orEmpty()))
+                .append(MessageTextFormatter.formatCaption(message))
                 .append(suffix)
 
         fun bind(message: MessageModel) {
@@ -845,6 +845,10 @@ class MessageAdapter(
                             val request =
                                 ImageRequest.Builder(context)
                                     .data(File(resolvedPath))
+                                    // 16dp slot: cap the decode instead
+                                    // of full sticker size per bind
+                                    // (perf round 2, Dec 12 2026).
+                                    .size(targetSize, targetSize)
                                     .target(
                                         onSuccess = { drawable ->
                                             val bitmap =
