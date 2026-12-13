@@ -80,7 +80,9 @@ import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.CallsScreenHost
-import com.teleflip.app.ui.ChatDeletionPolicy
+import com.teleflip.app.ui.ChatDeleteRefreshActions
+import com.teleflip.app.ui.ChatDeleteRefreshFlow
+import com.teleflip.app.ui.ChatDeleteRefreshState
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatFolderTabs
@@ -116,8 +118,6 @@ import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
 import com.teleflip.app.ui.ConversationPresenceReadFlow
-import com.teleflip.app.ui.DeletionActionType
-import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DictationFlow
@@ -764,6 +764,32 @@ class MainActivity : AppCompatActivity() {
                 openMediaViewer(msg, playlist, position)
             },
             keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
+        )
+    }
+
+    // CODE-01 slice 55: delete-chat / refresh / logout, extracted
+    // into ui/ChatDeleteRefreshFlow (providers force nothing
+    // early; stubs delegate).
+    private val chatDeleteRefreshFlow by lazy {
+        ChatDeleteRefreshFlow(
+            activity = this,
+            state =
+                ChatDeleteRefreshState(
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    telegramManager = { telegramManager },
+                    pendingUndoController = { pendingUndoController },
+                    chatListAdapter = { chatListAdapter },
+                    messageAdapter = { messageAdapter },
+                ),
+            actions =
+                ChatDeleteRefreshActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    showChatListScreen = { showChatListScreen() },
+                    filterChatsForCurrentTab = { allChats ->
+                        filterChatsForCurrentTab(allChats)
+                    },
+                ),
         )
     }
 
@@ -4135,62 +4161,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showDeleteChatDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.DELETE_CHAT)
-        DestructiveActionDialog(
-            context = this,
-            spec = spec,
-            onConfirm = { scope ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
-                    showChatListScreen()
-                }
-                pendingUndoController.schedule(
-                    PendingUndoAction.DeleteChat(
-                        chatId = chat.id,
-                        chatTitle = chat.title,
-                        chatType = chat.chatType,
-                        isSecretChat = chat.isSecretChat,
-                        secretChatId = chat.secretChatId,
-                        revoke = scope.revoke,
-                        deleteForAllMembers = scope.deleteForAllMembers,
-                    ),
-                )
-                refreshVisibleChats()
-            },
-        ).show()
-    }
+    // CODE-01 slice 55: delete-chat / refresh / logout live in
+    // ui/ChatDeleteRefreshFlow; stubs delegate.
+    private fun showDeleteChatDialog(chat: ChatModel): Unit = chatDeleteRefreshFlow.showDeleteChatDialog(chat)
 
-    private fun refreshVisibleChats() {
-        if (currentScreen != Screen.CHAT_LIST) return
-        val filtered = filterChatsForCurrentTab(telegramManager.chats.value)
-        chatListAdapter?.submitList(filtered)
-        val emptyView = findViewById<View>(R.id.layout_empty_state)
-        emptyView?.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-    }
+    private fun refreshVisibleChats(): Unit = chatDeleteRefreshFlow.refreshVisibleChats()
 
-    private fun refreshVisibleConversationMessages(chatId: Long) {
-        if (currentScreen != Screen.CONVERSATION || activeChat?.id != chatId) return
-        val chat = activeChat ?: return
-        val rawList =
-            if (pendingUndoController.isHistoryHidden(chatId)) {
-                emptyList()
-            } else {
-                telegramManager.messages.value[chatId] ?: emptyList()
-            }
-        val list =
-            if (chat.isForum && chat.activeTopicId != 0L) {
-                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-            } else {
-                rawList
-            }
-        messageAdapter?.submitList(list)
-    }
+    private fun refreshVisibleConversationMessages(chatId: Long): Unit = chatDeleteRefreshFlow.refreshVisibleConversationMessages(chatId)
 
-    private fun performLogout() {
-        pendingUndoController.commitPendingImmediately()
-        telegramManager.logOut()
-    }
+    private fun performLogout(): Unit = chatDeleteRefreshFlow.performLogout()
 
     // MainActivitySessionsTest reaches this by reflection; the menu
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
