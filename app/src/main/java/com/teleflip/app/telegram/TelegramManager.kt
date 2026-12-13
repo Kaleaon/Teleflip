@@ -2057,103 +2057,14 @@ class TelegramManager(
         messageId: Long,
         newText: String,
         onComplete: ((Boolean) -> Unit)? = null,
-    ) {
-        val trimmed = newText.trim()
-        if (trimmed.isEmpty()) {
-            onComplete?.invoke(false)
-            return
-        }
-
-        val client = tdClient
-        if (client == null) {
-            onComplete?.invoke(false)
-            return
-        }
-
-        try {
-            val content =
-                TdApi.InputMessageText(
-                    parseFormattedText(trimmed),
-                    null,
-                    true,
-                )
-            val req =
-                TdApi.EditMessageText().apply {
-                    this.chatId = chatId
-                    this.messageId = messageId
-                    this.inputMessageContent = content
-                }
-            client.send(req) { result ->
-                val ok = result is TdApi.Message || result is TdApi.Ok
-                if (result is TdApi.Error) reportOperationError(result.message)
-                if (result is TdApi.Message) handleMessageContentUpdated(chatId, messageId, result.content)
-                scope.launch(Dispatchers.Main) {
-                    onComplete?.invoke(ok)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to edit message via TDLib: ${e.message}")
-            onComplete?.invoke(false)
-        }
-    }
+    ) = messageEditFlow.editMessageText(chatId, messageId, newText, onComplete)
 
     fun editMessageCaption(
         chatId: Long,
         messageId: Long,
         newCaption: String,
         onComplete: ((Boolean) -> Unit)? = null,
-    ) {
-        val trimmed = newCaption.trim()
-        val parsedCaption = parseFormattedText(trimmed)
-
-        val currentMap = _messages.value.toMutableMap()
-        val chatMsgs = (currentMap[chatId] ?: emptyList()).toMutableList()
-        val idx = chatMsgs.indexOfFirst { it.id == messageId }
-        if (idx >= 0) {
-            val updatedMsg = chatMsgs[idx].copy(mediaCaption = parsedCaption.text, isEdited = true)
-            chatMsgs[idx] = updatedMsg
-            currentMap[chatId] = chatMsgs
-            _messages.value = currentMap
-
-            if (idx == chatMsgs.lastIndex) {
-                _chats.value =
-                    _chats.value.map {
-                        if (it.id == chatId) {
-                            val newSummary = updatedMsg.text.ifBlank { parsedCaption.text }
-                            it.copy(lastMessage = newSummary)
-                        } else {
-                            it
-                        }
-                    }
-            }
-        }
-
-        val client = tdClient
-        if (client == null) {
-            onComplete?.invoke(idx >= 0)
-            return
-        }
-
-        try {
-            val req =
-                TdApi.EditMessageCaption().apply {
-                    this.chatId = chatId
-                    this.messageId = messageId
-                    this.replyMarkup = null
-                    this.caption = parsedCaption
-                }
-            client.send(req) { result ->
-                val ok = result is TdApi.Message || result is TdApi.Ok
-                if (result is TdApi.Message) handleMessageContentUpdated(chatId, messageId, result.content)
-                scope.launch(Dispatchers.Main) {
-                    onComplete?.invoke(ok)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to edit message caption via TDLib: ${e.message}")
-            onComplete?.invoke(idx >= 0)
-        }
-    }
+    ) = messageEditFlow.editMessageCaption(chatId, messageId, newCaption, onComplete)
 
     fun toggleMessageReaction(
         chatId: Long,
@@ -7879,6 +7790,21 @@ class TelegramManager(
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
             reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val messageEditFlow by lazy {
+        MessageEditFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            messages = _messages,
+            chats = _chats,
+            parseFormattedText = { text -> parseFormattedText(text) },
+            handleMessageContentUpdated = { chatId, messageId, content ->
+                handleMessageContentUpdated(chatId, messageId, content)
+            },
+            reportOperationError = { message -> reportOperationError(message) },
+            tag = tag,
         )
     }
 
