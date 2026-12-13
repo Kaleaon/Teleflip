@@ -104,6 +104,10 @@ import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.ConversationDpadActions
 import com.teleflip.app.ui.ConversationDpadFlow
 import com.teleflip.app.ui.ConversationDpadViews
+import com.teleflip.app.ui.ConversationFocusActions
+import com.teleflip.app.ui.ConversationFocusFlow
+import com.teleflip.app.ui.ConversationFocusState
+import com.teleflip.app.ui.ConversationFocusViews
 import com.teleflip.app.ui.ConversationKeypadActions
 import com.teleflip.app.ui.ConversationKeypadSoftkeyFlow
 import com.teleflip.app.ui.ConversationKeypadState
@@ -598,6 +602,44 @@ class MainActivity : AppCompatActivity() {
                     handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
                     showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
+                ),
+        )
+    }
+
+    // CODE-01 slice 51: conversation focus-zone helpers,
+    // extracted into ui/ConversationFocusFlow (providers force
+    // nothing early; the stubs keep call sites unchanged).
+    private val conversationFocusFlow by lazy {
+        ConversationFocusFlow(
+            views =
+                ConversationFocusViews(
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    btnJumpToBottom = { btnJumpToBottom },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                    btnCancelReplyEdit = { btnCancelReplyEdit },
+                    btnSendMessage = { btnSendMessage },
+                    etComposeInput = { etComposeInput },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                ),
+            state =
+                ConversationFocusState(
+                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    isTabView = { view -> chatListTabFilter.isTabView(view) },
+                    isViewInsideDrawer = { view -> inlineBotDrawerController.isViewInsideDrawer(view) },
+                    drawerFocusFromAbove = { inlineBotDrawerController.focusFromAbove() },
+                    drawerFocusFromCompose = { inlineBotDrawerController.focusFromCompose() },
+                    currentFocus = { currentFocus },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                ),
+            actions =
+                ConversationFocusActions(
+                    softkeyManager = { softkeyManager },
+                    conversationRightSoftkeyLabel = { conversationRightSoftkeyLabel() },
+                    handleConversationRightSoftkey = { handleConversationRightSoftkey() },
+                    showAttachMenu = { chat -> showAttachMenu(chat) },
+                    focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
                 ),
         )
     }
@@ -5996,126 +6038,16 @@ class MainActivity : AppCompatActivity() {
         conversationKeypadSoftkeyFlow.updateSoftkeysForInlineControl(msg, controlId)
     }
 
-    private fun isCenterClickableView(view: View): Boolean =
-        when {
-            view is Button || view is Spinner -> true
-            isConversationBannerView(view) -> true
-            isMessageInlineControlView(view) -> true
-            else -> chatListTabFilter.isTabView(view)
-        }
+    private fun isCenterClickableView(view: View): Boolean = conversationFocusFlow.isCenterClickableView(view)
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
-
-    private fun isMessageInlineControlView(view: View): Boolean =
-        when (view.id) {
-            R.id.tv_reply_quote,
-            R.id.btn_transcribe,
-            R.id.tv_reactions,
-            -> true
-            else -> false
-        }
-
-    private fun isConversationControlFocused(view: View? = currentFocus): Boolean =
-        when (view?.id) {
-            R.id.layout_pinned_banner,
-            R.id.btn_jump_to_bottom,
-            R.id.layout_reply_edit_bar,
-            R.id.btn_cancel_reply_edit,
-            R.id.btn_send,
-            -> true
-            else -> inlineBotDrawerController.isViewInsideDrawer(view)
-        }
+    private fun isConversationControlFocused(view: View? = currentFocus): Boolean = conversationFocusFlow.isConversationControlFocused(view)
 
     private fun bindConversationControlFocusListeners(chat: ChatModel) {
-        layoutPinnedBanner?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Jump",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        layoutPinnedBanner?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnJumpToBottom?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Bottom",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        btnJumpToBottom?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        layoutReplyEditBar?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Jump",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        layoutReplyEditBar?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnCancelReplyEdit?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Cancel",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        btnCancelReplyEdit?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnSendMessage?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "Attach",
-                    center = "Send",
-                    right = conversationRightSoftkeyLabel(),
-                    onLeft = { showAttachMenu(chat) },
-                    onCenter = {
-                        btnSendMessage?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
+        conversationFocusFlow.bindConversationControlFocusListeners(chat)
     }
 
     private fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
-        val count = messageAdapter?.itemCount ?: 0
-        if (count > 0) {
-            if (preferTopMessage) {
-                focusMessageAt(0, fromDirection = 1)
-            } else {
-                focusLastVisibleOrBottomMessage(count)
-            }
-        } else {
-            etComposeInput?.requestFocus()
-        }
+        conversationFocusFlow.restoreFocusAfterConversationControlHidden(preferTopMessage)
     }
 
     private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {
@@ -6131,7 +6063,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isViewVisible(view: View?): Boolean = view != null && view.visibility == View.VISIBLE
+    private fun isViewVisible(view: View?): Boolean = conversationFocusFlow.isViewVisible(view)
 
     private fun requestOlderMessagesFromTop() {
         activeChat?.let { c ->
@@ -6142,70 +6074,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun focusLastVisibleOrBottomMessage(count: Int): Boolean {
-        if (count <= 0) return false
-        val lm = rvMessages?.layoutManager as? LinearLayoutManager
-        val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
-        val targetPos = if (lastVisible in 0 until count) lastVisible else count - 1
-        focusMessageAt(targetPos, fromDirection = -1)
-        return true
-    }
-
-    private fun focusConversationZoneBelowMessages(): Boolean {
-        focusedMessageId = null
-        return when {
-            isViewVisible(btnJumpToBottom) -> {
-                btnJumpToBottom?.requestFocus()
-                true
-            }
-            isViewVisible(layoutReplyEditBar) -> {
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            inlineBotDrawerController.focusFromAbove() -> true
-            else -> {
-                etComposeInput?.requestFocus()
-                true
-            }
-        }
-    }
+    private fun focusConversationZoneBelowMessages(): Boolean = conversationFocusFlow.focusConversationZoneBelowMessages()
 
     private fun focusConversationZoneAboveCompose(
         count: Int,
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
-    ): Boolean {
-        return when {
-            includeInlineDrawer && inlineBotDrawerController.focusFromCompose() -> {
-                focusedMessageId = null
-                true
-            }
-            includeReplyEditBar && isViewVisible(layoutReplyEditBar) -> {
-                focusedMessageId = null
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            includeJumpToBottom && isViewVisible(btnJumpToBottom) -> {
-                focusedMessageId = null
-                btnJumpToBottom?.requestFocus()
-                true
-            }
-            count > 0 -> {
-                focusLastVisibleOrBottomMessage(count)
-            }
-            isViewVisible(layoutPinnedBanner) -> {
-                focusedMessageId = null
-                layoutPinnedBanner?.requestFocus()
-                true
-            }
-            focusActiveCallOverlayIfVisible() -> {
-                focusedMessageId = null
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean =
+        conversationFocusFlow.focusConversationZoneAboveCompose(
+            count,
+            includeReplyEditBar,
+            includeJumpToBottom,
+            includeInlineDrawer,
+        )
 
     private fun handleConversationDpadKey(keyCode: Int): Boolean = conversationDpadFlow.handleConversationDpadKey(keyCode)
 
