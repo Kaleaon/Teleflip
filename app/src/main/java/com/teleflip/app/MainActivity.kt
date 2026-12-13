@@ -5821,7 +5821,12 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun isCenterClickableView(view: View): Boolean = view is Button || view is Spinner || isConversationBannerView(view)
+    private fun isCenterClickableView(view: View): Boolean =
+        when {
+            view is Button || view is Spinner -> true
+            isConversationBannerView(view) -> true
+            else -> chatListTabFilter.isTabView(view)
+        }
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
 
@@ -6290,17 +6295,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun focusSelectedTabView() {
-        val targetTabId =
-            when {
-                isArchivedTabSelected -> R.id.tab_archived
-                isFoldersTabSelected -> R.id.tab_folders
-                currentChatTypeFilter == ChatType.DIRECT -> R.id.tab_direct
-                currentChatTypeFilter == ChatType.GROUP -> R.id.tab_groups
-                currentChatTypeFilter == ChatType.CHANNEL -> R.id.tab_channels
-                currentChatTypeFilter == ChatType.BOT -> R.id.tab_bots
-                else -> R.id.tab_all
-            }
-        findViewById<View>(targetTabId)?.requestFocus()
+        chatListTabFilter.findSelectedTabView()?.requestFocus()
     }
 
     private fun focusChatAt(position: Int) {
@@ -6399,9 +6394,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
+        val folders = telegramManager.chatFolders.value
         val currentIndex =
-            TabCycle.indexFor(currentChatTypeFilter, isArchivedTabSelected, isFoldersTabSelected)
-        val selection = TabCycle.selectionForIndex(TabCycle.nextIndex(currentIndex, direction))
+            TabCycle.indexFor(
+                currentChatTypeFilter,
+                isArchivedTabSelected,
+                isFoldersTabSelected,
+                activeFolderId,
+                folders,
+            )
+        val selection =
+            TabCycle.selectionForIndex(
+                TabCycle.nextIndex(currentIndex, direction, folders),
+                folders,
+            )
+        activeFolderId = selection.folderId
+        activeFolderFilter = selection.folderTitle
+        selection.folderId?.let { telegramManager.loadFolderChats(it) }
         applyChatFilterAndDebounce(
             selection.filter,
             archivedMode = selection.archivedMode,
