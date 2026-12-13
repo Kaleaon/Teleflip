@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -57,7 +58,7 @@ class SupportAndFaqUiTest {
 
     private fun openSettingsActivity(authState: AuthState = AuthState.Ready): MainActivity {
         val intent = Intent(context, MainActivity::class.java)
-        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible().get()
         activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
@@ -216,5 +217,53 @@ class SupportAndFaqUiTest {
         ShadowLooper.idleMainLooper()
 
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+    }
+
+    @Test
+    fun dpadNavigationFromCheckUpdatesReachesAndActivatesHelpAndSupportDialogs() {
+        val activity = openSettingsActivity(AuthState.Ready)
+        val btnCheckUpdates = activity.findViewById<Button>(R.id.btn_check_updates)
+        val btnAsk = activity.findViewById<Button>(R.id.btn_ask_question)
+        val btnFaq = activity.findViewById<Button>(R.id.btn_telegram_faq)
+        val btnSendBugReports = activity.findViewById<Button>(R.id.btn_send_bug_reports)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnCheckUpdates.requestFocus())
+        ShadowLooper.idleMainLooper()
+
+        val firstDown = btnCheckUpdates.focusSearch(View.FOCUS_DOWN)
+        assertEquals(btnAsk, firstDown)
+        assertTrue(btnAsk.requestFocus())
+        ShadowLooper.idleMainLooper()
+        assertEquals("Open", tvCenter.text.toString())
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        ShadowLooper.idleMainLooper()
+
+        val askDialog = ShadowDialog.getLatestDialog() as? AlertDialog
+        assertNotNull("Expected Ask a Question AlertDialog on DPAD_CENTER", askDialog)
+        assertTrue(askDialog!!.isShowing)
+        askDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        val secondDown = btnAsk.focusSearch(View.FOCUS_DOWN)
+        assertEquals(btnFaq, secondDown)
+        assertTrue(btnFaq.requestFocus())
+        ShadowLooper.idleMainLooper()
+        assertEquals("Open", tvCenter.text.toString())
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        ShadowLooper.idleMainLooper()
+
+        val faqDialog = ShadowDialog.getLatestDialog() as? TelegramFaqDialog
+        assertNotNull("Expected TelegramFaqDialog on DPAD_CENTER", faqDialog)
+        assertTrue(faqDialog!!.isShowing)
+        faqDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(btnSendBugReports, btnFaq.focusSearch(View.FOCUS_DOWN))
+        assertEquals(btnFaq, btnSendBugReports.focusSearch(View.FOCUS_UP))
     }
 }
