@@ -61,7 +61,6 @@ import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
@@ -172,6 +171,9 @@ import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
+import com.teleflip.app.ui.OpenConversationActions
+import com.teleflip.app.ui.OpenConversationFlow
+import com.teleflip.app.ui.OpenConversationState
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.OverlayFocusHost
 import com.teleflip.app.ui.OverlaySoftkeyHost
@@ -182,6 +184,10 @@ import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
+import com.teleflip.app.ui.PasscodeUnlockActions
+import com.teleflip.app.ui.PasscodeUnlockFlow
+import com.teleflip.app.ui.PasscodeUnlockPendingState
+import com.teleflip.app.ui.PasscodeUnlockState
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
 import com.teleflip.app.ui.PickerResultHandlers
@@ -207,7 +213,6 @@ import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
 import com.teleflip.app.ui.SoftkeyManager
-import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
@@ -788,6 +793,77 @@ class MainActivity : AppCompatActivity() {
                     showChatListScreen = { showChatListScreen() },
                     filterChatsForCurrentTab = { allChats ->
                         filterChatsForCurrentTab(allChats)
+                    },
+                ),
+        )
+    }
+
+    // CODE-01 slice 56: passcode-unlock continuations, extracted
+    // into ui/PasscodeUnlockFlow (providers force nothing early;
+    // stubs delegate).
+    private val passcodeUnlockFlow by lazy {
+        PasscodeUnlockFlow(
+            activity = this,
+            state =
+                PasscodeUnlockState(
+                    currentScreen = { currentScreen },
+                    telegramManager = { telegramManager },
+                    passcodeLockDialogs = { passcodeLockDialogs },
+                    pending =
+                        PasscodeUnlockPendingState(
+                            pendingProxyItem = { pendingProxyItem },
+                            setPendingProxyItem = { pendingProxyItem = it },
+                            pendingTargetChatId = { pendingTargetChatId },
+                            setPendingTargetChatId = { pendingTargetChatId = it },
+                            pendingNavigationAction = { pendingNavigationAction },
+                            setPendingNavigationAction = { pendingNavigationAction = it },
+                            pendingOpenMissedCalls = { pendingOpenMissedCalls },
+                            setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
+                        ),
+                    passcodeEntryLength = { passcodeEntry.length },
+                ),
+            actions =
+                PasscodeUnlockActions(
+                    updateLoginConnectionState = { status ->
+                        updateLoginConnectionState(status)
+                    },
+                    maybeOpenPendingShare = { shareDeepLinkDialogs.maybeOpenPendingShare() },
+                    maybeOpenPendingTelegramLink = {
+                        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
+                    },
+                    openConversation = { chat -> openConversation(chat) },
+                    showChatListScreen = { showChatListScreen() },
+                    showLoginScreen = { state -> showLoginScreen(state) },
+                    performLogout = { performLogout() },
+                    attemptPasscodeUnlock = { attemptPasscodeUnlock() },
+                    softkeyHandleKeyEvent = { keyCode, event ->
+                        softkeyManager.handleKeyEvent(keyCode, event)
+                    },
+                ),
+            passcodePinLength = PASSCODE_PIN_LENGTH,
+            showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
+        )
+    }
+
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel, extracted into ui/OpenConversationFlow (providers
+    // force nothing early; stubs delegate).
+    private val openConversationFlow by lazy {
+        OpenConversationFlow(
+            activity = this,
+            state =
+                OpenConversationState(
+                    currentFocus = { currentFocus },
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    telegramManager = { telegramManager },
+                    forumTopicDialogs = { forumTopicDialogs },
+                ),
+            actions =
+                OpenConversationActions(
+                    navigateToConversation = { render -> navigateTo(Screen.CONVERSATION, render) },
+                    renderConversation = { chat, targetMessageId ->
+                        renderConversation(chat, targetMessageId)
                     },
                 ),
         )
@@ -3558,20 +3634,10 @@ class MainActivity : AppCompatActivity() {
         dialogFocusFlow.onDialogDismissed()
     }
 
-    private fun getFocusedOrTopChat(): ChatModel? {
-        val focusedView = currentFocus
-        val rv = rvChats
-        if (focusedView != null && rv != null) {
-            val itemView = rv.findContainingItemView(focusedView)
-            if (itemView != null) {
-                val pos = rv.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    return chatListAdapter?.getItemAt(pos)
-                }
-            }
-        }
-        return chatListAdapter?.getItemAt(0)
-    }
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel live in ui/OpenConversationFlow; stubs keep call
+    // sites (openConversation stays test-visible).
+    private fun getFocusedOrTopChat(): ChatModel? = openConversationFlow.getFocusedOrTopChat()
 
     // =========================================================================
     // SCREEN 2: CONVERSATION / CHAT
@@ -3583,55 +3649,7 @@ class MainActivity : AppCompatActivity() {
         targetMessageId: Long? = null,
         forceConversation: Boolean = false,
     ) {
-        // Joe-reported 1.0.7 bug (e): tapping a notification didn't
-        // clear it. The notification's own auto-cancel is defeated
-        // whenever a TDLib replay re-posts it after the tap, so opening
-        // the chat cancels its notification outright — this is the one
-        // funnel every open path runs through (chat list, notification
-        // tap, deep link, passcode restore), so it also covers the
-        // cold-start race where the replay lands before the open.
-        NotificationHelper.cancelMessageNotification(this, chat.id)
-        // Forum supergroups open on their topic list until a topic
-        // is chosen (Joe, Dec 10 2026) instead of one flattened
-        // chat; target messages and the explicit all-topics row
-        // (forceConversation) go straight to the conversation.
-        // Slice 4: a remembered last topic reopens directly, so
-        // returning to the group lands where Joe left off; Back
-        // from there returns to the topic list.
-        if (!forceConversation &&
-            ForumTopicNavPolicy.entryFor(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-                hasTargetMessage = targetMessageId != null,
-            ) == ForumTopicNavPolicy.Entry.TOPIC_LIST
-        ) {
-            val remembered =
-                ForumTopicRecallPolicy.reopenTopic(
-                    isForum = chat.isForum,
-                    activeTopicId = chat.activeTopicId,
-                    hasTargetMessage = targetMessageId != null,
-                    remembered = ForumTopicMemory.remembered(this, chat.id),
-                )
-            if (remembered == null) {
-                forumTopicDialogs.showForumTopicsMenu(chat)
-                return
-            }
-            telegramManager.selectForumTopic(chat.id, remembered.topicId, remembered.name)
-            navigateTo(Screen.CONVERSATION) {
-                renderConversation(
-                    chat.copy(
-                        isForum = true,
-                        activeTopicId = remembered.topicId,
-                        activeTopicName = remembered.name,
-                    ),
-                    targetMessageId,
-                )
-            }
-            return
-        }
-        navigateTo(Screen.CONVERSATION) {
-            renderConversation(chat, targetMessageId)
-        }
+        openConversationFlow.openConversation(chat, targetMessageId, forceConversation)
     }
 
     // CODE-01 slice 45: conversation presence + read-marking live
@@ -4189,117 +4207,18 @@ class MainActivity : AppCompatActivity() {
         passcodeLockDialogs.attemptPasscodeUnlock()
     }
 
-    // Post-unlock continuation, verbatim from the old
-    // attemptPasscodeUnlock: a pending proxy prompt, share, Telegram
-    // link or navigation action runs first; otherwise the chat list
-    // or the login screen.
-    private fun handlePasscodeUnlocked() {
-        if (pendingProxyItem != null) {
-            val proxyItem = pendingProxyItem
-            pendingProxyItem = null
-            ProxySettingsDialog(
-                context = this,
-                telegramManager = telegramManager,
-                initialProxyItem = proxyItem,
-                onProxyChanged = {
-                    if (currentScreen == Screen.LOGIN) {
-                        updateLoginConnectionState(telegramManager.connectionState.value)
-                    }
-                },
-            ).show()
-        }
-        shareDeepLinkDialogs.maybeOpenPendingShare()
-        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
-        if (pendingTargetChatId != 0L) {
-            val targetId = pendingTargetChatId
-            pendingTargetChatId = 0L
-            pendingNavigationAction = null
-            val targetChat =
-                telegramManager.chats.value.find { it.id == targetId }
-                    ?: ChatModel(
-                        id = targetId,
-                        title = "Chat #$targetId",
-                        lastMessage = "",
-                        time = "",
-                        unreadCount = 0,
-                        chatType = ChatType.DIRECT,
-                        avatarLetters = "TG",
-                    )
-            openConversation(targetChat)
-        } else if (pendingOpenMissedCalls) {
-            pendingOpenMissedCalls = false
-            pendingNavigationAction = null
-            showCallsScreen(onlyMissed = true)
-        } else {
-            val pending = pendingNavigationAction
-            pendingNavigationAction = null
-            if (pending != null) {
-                pending.invoke()
-            } else {
-                showMainOrLogin()
-            }
-        }
-    }
+    // CODE-01 slice 56: passcode-unlock continuations live in
+    // ui/PasscodeUnlockFlow; stubs delegate.
+    private fun handlePasscodeUnlocked(): Unit = passcodeUnlockFlow.handlePasscodeUnlocked()
 
-    // Shared by the biometric unlock success path (via the host) and
-    // the post-unlock continuation above: the chat list when signed
-    // in, otherwise the login screen for the current auth state.
-    private fun showMainOrLogin() {
-        if (telegramManager.authState.value is AuthState.Ready) {
-            showChatListScreen()
-        } else {
-            showLoginScreen(telegramManager.authState.value)
-        }
-    }
+    private fun showMainOrLogin(): Unit = passcodeUnlockFlow.showMainOrLogin()
 
-    // "Log Out & Reset" from the forgot-passcode dialog: clear pending
-    // navigation state, clear the passcode, sign out, and show login.
-    private fun handlePasscodeReset() {
-        pendingTargetChatId = 0L
-        pendingOpenMissedCalls = false
-        pendingNavigationAction = null
-        PasscodeManager.disablePasscode(this)
-        performLogout()
-        showLoginScreen(AuthState.WaitPhoneNumber())
-    }
+    private fun handlePasscodeReset(): Unit = passcodeUnlockFlow.handlePasscodeReset()
 
     private fun handlePasscodeLockKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        return when {
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                passcodeLockDialogs.focusForgotButton()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                true
-            }
-            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                passcodeLockDialogs.onDigitPressed(digit)
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DEL -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                passcodeLockDialogs.onBackspacePressed()
-                true
-            }
-            SoftkeyUtils.isCenterKey(keyCode) -> {
-                if (passcodeLockDialogs.isForgotButtonFocused()) {
-                    passcodeLockDialogs.performForgotClick()
-                } else if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                    attemptPasscodeUnlock()
-                } else {
-                    softkeyManager.handleKeyEvent(keyCode, event)
-                }
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean = passcodeUnlockFlow.handlePasscodeLockKeyDown(keyCode, event)
 
     private fun formatAutoDeleteTimer(sec: Int): String = conversationMenus.formatAutoDeleteTimer(sec)
 
