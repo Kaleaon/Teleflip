@@ -11,6 +11,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
+import java.io.BufferedWriter
 import java.io.File
 
 /*
@@ -928,16 +929,27 @@ class ChatCacheStore(
 
     /** Snapshot the whole chat list (replaces the previous snapshot atomically). */
     fun saveChats(chats: List<CachedChat>) {
-        val lines = chats.map { ChatCacheCodec.encodeChat(it) }
-        writeLinesAtomically(chatsFile, lines)
+        saveChats(chats.asSequence())
+    }
+
+    /** Stream-snapshot the whole chat list without allocating an intermediate line list. */
+    fun saveChats(chats: Sequence<CachedChat>) {
+        writeAtomically(chatsFile) { writer ->
+            for (chat in chats) {
+                writer.write(ChatCacheCodec.encodeChat(chat))
+                writer.newLine()
+            }
+        }
     }
 
     /** The cached chat list, in saved order; empty when nothing was ever saved. */
     fun loadChats(): List<CachedChat> {
         return try {
             if (!chatsFile.isFile) return emptyList()
-            chatsFile.readLines(Charsets.UTF_8).mapNotNull { line ->
-                if (line.isBlank()) null else ChatCacheCodec.decodeChat(line)
+            chatsFile.useLines(Charsets.UTF_8) { lines ->
+                lines.mapNotNull { line ->
+                    if (line.isBlank()) null else ChatCacheCodec.decodeChat(line)
+                }.toList()
             }
         } catch (_: Exception) {
             emptyList()
@@ -949,8 +961,20 @@ class ChatCacheStore(
         chatId: Long,
         messages: List<CachedMessage>,
     ) {
-        val lines = messages.map { ChatCacheCodec.encodeMessage(it) }
-        writeLinesAtomically(messagesFile(chatId), lines)
+        saveMessages(chatId, messages.asSequence())
+    }
+
+    /** Stream-snapshot one chat's messages without allocating an intermediate line list. */
+    fun saveMessages(
+        chatId: Long,
+        messages: Sequence<CachedMessage>,
+    ) {
+        writeAtomically(messagesFile(chatId)) { writer ->
+            for (message in messages) {
+                writer.write(ChatCacheCodec.encodeMessage(message))
+                writer.newLine()
+            }
+        }
     }
 
     /** The cached messages for one chat, in saved order; empty when nothing was saved. */
@@ -958,8 +982,32 @@ class ChatCacheStore(
         val file = messagesFile(chatId)
         return try {
             if (!file.isFile) return emptyList()
-            file.readLines(Charsets.UTF_8).mapNotNull { line ->
-                if (line.isBlank()) null else ChatCacheCodec.decodeMessage(line)
+            file.useLines(Charsets.UTF_8) { lines ->
+                lines.mapNotNull { line ->
+                    if (line.isBlank()) null else ChatCacheCodec.decodeMessage(line)
+                }.toList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * The last [limit] cached messages for one chat, in saved order.
+     * Streams the JSONL file with a bounded ring buffer and decodes
+     * only the retained tail lines so cold-start restore stays O(limit)
+     * in memory regardless of total file length.
+     */
+    fun loadMessagesTail(
+        chatId: Long,
+        limit: Int,
+    ): List<CachedMessage> {
+        val file = messagesFile(chatId)
+        return try {
+            if (limit <= 0 || !file.isFile) {
+                emptyList()
+            } else {
+                readTailLines(file, limit).mapNotNull { ChatCacheCodec.decodeMessage(it) }
             }
         } catch (_: Exception) {
             emptyList()
@@ -1030,7 +1078,10 @@ class ChatCacheStore(
         val stored = bytes.coerceAtLeast(0L)
         val text = "{\"version\":1,\"maxBytes\":$stored}"
         try {
-            writeLinesAtomically(metaFile, listOf(text))
+            writeAtomically(metaFile) { writer ->
+                writer.write(text)
+                writer.newLine()
+            }
         } catch (ignored: Exception) {
         }
         return stored
@@ -1046,12 +1097,7 @@ class ChatCacheStore(
         val maxBytes = getMaxBytes()
         var total = totalBytes()
         if (total <= maxBytes) return 0L
-        val pinnedIds =
-            try {
-                loadChats().filter { it.isPinned }.map { it.id }.toSet()
-            } catch (_: Exception) {
-                emptySet()
-            }
+        val pinnedIds = loadPinnedChatIds()
         val candidates =
             try {
                 val dir = messagesDir
@@ -1099,21 +1145,59 @@ class ChatCacheStore(
 
     private fun messagesFile(chatId: Long): File = File(messagesDir, "$chatId$MESSAGES_SUFFIX")
 
-    private fun writeLinesAtomically(
+    private fun readTailLines(
+        file: File,
+        limit: Int,
+    ): ArrayDeque<String> {
+        val tail = ArrayDeque<String>(limit.coerceAtMost(MAX_TAIL_INITIAL_CAPACITY))
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                if (line.isBlank()) continue
+                if (tail.size == limit) {
+                    tail.removeFirst()
+                }
+                tail.addLast(line)
+            }
+        }
+        return tail
+    }
+
+    private fun loadPinnedChatIds(): Set<Long> =
+        try {
+            if (!chatsFile.isFile) {
+                emptySet()
+            } else {
+                chatsFile.useLines(Charsets.UTF_8) { lines ->
+                    lines.mapNotNull { line ->
+                        if (line.isBlank()) {
+                            null
+                        } else {
+                            ChatCacheCodec.decodeChat(line)?.takeIf { it.isPinned }?.id
+                        }
+                    }.toSet()
+                }
+            }
+        } catch (_: Exception) {
+            emptySet()
+        }
+
+    private fun writeAtomically(
         target: File,
-        lines: List<String>,
+        block: (BufferedWriter) -> Unit,
     ) {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
-            for (line in lines) {
-                writer.write(line)
-                writer.newLine()
+        try {
+            tmp.bufferedWriter(Charsets.UTF_8).use(block)
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.delete()
+                }
             }
-        }
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            tmp.renameTo(target)
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
         }
     }
 
@@ -1122,6 +1206,7 @@ class ChatCacheStore(
         internal const val MESSAGES_DIR = "messages"
         private const val MESSAGES_SUFFIX = ".jsonl"
         internal const val META_FILE = "meta.json"
+        private const val MAX_TAIL_INITIAL_CAPACITY = 1024
 
         /**
          * True when [name] is a file or directory the chat cache owns

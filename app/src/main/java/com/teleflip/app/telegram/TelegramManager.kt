@@ -904,10 +904,9 @@ class TelegramManager(
         val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
         try {
             for (chat in models.take(RESTORE_MESSAGE_CHAT_LIMIT)) {
-                val cached = store.loadMessages(chat.id)
+                val cached = store.loadMessagesTail(chat.id, RESTORE_MESSAGE_PER_CHAT_LIMIT)
                 if (cached.isNotEmpty()) {
-                    restoredMessages[chat.id] =
-                        cached.takeLast(RESTORE_MESSAGE_PER_CHAT_LIMIT).map { it.toModel() }
+                    restoredMessages[chat.id] = cached.map { it.toModel() }
                 }
             }
         } catch (_: OutOfMemoryError) {
@@ -948,7 +947,7 @@ class TelegramManager(
         if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
         try {
             val store = chatCacheStore(slot)
-            store.saveChats(chats.map { CachedChat.fromModel(it) })
+            store.saveChats(chats.asSequence().map { CachedChat.fromModel(it) })
             store.enforceLimit()
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedChats = chats
@@ -977,7 +976,7 @@ class TelegramManager(
             val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
                 if (messages == lastSavedMessages[chatId]) continue
-                store.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
+                store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
