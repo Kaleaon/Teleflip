@@ -188,6 +188,7 @@ import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
+import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
 import com.teleflip.app.ui.StoriesHost
@@ -238,17 +239,40 @@ class MainActivity : AppCompatActivity() {
             voiceRecordingFlow.pendingRecording = value
         }
     private lateinit var locationHelper: LocationHelper
+    private val starsTopUpRecovery by lazy {
+        StarsTopUpRecoveryCoordinator(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            activeChat = { activeChat },
+            openConversation = { chat, targetMessageId ->
+                openConversation(chat, targetMessageId)
+            },
+            showChatList = { showChatListScreen() },
+        )
+    }
+
     private val featureMenus by lazy {
-        TelegramFeatureMenus(this, telegramManager, { text, error ->
-            showToast(
-                text,
-                error,
-            )
-        }, { chat -> openConversation(chat) }, { chat, messageId -> openConversation(chat, messageId) }, { chatId ->
-            activeChat?.takeIf {
-                it.id == chatId
-            }?.let { locationFlow.sendLocationFlow(it) }
-        }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
+        TelegramFeatureMenus(
+            this,
+            telegramManager,
+            { text, error ->
+                showToast(
+                    text,
+                    error,
+                )
+            },
+            { chat -> openConversation(chat) },
+            { chat, messageId -> openConversation(chat, messageId) },
+            { chatId ->
+                activeChat?.takeIf {
+                    it.id == chatId
+                }?.let { locationFlow.sendLocationFlow(it) }
+            },
+            { url -> openBrowser(url) },
+            { url -> openBrowser(url, miniApp = true) },
+            starsTopUpRecovery,
+        )
     }
 
     // CODE-01 slice 25: pending-action undo (archive-with-undo,
@@ -995,6 +1019,7 @@ class MainActivity : AppCompatActivity() {
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
+            openConversation = { chat -> openConversation(chat) },
         )
     }
 
@@ -1771,10 +1796,7 @@ class MainActivity : AppCompatActivity() {
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
-            activeChat = { activeChat },
-            openConversation = { chat, targetMessageId ->
-                openConversation(chat, targetMessageId)
-            },
+            starsTopUpRecovery = starsTopUpRecovery,
             openMediaViewer = { msg -> openMediaViewer(msg) },
         )
     }
@@ -2312,7 +2334,7 @@ class MainActivity : AppCompatActivity() {
                         Screen.PASSCODE_LOCK -> finish()
                         Screen.CONVERSATION -> {
                             val chat = activeChat
-                            if (paidMediaDialogs.returnFromPaidMediaTopUpIfActive(chat)) {
+                            if (starsTopUpRecovery.returnFromTopUpIfActive(chat)) {
                                 return
                             }
                             // Back from a forum topic returns to the
@@ -3003,6 +3025,7 @@ class MainActivity : AppCompatActivity() {
     // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
         chatListRenderFlow.renderChatListScreen()
+        starsTopUpRecovery.maybePromptRetry(null)
     }
 
     // CODE-01 slice 43: tab focus / paging / filtering live in
@@ -3502,7 +3525,7 @@ class MainActivity : AppCompatActivity() {
 
         etComposeInput?.requestFocus()
         updateActiveCallOverlay()
-        paidMediaDialogs.maybePromptPaidMediaRetry(chat)
+        starsTopUpRecovery.maybePromptRetry(chat)
     }
 
     // CODE-01 slice 46: slow-mode ticker + resend live in

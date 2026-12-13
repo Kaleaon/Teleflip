@@ -20,6 +20,7 @@ class ReportStatsDialogs(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
+    private val openConversation: (ChatModel) -> Unit = {},
 ) {
     /** C5: walk Telegram's report steps with D-pad menus. */
     fun showReportChatMenu(
@@ -260,14 +261,35 @@ class ReportStatsDialogs(
                 return@loadPremiumStars
             }
             val options =
-                lines.mapIndexed { idx, line ->
-                    MenuOption(idx + 1, line) {}
+                buildList {
+                    add(
+                        MenuOption(1, "⭐ Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}") {
+                            openPremiumBotForTopUp()
+                        },
+                    )
+                    lines.forEachIndexed { idx, line ->
+                        add(MenuOption(idx + 2, line) {})
+                    }
                 }
             OptionsMenuDialog(
                 activity,
                 "💎 Premium, Stars & Gifts",
                 options,
             ).show()
+        }
+    }
+
+    private fun openPremiumBotForTopUp() {
+        notify("Opening @${TelegramManager.PREMIUM_BOT_USERNAME}…", false)
+        telegramManager.openPremiumBotChat { botChat, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (botChat != null) {
+                    openConversation(botChat)
+                } else {
+                    notify(error ?: "Could not open @${TelegramManager.PREMIUM_BOT_USERNAME}", true)
+                }
+            }
         }
     }
 }

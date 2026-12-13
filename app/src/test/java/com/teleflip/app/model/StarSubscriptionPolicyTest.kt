@@ -98,6 +98,8 @@ class StarSubscriptionPolicyTest {
     @Test
     fun plainCheckoutErrorTranslatesLowBalance() {
         assertTrue(StarSubscriptionPolicy.plainCheckoutError("BALANCE_TOO_LOW").contains("Insufficient Telegram Stars"))
+        assertTrue(StarSubscriptionPolicy.plainCheckoutError("INSUFFICIENT_STARS").contains("Insufficient Telegram Stars"))
+        assertTrue(StarSubscriptionPolicy.plainCheckoutError("not enough stars").contains("Insufficient Telegram Stars"))
         assertEquals("NETWORK_ERROR", StarSubscriptionPolicy.plainCheckoutError("NETWORK_ERROR"))
         assertTrue(StarSubscriptionPolicy.plainCheckoutError(null).contains("Payment was not completed"))
     }
