@@ -1,13 +1,11 @@
 package com.teleflip.app
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -15,7 +13,6 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -29,7 +26,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
-import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
@@ -177,6 +173,12 @@ import com.teleflip.app.ui.LoginCountryPhoneFlow
 import com.teleflip.app.ui.LoginCountryPhoneViews
 import com.teleflip.app.ui.LoginFocusHost
 import com.teleflip.app.ui.LoginFocusSoftkeys
+import com.teleflip.app.ui.LoginRenderActionsA
+import com.teleflip.app.ui.LoginRenderActionsB
+import com.teleflip.app.ui.LoginRenderFlow
+import com.teleflip.app.ui.LoginRenderStateA
+import com.teleflip.app.ui.LoginRenderStateB
+import com.teleflip.app.ui.LoginRenderStateC
 import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
@@ -2384,6 +2386,75 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 67: login screen render.
+    private val loginRenderFlow by lazy {
+        LoginRenderFlow(
+            activity = this,
+            stateA =
+                LoginRenderStateA(
+                    telegramManager = { telegramManager },
+                    setCurrentScreen = { currentScreen = it },
+                    mainContainer = { mainContainer },
+                    softkeyManager = { softkeyManager },
+                    etLoginInput = { etLoginInput },
+                    setEtLoginInput = { etLoginInput = it },
+                    etRegisterFirstName = { etRegisterFirstName },
+                    setEtRegisterFirstName = { etRegisterFirstName = it },
+                    etRegisterLastName = { etRegisterLastName },
+                ),
+            stateB =
+                LoginRenderStateB(
+                    setEtRegisterLastName = { etRegisterLastName = it },
+                    loginInputEngine = { loginInputEngine },
+                    setLoginInputEngine = { loginInputEngine = it },
+                    registerFirstNameEngine = { registerFirstNameEngine },
+                    setRegisterFirstNameEngine = { registerFirstNameEngine = it },
+                    registerLastNameEngine = { registerLastNameEngine },
+                    setRegisterLastNameEngine = { registerLastNameEngine = it },
+                    setPendingRegisterFirstName = { pendingRegisterFirstName = it },
+                    setPendingRegisterLastName = { pendingRegisterLastName = it },
+                ),
+            stateC =
+                LoginRenderStateC(
+                    qrGenerationJob = { qrGenerationJob },
+                    setQrGenerationJob = { qrGenerationJob = it },
+                    resendCountdownJob = { resendCountdownJob },
+                    loginCountryCatalog = { loginCountryCatalog },
+                    selectedLoginCountry = { selectedLoginCountry },
+                ),
+            actionsA =
+                LoginRenderActionsA(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    showSymbolsDialog = { showSymbolsDialog(it) },
+                    setupLoginCountryPicker = { btnCountry, btnUseSim, btnSubmit, tvStatus, state ->
+                        setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
+                    },
+                    renderWaitCodeState = { state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone ->
+                        renderWaitCodeState(state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone)
+                    },
+                    configureRegistrationLoginViews = { view, state ->
+                        configureRegistrationLoginViews(view, state)
+                    },
+                    handleRegistrationSubmit = { livFirst, livLast, tvStatus, btnSubmit, progressLogin ->
+                        handleRegistrationSubmit(livFirst, livLast, tvStatus, btnSubmit, progressLogin)
+                    },
+                    showToast = { msg, isError -> showToast(msg, isError) },
+                    showAccountResetConfirmationDialog = { showAccountResetConfirmationDialog() },
+                    updateLoginConnectionState = { updateLoginConnectionState(it) },
+                ),
+            actionsB =
+                LoginRenderActionsB(
+                    updateLoginProgressState = { updateLoginProgressState(it) },
+                    showSettingsScreen = { showSettingsScreen() },
+                    loginCenterSoftkeyForView = { focusedView, state, doSubmit ->
+                        loginCenterSoftkeyForView(focusedView, state, doSubmit)
+                    },
+                    collectLoginFocusControls = { collectLoginFocusControls() },
+                    isLoginControlVisible = { isLoginControlVisible(it) },
+                ),
+        )
+    }
+
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
     // extracted into ui/PinnedBannerFlow.
@@ -3717,441 +3788,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // CODE-01 slice 67: the login screen render lives in
+    // ui/LoginRenderFlow; this delegating stub keeps the
+    // call sites unchanged.
     private fun renderLoginScreen(state: AuthState) {
-        commitActiveInputEngines()
-        currentScreen = Screen.LOGIN
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_login, mainContainer, true)
-
-        val livLoginInput = view.findViewById<LabeledInputView>(R.id.liv_login_input)
-        val btnCountry = view.findViewById<Button>(R.id.btn_login_country)
-        val layoutRegistrationContainer = view.findViewById<View>(R.id.layout_registration_container)
-        val livRegisterFirstName = view.findViewById<LabeledInputView>(R.id.liv_register_first_name)
-        val livRegisterLastName = view.findViewById<LabeledInputView>(R.id.liv_register_last_name)
-        val tvStatus = view.findViewById<TextView>(R.id.tv_login_status)
-        val tvMode = livLoginInput?.modeView
-        etLoginInput = livLoginInput?.editText
-        etRegisterFirstName = livRegisterFirstName?.editText
-        etRegisterLastName = livRegisterLastName?.editText
-        val btnSubmit = view.findViewById<Button>(R.id.btn_login_submit)
-        val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-
-        if (state !is AuthState.WaitRegistration) {
-            pendingRegisterFirstName = ""
-            pendingRegisterLastName = ""
-        }
-
-        val layoutQrContainer = view.findViewById<View>(R.id.layout_qr_container)
-        val ivQrCode = view.findViewById<ImageView>(R.id.iv_login_qr)
-        val btnPhoneLogin = view.findViewById<Button>(R.id.btn_phone_login)
-        val btnQrLogin = view.findViewById<Button>(R.id.btn_qr_login)
-
-        val btnRetry = view.findViewById<Button>(R.id.btn_retry_connection)
-        val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
-        val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
-        val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        val btnLoginProxy = view.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = view.findViewById<Button>(R.id.btn_config_credentials)
-
-        btnLoginProxy?.setOnClickListener {
-            ProxySettingsDialog(this, telegramManager) {
-                updateLoginConnectionState(telegramManager.connectionState.value)
-            }.show()
-        }
-
-        btnQrLogin?.setOnClickListener {
-            telegramManager.requestQrCodeLogin()
-        }
-        btnPhoneLogin?.setOnClickListener {
-            telegramManager.showPhoneNumberLogin()
-        }
-
-        loginInputEngine =
-            KeypadInputEngine(
-                editText = etLoginInput!!,
-                modeIndicator = tvMode,
-                timeoutMs = telegramManager.keypadTimeoutMs,
-            ) {
-                showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
-            }
-
-        registerFirstNameEngine =
-            etRegisterFirstName?.let { firstField ->
-                firstField.filters = arrayOf(android.text.InputFilter.LengthFilter(com.teleflip.app.model.RegistrationPolicy.MAX_NAME_LENGTH))
-                KeypadInputEngine(
-                    editText = firstField,
-                    modeIndicator = livRegisterFirstName?.modeView,
-                    timeoutMs = telegramManager.keypadTimeoutMs,
-                ) {
-                    showSymbolsDialog { symbol -> registerFirstNameEngine?.insertSymbol(symbol) }
-                }.apply {
-                    isModeSwitchingEnabled = true
-                    isSymbolPickerEnabled = true
-                    setMode(com.teleflip.app.input.InputMode.CAP_FIRST)
-                }
-            }
-        registerLastNameEngine =
-            etRegisterLastName?.let { lastField ->
-                lastField.filters = arrayOf(android.text.InputFilter.LengthFilter(com.teleflip.app.model.RegistrationPolicy.MAX_NAME_LENGTH))
-                KeypadInputEngine(
-                    editText = lastField,
-                    modeIndicator = livRegisterLastName?.modeView,
-                    timeoutMs = telegramManager.keypadTimeoutMs,
-                ) {
-                    showSymbolsDialog { symbol -> registerLastNameEngine?.insertSymbol(symbol) }
-                }.apply {
-                    isModeSwitchingEnabled = true
-                    isSymbolPickerEnabled = true
-                    setMode(com.teleflip.app.input.InputMode.CAP_FIRST)
-                }
-            }
-        layoutRegistrationContainer?.visibility = View.GONE
-
-        btnRetry?.setOnClickListener {
-            telegramManager.retryConnection()
-        }
-        btnCountry?.visibility = View.GONE
-        btnResendCode?.visibility = View.GONE
-        btnEditPhone?.visibility = View.GONE
-        btnForgotPassword?.visibility = View.GONE
-        btnResetAccount?.visibility = View.GONE
-        loginInputEngine?.isPhonePlusEnabled = false
-
-        qrGenerationJob?.cancel()
-        resendCountdownJob?.cancel()
-
-        when (state) {
-            is AuthState.WaitPhoneNumber -> {
-                livLoginInput?.let { liv ->
-                    liv.visibility = View.VISIBLE
-                    liv.labelText = "Phone Number (with +country code):"
-                    liv.modeView.visibility = View.VISIBLE
-                }
-                layoutQrContainer?.visibility = View.GONE
-                btnSubmit.visibility = View.VISIBLE
-                btnQrLogin?.visibility = View.VISIBLE
-                val tf = etLoginInput?.typeface
-                etLoginInput?.inputType = InputType.TYPE_CLASS_PHONE
-                etLoginInput?.typeface = tf
-                loginInputEngine?.isModeSwitchingEnabled = true
-                loginInputEngine?.isSymbolPickerEnabled = true
-                loginInputEngine?.isPhonePlusEnabled = true
-                loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-                btnSubmit.text = "Send Code"
-                setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
-            }
-            is AuthState.WaitOtherDeviceConfirmation -> {
-                livLoginInput?.visibility = View.GONE
-                layoutQrContainer?.visibility = View.VISIBLE
-                btnSubmit.visibility = View.GONE
-                btnUseSim?.visibility = View.GONE
-                btnQrLogin?.visibility = View.GONE
-
-                qrGenerationJob =
-                    lifecycleScope.launch {
-                        val qrBitmap = com.teleflip.app.ui.QrCodeGenerator.generateQrCodeBitmapAsync(state.link)
-                        if (qrBitmap != null) {
-                            ivQrCode?.setImageBitmap(qrBitmap)
-                        }
-                    }
-
-                if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                    tvStatus.announceForAccessibility(errorMessage)
-                } else {
-                    tvStatus.text = "Scan QR code with Telegram on your main phone"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
-            }
-            is AuthState.WaitCode -> {
-                layoutQrContainer?.visibility = View.GONE
-                btnSubmit.visibility = View.VISIBLE
-                btnQrLogin?.visibility = View.GONE
-                btnUseSim?.visibility = View.GONE
-                renderWaitCodeState(state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone)
-            }
-            is AuthState.WaitPassword -> {
-                livLoginInput?.let { liv ->
-                    liv.visibility = View.VISIBLE
-                    liv.labelText = "2-Step Verification Password:"
-                    liv.modeView.visibility = View.VISIBLE
-                }
-                layoutQrContainer?.visibility = View.GONE
-                btnSubmit.visibility = View.VISIBLE
-                btnQrLogin?.visibility = View.GONE
-                val tf = etLoginInput?.typeface
-                etLoginInput?.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                etLoginInput?.typeface = tf
-                loginInputEngine?.isModeSwitchingEnabled = true
-                loginInputEngine?.isSymbolPickerEnabled = true
-                loginInputEngine?.setMode(com.teleflip.app.input.InputMode.LOWER)
-                btnUseSim?.visibility = View.GONE
-                btnForgotPassword?.visibility = View.VISIBLE
-                btnResetAccount?.visibility = View.VISIBLE
-
-                btnForgotPassword?.setOnClickListener {
-                    telegramManager.requestPasswordRecovery()
-                }
-                btnResetAccount?.setOnClickListener {
-                    showAccountResetConfirmationDialog()
-                }
-                etLoginInput?.hint = "Cloud Password (letters, numbers, symbols)"
-                btnSubmit.text = "Submit Password"
-                if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                    tvStatus.announceForAccessibility(errorMessage)
-                } else {
-                    val statusText =
-                        buildString {
-                            if (state.hint.isNotBlank()) append("Hint: ${state.hint}") else append("Enter 2-Step Verification Password")
-                            if (state.hasRecoveryEmailAddress && state.recoveryEmailAddressPattern.isNotBlank()) {
-                                append(" • Email: ${state.recoveryEmailAddressPattern}")
-                            }
-                        }
-                    tvStatus.text = statusText
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
-            }
-            is AuthState.WaitPasswordRecoveryCode -> {
-                livLoginInput?.let { liv ->
-                    liv.visibility = View.VISIBLE
-                    liv.labelText = "Email Recovery Code (numbers only):"
-                    liv.modeView.visibility = View.GONE
-                }
-                layoutQrContainer?.visibility = View.GONE
-                btnSubmit.visibility = View.VISIBLE
-                btnQrLogin?.visibility = View.GONE
-                val tf = etLoginInput?.typeface
-                etLoginInput?.inputType = InputType.TYPE_CLASS_NUMBER
-                etLoginInput?.typeface = tf
-                loginInputEngine?.isModeSwitchingEnabled = false
-                loginInputEngine?.isSymbolPickerEnabled = false
-                loginInputEngine?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-                btnUseSim?.visibility = View.GONE
-                btnForgotPassword?.visibility = View.GONE
-                btnResetAccount?.visibility = View.GONE
-
-                etLoginInput?.hint = "123456"
-                etLoginInput?.setText("")
-                btnSubmit.text = "Submit Recovery Code"
-
-                if (state.errorMessage != null) {
-                    tvStatus.text = "⚠️ Error: ${state.errorMessage}"
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                } else {
-                    tvStatus.text =
-                        if (state.recoveryEmailPattern.isNotBlank()) {
-                            "Code sent to ${state.recoveryEmailPattern}"
-                        } else {
-                            "Enter code sent to recovery email"
-                        }
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                }
-            }
-            is AuthState.WaitRegistration -> {
-                configureRegistrationLoginViews(view, state)
-            }
-            is AuthState.Error -> {
-                livLoginInput?.visibility = View.VISIBLE
-                layoutQrContainer?.visibility = View.GONE
-                btnSubmit.visibility = View.VISIBLE
-                btnQrLogin?.visibility = View.GONE
-                btnUseSim?.visibility = View.GONE
-                val errorMessage = "⚠️ Error: ${state.message}"
-                tvStatus.text = errorMessage
-                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                tvStatus.announceForAccessibility(errorMessage)
-                com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
-            }
-            else -> {}
-        }
-
-        val progressLogin = view.findViewById<View>(R.id.progress_login)
-        val doSubmit: () -> Unit = doSubmit@{
-            loginInputEngine?.commitCurrentChar()
-            registerFirstNameEngine?.commitCurrentChar()
-            registerLastNameEngine?.commitCurrentChar()
-            if (telegramManager.authState.value is AuthState.WaitRegistration) {
-                handleRegistrationSubmit(
-                    livRegisterFirstName = livRegisterFirstName,
-                    livRegisterLastName = livRegisterLastName,
-                    tvStatus = tvStatus,
-                    btnSubmit = btnSubmit,
-                    progressLogin = progressLogin,
-                )
-            } else if (telegramManager.isAuthQueryInProgress) {
-                com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submit ignored: authorization query already in flight")
-            } else {
-                val text = etLoginInput?.text?.toString()?.trim() ?: ""
-                if (text.isNotEmpty()) {
-                    val currentAuth = telegramManager.authState.value
-                    var normalizedPhone: String? = null
-                    if (currentAuth is AuthState.WaitPhoneNumber) {
-                        val knownCodes = loginCountryCatalog.map { it.callingCode }.toSet()
-                        when (
-                            val result =
-                                com.teleflip.app.input.PhoneNumberNormalizer.normalize(
-                                    rawInput = text,
-                                    defaultCallingCode = selectedLoginCountry?.callingCode,
-                                    knownCallingCodes = knownCodes,
-                                )
-                        ) {
-                            is com.teleflip.app.input.PhoneNormalizationResult.Valid -> {
-                                normalizedPhone = result.e164
-                            }
-                            is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
-                                val errMsg = "⚠️ ${result.reason}"
-                                tvStatus.text = errMsg
-                                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.text_error))
-                                tvStatus.announceForAccessibility(result.reason)
-                                showToast(result.reason, true)
-                                etLoginInput?.requestFocus()
-                                return@doSubmit
-                            }
-                        }
-                    }
-                    btnSubmit.isEnabled = false
-                    btnSubmit.text = "Sending..."
-                    tvStatus.text = "Contacting Telegram servers..."
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.focus_highlight_gold))
-                    progressLogin?.visibility = View.VISIBLE
-                    val authStateName =
-                        when (currentAuth) {
-                            is AuthState.WaitPhoneNumber -> "phone"
-                            is AuthState.WaitCode -> "code"
-                            is AuthState.WaitPassword -> "password"
-                            is AuthState.WaitPasswordRecoveryCode -> "recovery-code"
-                            else -> "other"
-                        }
-                    com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting credentials/code for $authStateName")
-                    when (currentAuth) {
-                        is AuthState.WaitPhoneNumber ->
-                            telegramManager.sendPhoneNumber(
-                                normalizedPhone ?: text,
-                                selectedLoginCountry?.callingCode,
-                            )
-                        is AuthState.WaitCode -> telegramManager.checkCode(text)
-                        is AuthState.WaitPassword -> telegramManager.checkPassword(text)
-                        is AuthState.WaitPasswordRecoveryCode -> telegramManager.recoverPassword(text)
-                        else -> {
-                            btnSubmit.isEnabled = true
-                            progressLogin?.visibility = View.GONE
-                        }
-                    }
-                } else {
-                    val hint =
-                        when (telegramManager.authState.value) {
-                            is AuthState.WaitCode -> "Please enter verification code"
-                            is AuthState.WaitPassword -> "Please enter password"
-                            is AuthState.WaitPasswordRecoveryCode -> "Please enter recovery code"
-                            else -> "Please enter a phone number"
-                        }
-                    showToast(hint, true)
-                }
-            }
-        }
-
-        btnSubmit.setOnClickListener { doSubmit() }
-        btnConfig.setOnClickListener { showSettingsScreen() }
-
-        // Paste for the login fields: keypad phones have no long-press, so a
-        // copied phone number / verification code / password could not be
-        // entered at all. The button only appears when the input is visible
-        // and the clipboard holds text.
-        val btnPaste = view.findViewById<Button>(R.id.btn_paste_login)
-        val clipboardText =
-            (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                ?.primaryClip
-                ?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)
-                ?.coerceToText(this)
-                ?.toString()
-                .orEmpty()
-        val inputVisible = livLoginInput?.visibility == View.VISIBLE
-        btnPaste?.visibility = if (inputVisible && clipboardText.isNotBlank()) View.VISIBLE else View.GONE
-        btnPaste?.setOnClickListener {
-            val (digitsOnly, allowLeadingPlus) =
-                when (val currentAuth = telegramManager.authState.value) {
-                    is AuthState.WaitCode -> (!currentAuth.isAlphanumeric) to false
-                    is AuthState.WaitPasswordRecoveryCode -> true to false
-                    is AuthState.WaitPhoneNumber -> true to true
-                    else -> false to false
-                }
-            val pasted = LoginPasteSanitizer.sanitize(clipboardText, digitsOnly, allowLeadingPlus)
-            if (pasted.isEmpty()) {
-                showToast("Clipboard has nothing to paste here", true)
-            } else {
-                etLoginInput?.requestFocus()
-                loginInputEngine?.insertText(pasted)
-                showToast("Pasted")
-            }
-        }
-
-        updateLoginConnectionState(telegramManager.connectionState.value)
-        updateLoginProgressState(telegramManager.isAuthQueryInProgress)
-
-        val isPasswordScreen = state is AuthState.WaitPassword
-        val isRegistrationScreen = state is AuthState.WaitRegistration
-        val onLeftSoftkey: () -> Unit = {
-            if (isPasswordScreen) {
-                showSymbolsDialog { symbol -> loginInputEngine?.insertSymbol(symbol) }
-            } else if (isRegistrationScreen) {
-                val activeEngine =
-                    if (etRegisterLastName?.hasFocus() == true) {
-                        registerLastNameEngine
-                    } else {
-                        registerFirstNameEngine
-                    }
-                showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
-            } else {
-                showSettingsScreen()
-            }
-        }
-        val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
-            val (centerLabel, centerAction) = loginCenterSoftkeyForView(focusedView, state, doSubmit)
-            softkeyManager.update(
-                left = if (isPasswordScreen || isRegistrationScreen) "Symbols" else "Settings",
-                center = centerLabel,
-                right = if (state is AuthState.WaitCode) "Back" else "Exit",
-                onLeft = onLeftSoftkey,
-                onCenter = centerAction,
-                onRight = {
-                    if (state is AuthState.WaitCode) {
-                        if (!telegramManager.isAuthQueryInProgress) {
-                            telegramManager.showPhoneNumberLogin()
-                        }
-                    } else {
-                        finish()
-                    }
-                },
-            )
-        }
-
-        collectLoginFocusControls().forEach { control ->
-            val existingListener = control.onFocusChangeListener
-            control.setOnFocusChangeListener { v, hasFocus ->
-                existingListener?.onFocusChange(v, hasFocus)
-                if (hasFocus) {
-                    updateLoginSoftkeysForView(v)
-                }
-            }
-        }
-
-        val initialFocus: View? =
-            when {
-                state is AuthState.WaitRegistration -> etRegisterFirstName
-                livLoginInput?.visibility == View.VISIBLE -> etLoginInput
-                state is AuthState.WaitOtherDeviceConfirmation -> btnPhoneLogin
-                else -> collectLoginFocusControls().firstOrNull { isLoginControlVisible(it) }
-            }
-        updateLoginSoftkeysForView(initialFocus)
-        initialFocus?.requestFocus()
+        loginRenderFlow.renderLoginScreen(state)
     }
 
     private fun renderWaitCodeState(
