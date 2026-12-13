@@ -2,10 +2,13 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.text.style.ImageSpan
+import android.text.style.StyleSpan
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.StickerItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -124,15 +127,25 @@ class StickerEffectDecoratorTest {
 
     @Test
     fun testFormatReactionsStandardAndCustomEmojiFallback() {
-        // Standard emoji reactions
-        val resultStandard = StickerEffectDecorator.formatReactions(context, listOf("👍", "❤️"))
-        assertEquals("👍 ❤️", resultStandard.toString())
+        // Standard emoji reactions with counts and chosen highlight
+        val resultStandard =
+            StickerEffectDecorator.formatReactions(
+                context,
+                listOf(
+                    MessageReactionSummary("👍", totalCount = 2, isChosen = true),
+                    MessageReactionSummary("❤️", totalCount = 1234, isChosen = false),
+                ),
+            )
+        assertEquals("✓👍 2  ❤️ 1.2K", resultStandard.toString())
+        val spannable = resultStandard as android.text.Spannable
+        val boldSpans = spannable.getSpans(0, spannable.length, StyleSpan::class.java)
+        assertTrue("Chosen reaction should have bold style span", boldSpans.any { it.style == Typeface.BOLD })
 
         // Custom emoji reaction un-cached on disk but with metadata (e.g. custom_emoji_1001 mapped to "⭐")
         val resultCustomWithMetadata =
             StickerEffectDecorator.formatReactions(
                 context = context,
-                reactions = listOf("custom_emoji_1001"),
+                reactions = listOf(MessageReactionSummary("custom_emoji_1001", totalCount = 5, isChosen = false)),
                 customEmojiStickerResolver = { key ->
                     if (key == "custom_emoji_1001") {
                         StickerItem(fileId = 1001, emoji = "⭐", filePath = null, setName = "Star")
@@ -141,16 +154,26 @@ class StickerEffectDecoratorTest {
                     }
                 },
             )
-        assertEquals("⭐", resultCustomWithMetadata.toString())
+        assertEquals("⭐ 5", resultCustomWithMetadata.toString())
 
         // Custom emoji reaction with no image and no metadata falls back to generic spark "✨"
         val resultCustomUnknown =
             StickerEffectDecorator.formatReactions(
                 context = context,
-                reactions = listOf("custom_emoji_9999"),
+                reactions = listOf(MessageReactionSummary("custom_emoji_9999", totalCount = 1, isChosen = false)),
                 customEmojiStickerResolver = { null },
             )
-        assertEquals("✨", resultCustomUnknown.toString())
+        assertEquals("✨ 1", resultCustomUnknown.toString())
+
+        // TalkBack contentDescription includes compact counts and chosen state
+        val desc =
+            StickerEffectDecorator.formatReactionsContentDescription(
+                listOf(
+                    MessageReactionSummary("👍", totalCount = 2, isChosen = true),
+                    MessageReactionSummary("❤️", totalCount = 1234, isChosen = false),
+                ),
+            )
+        assertEquals("Reactions: 👍 2 (chosen), ❤️ 1.2K", desc)
     }
 
     @Test
@@ -164,7 +187,7 @@ class StickerEffectDecoratorTest {
         val result =
             StickerEffectDecorator.formatReactions(
                 context = context,
-                reactions = listOf("custom_emoji_500"),
+                reactions = listOf(MessageReactionSummary("custom_emoji_500", totalCount = 3, isChosen = false)),
                 customEmojiResolver = { tempImageFile.absolutePath },
             )
 

@@ -216,6 +216,8 @@ class TelegramParityFeaturesTest {
         telegramManager.onResult(update)
 
         assertEquals("Synced cloud draft", telegramManager.getChatDraft(5L))
+        // Chat-list publication is coalesced (120 ms flush).
+        Thread.sleep(400)
         assertEquals("Synced cloud draft", telegramManager.chats.value.first().draftText)
     }
 
