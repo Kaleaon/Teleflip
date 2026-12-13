@@ -57,7 +57,6 @@ import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
-import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.McpStorage
@@ -156,6 +155,13 @@ import com.teleflip.app.ui.KeyDispatchState
 import com.teleflip.app.ui.KeyDispatchViews
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.LifecycleActions
+import com.teleflip.app.ui.LifecycleFlow
+import com.teleflip.app.ui.LifecycleFocusActions
+import com.teleflip.app.ui.LifecycleShutdown
+import com.teleflip.app.ui.LifecycleState
+import com.teleflip.app.ui.LifecycleTeardown
+import com.teleflip.app.ui.LifecycleViews
 import com.teleflip.app.ui.LocationFlow
 import com.teleflip.app.ui.LoginCountryPhoneFlow
 import com.teleflip.app.ui.LoginCountryPhoneViews
@@ -951,6 +957,78 @@ class MainActivity : AppCompatActivity() {
                     openConversation = { chat -> openConversation(chat) },
                     showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed = onlyMissed) },
                     showPasscodeUnlockScreen = { passcodeLockDialogs.showPasscodeUnlockScreen() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 61: activity lifecycle bodies, extracted into
+    // ui/LifecycleFlow (providers force nothing early; the
+    // overrides keep their super calls and delegate).
+    private val lifecycleFlow by lazy {
+        LifecycleFlow(
+            activity = this,
+            state =
+                LifecycleState(
+                    telegramManager = { telegramManager },
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    pendingTargetMessageId = { pendingTargetMessageId },
+                ),
+            views =
+                LifecycleViews(
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    focusedChatId = { focusedChatId },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                    focusedMessageId = { focusedMessageId },
+                    etComposeInput = { etComposeInput },
+                ),
+            actions =
+                LifecycleActions(
+                    navigateTo = { target, action -> navigateTo(target, action) },
+                    renderConversation = { chat, targetId -> renderConversation(chat, targetId) },
+                    renderProfileScreen = { chat -> renderProfileScreen(chat) },
+                    renderSettingsScreen = { renderSettingsScreen() },
+                    renderCallsScreen = { callsScreen.renderCallsScreen(callsScreen.isOnlyMissedTab) },
+                    renderLoginScreen = { renderLoginScreen(telegramManager.authState.value) },
+                    renderChatListScreen = { renderChatListScreen() },
+                    markVisibleConversationRead = { markVisibleConversationRead() },
+                    ensureLiveLocationRefreshLoop = { locationFlow.ensureLiveLocationRefreshLoop() },
+                ),
+            focusActions =
+                LifecycleFocusActions(
+                    isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                    isTabViewFocused = { isTabViewFocused() },
+                    focusChatAt = { pos -> focusChatAt(pos) },
+                    restoreCallsFocus = { callsScreen.restoreFocusIfNeeded() },
+                    isConversationControlFocused = { isConversationControlFocused() },
+                    focusMessageAt = { pos -> focusMessageAt(pos) },
+                ),
+            teardown =
+                LifecycleTeardown(
+                    cancelLiveLocationRefresh = { locationFlow.cancelLiveLocationRefresh() },
+                    unregisterReportFlushNetworkCallback = {
+                        selfUpdateReportFlow.unregisterReportFlushNetworkCallback()
+                    },
+                    cancelMcpAssist = { mcpAssistDialogs.cancelAll() },
+                    cancelJobs = {
+                        qrGenerationJob?.cancel()
+                        qrGenerationJob = null
+                        resendCountdownJob?.cancel()
+                        resendCountdownJob = null
+                    },
+                    cancelActiveVoiceOperations = { cancelActiveVoiceOperations() },
+                    cancelVoiceRecorder = { voiceRecorder.cancelRecording() },
+                    cancelDictationPcm = { dictationFlow.cancelPcmIfRecording() },
+                    stopVoicePlayer = { voicePlayer.stop() },
+                    shutdownDeviceTts = { readAloudDialogs.shutdownDeviceTts() },
+                ),
+            shutdown =
+                LifecycleShutdown(
+                    shutdownDeviceStt = { dictationFlow.shutdownDeviceStt() },
+                    cleanupInCallAudio = { inCallScreen.cleanupInCallAudio() },
+                    commitPendingUndo = { pendingUndoController.commitPendingImmediately() },
                 ),
         )
     }
@@ -2949,151 +3027,27 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        PasscodeManager.onAppForegrounded(this)
-        if (PasscodeManager.isLocked(this) && currentScreen != Screen.PASSCODE_LOCK) {
-            val targetScreen = currentScreen
-            val restorationAction: () -> Unit =
-                when (targetScreen) {
-                    Screen.CONVERSATION -> {
-                        activeChat?.let { chat -> { renderConversation(chat, pendingTargetMessageId) } }
-                            ?: { renderChatListScreen() }
-                    }
-                    Screen.PROFILE -> {
-                        activeChat?.let { chat -> { renderProfileScreen(chat) } }
-                            ?: { renderChatListScreen() }
-                    }
-                    Screen.SETTINGS -> {
-                        { renderSettingsScreen() }
-                    }
-                    Screen.CALLS -> {
-                        { callsScreen.renderCallsScreen(callsScreen.isOnlyMissedTab) }
-                    }
-                    Screen.LOGIN -> {
-                        { renderLoginScreen(telegramManager.authState.value) }
-                    }
-                    else -> {
-                        { renderChatListScreen() }
-                    }
-                }
-            navigateTo(targetScreen, restorationAction)
-        }
-        reopenActiveChatIfReturning()
-    }
-
-    /**
-     * Returning to the foreground with a conversation open: the chat was
-     * closed in onStop, so re-open it. (When locked, the
-     * passcode-restoration path above re-renders the conversation, which
-     * re-opens it.)
-     */
-    private fun reopenActiveChatIfReturning() {
-        if (PasscodeManager.isLocked(this) || currentScreen != Screen.CONVERSATION) return
-        activeChat?.let { telegramManager.openChat(it.id) }
+        lifecycleFlow.onStart()
     }
 
     override fun onResume() {
         super.onResume()
-        // Messages that arrived while backgrounded produce no fresh
-        // collector emission on return, so re-mark what is now visibly
-        // open. markVisibleConversationRead re-checks the gate: nothing
-        // is marked unless the conversation is current and resumed.
-        markVisibleConversationRead()
-        // B3 step 2: a share started before an app restart still
-        // needs its refresh loop once we are back in the foreground.
-        if (telegramManager.activeLiveShares.value.isNotEmpty()) {
-            locationFlow.ensureLiveLocationRefreshLoop()
-        }
+        lifecycleFlow.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || isActiveCallOverlayFocused()) return
-        if (currentScreen == Screen.CHAT_LIST && !isTabViewFocused()) {
-            val rv = rvChats ?: return
-            val hasItemFocus = currentFocus?.let { rv.findContainingViewHolder(it) } != null
-            if (!hasItemFocus) {
-                val count = chatListAdapter?.itemCount ?: 0
-                if (count > 0) {
-                    val targetPos =
-                        focusedChatId?.let { id ->
-                            chatListAdapter?.getPositionForChatId(id)?.takeIf { it in 0 until count }
-                        } ?: 0
-                    focusChatAt(targetPos)
-                }
-            }
-        } else if (currentScreen == Screen.CALLS) {
-            callsScreen.restoreFocusIfNeeded()
-        } else if (currentScreen == Screen.CONVERSATION) {
-            val rv = rvMessages
-            val hasMsgFocus = currentFocus?.let { rv?.findContainingViewHolder(it) } != null
-            if (!hasMsgFocus && !isConversationControlFocused() && etComposeInput?.hasFocus() != true) {
-                val msgId = focusedMessageId
-                val pos = msgId?.let { messageAdapter?.getPositionForMessageId(it) } ?: -1
-                if (pos >= 0) {
-                    focusMessageAt(pos)
-                } else {
-                    etComposeInput?.requestFocus()
-                }
-            }
-        }
+        lifecycleFlow.onWindowFocusChanged(hasFocus)
     }
 
     override fun onStop() {
         super.onStop()
-        cancelActiveVoiceOperations()
-        PasscodeManager.onAppBackgrounded()
-        // The conversation is no longer on screen: close the TDLib chat
-        // so its open state — and the read marking that rides on it —
-        // does not linger while the app is backgrounded (Joe-reported
-        // 1.0.7 bug (d): phantom read receipts). Re-opened in onStart
-        // when the user returns to the conversation.
-        activeChat?.let { telegramManager.closeChat(it.id) }
+        lifecycleFlow.onStop()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        locationFlow.cancelLiveLocationRefresh()
-        selfUpdateReportFlow.unregisterReportFlushNetworkCallback()
-        mcpAssistDialogs.cancelAll()
-        qrGenerationJob?.cancel()
-        qrGenerationJob = null
-        resendCountdownJob?.cancel()
-        resendCountdownJob = null
-        cancelActiveVoiceOperations()
-        voiceRecorder.cancelRecording()
-        dictationFlow.cancelPcmIfRecording()
-        voicePlayer.stop()
-        readAloudDialogs.shutdownDeviceTts()
-        dictationFlow.shutdownDeviceStt()
-        inCallScreen.cleanupInCallAudio()
-        pendingUndoController.commitPendingImmediately()
-        if (isFinishing && !telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
-            // Crash-report port (P-06, spec §5.4): this is a clean
-            // exit — the activity is finishing and nothing (no
-            // background service, no ongoing call) keeps the
-            // process alive — so the clean-shutdown marker comes
-            // off and the next launch files no "previous run ended
-            // uncleanly" report. When the service keeps running,
-            // the run is NOT over: the marker stays, so a later
-            // native crash in the background service is still
-            // caught. (The spec's shorthand "when isFinishing"
-            // would blind exactly that case on Joe's phone, where
-            // the service runs TelegramManager.) The service's own
-            // onDestroy owns no shutdown: it also fires on a
-            // mid-session push toggle, where the app is still
-            // alive and the marker must stay — so it removes
-            // nothing.
-            // 1.1.4: the removal itself is guarded — a reporter
-            // failure during teardown must never crash the exit.
-            try {
-                CleanShutdownMarker.remove(filesDir)
-            } catch (ignored: Throwable) {
-                // Diagnostics only; teardown continues regardless.
-            }
-        }
-        if (!telegramManager.backgroundPushEnabled && !telegramManager.hasOngoingCall) {
-            telegramManager.stop()
-        }
+        lifecycleFlow.onDestroy()
     }
 
     private fun observeTelegramState() {
