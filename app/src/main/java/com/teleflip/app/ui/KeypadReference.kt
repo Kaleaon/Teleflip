@@ -85,13 +85,13 @@ object KeypadReference {
                 context = "In Media Viewer",
                 rows =
                     listOf(
-                        Row("D-Pad Up / Down", "Pan photo up/down, Volume up/down in video"),
-                        Row("D-Pad Left / Right", "Pan photo / Seek video ±5s"),
-                        Row("D-Pad Center (OK)", "Zoom Photo / Play-Pause Video"),
+                        Row("D-Pad Up / Down", "Move between viewer buttons; after * pan photo / volume in video"),
+                        Row("D-Pad Left / Right", "Move between viewer buttons; after * pan photo / seek video ±5s"),
+                        Row("D-Pad Center (OK)", "Press highlighted button; after * zoom photo / play-pause video"),
                         Row("Left Softkey (LSK)", "Cycle Zoom / Restart Video"),
                         Row("Right Softkey (RSK)", "Close Viewer"),
                         Row("Keys 1 – 9", "2 Zoom In, 8 Out, 5 Reset photo / Mute video, 1 Save, 7/9 Prev/Next picture (from Pictures)"),
-                        Row("Key *", null),
+                        Row("Key *", "Switch D-pad between buttons and photo/video controls"),
                         Row("Key #", null),
                         Row("Call / Green Button", null),
                         Row("Back Button", "Close Viewer"),

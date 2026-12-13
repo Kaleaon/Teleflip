@@ -114,27 +114,83 @@ class MediaViewerDialogTest {
     }
 
     @Test
-    fun onKeyDown_dpadKeys_notConsumedWhenUnzoomed() {
+    fun onKeyDown_dpadKeys_moveButtonFocusWhenUnzoomed() {
         val dialog = MediaViewerDialog(context, samplePhotoMessage, {}, {})
         dialog.show()
 
         assertEquals(1.0f, dialog.zoomLevel)
 
-        val dpadKeys =
-            listOf(
-                KeyEvent.KEYCODE_DPAD_UP,
-                KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_LEFT,
-                KeyEvent.KEYCODE_DPAD_RIGHT,
-            )
+        // Buttons are highlighted on open (Joe, Dec 13 2026):
+        // arrows move the highlight, they do not pan.
+        val zoomIn = dialog.findViewById<View>(R.id.btn_viewer_zoom_in)
+        val zoomOut = dialog.findViewById<View>(R.id.btn_viewer_zoom_out)
+        assertTrue("first control button should start highlighted", zoomIn.isFocused)
 
-        for (keyCode in dpadKeys) {
-            val event = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
-            val handled = dialog.onKeyDown(keyCode, event)
-            assertTrue("D-Pad key $keyCode should be consumed when unzoomed", handled)
-            assertEquals(0f, dialog.panX)
-            assertEquals(0f, dialog.panY)
-        }
+        val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent))
+        assertTrue("Right should highlight Zoom -", zoomOut.isFocused)
+        assertEquals(0f, dialog.panX)
+        assertEquals(0f, dialog.panY)
+
+        val leftEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, leftEvent))
+        assertTrue("Left should highlight Zoom + again", zoomIn.isFocused)
+
+        // Down crosses to the second button row, Up comes back.
+        val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, downEvent))
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
+        val upEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, upEvent))
+        assertTrue(zoomIn.isFocused)
+        assertEquals(0f, dialog.panX)
+        assertEquals(0f, dialog.panY)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun centerPressesHighlightedButton_andStarSwitchesToStageKeys() {
+        var savedMessage: MessageModel? = null
+        val dialog = MediaViewerDialog(context, samplePhotoMessage, { savedMessage = it }, {})
+        dialog.show()
+
+        // Center on the highlighted Zoom + button zooms.
+        val centerEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(dialog.dispatchKeyEvent(centerEvent))
+        assertEquals(1.5f, dialog.zoomLevel)
+
+        // Walk the highlight to Save (Zoom -, Reset, Save) and
+        // press it with Center.
+        val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        repeat(3) { dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent) }
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_save).isFocused)
+        assertTrue(dialog.dispatchKeyEvent(centerEvent))
+        assertEquals(samplePhotoMessage.id, savedMessage?.id)
+
+        // `*` hands the D-pad back to the photo: Right pans.
+        val starEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, starEvent))
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent))
+        assertEquals(-48f, dialog.panX)
+
+        // `*` again returns to the buttons.
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, starEvent))
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocused)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun videoViewer_startsWithPlayPauseHighlighted() {
+        val message = createTestMessage(MediaType.VIDEO)
+        val dialog = MediaViewerDialog(context, message, {}, {})
+        dialog.show()
+
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_play_pause).isFocused)
+        val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent))
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_rewind).isFocused)
 
         dialog.dismiss()
     }
@@ -143,6 +199,7 @@ class MediaViewerDialogTest {
     fun onKeyDown_dpadKeys_consumedWhenZoomedIn() {
         val dialog = MediaViewerDialog(context, samplePhotoMessage, {}, {})
         dialog.show()
+        dialog.onKeyDown(KeyEvent.KEYCODE_STAR, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
 
         dialog.cycleZoomIn()
         assertTrue(dialog.zoomLevel > 1.0f)
@@ -174,6 +231,7 @@ class MediaViewerDialogTest {
     fun onKeyDown_dpadKeys_switchStateWhenZoomChanges() {
         val dialog = MediaViewerDialog(context, samplePhotoMessage, {}, {})
         dialog.show()
+        dialog.onKeyDown(KeyEvent.KEYCODE_STAR, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
 
         // Unzoomed initially
         val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -284,6 +342,7 @@ class MediaViewerDialogTest {
         `when`(mockAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(9)
         dialog.audioManager = mockAudioManager
         dialog.show()
+        dialog.onKeyDown(KeyEvent.KEYCODE_STAR, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
 
         val upEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
         val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -308,7 +367,7 @@ class MediaViewerDialogTest {
         val photoCenter = photoDialog.findViewById<TextView>(R.id.tv_softkey_center)
         val photoRight = photoDialog.findViewById<TextView>(R.id.tv_softkey_right)
         assertEquals("Zoom", photoLeft.text.toString())
-        assertEquals("Zoom", photoCenter.text.toString())
+        assertEquals("Zoom +", photoCenter.text.toString())
         assertEquals("Back", photoRight.text.toString())
         photoDialog.dismiss()
 

@@ -106,6 +106,12 @@ class MediaViewerDialog(
     private var btnSpeed: Button? = null
     private var btnSave: Button? = null
 
+    /**
+     * D-pad focus over the on-screen buttons; built in onCreate
+     * once the buttons exist. See [MediaViewerButtonFocus].
+     */
+    private lateinit var buttonFocus: MediaViewerButtonFocus
+
     var zoomLevel: Float = 1.0f
         private set
     var panX: Float = 0f
@@ -185,12 +191,22 @@ class MediaViewerDialog(
         pbProgress = findViewById(R.id.pb_viewer_progress)
         tvTime = findViewById(R.id.tv_viewer_time)
 
-        findViewById<View>(R.id.btn_zoom_in)?.setOnClickListener { cycleZoomIn() }
-        findViewById<View>(R.id.btn_zoom_out)?.setOnClickListener { zoomOut() }
-        findViewById<View>(R.id.btn_pan_left)?.setOnClickListener { panBy(panStepPx, 0f) }
-        findViewById<View>(R.id.btn_pan_right)?.setOnClickListener { panBy(-panStepPx, 0f) }
-        findViewById<View>(R.id.btn_reset)?.setOnClickListener { resetZoomAndPan() }
-        findViewById<View>(R.id.btn_save)?.setOnClickListener { onSaveMedia(message) }
+        val footerButtons =
+            listOf(
+                Triple(R.id.btn_zoom_in, "Zoom in") { cycleZoomIn() },
+                Triple(R.id.btn_zoom_out, "Zoom out") { zoomOut() },
+                Triple(R.id.btn_pan_left, "Pan left") { panBy(panStepPx, 0f) },
+                Triple(R.id.btn_pan_right, "Pan right") { panBy(-panStepPx, 0f) },
+                Triple(R.id.btn_pan_up, "Pan up") { panBy(0f, panStepPx) },
+                Triple(R.id.btn_pan_down, "Pan down") { panBy(0f, -panStepPx) },
+                Triple(R.id.btn_reset, "Reset zoom and position") { resetZoomAndPan() },
+                Triple(R.id.btn_save, "Save media") { onSaveMedia(message) },
+            ).mapNotNull { (id, description, action) ->
+                findViewById<Button>(id)?.apply {
+                    contentDescription = description
+                    setOnClickListener { action() }
+                }
+            }
 
         btnZoomIn = findViewById(R.id.btn_viewer_zoom_in)
         btnZoomOut = findViewById(R.id.btn_viewer_zoom_out)
@@ -201,25 +217,50 @@ class MediaViewerDialog(
         btnSpeed = findViewById(R.id.btn_viewer_speed)
         btnSave = findViewById(R.id.btn_viewer_save)
 
-        btnZoomIn?.setOnClickListener { cycleZoomIn() }
-        btnZoomOut?.setOnClickListener { zoomOut() }
-        btnReset?.setOnClickListener { resetZoomAndPan() }
-        btnSave?.setOnClickListener { onSaveMedia(message) }
-        btnPlayPause?.setOnClickListener { toggleVideoPlayback() }
-        btnRewind?.setOnClickListener { seekVideoBy(-5000) }
-        btnFastForward?.setOnClickListener { seekVideoBy(5000) }
-        btnSpeed?.setOnClickListener { cyclePlaybackSpeed() }
+        listOf(
+            Triple(btnZoomIn, "Zoom in") { cycleZoomIn() },
+            Triple(btnZoomOut, "Zoom out") { zoomOut() },
+            Triple(btnReset, "Reset zoom and position") { resetZoomAndPan() },
+            Triple(btnSave, "Save media") { onSaveMedia(message) },
+            Triple(btnPlayPause, "Play or pause video") { toggleVideoPlayback() },
+            Triple(btnRewind, "Rewind 5 seconds") { seekVideoBy(-5000) },
+            Triple(btnFastForward, "Fast forward 5 seconds") { seekVideoBy(5000) },
+            Triple(btnSpeed, "Change playback speed") { cyclePlaybackSpeed() },
+        ).forEach { (button, description, action) ->
+            button?.contentDescription = description
+            button?.setOnClickListener { action() }
+        }
 
-        btnZoomIn?.contentDescription = "Zoom in"
-        btnZoomOut?.contentDescription = "Zoom out"
-        btnReset?.contentDescription = "Reset zoom and position"
-        btnSave?.contentDescription = "Save media"
-        btnPlayPause?.contentDescription = "Play or pause video"
-        btnRewind?.contentDescription = "Rewind 5 seconds"
-        btnFastForward?.contentDescription = "Fast forward 5 seconds"
-        btnSpeed?.contentDescription = "Change playback speed"
+        buttonFocus =
+            mediaViewerButtonFocus(
+                rows =
+                    listOf(
+                        listOfNotNull(btnZoomIn, btnZoomOut, btnReset, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
+                        footerButtons,
+                    ),
+                currentFocus = { currentFocus },
+                labelFor = { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) },
+                state =
+                    MediaViewerFocusState(
+                        isVideo = { isVideoMedia },
+                        isPaidMedia = { message.mediaType == MediaType.PAID_MEDIA },
+                        isLocked = { message.isPaidMediaLocked },
+                    ),
+                softkeys =
+                    MediaViewerSoftkeys(
+                        onLocked = ::updateSoftkeysForLocked,
+                        onVideo = ::updateSoftkeysForVideo,
+                        onPhoto = ::updateSoftkeysForPhoto,
+                    ),
+                announce = ::announce,
+            )
 
         renderMedia()
+        // Buttons first (Joe, Dec 13 2026); stories keep stage
+        // mode so Left/Right step between stories (`*` for buttons).
+        if (onStepAdjacent == null) {
+            buttonFocus.enter()
+        }
         dialogScope.launch {
             messageUpdates?.collect { chats ->
                 val messages = chats[message.chatId].orEmpty()
@@ -296,6 +337,9 @@ class MediaViewerDialog(
                 setupPhoto(filePath, fileExists)
             }
         }
+        if (::buttonFocus.isInitialized) {
+            buttonFocus.ensureValid()
+        }
     }
 
     private fun setupPhoto(
@@ -367,7 +411,7 @@ class MediaViewerDialog(
             isVideoPlaying = true
             restoreVideoResumePosition()
             applyPlaybackSpeed()
-            updateSpeedBadge()
+            tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
             updateProgressUI()
             startProgressTracking()
             updateVideoControlsState()
@@ -479,7 +523,8 @@ class MediaViewerDialog(
         val nextIdx = if (currentIdx in playbackSpeedSteps.indices) (currentIdx + 1) % playbackSpeedSteps.size else 0
         playbackSpeed = playbackSpeedSteps[nextIdx]
         applyPlaybackSpeed()
-        updateSpeedBadge()
+        tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
+        updateVideoControlsState()
         return playbackSpeed
     }
 
@@ -492,11 +537,6 @@ class MediaViewerDialog(
             } catch (_: Exception) {
             }
         }
-    }
-
-    internal fun updateSpeedBadge() {
-        tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
-        updateVideoControlsState()
     }
 
     internal fun formatSpeedLabel(speed: Float): String {
@@ -716,19 +756,24 @@ class MediaViewerDialog(
         vvVideo?.seekTo(0)
         vvVideo?.start()
         isVideoPlaying = true
-        updateSpeedBadge()
+        tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
+        updateVideoControlsState()
         updateProgressUI(currentMs = 0, totalMs = vvVideo?.duration ?: 0)
         startProgressTracking()
         updateSoftkeysForVideo()
     }
 
     private fun updateSoftkeysForPhoto() {
+        // In button mode Center presses the highlighted button,
+        // so the center label names that button; in stage mode
+        // Center zooms, as before.
+        val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
         softkeyManager?.update(
             left = "Zoom",
-            center = "Zoom",
+            center = focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) } ?: "Zoom",
             right = "Back",
             onLeft = { cycleZoomIn() },
-            onCenter = { cycleZoomIn() },
+            onCenter = { if (focused != null) focused.performClick() else cycleZoomIn() },
             onRight = { dismiss() },
         )
     }
@@ -745,13 +790,16 @@ class MediaViewerDialog(
     }
 
     private fun updateSoftkeysForVideo() {
-        val centerLabel = if (isVideoPlaying) "Pause" else "Play"
+        val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
+        val centerLabel =
+            focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) }
+                ?: if (isVideoPlaying) "Pause" else "Play"
         softkeyManager?.update(
             left = "Restart",
             center = centerLabel,
             right = "Back",
             onLeft = { restartVideo() },
-            onCenter = { toggleVideoPlayback() },
+            onCenter = { if (focused != null) focused.performClick() else toggleVideoPlayback() },
             onRight = { dismiss() },
         )
     }
@@ -820,10 +868,30 @@ class MediaViewerDialog(
         window?.decorView?.announceForAccessibility(text)
     }
 
+    /**
+     * BaseDialog's dispatch hands Center/Call to the softkey
+     * manager before any view sees it, which is half of why the
+     * viewer's buttons could never be pressed. In button mode
+     * Center presses the highlighted button instead.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            ::buttonFocus.isInitialized &&
+            buttonFocus.handleCenterKey(event.keyCode)
+        ) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode)) {
+            return true
+        }
+
         if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
             return true
         }

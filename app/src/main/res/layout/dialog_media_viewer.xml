@@ -308,6 +308,32 @@
                     android:layout_marginEnd="4dp" />
 
                 <Button
+                    android:id="@+id/btn_pan_up"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:minWidth="60dp"
+                    android:text="▲ Pan"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:layout_marginEnd="4dp" />
+
+                <Button
+                    android:id="@+id/btn_pan_down"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:minWidth="60dp"
+                    android:text="Pan ▼"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:layout_marginEnd="4dp" />
+
+                <Button
                     android:id="@+id/btn_reset"
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
