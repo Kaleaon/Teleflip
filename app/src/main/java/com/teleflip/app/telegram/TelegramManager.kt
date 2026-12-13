@@ -3413,34 +3413,7 @@ class TelegramManager(
     fun assignChatToFolder(
         chatId: Long,
         folderName: String,
-    ) {
-        scope.launch {
-            try {
-                val cleanName = folderName.trim()
-                val folders = _chatFolders.value
-                if (cleanName.isEmpty()) {
-                    for (model in folders.filter { chatId in it.includedChatIds }) {
-                        toggleChatInFolderInternal(chatId, model.id, include = false)
-                    }
-                    synchronized(chatMap) {
-                        val existing = chatMap[chatId]
-                        if (existing != null) chatMap[chatId] = existing.copy(folderName = "")
-                    }
-                    _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-                    return@launch
-                }
-                val target = folders.find { it.title.equals(cleanName, ignoreCase = true) }
-                if (target != null) {
-                    toggleChatInFolderInternal(chatId, target.id, include = true)
-                } else {
-                    val newModel = ChatFolderModel(id = 0, title = cleanName, includedChatIds = setOf(chatId))
-                    createChatFolderInternal(newModel)
-                }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not update chat folder")
-            }
-        }
-    }
+    ) = chatFoldersFlow.assignChatToFolder(chatId, folderName)
 
     /**
      * Toggles [chatId] membership in the single folder [folderId] without
@@ -3451,107 +3424,17 @@ class TelegramManager(
         folderId: Int,
         include: Boolean,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                toggleChatInFolderInternal(chatId, folderId, include)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "Could not update chat folder"
-                reportOperationError(msg)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
-            }
-        }
-    }
-
-    private suspend fun toggleChatInFolderInternal(
-        chatId: Long,
-        folderId: Int,
-        include: Boolean,
-    ) {
-        val currentFolder =
-            runCatching { sendQuery(TdApi.GetChatFolder(folderId)) as TdApi.ChatFolder }
-                .getOrElse {
-                    val cached =
-                        _chatFolders.value.find { it.id == folderId }
-                            ?: throw it
-                    ChatFolderPolicy.toTdApi(cached)
-                }
-        if (include) {
-            currentFolder.includedChatIds = (currentFolder.includedChatIds.toList() + chatId).distinct().toLongArray()
-            currentFolder.excludedChatIds = currentFolder.excludedChatIds.filter { it != chatId }.toLongArray()
-        } else {
-            currentFolder.includedChatIds = currentFolder.includedChatIds.filter { it != chatId }.toLongArray()
-            currentFolder.pinnedChatIds = currentFolder.pinnedChatIds.filter { it != chatId }.toLongArray()
-            val rules = ChatFolderPolicy.fromTdApi(folderId, currentFolder).rules
-            if (rules.hasAnyCategoryInclusion()) {
-                currentFolder.excludedChatIds = (currentFolder.excludedChatIds.toList() + chatId).distinct().toLongArray()
-            }
-        }
-        sendQuery(TdApi.EditChatFolder(folderId, currentFolder))
-        handleChatFolderReceived(currentFolder, folderId)
-        loadFolderChats(folderId)
-    }
+    ) = chatFoldersFlow.toggleChatInFolder(chatId, folderId, include, onResult)
 
     fun createChatFolder(
         model: ChatFolderModel,
         onResult: ((ChatFolderModel?, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                val created = createChatFolderInternal(model)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(created, null) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "Could not create chat folder"
-                reportOperationError(msg)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(null, msg) }
-            }
-        }
-    }
-
-    private suspend fun createChatFolderInternal(model: ChatFolderModel): ChatFolderModel {
-        val tdFolder = ChatFolderPolicy.toTdApi(model)
-        val info = sendQuery(TdApi.CreateChatFolder(tdFolder)) as TdApi.ChatFolderInfo
-        val created = model.copy(id = info.id, title = info.name?.text?.text?.trim().orEmpty().ifBlank { model.title.trim() })
-        _chatFolders.update { current ->
-            if (current.any { it.id == info.id }) {
-                current.map { if (it.id == info.id) created else it }
-            } else {
-                current + created
-            }
-        }
-        runCatching { sendQuery(TdApi.GetChatFolder(info.id)) as? TdApi.ChatFolder }
-            .getOrNull()
-            ?.let { handleChatFolderReceived(it, info.id) }
-        loadFolderChats(info.id)
-        return _chatFolders.value.find { it.id == info.id } ?: created
-    }
+    ) = chatFoldersFlow.createChatFolder(model, onResult)
 
     fun editChatFolder(
         model: ChatFolderModel,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                val tdFolder = ChatFolderPolicy.toTdApi(model)
-                val info = sendQuery(TdApi.EditChatFolder(model.id, tdFolder)) as? TdApi.ChatFolderInfo
-                val updatedTitle = info?.name?.text?.text?.trim().orEmpty().ifBlank { model.title.trim() }
-                val updated = model.copy(title = updatedTitle)
-                _chatFolders.update { current ->
-                    current.map { if (it.id == model.id) updated else it }
-                }
-                runCatching { sendQuery(TdApi.GetChatFolder(model.id)) as? TdApi.ChatFolder }
-                    .getOrNull()
-                    ?.let { handleChatFolderReceived(it, model.id) }
-                loadFolderChats(model.id)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "Could not update chat folder"
-                reportOperationError(msg)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
-            }
-        }
-    }
+    ) = chatFoldersFlow.editChatFolder(model, onResult)
 
     /**
      * Deletes only the folder configuration; passes an empty `leaveChatIds`
@@ -3560,51 +3443,12 @@ class TelegramManager(
     fun deleteChatFolder(
         folderId: Int,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                sendQuery(TdApi.DeleteChatFolder(folderId, longArrayOf()))
-                _chatFolders.update { current -> current.filterNot { it.id == folderId } }
-                _folderChatIds.update { current -> current - folderId }
-                _folderUnreadCounts.update { current -> current - folderId }
-                synchronized(chatMap) {
-                    chatMap.entries.forEach { (id, chat) ->
-                        if (chat.folderPositions.containsKey(folderId)) {
-                            chatMap[id] = chat.copy(folderPositions = chat.folderPositions - folderId)
-                        }
-                    }
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "Could not delete chat folder"
-                reportOperationError(msg)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
-            }
-        }
-    }
+    ) = chatFoldersFlow.deleteChatFolder(folderId, onResult)
 
     fun reorderChatFolders(
         folderIds: List<Int>,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                sendQuery(TdApi.ReorderChatFolders(folderIds.toIntArray(), mainChatListPosition))
-                _chatFolders.update { current ->
-                    val byId = current.associateBy { it.id }
-                    val reordered = folderIds.mapNotNull { byId[it] }
-                    val remaining = current.filter { it.id !in folderIds }
-                    reordered + remaining
-                }
-                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "Could not reorder chat folders"
-                reportOperationError(msg)
-                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
-            }
-        }
-    }
+    ) = chatFoldersFlow.reorderChatFolders(folderIds, onResult)
 
     /**
      * Loads and syncs TDLib's authoritative [TdApi.ChatListFolder] for [folderId],
@@ -3614,36 +3458,7 @@ class TelegramManager(
         folderId: Int,
         limit: Int = 100,
         onComplete: (() -> Unit)? = null,
-    ) {
-        if (folderId <= 0 || tdClient == null) {
-            onComplete?.invoke()
-            return
-        }
-        if (!folderLoadsInFlight.add(folderId)) {
-            return
-        }
-        scope.launch {
-            try {
-                val chatList = TdApi.ChatListFolder(folderId)
-                // LoadChats populates TDLib's folder chat list from DB/server;
-                // a 404 error simply indicates all chats in this list are loaded.
-                runCatching { sendQuery(TdApi.LoadChats(chatList, limit)) }
-                val chatsObj = runCatching { sendQuery(TdApi.GetChats(chatList, limit)) }.getOrNull() as? TdApi.Chats
-                if (chatsObj != null) {
-                    val ids = chatsObj.chatIds.toList()
-                    _folderChatIds.update { current -> current + (folderId to ids) }
-                    if (chatsObj.chatIds.isNotEmpty()) {
-                        dispatchChatBatches(chatsObj.chatIds, skipKnown = true)
-                    }
-                }
-            } finally {
-                folderLoadsInFlight.remove(folderId)
-                if (onComplete != null) {
-                    scope.launch(Dispatchers.Main) { onComplete() }
-                }
-            }
-        }
-    }
+    ) = chatFoldersFlow.loadFolderChats(folderId, limit, onComplete)
 
     fun startSecretChat(
         targetQueryOrName: String,
@@ -10076,6 +9891,28 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
+        )
+    }
+
+    private val chatFoldersFlow by lazy {
+        ChatFoldersFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            reportOperationError = { message -> reportOperationError(message) },
+            chatFolders = _chatFolders,
+            folderChatIds = _folderChatIds,
+            folderUnreadCounts = _folderUnreadCounts,
+            chats = _chats,
+            chatMap = chatMap,
+            folderLoadsInFlight = folderLoadsInFlight,
+            mainChatListPosition = { mainChatListPosition },
+            handleChatFolderReceived = { folder, folderId ->
+                handleChatFolderReceived(folder, folderId)
+            },
+            dispatchChatBatches = { chatIds, skipKnown ->
+                dispatchChatBatches(chatIds, skipKnown = skipKnown)
+            },
         )
     }
 
