@@ -150,9 +150,12 @@ abstract class BaseDialog(
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         when {
             softkeyManager?.handleKeyEvent(event.keyCode, event) == true -> true
-            event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK -> {
-                commitAllKeypadEngines()
-                onBackPressed()
+            event.keyCode == KeyEvent.KEYCODE_BACK &&
+                (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    commitAllKeypadEngines()
+                    onBackPressed()
+                }
                 true
             }
             resolveKeypadEngine(event)?.handleKeyEvent(event.keyCode, event) == true -> true
@@ -166,8 +169,10 @@ abstract class BaseDialog(
         when {
             softkeyManager?.handleKeyEvent(keyCode, event) == true -> true
             keyCode == KeyEvent.KEYCODE_BACK -> {
-                commitAllKeypadEngines()
-                onBackPressed()
+                if (event.repeatCount == 0) {
+                    commitAllKeypadEngines()
+                    onBackPressed()
+                }
                 true
             }
             else -> super.onKeyDown(keyCode, event)

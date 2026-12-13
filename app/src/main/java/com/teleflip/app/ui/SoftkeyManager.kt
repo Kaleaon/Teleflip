@@ -80,40 +80,25 @@ class SoftkeyManager(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val action = event.action
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
+        val isInitialDown = action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        return dispatchKey(keyCode, isInitialDown)
+    }
 
-        // Top Left Button (Soft Left)
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            onLeftClick?.let {
-                it.invoke()
-                return true
+    private fun dispatchKey(
+        keyCode: Int,
+        isInitialDown: Boolean,
+    ): Boolean {
+        val callback =
+            when {
+                SoftkeyUtils.isSoftLeftKey(keyCode) -> onLeftClick
+                SoftkeyUtils.isSoftRightKey(keyCode) -> rightOverrideClick ?: onRightClick
+                keyCode == KeyEvent.KEYCODE_CALL -> onCenterClick
+                SoftkeyUtils.isCenterKey(keyCode) && onCenterClick != null -> onCenterClick
+                else -> return false
             }
-        }
-
-        // Top Right Button (Soft Right)
-        if (SoftkeyUtils.isSoftRightKey(keyCode)) {
-            (rightOverrideClick ?: onRightClick)?.let {
-                it.invoke()
-                return true
-            }
-        }
-
-        // Center / Enter Key
-        if (SoftkeyUtils.isCenterKey(keyCode)) {
-            onCenterClick?.let {
-                it.invoke()
-                return true
-            }
-        }
-
-        // Call button
-        if (keyCode == KeyEvent.KEYCODE_CALL) {
-            onCenterClick?.let {
-                it.invoke()
-                return true
-            }
-        }
-
-        return false
+        if (isInitialDown) callback?.invoke()
+        return true
     }
 }

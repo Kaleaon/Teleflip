@@ -138,24 +138,10 @@ class KeypadInputEngine(
             return false
         }
 
-        if (lastKeyCode != -1) {
-            val curStart = editText.selectionStart
-            val curEnd = editText.selectionEnd
-            if (curStart != expectedSelection || curEnd != curStart) {
-                commitCurrentChar()
-            }
-        }
+        commitIfSelectionDrifted()
+        commitForDpadKey(keyCode, event)
 
-        commitForDpadKey(keyCode)
-
-        val isHandledKey =
-            keyCode in keyMap.keys ||
-                keyCode == KeyEvent.KEYCODE_STAR ||
-                keyCode == KeyEvent.KEYCODE_POUND ||
-                keyCode == KeyEvent.KEYCODE_DEL ||
-                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-
-        if (!isHandledKey) return false
+        if (!isHandledKey(keyCode)) return false
 
         // Always consume ACTION_UP for our handled keys so system IME doesn't process them
         if (event.action == KeyEvent.ACTION_UP) {
@@ -164,81 +150,100 @@ class KeypadInputEngine(
 
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        // Manual Commit with D-Pad Right
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            commitCurrentChar()
+        if (event.repeatCount > 0 && keyCode != KeyEvent.KEYCODE_DEL) {
             return true
         }
 
-        // Open Symbols Picker with * (STAR)
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
-            commitCurrentChar()
-            if (isSymbolPickerEnabled) {
-                onSymbolRequested?.invoke()
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                commitCurrentChar(notifyCommitted = true)
+                true
             }
-            return true
-        }
-
-        // Toggle Input Mode with # (POUND)
-        if (keyCode == KeyEvent.KEYCODE_POUND) {
-            commitCurrentChar()
-            if (isModeSwitchingEnabled) {
-                currentMode = currentMode.next()
-                updateModeIndicator()
-            }
-            return true
-        }
-
-        // Backspace / Delete
-        if (keyCode == KeyEvent.KEYCODE_DEL) {
-            commitCurrentChar()
-            val start = editText.selectionStart
-            val end = editText.selectionEnd
-            if (start > 0 && start == end) {
-                editText.text.delete(start - 1, start)
-                editText.setSelection(start - 1)
-                return true
-            } else if (start != end) {
-                editText.text.delete(Math.min(start, end), Math.max(start, end))
-                editText.setSelection(Math.min(start, end))
-                return true
-            }
-            return false
-        }
-
-        // Multi-tap for 0-9
-        if (keyCode in keyMap.keys) {
-            if (currentMode == InputMode.NUMERIC) {
-                if (isPhonePlusEnabled && keyCode == KeyEvent.KEYCODE_0) {
-                    handleMultiTapKey(keyCode, phoneZeroChars)
-                    return true
-                }
+            KeyEvent.KEYCODE_STAR -> {
                 commitCurrentChar()
-                val numChar =
-                    when (keyCode) {
-                        KeyEvent.KEYCODE_0 -> "0"
-                        KeyEvent.KEYCODE_1 -> "1"
-                        KeyEvent.KEYCODE_2 -> "2"
-                        KeyEvent.KEYCODE_3 -> "3"
-                        KeyEvent.KEYCODE_4 -> "4"
-                        KeyEvent.KEYCODE_5 -> "5"
-                        KeyEvent.KEYCODE_6 -> "6"
-                        KeyEvent.KEYCODE_7 -> "7"
-                        KeyEvent.KEYCODE_8 -> "8"
-                        KeyEvent.KEYCODE_9 -> "9"
-                        else -> ""
-                    }
-                insertString(numChar)
-                return true
+                if (isSymbolPickerEnabled) {
+                    onSymbolRequested?.invoke()
+                }
+                true
             }
+            KeyEvent.KEYCODE_POUND -> {
+                commitCurrentChar()
+                if (isModeSwitchingEnabled) {
+                    currentMode = currentMode.next()
+                    updateModeIndicator()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DEL -> handleDeleteKey()
+            else -> handleDigitKey(keyCode)
+        }
+    }
 
-            val chars = keyMap[keyCode] ?: return false
-            handleMultiTapKey(keyCode, chars)
-            return true
+    private fun isHandledKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_STAR,
+            KeyEvent.KEYCODE_POUND,
+            KeyEvent.KEYCODE_DEL,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> true
+            else -> keyCode in keyMap.keys
         }
 
+    private fun commitIfSelectionDrifted() {
+        if (lastKeyCode == -1) return
+        val curStart = editText.selectionStart
+        val curEnd = editText.selectionEnd
+        if (curStart != expectedSelection || curEnd != curStart) {
+            commitCurrentChar()
+        }
+    }
+
+    private fun handleDeleteKey(): Boolean {
+        commitCurrentChar()
+        val start = editText.selectionStart
+        val end = editText.selectionEnd
+        if (start > 0 && start == end) {
+            editText.text.delete(start - 1, start)
+            editText.setSelection(start - 1)
+            return true
+        } else if (start != end) {
+            editText.text.delete(Math.min(start, end), Math.max(start, end))
+            editText.setSelection(Math.min(start, end))
+            return true
+        }
         return false
     }
+
+    private fun handleDigitKey(keyCode: Int): Boolean {
+        if (keyCode !in keyMap.keys) return false
+        if (currentMode == InputMode.NUMERIC) {
+            if (isPhonePlusEnabled && keyCode == KeyEvent.KEYCODE_0) {
+                handleMultiTapKey(keyCode, phoneZeroChars)
+                return true
+            }
+            commitCurrentChar()
+            insertString(numericCharFor(keyCode))
+            return true
+        }
+        val chars = keyMap[keyCode] ?: return false
+        handleMultiTapKey(keyCode, chars)
+        return true
+    }
+
+    private fun numericCharFor(keyCode: Int): String =
+        when (keyCode) {
+            KeyEvent.KEYCODE_0 -> "0"
+            KeyEvent.KEYCODE_1 -> "1"
+            KeyEvent.KEYCODE_2 -> "2"
+            KeyEvent.KEYCODE_3 -> "3"
+            KeyEvent.KEYCODE_4 -> "4"
+            KeyEvent.KEYCODE_5 -> "5"
+            KeyEvent.KEYCODE_6 -> "6"
+            KeyEvent.KEYCODE_7 -> "7"
+            KeyEvent.KEYCODE_8 -> "8"
+            KeyEvent.KEYCODE_9 -> "9"
+            else -> ""
+        }
 
     private fun handleMultiTapKey(
         keyCode: Int,
@@ -285,11 +290,16 @@ class KeypadInputEngine(
     // after navigating left.
     private fun dpadRightFallsThrough(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && lastKeyCode == -1
 
-    private fun commitForDpadKey(keyCode: Int) {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-        ) {
-            commitCurrentChar(notifyCommitted = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+    private fun commitForDpadKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ) {
+        if (event.action != KeyEvent.ACTION_DOWN) return
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            -> commitCurrentChar()
         }
     }
 

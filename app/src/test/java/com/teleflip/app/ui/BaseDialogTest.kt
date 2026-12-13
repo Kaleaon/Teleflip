@@ -258,4 +258,39 @@ class BaseDialogTest {
         assertFalse(dialog2.engine.hasPendingInput)
         assertFalse(dialog2.isShowing)
     }
+
+    @Test
+    fun testDispatchKeyEventSwallowsBackRepeatsAndActionUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        var backCount = 0
+        val dialog =
+            object : BaseDialog(context) {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+                    setContentView(R.layout.dialog_symbols)
+                    setupSoftkeys(left = "Opt", right = "Back")
+                }
+
+                @Suppress("DEPRECATION")
+                override fun onBackPressed() {
+                    backCount++
+                }
+            }
+        dialog.show()
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)))
+        assertEquals(1, backCount)
+
+        // Unbound Soft Left (MENU), Soft Right (vendor 61), and Call are swallowed on DOWN, repeat, and UP
+        for (code in listOf(KeyEvent.KEYCODE_MENU, 61, KeyEvent.KEYCODE_CALL)) {
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, 0)))
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, 1)))
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, code, 0)))
+        }
+
+        dialog.dismiss()
+    }
 }

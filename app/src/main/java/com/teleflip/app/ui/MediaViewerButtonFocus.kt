@@ -44,6 +44,101 @@ internal fun playlistStepDelta(keyCode: Int): Int =
         else -> 0
     }
 
+internal fun runOneShot(
+    isInitialDown: Boolean,
+    action: () -> Unit,
+): Boolean {
+    if (isInitialDown) action()
+    return true
+}
+
+internal class MediaViewerVideoKeyActions(
+    val togglePlayback: () -> Unit,
+    val cycleSpeed: () -> Unit,
+    val toggleMute: () -> Unit,
+    val restart: () -> Unit,
+    val adjustVolume: (Int) -> Unit,
+    val seekBy: (Int) -> Unit,
+)
+
+internal class MediaViewerPhotoKeyActions(
+    val zoomIn: () -> Unit,
+    val zoomOut: () -> Unit,
+    val reset: () -> Unit,
+    val panBy: (Float, Float) -> Unit,
+    val panStepPx: Float,
+)
+
+internal fun handleMediaViewerVideoKey(
+    keyCode: Int,
+    isInitialDown: Boolean,
+    actions: MediaViewerVideoKeyActions,
+): Boolean =
+    handleMediaViewerVideoOneShotKey(keyCode, isInitialDown, actions) ||
+        handleMediaViewerVideoContinuousKey(keyCode, actions)
+
+private fun handleMediaViewerVideoOneShotKey(
+    keyCode: Int,
+    isInitialDown: Boolean,
+    actions: MediaViewerVideoKeyActions,
+): Boolean =
+    when {
+        SoftkeyUtils.isCenterKey(keyCode) -> runOneShot(isInitialDown, actions.togglePlayback)
+        keyCode == KeyEvent.KEYCODE_3 -> runOneShot(isInitialDown, actions.cycleSpeed)
+        keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.toggleMute)
+        SoftkeyUtils.isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_0 -> runOneShot(isInitialDown, actions.restart)
+        else -> false
+    }
+
+private fun handleMediaViewerVideoContinuousKey(
+    keyCode: Int,
+    actions: MediaViewerVideoKeyActions,
+): Boolean {
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> actions.adjustVolume(1)
+        KeyEvent.KEYCODE_DPAD_DOWN -> actions.adjustVolume(-1)
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_4 -> actions.seekBy(-5000)
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_6 -> actions.seekBy(5000)
+        else -> return false
+    }
+    return true
+}
+
+internal fun handleMediaViewerPhotoKey(
+    keyCode: Int,
+    isInitialDown: Boolean,
+    actions: MediaViewerPhotoKeyActions,
+): Boolean =
+    handleMediaViewerPhotoOneShotKey(keyCode, isInitialDown, actions) ||
+        handleMediaViewerPhotoPanKey(keyCode, actions)
+
+private fun handleMediaViewerPhotoOneShotKey(
+    keyCode: Int,
+    isInitialDown: Boolean,
+    actions: MediaViewerPhotoKeyActions,
+): Boolean =
+    when {
+        SoftkeyUtils.isSoftLeftKey(keyCode) || SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_2 ->
+            runOneShot(isInitialDown, actions.zoomIn)
+        keyCode == KeyEvent.KEYCODE_8 -> runOneShot(isInitialDown, actions.zoomOut)
+        keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.reset)
+        else -> false
+    }
+
+private fun handleMediaViewerPhotoPanKey(
+    keyCode: Int,
+    actions: MediaViewerPhotoKeyActions,
+): Boolean {
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> actions.panBy(0f, actions.panStepPx)
+        KeyEvent.KEYCODE_DPAD_DOWN -> actions.panBy(0f, -actions.panStepPx)
+        KeyEvent.KEYCODE_DPAD_LEFT -> actions.panBy(actions.panStepPx, 0f)
+        KeyEvent.KEYCODE_DPAD_RIGHT -> actions.panBy(-actions.panStepPx, 0f)
+        else -> return false
+    }
+    return true
+}
+
 internal fun mediaViewerButtonLabel(
     button: Button,
     isVideoPlaying: Boolean,
@@ -185,10 +280,19 @@ class MediaViewerButtonFocus(
     }
 
     /** Center/Call presses the highlighted button in button mode. */
-    fun handleCenterKey(keyCode: Int): Boolean {
+    fun handleCenterKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
         if (!buttonMode) return false
         if (!SoftkeyUtils.isCenterKey(keyCode) && keyCode != KeyEvent.KEYCODE_CALL) return false
-        return clickFocused()
+        val action = event.action
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
+        if (focusedButton() == null) return false
+        if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            clickFocused()
+        }
+        return true
     }
 
     /**
@@ -199,12 +303,15 @@ class MediaViewerButtonFocus(
      * Star and the arrows are not softkeys, so checking them
      * before the softkey manager changes nothing there.
      */
-    fun handleButtonModeKey(keyCode: Int): Boolean {
+    fun handleButtonModeKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
         if (keyCode == KeyEvent.KEYCODE_STAR) {
-            toggle()
+            if (event.repeatCount == 0) toggle()
             return true
         }
-        if (handleCenterKey(keyCode)) return true
+        if (handleCenterKey(keyCode, event)) return true
         return buttonMode && move(keyCode)
     }
 

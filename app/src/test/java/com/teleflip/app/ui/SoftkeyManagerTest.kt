@@ -1,14 +1,17 @@
 package com.teleflip.app.ui
 
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 
 class SoftkeyManagerTest {
     private lateinit var tvLeft: TextView
@@ -129,5 +132,110 @@ class SoftkeyManagerTest {
         softkeyManager.clearRightOverride()
         assertTrue(softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, event))
         assertTrue(baseRightClicked)
+    }
+
+    private fun mockKeyEvent(
+        action: Int,
+        keyCode: Int,
+        repeatCount: Int = 0,
+    ): KeyEvent =
+        mock(KeyEvent::class.java).apply {
+            `when`(this.action).thenReturn(action)
+            `when`(this.keyCode).thenReturn(keyCode)
+            `when`(this.repeatCount).thenReturn(repeatCount)
+        }
+
+    @Test
+    fun testBoundSoftkeysIgnoreRepeatsAndSwallowActionUp() {
+        var leftCount = 0
+        var centerCount = 0
+        var rightCount = 0
+        softkeyManager.update(
+            left = "Menu",
+            center = "Open",
+            right = "Back",
+            onLeft = { leftCount++ },
+            onCenter = { centerCount++ },
+            onRight = { rightCount++ },
+        )
+
+        val keys =
+            listOf(
+                KeyEvent.KEYCODE_SOFT_LEFT,
+                KeyEvent.KEYCODE_SOFT_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_CALL,
+            )
+        for (code in keys) {
+            assertTrue(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 0)))
+            assertTrue(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 1)))
+            assertTrue(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_UP, code, 0)))
+        }
+
+        assertEquals(1, leftCount)
+        assertEquals(1, rightCount)
+        assertEquals(2, centerCount) // 1 from DPAD_CENTER + 1 from KEYCODE_CALL
+    }
+
+    @Test
+    fun testUnboundSoftLeftSoftRightAndCallAreSwallowed() {
+        softkeyManager.update(left = "", center = "", right = "", onLeft = null, onCenter = null, onRight = null)
+
+        val unboundHardwareKeys =
+            listOf(
+                KeyEvent.KEYCODE_SOFT_LEFT,
+                KeyEvent.KEYCODE_MENU,
+                132,
+                KeyEvent.KEYCODE_SOFT_RIGHT,
+                61,
+                229,
+                KeyEvent.KEYCODE_CALL,
+            )
+        for (code in unboundHardwareKeys) {
+            assertTrue("Expected DOWN consumed for $code", softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 0)))
+            assertTrue("Expected repeat consumed for $code", softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 1)))
+            assertTrue("Expected UP consumed for $code", softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_UP, code, 0)))
+        }
+    }
+
+    @Test
+    fun testUnboundCenterReturnsFalseSoFocusedViewsStillReceiveClicks() {
+        softkeyManager.update(left = "Menu", center = "", right = "Back", onCenter = null)
+
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
+            assertFalse(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 0)))
+            assertFalse(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_DOWN, code, 1)))
+            assertFalse(softkeyManager.handleKeyEvent(code, mockKeyEvent(KeyEvent.ACTION_UP, code, 0)))
+        }
+    }
+
+    @Test
+    fun testTouchClickListenersRemainFunctional() {
+        var leftClicks = 0
+        var centerClicks = 0
+        var rightClicks = 0
+        softkeyManager.update(
+            left = "Menu",
+            center = "OK",
+            right = "Back",
+            onLeft = { leftClicks++ },
+            onCenter = { centerClicks++ },
+            onRight = { rightClicks++ },
+        )
+
+        val leftCaptor = ArgumentCaptor.forClass(View.OnClickListener::class.java)
+        val centerCaptor = ArgumentCaptor.forClass(View.OnClickListener::class.java)
+        val rightCaptor = ArgumentCaptor.forClass(View.OnClickListener::class.java)
+        verify(tvLeft).setOnClickListener(leftCaptor.capture())
+        verify(tvCenter).setOnClickListener(centerCaptor.capture())
+        verify(tvRight).setOnClickListener(rightCaptor.capture())
+
+        leftCaptor.value.onClick(tvLeft)
+        centerCaptor.value.onClick(tvCenter)
+        rightCaptor.value.onClick(tvRight)
+
+        assertEquals(1, leftClicks)
+        assertEquals(1, centerClicks)
+        assertEquals(1, rightClicks)
     }
 }

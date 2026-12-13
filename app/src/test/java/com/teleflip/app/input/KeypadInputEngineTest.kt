@@ -541,4 +541,67 @@ class KeypadInputEngineTest {
         focusChangeListener?.onFocusChange(editText, true)
         assertEquals(listOf(false), events)
     }
+
+    @Test
+    fun testHeldRepeatsIgnoredForOneShotKeysButPreservedForDelete() {
+        var symbolCount = 0
+        var committedCount = 0
+        val engine =
+            KeypadInputEngine(
+                editText = editText,
+                timeoutMs = 900L,
+                onSymbolRequested = { symbolCount++ },
+                onCharCommitted = { committedCount++ },
+            )
+
+        fun keyEvent(
+            action: Int,
+            keyCode: Int,
+            repeatCount: Int = 0,
+        ): KeyEvent =
+            mock(KeyEvent::class.java).apply {
+                `when`(this.action).thenReturn(action)
+                `when`(this.keyCode).thenReturn(keyCode)
+                `when`(this.repeatCount).thenReturn(repeatCount)
+            }
+
+        // Held '*' opens symbol picker once
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 0)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 1)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR, 0)))
+        assertEquals(1, symbolCount)
+
+        // Held '#' switches mode once (CAP_FIRST -> LOWER)
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 1)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND, 0)))
+        assertEquals(InputMode.LOWER, engine.currentMode)
+
+        // Held digit '2' inserts one multi-tap step ('a'), ignores repeat
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_2, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_2, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 1)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_2, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
+        assertEquals("a", editable.toString())
+        assertTrue(engine.hasPendingInput)
+
+        // Repeated DPAD_RIGHT while pending is swallowed without committing; initial DOWN commits once
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1)))
+        assertTrue(engine.hasPendingInput)
+        assertEquals(0, committedCount)
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        assertFalse(engine.hasPendingInput)
+        assertEquals(1, committedCount)
+
+        // Numeric mode digit repeat is also ignored
+        engine.setMode(InputMode.NUMERIC)
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_5, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5, 0)))
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_5, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5, 1)))
+        assertEquals("a5", editable.toString())
+
+        // Held KEYCODE_DEL continues deleting on repeat
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_DEL, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0)))
+        assertEquals("a", editable.toString())
+        assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_DEL, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 1)))
+        assertEquals("", editable.toString())
+    }
 }
