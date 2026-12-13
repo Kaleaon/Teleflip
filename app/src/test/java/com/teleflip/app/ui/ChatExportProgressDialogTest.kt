@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -142,6 +144,33 @@ class ChatExportProgressDialogTest {
     }
 
     @Test
+    fun chatExportProgressDialog_generatingFiles_updatesDeterminateDiskFlushProgress() {
+        val dialog = ChatExportProgressDialog(context) {}
+        dialog.show()
+
+        val progress =
+            ChatExportProgress(
+                stage = ExportStage.GENERATING_FILES,
+                messagesProcessed = 400,
+                totalMessages = 1000,
+                statusText = "Writing JSON chat log: 400/1000",
+            )
+        dialog.updateProgress(progress)
+
+        val progressBar = dialog.findViewById<ProgressBar>(R.id.pb_export_progress)
+        val tvDetail = dialog.findViewById<TextView>(R.id.tv_progress_detail)
+        val tvStatus = dialog.findViewById<TextView>(R.id.tv_progress_status)
+
+        assertNotNull(progressBar)
+        assertFalse(progressBar.isIndeterminate)
+        assertEquals(40, progressBar.progress)
+        assertEquals("Writing JSON chat log: 400/1000", tvStatus.text.toString())
+        assertEquals("Written 400/1000 messages (40%)", tvDetail.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
     fun chatExportProgressDialog_callbackLayout_setsInitialFocusAndSoftkeys() {
         val dialog = ChatExportProgressDialog(context) {}
         dialog.show()
@@ -244,6 +273,114 @@ class ChatExportProgressDialogTest {
             tvSoftkeyRight.performClick()
 
             assertFalse("Dialog should dismiss when right softkey is clicked", dialog.isShowing)
+        } finally {
+            latch.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun chatExportProgressDialog_callbackLayout_cancelsCoroutineJobOnDialogCancel() =
+        runTest {
+            var cancelCount = 0
+            var exportJob: Job? = null
+            val dialog =
+                ChatExportProgressDialog(context) {
+                    cancelCount++
+                    exportJob?.cancel()
+                }
+            dialog.show()
+
+            exportJob =
+                launch {
+                    kotlinx.coroutines.delay(10_000)
+                }
+
+            assertTrue(dialog.isShowing)
+            assertFalse(exportJob.isCancelled)
+
+            dialog.cancel()
+            ShadowLooper.idleMainLooper()
+
+            assertEquals(1, cancelCount)
+            assertTrue(exportJob.isCancelled)
+            assertFalse(dialog.isShowing)
+        }
+
+    @Test
+    fun chatExportProgressDialog_engineLayout_cancelsExportJobOnBackKey() {
+        val latch = CountDownLatch(1)
+        val parentJob = SupervisorJob()
+        val scope = CoroutineScope(parentJob)
+        val telegramManager = mock(TelegramManager::class.java)
+        runBlocking {
+            `when`(telegramManager.getChatHistoryBatch(1L, 0L, 100)).thenAnswer {
+                latch.await(5, TimeUnit.SECONDS)
+                emptyList<TdApi.Message>()
+            }
+        }
+
+        val dialog =
+            ChatExportProgressDialog(
+                context = context,
+                scope = scope,
+                telegramManager = telegramManager,
+                chatId = 1L,
+                chatTitle = "Test Chat",
+                format = ExportFormat.JSON,
+                onCompleteCallback = {},
+            )
+
+        try {
+            dialog.show()
+            val exportJob = parentJob.children.single()
+            assertFalse("Export job should be active before Back key", exportJob.isCancelled)
+
+            val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+
+            assertTrue("Back key should be handled", handled)
+            assertTrue("Export job should be cancelled on Back key", exportJob.isCancelled)
+            assertFalse("Dialog should dismiss on Back key", dialog.isShowing)
+        } finally {
+            latch.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun chatExportProgressDialog_engineLayout_cancelsExportJobOnDialogCancel() {
+        val latch = CountDownLatch(1)
+        val parentJob = SupervisorJob()
+        val scope = CoroutineScope(parentJob)
+        val telegramManager = mock(TelegramManager::class.java)
+        runBlocking {
+            `when`(telegramManager.getChatHistoryBatch(1L, 0L, 100)).thenAnswer {
+                latch.await(5, TimeUnit.SECONDS)
+                emptyList<TdApi.Message>()
+            }
+        }
+
+        val dialog =
+            ChatExportProgressDialog(
+                context = context,
+                scope = scope,
+                telegramManager = telegramManager,
+                chatId = 1L,
+                chatTitle = "Test Chat",
+                format = ExportFormat.JSON,
+                onCompleteCallback = {},
+            )
+
+        try {
+            dialog.show()
+            val exportJob = parentJob.children.single()
+            assertFalse("Export job should be active before cancel()", exportJob.isCancelled)
+
+            dialog.cancel()
+            ShadowLooper.idleMainLooper()
+
+            assertTrue("Export job should be cancelled on dialog.cancel()", exportJob.isCancelled)
+            assertFalse("Dialog should dismiss on dialog.cancel()", dialog.isShowing)
         } finally {
             latch.countDown()
             scope.cancel()

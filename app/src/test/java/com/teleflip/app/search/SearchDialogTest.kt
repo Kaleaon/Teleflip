@@ -319,16 +319,16 @@ class SearchDialogTest {
         assertTrue("Search input should have focus", etSearchInput.hasFocus())
 
         // Key '2' -> 'A' (CAP_FIRST mode)
-        val key2Down = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Down)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
         assertEquals("A", etSearchInput.text.toString())
 
-        // KEYCODE_DPAD_RIGHT commits 'A' manually
-        val dpadRightDown = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0)
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, dpadRightDown)
+        // KEYCODE_DPAD_RIGHT commits 'A' manually and is consumed
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
 
         // Key '2' again -> inserts new char 'a' instead of cycling 'A' to 'b'
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Down)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
         assertEquals("Aa", etSearchInput.text.toString())
         assertEquals(SearchDialog.SearchTab.CHATS, dialog.currentTab)
 
@@ -520,12 +520,11 @@ class SearchDialogTest {
         val input = dialog.findViewById<com.teleflip.app.ui.LabeledInputView>(R.id.liv_search_input).editText
         assertTrue("Search input should have focus", input.hasFocus())
 
-        val key2Down = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Down)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
         assertEquals("A", input.text.toString())
 
-        val backEvent = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)
-        dialog.onKeyDown(KeyEvent.KEYCODE_BACK, backEvent)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)))
 
         assertEquals("A", input.text.toString())
     }
@@ -614,10 +613,19 @@ class SearchDialogTest {
         assertEquals(View.VISIBLE, livSearch.modeView.visibility)
         assertEquals("[#] Abc", livSearch.modeView.text.toString())
 
-        val poundDown = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0)
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundDown))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND, 0)))
         assertEquals(View.VISIBLE, livSearch.modeView.visibility)
         assertEquals("[#] abc", livSearch.modeView.text.toString())
+
+        // Type-to-search while focus is on a tab moves focus to search input and inserts char
+        val tabContacts = dialog.findViewById<TextView>(R.id.tab_search_contacts)
+        tabContacts.requestFocus()
+        assertFalse(livSearch.editText.hasFocus())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(livSearch.editText.hasFocus())
+        assertEquals("a", livSearch.editText.text.toString())
 
         dialog.dismiss()
     }

@@ -305,8 +305,9 @@ class InlineBotDrawerAndSwitchInlineTest {
                 openMessage = { _, _ -> },
                 shareLocation = {},
                 openBrowserUrl = {},
-                onSwitchInline = { chat, prefill -> switchInlineCall = chat to prefill },
-            )
+            ).apply {
+                onSwitchInline = { chat, prefill -> switchInlineCall = chat to prefill }
+            }
 
         val message = MessageModel(id = 20L, chatId = 10L, senderName = "VidBot", text = "Pick", time = "12:00", isOutbound = false)
         menus.buttons(message)

@@ -6,6 +6,7 @@ import android.widget.TextView
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.telegram.MarkdownEntitySerializer
 import com.teleflip.app.telegram.TelegramManager
 
 /** Views the reply/edit + compose flow reads from MainActivity. */
@@ -35,12 +36,7 @@ interface ReplyEditComposeHost {
 
     fun cancelDraftSync()
 
-    fun formatting(
-        chatId: Long,
-        text: String,
-        replyToId: Long,
-        accepted: () -> Unit,
-    )
+    fun showFormattingMenu(onInsertTag: (prefix: String, suffix: String) -> Unit)
 }
 
 /**
@@ -85,13 +81,15 @@ class ReplyEditComposeFlow(
         host.setActiveReplyMessage(null)
         views.layoutReplyEditBar()?.visibility = View.VISIBLE
         if (isCaptionableMedia(msg)) {
+            val editableCaption = MarkdownEntitySerializer.serialize(msg.mediaCaption, msg.formatting)
             views.tvReplyEditPreview()?.text = "✏️ Editing Caption: ${msg.mediaCaption.take(35)}"
-            views.etComposeInput()?.setText(msg.mediaCaption)
-            views.etComposeInput()?.setSelection(msg.mediaCaption.length)
+            views.etComposeInput()?.setText(editableCaption)
+            views.etComposeInput()?.setSelection(editableCaption.length)
         } else {
+            val editableText = MarkdownEntitySerializer.serialize(msg.text, msg.formatting)
             views.tvReplyEditPreview()?.text = "✏️ Editing: ${msg.text.take(35)}"
-            views.etComposeInput()?.setText(msg.text)
-            views.etComposeInput()?.setSelection(msg.text.length)
+            views.etComposeInput()?.setText(editableText)
+            views.etComposeInput()?.setSelection(editableText.length)
         }
         views.etComposeInput()?.requestFocus()
         host.activeChat()?.let { host.updateComposeSoftkeys(it) }
@@ -109,21 +107,41 @@ class ReplyEditComposeFlow(
         host.activeChat()?.let { host.updateComposeSoftkeys(it) }
     }
 
-    fun sendFormattedDraft(chat: ChatModel) {
+    fun showFormattingMenu() {
         commitInputEngines()
-        if (host.activeEditMessage() != null) {
-            notify("Finish editing before sending a formatted message", true)
-        } else {
-            val draft = views.etComposeInput()?.text?.toString().orEmpty()
-            val reply = host.activeReplyMessage()?.id ?: 0
-            host.formatting(chat.id, draft, reply) {
-                if (host.activeChat()?.id == chat.id && views.etComposeInput()?.text?.toString() == draft && (host.activeReplyMessage()?.id ?: 0) == reply) {
-                    views.etComposeInput()?.setText("")
-                    clearReplyOrEditMode()
-                    telegramManager.saveChatDraft(chat.id, "")
-                }
-            }
+        host.showFormattingMenu { prefix, suffix ->
+            insertFormattingTag(prefix, suffix)
         }
+    }
+
+    internal fun insertFormattingTag(
+        prefix: String,
+        suffix: String,
+    ) {
+        val input = views.etComposeInput() ?: return
+        val editable = input.text ?: return
+        val rawStart = input.selectionStart.coerceIn(0, editable.length)
+        val rawEnd = input.selectionEnd.coerceIn(0, editable.length)
+        val start = minOf(rawStart, rawEnd)
+        val end = maxOf(rawStart, rawEnd)
+        if (end > start) {
+            val selected = editable.subSequence(start, end).toString()
+            val replacement = "$prefix$selected$suffix"
+            editable.replace(start, end, replacement)
+            val cursorPos =
+                if (suffix.endsWith(")")) {
+                    start + prefix.length + selected.length + suffix.length - 1
+                } else {
+                    start + replacement.length
+                }
+            input.setSelection(cursorPos.coerceIn(0, editable.length))
+        } else {
+            val insertion = "$prefix$suffix"
+            editable.insert(start, insertion)
+            val cursorPos = (start + prefix.length).coerceIn(0, editable.length)
+            input.setSelection(cursorPos)
+        }
+        input.requestFocus()
     }
 
     fun dispatchOutboundMessageWithOptions(

@@ -163,15 +163,14 @@ class InCallScreen(
         val isIncomingPending = !call.isOutgoing && call.state == CallState.PENDING
         btnAccept?.visibility = if (isIncomingPending) View.VISIBLE else View.GONE
 
-        if (isIncomingPending) {
-            btnAccept?.post { btnAccept.requestFocus() }
-        } else {
-            val focused = activity.currentFocus
-            val isCallButtonFocused = focused == btnMute || focused == btnSpeaker || focused == btnEnd
-            if (wasAcceptVisible || !isCallButtonFocused) {
-                btnMute?.post { btnMute.requestFocus() }
-            }
-        }
+        syncCallButtonFocus(
+            isIncomingPending = isIncomingPending,
+            wasAcceptVisible = wasAcceptVisible,
+            btnAccept = btnAccept,
+            btnMute = btnMute,
+            btnSpeaker = btnSpeaker,
+            btnEnd = btnEnd,
+        )
 
         tvMuteInd?.text = if (call.isMuted) "🎤 Mic: Muted" else "🎤 Mic: On"
         tvSpeakerInd?.text = if (call.isSpeakerOn) "🔊 Speaker: On" else "🔈 Earpiece"
@@ -236,6 +235,37 @@ class InCallScreen(
                 onCenter = { if (focusedButton != null) focusedButton.performClick() else toggleInCallMute() },
                 onRight = { telegramManager.discardCall(call.callId, call.durationSec) },
             )
+        }
+    }
+
+    private fun syncCallButtonFocus(
+        isIncomingPending: Boolean,
+        wasAcceptVisible: Boolean,
+        btnAccept: Button?,
+        btnMute: Button?,
+        btnSpeaker: Button?,
+        btnEnd: Button?,
+    ) {
+        val currentFocused = { activity.currentFocus ?: activity.window?.decorView?.findFocus() }
+        if (isIncomingPending) {
+            val callButtons = listOfNotNull(btnAccept, btnMute, btnSpeaker, btnEnd)
+            val hasVisibleCallButtonFocus = {
+                val focused = currentFocused()
+                focused != null && focused in callButtons && focused.visibility == View.VISIBLE
+            }
+            if (!wasAcceptVisible || !hasVisibleCallButtonFocus()) {
+                btnAccept?.post {
+                    if (btnAccept.visibility == View.VISIBLE && !hasVisibleCallButtonFocus()) {
+                        btnAccept.requestFocus()
+                    }
+                }
+            }
+        } else {
+            val focused = currentFocused()
+            val isCallButtonFocused = focused == btnMute || focused == btnSpeaker || focused == btnEnd
+            if (wasAcceptVisible || !isCallButtonFocused) {
+                btnMute?.post { btnMute.requestFocus() }
+            }
         }
     }
 

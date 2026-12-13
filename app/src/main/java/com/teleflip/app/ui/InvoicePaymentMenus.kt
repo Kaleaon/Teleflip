@@ -18,6 +18,7 @@ class InvoicePaymentMenus(
     private val manager: TelegramManager,
     private val menu: (String, List<MenuOption>) -> Unit,
     private val notify: (String, Boolean) -> Unit,
+    private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
 ) {
     fun openInvoice(message: MessageModel) {
         if (message.invoiceReceiptMessageId != 0L) {
@@ -79,26 +80,72 @@ class InvoicePaymentMenus(
             listOf(
                 MenuOption(1, "Cancel") {},
                 MenuOption(2, "Pay $amountText") {
-                    submitStarsPayment(quote, title, amountText)
+                    submitStarsPayment(message, quote, title, amountText, isRecoveryRetry = false)
                 },
             ),
         )
     }
 
     private fun submitStarsPayment(
+        message: MessageModel,
         quote: TelegramManager.InvoiceQuote.Stars,
         title: String,
         amountText: String,
+        isRecoveryRetry: Boolean,
     ) {
         notify("Processing Stars payment…", false)
-        manager.purchaseInvoice(quote) { paid, error ->
+        manager.purchaseInvoiceWithResult(quote) { result ->
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                if (paid) {
-                    notify("Paid $amountText for $title. Receipt updated in chat.", false)
-                } else {
-                    notify(error ?: "Payment failed", true)
+                when (result) {
+                    is TelegramManager.StarsPurchaseResult.Success -> {
+                        starsTopUpRecovery?.clearPendingRecovery()
+                        notify("Paid $amountText for $title. Receipt updated in chat.", false)
+                    }
+                    is TelegramManager.StarsPurchaseResult.Failure -> {
+                        handleInvoiceFailure(message, quote, title, amountText, isRecoveryRetry, result)
+                    }
                 }
+            }
+        }
+    }
+
+    private fun handleInvoiceFailure(
+        message: MessageModel,
+        quote: TelegramManager.InvoiceQuote.Stars,
+        title: String,
+        amountText: String,
+        isRecoveryRetry: Boolean,
+        failure: TelegramManager.StarsPurchaseResult.Failure,
+    ) {
+        when (failure.kind) {
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS -> {
+                if (starsTopUpRecovery != null) {
+                    starsTopUpRecovery.promptInsufficientStars(
+                        StarsTopUpRecoveryCoordinator.RecoveryTarget.BotInvoice(
+                            quote = quote,
+                            message = message,
+                            title = title,
+                            onRetry = { retryQuote ->
+                                submitStarsPayment(message, retryQuote, title, amountText, isRecoveryRetry = true)
+                            },
+                        ),
+                    )
+                } else {
+                    notify(failure.message, true)
+                }
+            }
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED -> {
+                starsTopUpRecovery?.clearPendingRecovery()
+                if (isRecoveryRetry) {
+                    openInvoice(message)
+                } else {
+                    notify(failure.message, true)
+                }
+            }
+            else -> {
+                starsTopUpRecovery?.clearPendingRecovery()
+                notify(failure.message, true)
             }
         }
     }

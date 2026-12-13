@@ -7,6 +7,10 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -92,5 +96,116 @@ class MessageTextFormatterTest {
         val spans = (formatted as Spannable).getSpans(0, formatted.length, UnderlineSpan::class.java)
         assertEquals(0, spans.size)
         assertEquals("📄 file.pdf", formatted.toString())
+    }
+
+    @Test
+    fun testFormatMemoizesFormattedTextOnMessageModel() {
+        val message =
+            MessageModel(
+                id = 2L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Hello bold world",
+                time = "12:01",
+                isOutbound = false,
+                formatting = listOf(MessageFormatting(offset = 6, length = 4, kind = "bold")),
+            )
+        assertNull(message.formattedText)
+
+        val first = MessageTextFormatter.format(message)
+        val second = MessageTextFormatter.format(message)
+
+        assertNotNull(message.formattedText)
+        assertSame(first, second)
+        assertSame(first, message.formattedText)
+        val spans = (second as Spannable).getSpans(0, second.length, StyleSpan::class.java)
+        assertEquals(1, spans.size)
+    }
+
+    @Test
+    fun testFormatRevealSpoilersDoesNotPolluteCachedMaskedText() {
+        val message =
+            MessageModel(
+                id = 3L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Secret text",
+                time = "12:02",
+                isOutbound = false,
+                formatting = listOf(MessageFormatting(offset = 0, length = 6, kind = "spoiler")),
+            )
+
+        val maskedFirst = MessageTextFormatter.format(message)
+        assertEquals("██████ text", maskedFirst.toString())
+
+        val revealed = MessageTextFormatter.format(message, revealSpoilers = true)
+        assertEquals("Secret text", revealed.toString())
+        assertNotSame(maskedFirst, revealed)
+
+        val maskedSecond = MessageTextFormatter.format(message)
+        assertSame(maskedFirst, maskedSecond)
+        assertEquals("██████ text", maskedSecond.toString())
+    }
+
+    @Test
+    fun testFormatCacheInvalidatedOnEditCopyAndExplicitInvalidate() {
+        val original =
+            MessageModel(
+                id = 4L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Original bold",
+                time = "12:03",
+                isOutbound = true,
+                formatting = listOf(MessageFormatting(offset = 9, length = 4, kind = "bold")),
+            )
+        val cachedOriginal = MessageTextFormatter.format(original)
+        assertSame(cachedOriginal, original.formattedText)
+
+        val edited =
+            original.copy(
+                text = "Edited italic",
+                formatting = listOf(MessageFormatting(offset = 7, length = 6, kind = "italic")),
+                isEdited = true,
+            )
+        assertNull(edited.formattedText)
+        val formattedEdited = MessageTextFormatter.format(edited)
+        assertNotSame(cachedOriginal, formattedEdited)
+        assertEquals("Edited italic", formattedEdited.toString())
+
+        original.invalidateFormattedText()
+        assertNull(original.formattedText)
+        assertNull(original.formattedCaption)
+        val reformatted = MessageTextFormatter.format(original)
+        assertNotSame(cachedOriginal, reformatted)
+        assertEquals("Original bold", reformatted.toString())
+    }
+
+    @Test
+    fun testFormatCaptionMemoizesOnMessageModelAndResetsOnCaptionEdit() {
+        val message =
+            MessageModel(
+                id = 5L,
+                chatId = 1L,
+                senderName = "Bob",
+                text = "📄 [File] See example.com",
+                time = "12:04",
+                isOutbound = false,
+                mediaType = MediaType.DOCUMENT,
+                mediaCaption = "See example.com",
+                formatting = listOf(MessageFormatting(offset = 4, length = 11, kind = "url", url = "https://example.com")),
+            )
+        assertNull(message.formattedCaption)
+
+        val first = MessageTextFormatter.formatCaption(message)
+        val second = MessageTextFormatter.formatCaption(message)
+        assertSame(first, second)
+        assertSame(first, message.formattedCaption)
+
+        val edited = message.copy(mediaCaption = "Updated caption", formatting = emptyList(), isEdited = true)
+        assertNull(edited.formattedCaption)
+        val editedCaption = MessageTextFormatter.formatCaption(edited)
+        assertNotSame(first, editedCaption)
+        assertEquals("Updated caption", editedCaption.toString())
     }
 }

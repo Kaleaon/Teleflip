@@ -63,6 +63,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_diagnostics.xml",
             "app/src/main/res/layout/dialog_keypad_reference.xml",
             "app/src/main/res/layout/dialog_keypad_text.xml",
+            "app/src/main/res/layout/dialog_gif_preview.xml",
             "app/src/main/res/layout/dialog_gif_sticker_picker.xml",
             "app/src/main/res/layout/dialog_new_chat.xml",
             "app/src/main/res/layout/dialog_options_menu.xml",
@@ -280,6 +281,8 @@ class TextSizeDriftTest {
                     "@+id/btn_destructive_cancel" to minPrimarySp,
                     "@+id/btn_destructive_confirm" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_gif_preview.xml" to
+                listOf("@+id/tv_gif_preview_title" to minPrimarySp),
             "app/src/main/res/layout/view_undo_banner.xml" to
                 listOf("@+id/tv_undo_banner_text" to minPrimarySp),
         )

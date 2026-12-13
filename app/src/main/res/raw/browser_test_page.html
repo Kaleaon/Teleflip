@@ -8,7 +8,8 @@
   body { font-family: sans-serif; font-size: 18px; line-height: 1.5; margin: 12px; color: #111; }
   h1 { font-size: 24px; }
   a { color: #0645ad; }
-  button, input { font-size: 18px; margin: 6px 0; }
+  button, input, textarea, select { font-size: 18px; margin: 6px 0; }
+  [contenteditable="true"] { border: 1px solid #666; padding: 6px; min-height: 36px; margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -44,8 +45,21 @@ in culpa qui officia deserunt mollit anim id est laborum.</p>
 <p><button type="button" onclick="document.getElementById('out').textContent='Button 1 pressed'">Button 1</button></p>
 <p><button type="button" onclick="document.getElementById('out').textContent='Button 2 pressed'">Button 2</button></p>
 <p><button type="button" onclick="document.getElementById('out').textContent='Button 3 pressed'">Button 3</button></p>
-<p><label>Text input: <input type="text" value=""></label></p>
-<p><label><input type="checkbox"> A checkbox</label></p>
+<p><label>Text input: <input type="text" value="" oninput="document.getElementById('out').textContent='Text: ' + this.value"></label></p>
+<p><label>Password: <input type="password" value="" onchange="document.getElementById('out').textContent='Password length: ' + this.value.length"></label></p>
+<p><label>Quantity: <input type="number" value="1" onchange="document.getElementById('out').textContent='Quantity: ' + this.value"></label></p>
+<p><label>Comment:<br><textarea rows="3" cols="24" placeholder="Write a comment" oninput="document.getElementById('out').textContent='Comment: ' + this.value"></textarea></label></p>
+<p><label>Color:
+  <select onchange="document.getElementById('out').textContent='Color: ' + this.value">
+    <option value="red">Red</option>
+    <option value="green" selected>Green</option>
+    <option value="disabled-opt" disabled>Unavailable</option>
+    <option value="blue">Blue</option>
+  </select>
+</label></p>
+<p><div contenteditable="true" aria-label="Editable note" oninput="document.getElementById('out').textContent='Note: ' + this.textContent">Tap or press Center to edit</div></p>
+<p><label><input type="checkbox" onchange="document.getElementById('out').textContent='Checkbox: ' + this.checked"> A checkbox</label></p>
+<p><input type="hidden" name="csrf" value="secret-token"><input type="text" value="Disabled" disabled></p>
 <p id="out">Nothing pressed yet.</p>
 <h2 id="section2">Section 2</h2>
 <p>You reached Section 2 via the same-page link. RSK (or the Back menu item)

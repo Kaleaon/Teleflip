@@ -6,6 +6,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import org.junit.After
@@ -80,7 +81,12 @@ class ChatCacheTest {
             replyToPreview = "quoted",
             isEdited = true,
             isPinned = true,
-            reactions = listOf("❤️", "👍"),
+            reactions =
+                listOf(
+                    MessageReactionSummary("❤️", totalCount = 3, isChosen = true, recentSenderIds = listOf(10L, 20L)),
+                    MessageReactionSummary("👍", totalCount = 1200, isChosen = false, recentSenderIds = listOf(30L)),
+                ),
+            canGetAddedReactions = true,
             forwardedFrom = "Some Channel",
             pollQuestion = "Best snack?",
             pollOptions = listOf(PollOption("Pizza", 3, 60, true), PollOption("Tacos", 2, 40, false)),
@@ -112,6 +118,24 @@ class ChatCacheTest {
     fun messageRoundTripPreservesAllFields() {
         val message = sampleMessage(10L, 1L)
         assertEquals(message, ChatCacheCodec.decodeMessage(ChatCacheCodec.encodeMessage(message)))
+    }
+
+    @Test
+    fun decodeMessageSupportsLegacyStringListReactions() {
+        val legacyLine =
+            """{"id":42,"chatId":7,"senderName":"Alice","text":"Hi","time":"12:00",""" +
+                """"isOutbound":false,"status":"READ","mediaType":"NONE",""" +
+                """"reactions":["👍","❤️","custom_emoji_555"]}"""
+        val decoded = ChatCacheCodec.decodeMessage(legacyLine)
+        assertEquals(
+            listOf(
+                MessageReactionSummary("👍", totalCount = 1, isChosen = false, recentSenderIds = emptyList()),
+                MessageReactionSummary("❤️", totalCount = 1, isChosen = false, recentSenderIds = emptyList()),
+                MessageReactionSummary("custom_emoji_555", totalCount = 1, isChosen = false, recentSenderIds = emptyList()),
+            ),
+            decoded?.reactions,
+        )
+        assertEquals(false, decoded?.canGetAddedReactions)
     }
 
     @Test

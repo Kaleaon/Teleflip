@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatType
 
 /**
@@ -40,7 +41,11 @@ object TabCycle {
         val filter: ChatType?,
         val archivedMode: Boolean = false,
         val foldersMode: Boolean = false,
+        val folderId: Int? = null,
+        val folderTitle: String? = null,
     )
+
+    fun tabCount(folders: List<ChatFolderModel>): Int = if (folders.isEmpty()) TAB_COUNT else INDEX_FOLDERS + folders.size + 1
 
     fun indexFor(
         filter: ChatType?,
@@ -57,6 +62,36 @@ object TabCycle {
             else -> INDEX_ALL
         }
 
+    fun indexFor(
+        filter: ChatType?,
+        archivedMode: Boolean,
+        foldersMode: Boolean,
+        activeFolderId: Int?,
+        folders: List<ChatFolderModel>,
+    ): Int =
+        if (folders.isEmpty()) {
+            indexFor(filter, archivedMode, foldersMode)
+        } else {
+            when {
+                archivedMode -> INDEX_FOLDERS + folders.size
+                foldersMode -> resolveFolderIndex(activeFolderId, folders)
+                filter == ChatType.BOT -> INDEX_BOT
+                filter == ChatType.CHANNEL -> INDEX_CHANNEL
+                filter == ChatType.GROUP -> INDEX_GROUP
+                filter == ChatType.DIRECT -> INDEX_DIRECT
+                else -> INDEX_ALL
+            }
+        }
+
+    private fun resolveFolderIndex(
+        activeFolderId: Int?,
+        folders: List<ChatFolderModel>,
+    ): Int {
+        if (activeFolderId == null) return INDEX_FOLDERS
+        val folderIdx = folders.indexOfFirst { it.id == activeFolderId }
+        return if (folderIdx >= 0) INDEX_FOLDERS + folderIdx else INDEX_ALL
+    }
+
     fun selectionForIndex(index: Int): TabSelection =
         when (index) {
             INDEX_DIRECT -> TabSelection(ChatType.DIRECT)
@@ -68,8 +103,43 @@ object TabCycle {
             else -> TabSelection(null)
         }
 
+    fun selectionForIndex(
+        index: Int,
+        folders: List<ChatFolderModel>,
+    ): TabSelection =
+        if (folders.isEmpty()) {
+            selectionForIndex(index)
+        } else {
+            when {
+                index == INDEX_DIRECT -> TabSelection(ChatType.DIRECT)
+                index == INDEX_GROUP -> TabSelection(ChatType.GROUP)
+                index == INDEX_CHANNEL -> TabSelection(ChatType.CHANNEL)
+                index == INDEX_BOT -> TabSelection(ChatType.BOT)
+                index in INDEX_FOLDERS until (INDEX_FOLDERS + folders.size) -> {
+                    val folder = folders[index - INDEX_FOLDERS]
+                    TabSelection(
+                        filter = null,
+                        foldersMode = true,
+                        folderId = folder.id,
+                        folderTitle = folder.title,
+                    )
+                }
+                index == INDEX_FOLDERS + folders.size -> TabSelection(null, archivedMode = true)
+                else -> TabSelection(null)
+            }
+        }
+
     fun nextIndex(
         currentIndex: Int,
         direction: Int,
     ): Int = (currentIndex + direction + TAB_COUNT).mod(TAB_COUNT)
+
+    fun nextIndex(
+        currentIndex: Int,
+        direction: Int,
+        folders: List<ChatFolderModel>,
+    ): Int {
+        val count = tabCount(folders)
+        return (currentIndex + direction).mod(count)
+    }
 }

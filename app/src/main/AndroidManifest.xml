@@ -151,6 +151,10 @@
         </receiver>
 
         <receiver
+            android:name=".notifications.NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".report.AdbReportReceiver"
             android:exported="false">
             <intent-filter>

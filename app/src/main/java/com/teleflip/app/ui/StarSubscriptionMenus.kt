@@ -26,6 +26,7 @@ class StarSubscriptionMenus(
     private val confirm: (String, String, () -> Unit) -> Unit,
     private val notify: (String, Boolean) -> Unit,
     private val openChat: (ChatModel) -> Unit,
+    private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
 ) {
     fun handleInvite(
         link: String,
@@ -90,7 +91,7 @@ class StarSubscriptionMenus(
                         listOf(
                             MenuOption(1, "Cancel") {},
                             MenuOption(2, "Pay $priceText") {
-                                submitSubscriptionPurchase(link, quote)
+                                submitSubscriptionPurchase(link, info, quote, priceText, isRecoveryRetry = false)
                             },
                         ),
                 )
@@ -100,16 +101,65 @@ class StarSubscriptionMenus(
 
     private fun submitSubscriptionPurchase(
         link: String,
+        info: TdApi.ChatInviteLinkInfo,
         quote: TelegramManager.SubscriptionInviteQuote,
+        priceText: String,
+        isRecoveryRetry: Boolean,
     ) {
-        manager.purchaseSubscriptionInvite(quote) { paid, error ->
+        manager.purchaseSubscriptionInviteWithResult(quote) { result ->
             runOnActiveUi {
-                if (!paid) {
-                    notify(error ?: "Payment failed", true)
-                    return@runOnActiveUi
+                when (result) {
+                    is TelegramManager.StarsPurchaseResult.Success -> {
+                        starsTopUpRecovery?.clearPendingRecovery()
+                        notify("Subscription active", false)
+                        openJoinedInviteChannel(link)
+                    }
+                    is TelegramManager.StarsPurchaseResult.Failure -> {
+                        handleSubscriptionFailure(link, info, quote, priceText, isRecoveryRetry, result)
+                    }
                 }
-                notify("Subscription active", false)
-                openJoinedInviteChannel(link)
+            }
+        }
+    }
+
+    private fun handleSubscriptionFailure(
+        link: String,
+        info: TdApi.ChatInviteLinkInfo,
+        quote: TelegramManager.SubscriptionInviteQuote,
+        priceText: String,
+        isRecoveryRetry: Boolean,
+        failure: TelegramManager.StarsPurchaseResult.Failure,
+    ) {
+        when (failure.kind) {
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS -> {
+                if (starsTopUpRecovery != null) {
+                    val channelTitle = info.title.orEmpty().trim().ifBlank { "this channel" }
+                    starsTopUpRecovery.promptInsufficientStars(
+                        StarsTopUpRecoveryCoordinator.RecoveryTarget.StarSubscription(
+                            quote = quote,
+                            inviteLink = link,
+                            channelTitle = channelTitle,
+                            priceText = priceText,
+                            onRetry = { retryQuote ->
+                                submitSubscriptionPurchase(link, info, retryQuote, priceText, isRecoveryRetry = true)
+                            },
+                        ),
+                    )
+                } else {
+                    notify(failure.message, true)
+                }
+            }
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED -> {
+                starsTopUpRecovery?.clearPendingRecovery()
+                if (isRecoveryRetry) {
+                    quoteAndPromptCheckout(link, info)
+                } else {
+                    notify(failure.message, true)
+                }
+            }
+            else -> {
+                starsTopUpRecovery?.clearPendingRecovery()
+                notify(failure.message, true)
             }
         }
     }
