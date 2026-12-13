@@ -47,7 +47,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderChatListScreen()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
+    <ID>CyclomaticComplexMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
     <ID>CyclomaticComplexMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>CyclomaticComplexMethod:ConversationMenus.kt$ConversationMenus$fun showSendMediaPicker( chat: ChatModel, isPhoto: Boolean, isSticker: Boolean = false, )</ID>
@@ -97,7 +97,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun observeTelegramState()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderLoginScreen(state: AuthState)</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderProfileScreen(chat: ChatModel)</ID>
+    <ID>LongMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
     <ID>LongMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>LongMethod:FocusedMessageSoftkeys.kt$FocusedMessageSoftkeys$fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>

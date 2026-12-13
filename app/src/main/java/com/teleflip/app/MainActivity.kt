@@ -1,7 +1,6 @@
 package com.teleflip.app
 
 import android.Manifest
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -45,14 +44,12 @@ import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
-import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
-import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -205,6 +202,11 @@ import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
 import com.teleflip.app.ui.PinnedBannerHost
 import com.teleflip.app.ui.PinnedBannerViews
+import com.teleflip.app.ui.ProfileScreenActions
+import com.teleflip.app.ui.ProfileScreenDialogs
+import com.teleflip.app.ui.ProfileScreenFlow
+import com.teleflip.app.ui.ProfileScreenState
+import com.teleflip.app.ui.ProfileScreenViews
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
@@ -1029,6 +1031,48 @@ class MainActivity : AppCompatActivity() {
                     shutdownDeviceStt = { dictationFlow.shutdownDeviceStt() },
                     cleanupInCallAudio = { inCallScreen.cleanupInCallAudio() },
                     commitPendingUndo = { pendingUndoController.commitPendingImmediately() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 62: profile screen render, extracted into
+    // ui/ProfileScreenFlow (providers force nothing early; the
+    // render stub keeps call sites unchanged).
+    private val profileScreenFlow by lazy {
+        ProfileScreenFlow(
+            activity = this,
+            state =
+                ProfileScreenState(
+                    telegramManager = { telegramManager },
+                    activeChat = { activeChat },
+                    setCurrentScreen = { currentScreen = it },
+                    setProfileFocusControls = { profileFocusControls = it },
+                    setProfileSoftkeyUpdater = { profileSoftkeyUpdater = it },
+                ),
+            views =
+                ProfileScreenViews(
+                    mainContainer = { mainContainer },
+                    softkeyManager = { softkeyManager },
+                ),
+            actions =
+                ProfileScreenActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    openConversation = { chat -> openConversation(chat) },
+                    showChatListScreen = { showChatListScreen() },
+                    rebuildProfileFocusChain = { views -> rebuildProfileFocusChain(views) },
+                    updateActiveCallOverlay = { updateActiveCallOverlay() },
+                    formatAutoDeleteTimer = { sec -> formatAutoDeleteTimer(sec) },
+                    showSelfDestructTimerMenu = { chat -> showSelfDestructTimerMenu(chat) },
+                    notify = { msg, isError -> showToast(msg, isError) },
+                ),
+            dialogs =
+                ProfileScreenDialogs(
+                    chatHistoryDialogs = { chatHistoryDialogs },
+                    chatListOptionsDialogs = { chatListOptionsDialogs },
+                    chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
+                    groupAdminDialogs = { groupAdminDialogs },
+                    forumTopicDialogs = { forumTopicDialogs },
+                    inCallScreen = { inCallScreen },
                 ),
         )
     }
@@ -5378,391 +5422,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private data class ProfileSoftkeyAction(
-        val left: String,
-        val center: String,
-        val onLeft: () -> Unit,
-        val onCenter: () -> Unit = onLeft,
-    )
-
+    // CODE-01 slice 62: profile screen render lives in
+    // ui/ProfileScreenFlow; stub keeps call sites (incl.
+    // reflection tests) unchanged.
     private fun renderProfileScreen(chat: ChatModel) {
-        commitActiveInputEngines()
-        currentScreen = Screen.PROFILE
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_profile, mainContainer, true)
-
-        val ivAvatar = view.findViewById<ImageView>(R.id.iv_profile_avatar)
-        val tvAvatar = view.findViewById<TextView>(R.id.tv_profile_avatar)
-        val tvTitle = view.findViewById<TextView>(R.id.tv_profile_title)
-        val tvStatus = view.findViewById<TextView>(R.id.tv_profile_status)
-        val tvPremium = view.findViewById<TextView>(R.id.tv_profile_premium)
-
-        val rowPhone = view.findViewById<View>(R.id.layout_profile_phone_row)
-        val tvPhone = view.findViewById<TextView>(R.id.tv_profile_phone)
-        val rowUsername = view.findViewById<View>(R.id.layout_profile_username_row)
-        val tvUsername = view.findViewById<TextView>(R.id.tv_profile_username)
-        val rowBio = view.findViewById<View>(R.id.layout_profile_bio_row)
-        val tvBio = view.findViewById<TextView>(R.id.tv_profile_bio)
-        val tvBioLabel = view.findViewById<TextView>(R.id.tv_profile_bio_label)
-
-        val btnTgCall = view.findViewById<Button>(R.id.btn_profile_tg_call)
-        val btnCellCall = view.findViewById<Button>(R.id.btn_profile_cell_call)
-        val btnSecretChat = view.findViewById<Button>(R.id.btn_profile_secret_chat)
-        val btnSelfDestruct = view.findViewById<Button>(R.id.btn_profile_self_destruct)
-        val btnMembers = view.findViewById<Button>(R.id.btn_profile_members)
-        val btnForumTopics = view.findViewById<Button>(R.id.btn_profile_forum_topics)
-        val btnSendMsg = view.findViewById<Button>(R.id.btn_profile_send_msg)
-        val btnToggleMute = view.findViewById<Button>(R.id.btn_profile_toggle_mute)
-        val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
-        val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
-        val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
-        val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
-        val btnMediaMusic = view.findViewById<Button>(R.id.btn_profile_media_music)
-        val btnMediaVoice = view.findViewById<Button>(R.id.btn_profile_media_voice)
-        val btnSearch = view.findViewById<Button>(R.id.btn_profile_search)
-        val btnExportHistory = view.findViewById<Button>(R.id.btn_profile_export_history)
-
-        val sharedMediaButtons =
-            listOf(
-                btnMediaPhotosVideos to SearchFilterPolicy.AttachmentFilter.MEDIA,
-                btnMediaFiles to SearchFilterPolicy.AttachmentFilter.FILES,
-                btnMediaLinks to SearchFilterPolicy.AttachmentFilter.LINKS,
-                btnMediaMusic to SearchFilterPolicy.AttachmentFilter.MUSIC,
-                btnMediaVoice to SearchFilterPolicy.AttachmentFilter.VOICE,
-            )
-        sharedMediaButtons.forEach { (button, filter) ->
-            button?.setOnClickListener { chatHistoryDialogs.showSearchInChatDialog(chat, filter) }
-        }
-
-        var currentProfile: ChatProfile? = null
-
-        val dialAction =
-            View.OnClickListener {
-                val phone = tvPhone.text.toString().trim()
-                if (phone.isNotEmpty()) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-                    } catch (e: Exception) {
-                        showToast("Could not open dialer: ${e.message}", true)
-                    }
-                }
-            }
-        rowPhone?.setOnClickListener(dialAction)
-        btnCellCall?.setOnClickListener(dialAction)
-
-        rowUsername?.setOnClickListener {
-            val uname = tvUsername.text.toString().trim()
-            if (uname.isNotEmpty()) {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Username", uname))
-                showToast("Copied $uname to clipboard")
-            }
-        }
-
-        rowBio?.setOnClickListener {
-            val bio = tvBio.text.toString().trim()
-            if (bio.isNotEmpty()) {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                showToast("Copied bio to clipboard")
-            }
-        }
-
-        val focusableControls =
-            listOfNotNull(
-                rowPhone,
-                rowUsername,
-                rowBio,
-                btnTgCall,
-                btnCellCall,
-                btnSecretChat,
-                btnSelfDestruct,
-                btnMembers,
-                btnForumTopics,
-                btnSendMsg,
-                btnToggleMute,
-                btnBlock,
-                btnMediaPhotosVideos,
-                btnMediaFiles,
-                btnMediaLinks,
-                btnMediaMusic,
-                btnMediaVoice,
-                btnSearch,
-                btnExportHistory,
-            )
-
-        profileFocusControls = focusableControls
-
-        fun updateProfileFocusChaining() {
-            rebuildProfileFocusChain(focusableControls)
-        }
-
-        val onBack: () -> Unit = {
-            if (activeChat != null && activeChat?.id == chat.id) {
-                openConversation(chat)
-            } else {
-                showChatListScreen()
-            }
-        }
-
-        fun updateProfileSoftkeysForView(focusedView: View?) {
-            val copyUsername = {
-                val uname = tvUsername.text.toString().trim()
-                if (uname.isNotEmpty()) {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Username", uname))
-                    showToast("Copied $uname to clipboard")
-                }
-            }
-            val copyBio = {
-                val bio = tvBio.text.toString().trim()
-                if (bio.isNotEmpty()) {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                    showToast("Copied bio to clipboard")
-                }
-            }
-
-            val config =
-                when (focusedView?.id) {
-                    R.id.layout_profile_phone_row -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(rowPhone) })
-                    R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
-                    R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
-                    R.id.layout_profile_bio_row -> ProfileSoftkeyAction("Copy", "Copy", copyBio)
-                    R.id.btn_profile_tg_call -> {
-                        val callAction: () -> Unit = {
-                            val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                            inCallScreen.initiateAudioCall(userId)
-                        }
-                        ProfileSoftkeyAction("Call", "Call", callAction)
-                    }
-                    R.id.btn_profile_secret_chat -> ProfileSoftkeyAction("Start", "Start", { btnSecretChat.performClick() })
-                    R.id.btn_profile_self_destruct -> ProfileSoftkeyAction("Timer", "Timer", { btnSelfDestruct.performClick() })
-                    R.id.btn_profile_members -> ProfileSoftkeyAction("Members", "Members", { btnMembers.performClick() })
-                    R.id.btn_profile_forum_topics -> ProfileSoftkeyAction("Topics", "Topics", { btnForumTopics.performClick() })
-                    R.id.btn_profile_send_msg -> ProfileSoftkeyAction("Open", "Open", { btnSendMsg.performClick() })
-                    R.id.btn_profile_toggle_mute -> {
-                        val isMuted = currentProfile?.isMuted ?: chat.isMuted
-                        val label = if (isMuted) "Unmute" else "Mute"
-                        ProfileSoftkeyAction(label, label, { btnToggleMute.performClick() })
-                    }
-                    R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
-                    R.id.btn_profile_media_photos_videos,
-                    R.id.btn_profile_media_files,
-                    R.id.btn_profile_media_links,
-                    R.id.btn_profile_media_music,
-                    R.id.btn_profile_media_voice,
-                    -> ProfileSoftkeyAction("Open", "Open", { focusedView.performClick() })
-                    R.id.btn_profile_search -> ProfileSoftkeyAction("Search", "Search", { btnSearch.performClick() })
-                    R.id.btn_profile_export_history -> ProfileSoftkeyAction("Export", "Export", { btnExportHistory.performClick() })
-                    else -> {
-                        val defaultLabel = if (chat.chatType == ChatType.DIRECT) "Call" else "Select"
-                        val defaultLeftAction: () -> Unit = {
-                            if (chat.chatType == ChatType.DIRECT) {
-                                val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                                inCallScreen.initiateAudioCall(userId)
-                            } else {
-                                currentFocus?.performClick()
-                            }
-                        }
-                        ProfileSoftkeyAction(defaultLabel, "Select", defaultLeftAction, { currentFocus?.performClick() })
-                    }
-                }
-
-            softkeyManager.update(
-                left = config.left,
-                center = config.center,
-                right = "Back",
-                onLeft = config.onLeft,
-                onCenter = config.onCenter,
-                onRight = onBack,
-            )
-            updateActiveCallOverlay()
-        }
-
-        btnExportHistory?.setOnClickListener {
-            chatListOptionsDialogs.showChatExportFormatDialog(chat.id, chat.title)
-        }
-
-        if (chat.chatType == ChatType.DIRECT) {
-            btnSecretChat?.visibility = if (chat.isSecretChat) View.GONE else View.VISIBLE
-            btnMembers?.visibility = View.GONE
-            btnForumTopics?.visibility = View.GONE
-            btnBlock?.visibility = View.VISIBLE
-        } else {
-            btnSecretChat?.visibility = View.GONE
-            btnMembers?.visibility = View.VISIBLE
-            btnForumTopics?.visibility = View.VISIBLE
-            btnBlock?.visibility = View.GONE
-            btnTgCall?.visibility = View.GONE
-            btnCellCall?.visibility = View.GONE
-            tvBioLabel.text = "Group / Channel Info"
-        }
-
-        btnTgCall?.setOnClickListener {
-            val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-            inCallScreen.initiateAudioCall(userId)
-        }
-
-        btnSendMsg?.setOnClickListener {
-            openConversation(chat)
-        }
-
-        btnSearch?.setOnClickListener {
-            chatHistoryDialogs.showSearchInChatDialog(chat)
-        }
-
-        btnToggleMute?.setOnClickListener {
-            chatMuteBlockedUsersDialogs.showChatMuteDialog(chat.id, chat.isMuted, chat.title) { newMuted ->
-                val updatedProfile = currentProfile?.copy(isMuted = newMuted)
-                currentProfile = updatedProfile
-                btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
-                updateProfileSoftkeysForView(btnToggleMute)
-            }
-        }
-
-        if (chat.chatType == ChatType.DIRECT) {
-            btnBlock?.setOnClickListener {
-                val targetUserId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                chatMuteBlockedUsersDialogs.confirmBlockUser(targetUserId, chat.title)
-            }
-        }
-        btnSelfDestruct?.visibility = View.VISIBLE
-        val ttlLabel = formatAutoDeleteTimer(chat.selfDestructTimerSec)
-        btnSelfDestruct?.text = "⏱️ Auto-Delete Timer: $ttlLabel"
-
-        btnSecretChat?.setOnClickListener {
-            val targetUserId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-            telegramManager.startSecretChat(chat.title, targetUserId) { secretChat, err ->
-                if (secretChat != null) {
-                    showToast("🔒 Secret Chat started with ${secretChat.title}")
-                    openConversation(secretChat)
-                } else {
-                    showToast(err ?: "Unable to start Secret Chat", isError = true)
-                }
-            }
-        }
-        btnSelfDestruct?.setOnClickListener {
-            showSelfDestructTimerMenu(chat)
-        }
-        btnMembers?.setOnClickListener {
-            groupAdminDialogs.showGroupMembersMenu(chat)
-        }
-        btnForumTopics?.setOnClickListener {
-            forumTopicDialogs.showForumTopicsMenu(chat)
-        }
-
-        tvTitle.text = chat.title
-        tvPremium.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
-        ivAvatar.loadCircularAvatarOrFallback(chat.avatarPath, chat.avatarLetters, tvAvatar)
-
-        focusableControls.forEach { control ->
-            control.setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus) {
-                    updateProfileSoftkeysForView(v)
-                }
-            }
-        }
-
-        profileSoftkeyUpdater = ::updateProfileSoftkeysForView
-
-        updateActiveCallOverlay()
-        updateProfileFocusChaining()
-
-        val initialFocus =
-            if (btnSendMsg?.visibility == View.VISIBLE) {
-                btnSendMsg
-            } else {
-                focusableControls.firstOrNull { it.visibility == View.VISIBLE }
-            }
-        initialFocus?.let {
-            updateProfileSoftkeysForView(it)
-            it.post {
-                it.requestFocus()
-            }
-        }
-
-        telegramManager.loadChatProfile(chat.id) { profile ->
-            currentProfile = profile
-            tvTitle.text = profile.title
-            tvStatus.text = profile.statusText
-            tvPremium.visibility = if (profile.isPremium) View.VISIBLE else View.GONE
-
-            if (profile.phoneNumber.isNotBlank()) {
-                rowPhone.visibility = View.VISIBLE
-                btnCellCall.visibility = View.VISIBLE
-                tvPhone.text = profile.phoneNumber
-            } else {
-                rowPhone.visibility = View.GONE
-                btnCellCall.visibility = View.GONE
-            }
-
-            if (profile.username.isNotBlank()) {
-                rowUsername.visibility = View.VISIBLE
-                tvUsername.text = profile.username
-            } else {
-                rowUsername.visibility = View.GONE
-            }
-
-            if (profile.bio.isNotBlank()) {
-                rowBio.visibility = View.VISIBLE
-                tvBio.text = profile.bio
-            } else {
-                rowBio.visibility = View.GONE
-            }
-
-            btnToggleMute.text = if (profile.isMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
-            btnToggleMute.setOnClickListener {
-                chatMuteBlockedUsersDialogs.showChatMuteDialog(profile.chatId, profile.isMuted, profile.title) { newMuted ->
-                    val updatedProfile = currentProfile?.copy(isMuted = newMuted) ?: profile
-                    currentProfile = updatedProfile
-                    btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
-                    updateProfileSoftkeysForView(btnToggleMute)
-                }
-            }
-
-            if (chat.chatType == ChatType.DIRECT) {
-                btnBlock?.visibility = View.VISIBLE
-                btnBlock?.setOnClickListener {
-                    val targetUserId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                    chatMuteBlockedUsersDialogs.confirmBlockUser(targetUserId, chat.title)
-                }
-            } else {
-                btnBlock?.visibility = View.GONE
-            }
-
-            btnTgCall.setOnClickListener {
-                val userId = telegramManager.getDirectChatUserId(profile.chatId) ?: profile.chatId
-                inCallScreen.initiateAudioCall(userId)
-            }
-
-            btnSendMsg.setOnClickListener {
-                openConversation(chat)
-            }
-
-            btnSearch.setOnClickListener {
-                chatHistoryDialogs.showSearchInChatDialog(chat)
-            }
-
-            updateProfileFocusChaining()
-
-            val focused = currentFocus
-            if (focused != null && focused.visibility == View.VISIBLE && focusableControls.contains(focused)) {
-                updateProfileSoftkeysForView(focused)
-            } else if (currentFocus == null || currentFocus?.visibility != View.VISIBLE) {
-                val fallbackFocus =
-                    if (btnSendMsg?.visibility == View.VISIBLE) {
-                        btnSendMsg
-                    } else {
-                        focusableControls.firstOrNull { it.visibility == View.VISIBLE }
-                    }
-                fallbackFocus?.let {
-                    updateProfileSoftkeysForView(it)
-                    it.requestFocus()
-                }
-            }
-        }
+        profileScreenFlow.renderProfileScreen(chat)
     }
 
     // =========================================================================
