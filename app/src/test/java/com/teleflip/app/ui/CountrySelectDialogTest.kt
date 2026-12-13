@@ -45,22 +45,22 @@ class CountrySelectDialogTest {
         assertTrue(etSearch.hasFocus())
         assertEquals("[#] Abc", tvMode.text.toString())
 
-        // Key 2 (DOWN + UP) -> "A", second tap -> "b"
+        // Key 2 (DOWN + UP) -> "A", second tap -> "B"
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etSearch.text.toString())
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("b", etSearch.text.toString())
+        assertEquals("B", etSearch.text.toString())
 
-        // Pending DPAD_RIGHT commits 'b' and is consumed
+        // Pending DPAD_RIGHT commits 'B' and is consumed
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
 
-        // Next key 2 appends 'a' instead of cycling 'b'
+        // Next key 2 appends 'a' instead of cycling 'B'
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("ba", etSearch.text.toString())
+        assertEquals("Ba", etSearch.text.toString())
 
         // POUND switches mode Abc -> abc (DOWN + UP)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
@@ -70,7 +70,7 @@ class CountrySelectDialogTest {
         // DEL removes last character (DOWN + UP)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
-        assertEquals("b", etSearch.text.toString())
+        assertEquals("B", etSearch.text.toString())
 
         dialog.dismiss()
     }
