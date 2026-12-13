@@ -518,7 +518,7 @@ class TelegramManager(
         }
     }
 
-    val features = TelegramFeatures(::sendFeatureRequest)
+    val features = TelegramFeatures(::sendFeatureRequest, ::parseFormattedText)
 
     // C10 advanced bot buttons, own holder (TooManyFunctions).
     val botButtons = BotButtonFeatures(::sendFeatureRequest)
@@ -1843,6 +1843,31 @@ class TelegramManager(
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal var textEntityParserForTesting: ((TdApi.ParseTextEntities) -> TdApi.Object?)? = null
+
+    /**
+     * Parses inline MarkdownV2 text via synchronous TDLib [TdApi.ParseTextEntities].
+     * Falls back to plain [TdApi.FormattedText] when TDLib is uninitialized or returns
+     * a parse error so literal punctuation never blocks sending.
+     */
+    internal fun parseFormattedText(text: String): TdApi.FormattedText {
+        if (text.isEmpty()) return TdApi.FormattedText("", emptyArray())
+        val customParser = textEntityParserForTesting
+        if (customParser == null && tdClient == null) {
+            return TdApi.FormattedText(text, emptyArray())
+        }
+        val request = TdApi.ParseTextEntities(text, TdApi.TextParseModeMarkdown(2))
+        val result =
+            try {
+                customParser?.invoke(request) ?: Client.execute(request)
+            } catch (e: Throwable) {
+                Log.d(tag, "Markdown parse failed, falling back to plain text: ${e.message}")
+                null
+            }
+        return result as? TdApi.FormattedText ?: TdApi.FormattedText(text, emptyArray())
+    }
+
     fun sendMessage(
         chatId: Long,
         text: String,
@@ -1874,7 +1899,7 @@ class TelegramManager(
 
         val content =
             TdApi.InputMessageText(
-                TdApi.FormattedText(text, emptyArray()),
+                parseFormattedText(text),
                 // B2 step 2: null keeps TDLib's default (preview
                 // generated); the Send Options choice sends the bare
                 // link with the preview explicitly disabled.
@@ -1988,7 +2013,7 @@ class TelegramManager(
         try {
             val content =
                 TdApi.InputMessageText(
-                    TdApi.FormattedText(trimmed, emptyArray()),
+                    parseFormattedText(trimmed),
                     null,
                     true,
                 )
@@ -2019,12 +2044,13 @@ class TelegramManager(
         onComplete: ((Boolean) -> Unit)? = null,
     ) {
         val trimmed = newCaption.trim()
+        val parsedCaption = parseFormattedText(trimmed)
 
         val currentMap = _messages.value.toMutableMap()
         val chatMsgs = (currentMap[chatId] ?: emptyList()).toMutableList()
         val idx = chatMsgs.indexOfFirst { it.id == messageId }
         if (idx >= 0) {
-            val updatedMsg = chatMsgs[idx].copy(mediaCaption = trimmed, isEdited = true)
+            val updatedMsg = chatMsgs[idx].copy(mediaCaption = parsedCaption.text, isEdited = true)
             chatMsgs[idx] = updatedMsg
             currentMap[chatId] = chatMsgs
             _messages.value = currentMap
@@ -2033,7 +2059,7 @@ class TelegramManager(
                 _chats.value =
                     _chats.value.map {
                         if (it.id == chatId) {
-                            val newSummary = updatedMsg.text.ifBlank { trimmed }
+                            val newSummary = updatedMsg.text.ifBlank { parsedCaption.text }
                             it.copy(lastMessage = newSummary)
                         } else {
                             it
@@ -2054,10 +2080,11 @@ class TelegramManager(
                     this.chatId = chatId
                     this.messageId = messageId
                     this.replyMarkup = null
-                    this.caption = TdApi.FormattedText(trimmed, emptyArray())
+                    this.caption = parsedCaption
                 }
             client.send(req) { result ->
                 val ok = result is TdApi.Message || result is TdApi.Ok
+                if (result is TdApi.Message) handleMessageContentUpdated(chatId, messageId, result.content)
                 scope.launch(Dispatchers.Main) {
                     onComplete?.invoke(ok)
                 }
@@ -2425,7 +2452,7 @@ class TelegramManager(
                     null,
                     (System.currentTimeMillis() / 1000).toInt(),
                     TdApi.DraftMessageContentText(
-                        TdApi.FormattedText(trimmed, emptyArray()),
+                        parseFormattedText(trimmed),
                         null,
                     ),
                     0L,
@@ -2477,7 +2504,7 @@ class TelegramManager(
             val photoContent =
                 TdApi.InputMessagePhoto().apply {
                     this.photo = inputPhoto
-                    this.caption = TdApi.FormattedText(caption, emptyArray())
+                    this.caption = parseFormattedText(caption)
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -2507,7 +2534,7 @@ class TelegramManager(
             val docContent =
                 TdApi.InputMessageDocument().apply {
                     this.document = inputDoc
-                    this.caption = TdApi.FormattedText(caption, emptyArray())
+                    this.caption = parseFormattedText(caption)
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -3272,7 +3299,7 @@ class TelegramManager(
             val content =
                 TdApi.InputMessageAnimation().apply {
                     this.animation = inputAnim
-                    this.caption = TdApi.FormattedText(caption, emptyArray())
+                    this.caption = parseFormattedText(caption)
                 }
             val req =
                 TdApi.SendMessage().apply {
@@ -3304,7 +3331,7 @@ class TelegramManager(
             val videoContent =
                 TdApi.InputMessageVideo().apply {
                     this.video = inputVideo
-                    this.caption = TdApi.FormattedText(caption, emptyArray())
+                    this.caption = parseFormattedText(caption)
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -3334,7 +3361,7 @@ class TelegramManager(
             val animContent =
                 TdApi.InputMessageAnimation().apply {
                     this.animation = inputAnim
-                    this.caption = TdApi.FormattedText(caption, emptyArray())
+                    this.caption = parseFormattedText(caption)
                 }
             val sendReq =
                 TdApi.SendMessage().apply {

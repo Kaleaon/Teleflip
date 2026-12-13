@@ -525,31 +525,22 @@ class TelegramFeatureMenus(
         }
     }
 
-    fun formatting(
-        chatId: Long,
-        text: String,
-        replyToId: Long,
-        accepted: () -> Unit,
-    ) {
-        val types =
+    fun formatting(onInsertTag: (prefix: String, suffix: String) -> Unit) {
+        val tags =
             listOf(
-                "Bold" to TdApi.TextEntityTypeBold(),
-                "Italic" to TdApi.TextEntityTypeItalic(),
-                "Monospace" to TdApi.TextEntityTypeCode(),
-                "Spoiler" to TdApi.TextEntityTypeSpoiler(),
-                "Underline" to TdApi.TextEntityTypeUnderline(),
-                "Strikethrough" to TdApi.TextEntityTypeStrikethrough(),
+                Triple("Bold (*text*)", "*", "*"),
+                Triple("Italic (_text_)", "_", "_"),
+                Triple("Monospace (`code`)", "`", "`"),
+                Triple("Spoiler (||text||)", "||", "||"),
+                Triple("Underline (__text__)", "__", "__"),
+                Triple("Strikethrough (~text~)", "~", "~"),
+                Triple("Link ([text](url))", "[", "](https://)"),
             )
         menu(
-            "Send formatted draft",
-            types.mapIndexed { i, (name, type) ->
-                MenuOption(i + 1, name) {
-                    api.sendFormatted(chatId, text, type, replyToId) {
-                        display(it) {
-                            accepted()
-                            notify("Message queued for sending", false)
-                        }
-                    }
+            "Insert formatting",
+            tags.mapIndexed { i, (label, prefix, suffix) ->
+                MenuOption(i + 1, label) {
+                    onInsertTag(prefix, suffix)
                 }
             },
         )
