@@ -1,0 +1,273 @@
+package com.teleflip.app.browser
+
+import android.content.pm.PackageInfo
+import android.text.InputType
+import android.view.KeyEvent
+import android.webkit.WebView
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import com.teleflip.app.ui.KeypadTextDialog
+import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.OptionsMenuDialog
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowWebView
+
+@RunWith(AndroidJUnit4::class)
+class BrowserFormBridgeTest {
+    @Before
+    fun setUp() {
+        ShadowDialog.reset()
+        val pkg = PackageInfo().apply { packageName = "com.android.webview" }
+        ShadowWebView.setCurrentWebViewPackage(pkg)
+    }
+
+    @Test
+    fun textInput_opensKeypadTextDialog_submitsValueAndRestoresFocus() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        var focusReturned = 0
+        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+
+        val json = """{"kind":"text","inputType":"text","label":"Search","value":"hello"}"""
+        formController.handleInspectionResult(index = 2, rawJson = json)
+
+        val dialog = ShadowDialog.getLatestDialog() as? KeypadTextDialog
+        assertNotNull("Expected KeypadTextDialog to open", dialog)
+        assertTrue(dialog!!.isShowing)
+
+        val editText = dialogInput(dialog)
+        assertEquals("hello", editText.text.toString())
+
+        editText.setText("updated \"query\"\nnext")
+        dialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(1, focusReturned)
+        val lastJs = shadowOf(webView).lastEvaluatedJavascript
+        assertTrue("Expected setValue JS call, got: $lastJs", lastJs.startsWith("window.__teleflip.setValue(2, "))
+        assertTrue("Expected quoted newline in JS, got: $lastJs", lastJs.contains("\\n"))
+        assertTrue("Expected escaped quote in JS, got: $lastJs", lastJs.contains("\\\"query\\\""))
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun passwordAndNumberInputs_configureKeypadTextDialogModes() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        formController.handleInspectionResult(
+            index = 3,
+            rawJson = """{"kind":"text","inputType":"password","label":"Password","value":"sec"}""",
+        )
+        val passwordDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val passwordEdit = dialogInput(passwordDialog)
+        assertTrue(
+            (passwordEdit.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) ==
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        passwordDialog.dismiss()
+
+        formController.handleInspectionResult(
+            index = 4,
+            rawJson = """{"kind":"text","inputType":"number","label":"Quantity","value":"7"}""",
+        )
+        val numberDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val numberEdit = dialogInput(numberDialog)
+        assertEquals(InputType.TYPE_CLASS_NUMBER, numberEdit.inputType)
+        numberDialog.dismiss()
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun cancelKeypadTextDialog_withBackAndRsk_doesNotWriteDomAndRestoresFocus() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        var focusReturned = 0
+        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+
+        val json = """{"kind":"textarea","inputType":"","label":"Comment","value":"keep me"}"""
+        formController.handleInspectionResult(index = 5, rawJson = json)
+
+        val dialogBack = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        dialogInput(dialogBack).setText("discarded")
+        dialogBack.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialogBack.isShowing)
+        assertEquals(1, focusReturned)
+        val jsAfterBack = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
+        assertFalse("Cancel via Back must not call setValue", jsAfterBack.contains("setValue"))
+
+        // Now test cancel via Right Softkey (KEYCODE_SOFT_RIGHT)
+        formController.handleInspectionResult(index = 5, rawJson = json)
+        val dialogRsk = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        dialogInput(dialogRsk).setText("discarded2")
+        dialogRsk.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialogRsk.isShowing)
+        assertEquals(2, focusReturned)
+        val jsAfterRsk = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
+        assertFalse("Cancel via RSK must not call setValue", jsAfterRsk.contains("setValue"))
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun selectElement_opensOptionsMenuDialog_andUpdatesSelectedOption() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        var focusReturned = 0
+        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+
+        val selectJson =
+            """
+            {
+              "kind": "select",
+              "inputType": "",
+              "label": "Color",
+              "value": "green",
+              "selectedIndex": 1,
+              "options": [
+                {"index": 0, "label": "Red", "selected": false},
+                {"index": 1, "label": "Green", "selected": true},
+                {"index": 3, "label": "Blue", "selected": false}
+              ]
+            }
+            """.trimIndent()
+        formController.handleInspectionResult(index = 6, rawJson = selectJson)
+
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected OptionsMenuDialog to open", dialog)
+        assertTrue(dialog!!.isShowing)
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertEquals(3, rv.adapter?.itemCount)
+
+        // Press key 3 -> selects "Blue" whose original DOM option index is 3 (skipping disabled index 2)
+        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(1, focusReturned)
+        assertEquals(
+            "window.__teleflip.selectOption(6, 3)",
+            shadowOf(webView).lastEvaluatedJavascript,
+        )
+
+        // Cancelling OptionsMenuDialog with Back must not call selectOption and must restore focus
+        formController.handleInspectionResult(index = 6, rawJson = selectJson)
+        val cancelDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        cancelDialog.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertFalse(cancelDialog.isShowing)
+        assertEquals(2, focusReturned)
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun contentEditable_opensMultilineKeypadDialogAndSubmits() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        var focusReturned = 0
+        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+
+        val json = """{"kind":"contenteditable","inputType":"","label":"Editable note","value":"Initial"}"""
+        formController.handleInspectionResult(index = 7, rawJson = json)
+
+        val dialog = ShadowDialog.getLatestDialog() as? KeypadTextDialog
+        assertNotNull("Expected KeypadTextDialog for contenteditable", dialog)
+        val editText = dialogInput(dialog!!)
+        assertEquals("Initial", editText.text.toString())
+        assertTrue((editText.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0)
+
+        editText.setText("Line 1\nLine 2")
+        dialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, focusReturned)
+        assertEquals(
+            "window.__teleflip.setValue(7, \"Line 1\\nLine 2\")",
+            shadowOf(webView).lastEvaluatedJavascript,
+        )
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun linkStepper_routesActivationThroughBrowserFormControllerInspect() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val dpadController = DpadWebViewController().apply { onPageLoaded(5) }
+        val formController = BrowserFormController(activity, webView) {}
+        val stepper = BrowserLinkStepper(dpadController, webView, {}, formController)
+
+        stepper.jumpToLink(3)
+        stepper.clickCurrentLink()
+
+        val lastJs = shadowOf(webView).lastEvaluatedJavascript
+        assertTrue(
+            "Expected linkStepper.clickCurrentLink() to inspect index 2, got: $lastJs",
+            lastJs.contains("window.__teleflip.inspect(2)"),
+        )
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun actionElements_clickDirectlyWithNoDialog() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        val payloads =
+            listOf(
+                """{"kind":"action","inputType":"","label":"Link","value":""}""",
+                """{"kind":"text","inputType":"checkbox","label":"Accept","value":""}""",
+                """{"kind":"text","inputType":"radio","label":"Choice","value":""}""",
+                """{"kind":"text","inputType":"submit","label":"Send","value":""}""",
+            )
+        for ((i, payload) in payloads.withIndex()) {
+            ShadowDialog.reset()
+            formController.handleInspectionResult(index = i, rawJson = payload)
+            assertNull("Action element must not open a dialog", ShadowDialog.getLatestDialog())
+            assertEquals("window.__teleflip.click($i)", shadowOf(webView).lastEvaluatedJavascript)
+        }
+
+        activityController.destroy()
+    }
+
+    private fun dialogInput(dialog: KeypadTextDialog): EditText = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+
+    private fun getWebView(activity: BrowserActivity): WebView {
+        val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
+        return container.getChildAt(0) as WebView
+    }
+}
