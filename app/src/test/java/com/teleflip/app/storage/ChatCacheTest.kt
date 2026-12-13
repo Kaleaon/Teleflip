@@ -106,6 +106,7 @@ class ChatCacheTest {
             stickerFormat = "webp",
             hasBotButtons = true,
             mediaFilePath = "/tmp/photo-10.jpg",
+            senderUserId = 4242L,
         )
 
     @Test
