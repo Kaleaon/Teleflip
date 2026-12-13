@@ -279,6 +279,17 @@ class SymbolsDialogTest {
         assertEquals("?", holder.tvSymbol.text.toString())
         assertEquals("1.", holder.tvShortcut?.text?.toString())
         assertEquals("1.", holder.tvShortcutBadge?.text?.toString())
-        assertEquals("1. ?", holder.itemView.contentDescription)
+        assertEquals("1. Question mark", holder.itemView.contentDescription)
+
+        // Navigate to Page 4 (starts with "❤️") and verify emoji content description
+        val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
+        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        rv.adapter?.bindViewHolder(holder, 0)
+
+        assertEquals("❤️", holder.tvSymbol.text.toString())
+        assertEquals("1.", holder.tvShortcut?.text?.toString())
+        assertEquals("1. Red heart", holder.itemView.contentDescription)
     }
 }

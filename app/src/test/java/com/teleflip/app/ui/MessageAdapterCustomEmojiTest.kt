@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.telegram.TelegramManager
@@ -104,7 +105,11 @@ class MessageAdapterCustomEmojiTest {
                 text = "Nice post",
                 time = "10:00",
                 isOutbound = false,
-                reactions = listOf("👍", "❤️"),
+                reactions =
+                    listOf(
+                        MessageReactionSummary("👍", totalCount = 2, isChosen = true),
+                        MessageReactionSummary("❤️", totalCount = 1, isChosen = false),
+                    ),
             )
         holder.bind(msgStandard)
 
@@ -122,7 +127,7 @@ class MessageAdapterCustomEmojiTest {
                 text = "Custom emoji test",
                 time = "10:01",
                 isOutbound = false,
-                reactions = listOf("custom_emoji_9999"),
+                reactions = listOf(MessageReactionSummary("custom_emoji_9999", totalCount = 1)),
             )
         holder.bind(msgCustomFallback)
         assertEquals(TextView.VISIBLE, tvReactions.visibility)
@@ -154,7 +159,11 @@ class MessageAdapterCustomEmojiTest {
                 text = "Valid custom emoji image",
                 time = "10:02",
                 isOutbound = false,
-                reactions = listOf("👍", "custom_emoji_1001"),
+                reactions =
+                    listOf(
+                        MessageReactionSummary("👍", totalCount = 1),
+                        MessageReactionSummary("custom_emoji_1001", totalCount = 3, isChosen = true),
+                    ),
             )
         holder2.bind(msgCustomValid)
 
@@ -196,7 +205,7 @@ class MessageAdapterCustomEmojiTest {
                 text = "Recycle test",
                 time = "10:05",
                 isOutbound = false,
-                reactions = listOf("custom_emoji_999"),
+                reactions = listOf(MessageReactionSummary("custom_emoji_999", totalCount = 1)),
             )
 
         holder.bind(msg)

@@ -35,18 +35,66 @@ class ChatListTabFilter(
     var chatListAdapter: ChatListAdapter? = null
     var tabDebounceJob: Job? = null
 
-    fun isTabViewFocused(): Boolean {
-        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return false
-        val focusId = focused.id
-        if (focusId == R.id.tab_all || focusId == R.id.tab_direct ||
-            focusId == R.id.tab_groups || focusId == R.id.tab_channels ||
-            focusId == R.id.tab_bots || focusId == R.id.tab_folders ||
-            focusId == R.id.tab_archived
-        ) {
-            return true
+    fun isTabView(view: View): Boolean =
+        when (view.id) {
+            R.id.tab_all,
+            R.id.tab_direct,
+            R.id.tab_groups,
+            R.id.tab_channels,
+            R.id.tab_bots,
+            R.id.tab_folders,
+            R.id.tab_archived,
+            -> true
+            else -> view.tag == "dynamic_folder_tab"
         }
 
-        return focused.tag == "dynamic_folder_tab"
+    fun isTabViewFocused(): Boolean {
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return false
+        return isTabView(focused)
+    }
+
+    private fun matchesActiveFolder(child: View): Boolean {
+        val taggedFolderId = child.getTag(R.id.tab_folders) as? Int
+        val folderTitle = (child as? TextView)?.text?.toString()?.removePrefix("📁 ")?.trim()
+        return when {
+            child.tag != "dynamic_folder_tab" -> false
+            activeFolderId != null && taggedFolderId != null -> taggedFolderId == activeFolderId
+            else -> !activeFolderFilter.isNullOrBlank() && activeFolderFilter.equals(folderTitle, ignoreCase = true)
+        }
+    }
+
+    private fun findSelectedFolderTabView(): View? {
+        val tabFolders = activity.findViewById<View>(R.id.tab_folders)?.takeIf { it.visibility == View.VISIBLE }
+        val tabAll = activity.findViewById<View>(R.id.tab_all)?.takeIf { it.visibility == View.VISIBLE }
+        val layoutTabs = activity.findViewById<LinearLayout>(R.id.layout_tabs)
+        val visibleDynamicTabs =
+            layoutTabs?.let { layout ->
+                (0 until layout.childCount)
+                    .map { layout.getChildAt(it) }
+                    .filter { it.tag == "dynamic_folder_tab" && it.visibility == View.VISIBLE }
+            }.orEmpty()
+
+        val hasSpecificFolder = activeFolderId != null || !activeFolderFilter.isNullOrBlank()
+        return if (hasSpecificFolder) {
+            visibleDynamicTabs.firstOrNull { matchesActiveFolder(it) } ?: tabFolders ?: tabAll
+        } else {
+            tabFolders ?: visibleDynamicTabs.firstOrNull() ?: tabAll
+        }
+    }
+
+    fun findSelectedTabView(): View? {
+        val target =
+            when {
+                isArchivedTabSelected -> activity.findViewById<View>(R.id.tab_archived)
+                isFoldersTabSelected -> findSelectedFolderTabView()
+                currentChatTypeFilter == ChatType.BOT -> activity.findViewById<View>(R.id.tab_bots)
+                currentChatTypeFilter == ChatType.CHANNEL -> activity.findViewById<View>(R.id.tab_channels)
+                currentChatTypeFilter == ChatType.GROUP -> activity.findViewById<View>(R.id.tab_groups)
+                currentChatTypeFilter == ChatType.DIRECT -> activity.findViewById<View>(R.id.tab_direct)
+                else -> activity.findViewById<View>(R.id.tab_all)
+            }
+        return target?.takeIf { it.visibility == View.VISIBLE }
+            ?: activity.findViewById<View>(R.id.tab_all)?.takeIf { it.visibility == View.VISIBLE }
     }
 
     fun loadMoreChatsForActiveTab() {
@@ -129,30 +177,14 @@ class ChatListTabFilter(
             for (i in 0 until layoutTabs.childCount) {
                 val child = layoutTabs.getChildAt(i)
                 if (child.tag == "dynamic_folder_tab" && child is TextView) {
-                    val folderTitle = child.text.toString().removePrefix("📁 ").trim()
-                    child.isSelected = (foldersMode && activeFolderFilter.equals(folderTitle, ignoreCase = true))
+                    child.isSelected = foldersMode && matchesActiveFolder(child)
                 }
             }
         }
 
         tabFolders?.text = if (!activeFolderFilter.isNullOrBlank()) "📁 $activeFolderFilter" else "📁 Folders"
 
-        val activeTabView: View? =
-            when {
-                archivedMode -> tabArchived
-                foldersMode && !activeFolderFilter.isNullOrBlank() ->
-                    layoutTabs?.let { layout ->
-                        (0 until layout.childCount)
-                            .map { layout.getChildAt(it) }
-                            .firstOrNull { it.isSelected }
-                    } ?: tabFolders
-                foldersMode -> tabFolders
-                filter == ChatType.BOT -> tabBots
-                filter == ChatType.CHANNEL -> tabChannels
-                filter == ChatType.GROUP -> tabGroups
-                filter == ChatType.DIRECT -> tabDirect
-                else -> tabAll
-            }
+        val activeTabView = findSelectedTabView()
         val scrollTabs = activity.findViewById<android.widget.HorizontalScrollView>(R.id.scroll_tabs)
         if (scrollTabs != null && activeTabView != null) {
             scrollTabs.post {

@@ -126,11 +126,27 @@ object ChatExportFormatter {
     }
 
     fun escapeHtml(text: String): String {
-        if (text.isEmpty()) return ""
-        return text.replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-            .replace("'", "&#39;")
+        var sb: StringBuilder? = null
+        for (i in text.indices) {
+            val replacement =
+                when (text[i]) {
+                    '&' -> "&amp;"
+                    '<' -> "&lt;"
+                    '>' -> "&gt;"
+                    '"' -> "&quot;"
+                    '\'' -> "&#39;"
+                    else -> null
+                }
+            if (replacement != null) {
+                if (sb == null) {
+                    sb = StringBuilder(text.length + 16)
+                    sb.append(text, 0, i)
+                }
+                sb.append(replacement)
+            } else {
+                sb?.append(text[i])
+            }
+        }
+        return sb?.toString() ?: text
     }
 }

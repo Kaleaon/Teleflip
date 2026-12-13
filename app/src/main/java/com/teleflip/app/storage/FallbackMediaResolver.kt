@@ -9,19 +9,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Thread-safe file transfer locks to synchronize background migration and lazy copying.
+ *
+ * Lock striping (heap slice 7, Dec 12 2026): this was a
+ * ConcurrentHashMap<String, Any> that gained one retained entry
+ * per distinct file name ever resolved or migrated and never
+ * evicted — unbounded retention on the 48 MiB heap, the same
+ * family as the TelegramManager caches. A fixed stripe table
+ * keeps the guarantee that matters (the same file name always
+ * maps to the same lock, so migration vs lazy-copy exclusion
+ * per file is unchanged) with constant memory; unrelated names
+ * that share a stripe merely serialize against each other,
+ * which the exists/length checks and the copy both tolerate.
  */
 object FileTransferLocks {
-    private val locks = ConcurrentHashMap<String, Any>()
+    private const val STRIPE_COUNT = 64
 
-    fun getLock(fileName: String): Any = locks.computeIfAbsent(fileName) { Any() }
+    private val stripes = Array(STRIPE_COUNT) { Any() }
 
-    fun clear() {
-        locks.clear()
-    }
+    fun getLock(fileName: String): Any = stripes[(fileName.hashCode() and Int.MAX_VALUE) % STRIPE_COUNT]
+
+    /** No retained per-name state to clear; kept for callers/tests. */
+    fun clear() = Unit
 }
 
 /**
