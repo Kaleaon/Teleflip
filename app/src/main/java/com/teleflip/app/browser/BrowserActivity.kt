@@ -136,6 +136,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var lightModeController: BrowserLightModeController
     private var readerMode = false
     private var currentTitle = ""
+    private var linkCollectToken = 0
 
     /** Name of the file currently downloading, or null when idle. */
     private var downloadingFileName: String? = null
@@ -217,6 +218,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         // Stop the download thread promptly; the partial file is kept,
         // so the next tap of the same link resumes it.
+        linkCollectToken++
         downloadCancelled = true
         if (::webView.isInitialized) {
             webViewContainer.removeView(webView)
@@ -255,7 +257,8 @@ class BrowserActivity : AppCompatActivity() {
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
         lightModeController =
-            BrowserLightModeController(webView, this, ::announce) {
+            BrowserLightModeController(webView, this, ::announce, forceJavaScript = miniAppSession) {
+                linkCollectToken++
                 readerMode = false
                 controller.forceScrollMode()
                 updateSoftkeys()
@@ -268,7 +271,7 @@ class BrowserActivity : AppCompatActivity() {
         webViewContainer.addView(webView)
 
         webView.settings.apply {
-            domStorageEnabled = true.also { if (miniAppSession) javaScriptEnabled = true }
+            domStorageEnabled = true
             allowFileAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
@@ -362,6 +365,7 @@ class BrowserActivity : AppCompatActivity() {
                     // load is not history.
                     if (url == errorUrl) return
                     errorUrl = null
+                    linkCollectToken++
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
                     if (!miniAppSession) recordHistory(url)
                 }
@@ -401,6 +405,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun loadPage(url: String) {
+        linkCollectToken++
         readerMode = false
         currentTitle = ""
         errorUrl = null
@@ -617,6 +622,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun focusAddressBar() {
+        linkCollectToken++
         addressBar.editText.requestFocus()
         updateSoftkeys()
     }
@@ -630,13 +636,9 @@ class BrowserActivity : AppCompatActivity() {
                 toggleLinkMode()
                 true
             }
-            KeyEvent.KEYCODE_5 -> {
-                toggleReaderMode()
-                true
-            }
             KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3,
-            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7,
-            KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_6,
+            KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
             -> handleNumberKey(keyCode)
             else -> false
         }
@@ -674,6 +676,7 @@ class BrowserActivity : AppCompatActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_1 -> zoomController.zoomOut()
             KeyEvent.KEYCODE_3 -> zoomController.zoomIn()
+            KeyEvent.KEYCODE_5 -> toggleReaderMode()
             KeyEvent.KEYCODE_7 -> lightModeController.toggle()
             KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
             KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
@@ -685,25 +688,37 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun toggleLinkMode() {
         if (lightModeController.handleLightModeLinkToggle(controller)) return updateSoftkeys()
-        val before = controller.mode
-        val after = controller.toggleMode()
-        if (before == BrowserMode.SCROLL && after == BrowserMode.SCROLL) {
-            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_no_links))
+        if (controller.mode != BrowserMode.SCROLL) {
+            linkCollectToken++
+            controller.toggleMode()
+            BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
+            announce(getString(R.string.browser_scroll_mode))
+            updateSoftkeys()
             return
         }
-        if (after == BrowserMode.LINK_JUMP) {
+        val token = ++linkCollectToken
+        BrowserFocusIndexer.install(webView)
+        BrowserFocusIndexer.collect(webView) { count ->
+            if (isFinishing || isDestroyed || token != linkCollectToken) return@collect
+            if ((::addressBar.isInitialized && addressBar.editText.hasFocus()) || controller.mode != BrowserMode.SCROLL) {
+                return@collect
+            }
+            controller.onPageLoaded(count)
+            val after = controller.toggleMode()
+            if (after == BrowserMode.SCROLL) {
+                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_no_links))
+                return@collect
+            }
             BrowserFocusIndexer.highlight(webView, controller.currentIndex)
             announceLinkPosition(controller.currentIndex)
             announce(getString(R.string.browser_link_mode))
-        } else {
-            BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
-            announce(getString(R.string.browser_scroll_mode))
+            updateSoftkeys()
         }
-        updateSoftkeys()
     }
 
     private fun toggleReaderMode() {
         if (!lightModeController.readerModeAllowed(readerMode)) return
+        linkCollectToken++
         if (readerMode) {
             readerMode = false
             webView.reload()

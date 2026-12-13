@@ -1,7 +1,9 @@
 package com.teleflip.app.browser
 
+import android.content.Intent
 import android.content.pm.PackageInfo
 import android.view.KeyEvent
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -9,19 +11,84 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.storage.BrowserStorage
+import com.teleflip.app.ui.KeypadTextDialog
+import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowWebView
 
+@Implements(WebView::class)
+class RecordingShadowWebView : ShadowWebView() {
+    @Implementation
+    override fun evaluateJavascript(
+        script: String,
+        callback: ValueCallback<String>?,
+    ) {
+        super.evaluateJavascript(script, callback)
+        evaluatedScripts.add(script)
+        if (callback == null) return
+        if (deferCallbacks) {
+            pendingCallbacks.add(script to callback)
+            return
+        }
+        deliverScriptCallback(script, callback)
+    }
+
+    @Implementation
+    override fun reload() {
+        reloadCount++
+        super.reload()
+    }
+
+    companion object {
+        val evaluatedScripts = mutableListOf<String>()
+        val pendingCallbacks = mutableListOf<Pair<String, ValueCallback<String>>>()
+        var deferCallbacks = false
+        var nextCollectCount = 0
+        var nextInspectJson: String? = null
+        var reloadCount = 0
+
+        fun reset() {
+            evaluatedScripts.clear()
+            pendingCallbacks.clear()
+            deferCallbacks = false
+            nextCollectCount = 0
+            nextInspectJson = null
+            reloadCount = 0
+        }
+
+        fun deliverScriptCallback(
+            script: String,
+            callback: ValueCallback<String>,
+        ) {
+            when {
+                script == "window.__teleflip.collect()" -> callback.onReceiveValue(nextCollectCount.toString())
+                script.contains("window.__teleflip.inspect(") -> callback.onReceiveValue(nextInspectJson)
+            }
+        }
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
+@Config(shadows = [RecordingShadowWebView::class])
 class BrowserActivityLightModeTest {
     @Before
     fun setUp() {
+        ShadowDialog.reset()
+        RecordingShadowWebView.reset()
         val pkg = PackageInfo().apply { packageName = "com.android.webview" }
         ShadowWebView.setCurrentWebViewPackage(pkg)
         BrowserStorage.setJavaScriptEnabled(ApplicationProvider.getApplicationContext(), false)
@@ -150,6 +217,171 @@ class BrowserActivityLightModeTest {
         assertTrue(webView.scrollY > scrollBefore)
 
         controller.destroy()
+    }
+
+    @Test
+    fun testMiniAppKeepsJsEnabledInstallsIndexerEntersLinkJumpAndOpensFormDialogsWhenLightModeSaved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent =
+            Intent(context, BrowserActivity::class.java).apply {
+                putExtra(BrowserActivity.EXTRA_URL, "https://miniapp.example/")
+                putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+            }
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java, intent).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(webView.settings.javaScriptEnabled)
+        assertFalse(BrowserStorage.isJavaScriptEnabled(context))
+
+        RecordingShadowWebView.nextCollectCount = 2
+        webView.webViewClient.onPageFinished(webView, "https://miniapp.example/")
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip =") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"))
+
+        // Press * -> enters LINK_JUMP (highlights index 0) rather than NATIVE_FOCUS
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals("Open", tvCenter.text.toString())
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(0)"))
+
+        // Activate highlighted form input -> opens KeypadTextDialog via BrowserFormController
+        RecordingShadowWebView.nextInspectJson = """{"kind":"text","inputType":"text","label":"Name","value":"Alice"}"""
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.idleMainLooper()
+        val dialog = ShadowDialog.getLatestDialog() as? KeypadTextDialog
+        assertNotNull("Expected BrowserFormController to open KeypadTextDialog in Mini App", dialog)
+        dialog?.dismiss()
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun testMiniAppGuardsKey7AndOmitsLightModeFromMenu() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent =
+            Intent(context, BrowserActivity::class.java).apply {
+                putExtra(BrowserActivity.EXTRA_URL, "https://miniapp.example/")
+                putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+            }
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java, intent).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+
+        // Direct unit check on BrowserLightModeController announcement
+        val announcements = mutableListOf<String>()
+        val directController = BrowserLightModeController(webView, context, announcements::add, forceJavaScript = true)
+        directController.toggle()
+        assertEquals(listOf(context.getString(R.string.browser_mini_app_requires_javascript)), announcements)
+
+        // Key 7 in Mini App does not reload WebView, keeps JS on, and does not alter BrowserStorage
+        RecordingShadowWebView.reloadCount = 0
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7)))
+        assertEquals(0, RecordingShadowWebView.reloadCount)
+        assertTrue(webView.settings.javaScriptEnabled)
+        assertFalse(BrowserStorage.isJavaScriptEnabled(context))
+
+        // Browser menu omits Light mode entry in Mini App
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        tvLeft.performClick()
+        ShadowLooper.idleMainLooper()
+        val menu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(menu)
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val menuOptions = optionsField.get(menu) as List<MenuOption>
+        assertFalse("Mini App menu must omit Light mode", menuOptions.any { it.title.contains("Light mode") })
+        menu!!.dismiss()
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun testStarReindexesDynamicElementsOnEnterAndExitsSynchronously() {
+        BrowserStorage.setJavaScriptEnabled(ApplicationProvider.getApplicationContext(), true)
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Initial page load finds 0 links (SPA shell before dynamic render)
+        RecordingShadowWebView.nextCollectCount = 0
+        webView.webViewClient.onPageFinished(webView, "https://spa.example/")
+        RecordingShadowWebView.evaluatedScripts.clear()
+
+        // Dynamic JS renders 3 buttons after onPageFinished; pressing * re-indexes and highlights index 0
+        RecordingShadowWebView.nextCollectCount = 3
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip =") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(0)"))
+        assertEquals("Open", tvCenter.text.toString())
+
+        // Second * exits LINK_JUMP synchronously without calling collect()
+        RecordingShadowWebView.evaluatedScripts.clear()
+        RecordingShadowWebView.deferCallbacks = true
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertFalse(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(-1)"))
+        assertEquals("", tvCenter.text.toString())
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun testStaleCollectCallbacksIgnoredAfterAddressBarFocusOrFinish() {
+        BrowserStorage.setJavaScriptEnabled(ApplicationProvider.getApplicationContext(), true)
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        focusWebViewContainer(activity)
+        val addressBar = activity.findViewById<LabeledInputView>(R.id.browser_address_bar)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Start a deferred collect, then move focus to address bar before callback arrives
+        RecordingShadowWebView.deferCallbacks = true
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(1, RecordingShadowWebView.pendingCallbacks.size)
+        val firstCallback = RecordingShadowWebView.pendingCallbacks.removeAt(0).second
+        addressBar.requestFocus()
+        firstCallback.onReceiveValue("4")
+        assertEquals("Go", tvCenter.text.toString())
+
+        // Return to WebView, start collect, then finish activity before callback arrives
+        focusWebViewContainer(activity)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        val secondCallback = RecordingShadowWebView.pendingCallbacks.removeAt(0).second
+        activity.finish()
+        secondCallback.onReceiveValue("4")
+        assertEquals("", tvCenter.text.toString())
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun testKey5JumpsToLink5InLinkJumpModeAndTogglesReaderModeInScrollMode() {
+        BrowserStorage.setJavaScriptEnabled(ApplicationProvider.getApplicationContext(), true)
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        focusWebViewContainer(activity)
+
+        // Enter LINK_JUMP mode with 6 links
+        RecordingShadowWebView.nextCollectCount = 6
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        RecordingShadowWebView.evaluatedScripts.clear()
+
+        // Press 5 in LINK_JUMP mode -> highlights link index 4 (1-based link 5) and does NOT enable Reader Mode
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(4)"))
+        assertFalse(RecordingShadowWebView.evaluatedScripts.any { it.contains("document.body.innerHTML") })
+
+        // Exit LINK_JUMP back to SCROLL mode, then press 5 -> enables Reader Mode
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        RecordingShadowWebView.evaluatedScripts.clear()
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("document.body.innerHTML") })
+
+        activityController.destroy()
     }
 
     private fun focusWebViewContainer(activity: BrowserActivity): WebView {

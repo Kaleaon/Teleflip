@@ -26,12 +26,21 @@ data class BrowserFormElement(
     val options: List<BrowserSelectOption> = emptyList(),
 )
 
+/** Typed keypad input profile for [com.teleflip.app.ui.KeypadTextDialog]. */
+enum class KeypadInputType {
+    TEXT,
+    INTEGER,
+    DECIMAL,
+    PHONE,
+}
+
 /** Configuration passed to [com.teleflip.app.ui.KeypadTextDialog]. */
 data class KeypadInputConfig(
     val title: String,
     val initialValue: String,
     val secret: Boolean,
     val numeric: Boolean,
+    val inputType: KeypadInputType = if (numeric) KeypadInputType.INTEGER else KeypadInputType.TEXT,
 )
 
 /** Native action to take when a focused DOM element is activated in link-jump mode. */
@@ -160,7 +169,13 @@ object BrowserFormParser {
         val type = element.inputType.lowercase()
         val isInput = element.kind == BrowserElementKind.TEXT
         val secret = isInput && type == "password"
-        val numeric = isInput && (type == "number" || type == "tel")
+        val inputType =
+            when {
+                isInput && type == "tel" -> KeypadInputType.PHONE
+                isInput && type == "number" -> KeypadInputType.DECIMAL
+                else -> KeypadInputType.TEXT
+            }
+        val numeric = inputType != KeypadInputType.TEXT
         val title = element.label.ifBlank { defaultInputTitle(element.kind, type) }
         return BrowserFormAction.OpenTextDialog(
             KeypadInputConfig(
@@ -168,6 +183,7 @@ object BrowserFormParser {
                 initialValue = element.value,
                 secret = secret,
                 numeric = numeric,
+                inputType = inputType,
             ),
         )
     }
