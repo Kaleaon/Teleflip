@@ -61,6 +61,10 @@ interface MessageMediaHost {
         msg: MessageModel,
         speed: Float,
     )
+
+    fun isMediaSpoilerRevealed(messageId: Long): Boolean
+
+    fun revealMediaSpoiler(msg: MessageModel)
 }
 
 /** The three host seams, grouped (detekt interface thresholds). */
@@ -177,10 +181,20 @@ class MessageOptionsDialogs(
             },
         )
 
+        val isMediaSpoilerHidden =
+            msg.hasSpoiler &&
+                msg.mediaType in setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION) &&
+                !hosts.media.isMediaSpoilerRevealed(msg.id)
         val viewableMedia =
             msg.mediaType in
                 setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER)
-        if (viewableMedia) {
+        if (isMediaSpoilerHidden) {
+            options.add(
+                MenuOption(options.size + 1, "Reveal spoiler media") {
+                    hosts.media.revealMediaSpoiler(msg)
+                },
+            )
+        } else if (viewableMedia) {
             options.add(
                 MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
                     hosts.media.openMediaViewer(msg)

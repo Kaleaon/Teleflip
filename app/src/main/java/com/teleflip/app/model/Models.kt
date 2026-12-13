@@ -239,6 +239,7 @@ data class MessageModel(
     val paymentReceiptInvoiceMessageId: Long = 0L,
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
+    val hasSpoiler: Boolean = false,
 ) {
     @Transient
     @Volatile

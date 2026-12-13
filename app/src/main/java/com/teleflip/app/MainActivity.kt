@@ -2101,6 +2101,15 @@ class MainActivity : AppCompatActivity() {
                                 messageAdapter?.setPlaybackSpeed(speed)
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                             }
+
+                            override fun isMediaSpoilerRevealed(messageId: Long): Boolean {
+                                return messageAdapter?.isMediaSpoilerRevealed(messageId) == true
+                            }
+
+                            override fun revealMediaSpoiler(msg: MessageModel) {
+                                messageAdapter?.revealMediaSpoiler(msg.id)
+                                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
                         },
                 ),
         )
