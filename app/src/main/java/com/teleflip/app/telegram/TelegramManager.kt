@@ -39,13 +39,10 @@ import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
-import com.teleflip.app.model.InlineBotResultType
-import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
-import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
@@ -2426,30 +2423,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        try {
-            val inputPhoto =
-                TdApi.InputPhoto().apply {
-                    this.photo = TdApi.InputFileLocal(filePath)
-                }
-            val photoContent =
-                TdApi.InputMessagePhoto().apply {
-                    this.photo = inputPhoto
-                    this.caption = parseFormattedText(caption)
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = photoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            sendChatAction(chatId, TdApi.ChatActionUploadingPhoto(0))
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send photo via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState)
 
     fun sendDocument(
         chatId: Long,
@@ -2457,30 +2431,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        try {
-            val inputDoc =
-                TdApi.InputDocument().apply {
-                    this.document = TdApi.InputFileLocal(filePath)
-                }
-            val docContent =
-                TdApi.InputMessageDocument().apply {
-                    this.document = inputDoc
-                    this.caption = parseFormattedText(caption)
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = docContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            sendChatAction(chatId, TdApi.ChatActionUploadingDocument(0))
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send document via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaSendFlow.sendDocument(chatId, filePath, caption, disableNotification, schedulingState)
 
     fun sendStickerEmoji(
         chatId: Long,
@@ -2605,39 +2556,7 @@ class TelegramManager(
         query: String,
         chatId: Long = 0,
         onResult: (List<SavedGifItem>) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList())
-            return
-        }
-        inlineBots.queryInlineBot(
-            username = "gif",
-            chatId = chatId,
-            query = query,
-            offset = "",
-            verifyInlineFlag = false,
-        ) { outcome ->
-            val items =
-                when (outcome) {
-                    is InlineQueryOutcome.Success ->
-                        outcome.page.items
-                            .filter { it.type == InlineBotResultType.ANIMATION && it.animationFileId != 0 }
-                            .take(MediaSearchPolicy.MAX_RESULTS)
-                            .map { res ->
-                                SavedGifItem(
-                                    fileId = res.animationFileId,
-                                    filePath = res.animationFilePath,
-                                    durationSeconds = res.animationDuration,
-                                    caption = res.title,
-                                    queryId = res.queryId,
-                                    resultId = res.id,
-                                )
-                            }
-                    else -> emptyList()
-                }
-            scope.launch(Dispatchers.Main) { onResult(items) }
-        }
-    }
+    ) = mediaSendFlow.searchInlineGifs(query, chatId, onResult)
 
     fun sendInlineQueryResult(
         chatId: Long,
@@ -2647,46 +2566,15 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         onComplete: ((Result<TdApi.Message>) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onComplete?.invoke(Result.failure(IllegalStateException("TDLib is not connected")))
-            return
-        }
-        try {
-            val req =
-                TdApi.SendInlineQueryResultMessage().apply {
-                    this.chatId = chatId
-                    this.queryId = queryId
-                    this.resultId = resultId
-                    this.hideViaBot = false
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                    if (replyToMessageId != 0L) {
-                        this.replyTo = TdApi.InputMessageReplyToMessage().apply { this.messageId = replyToMessageId }
-                    }
-                    val topic = chatMap[chatId]?.activeTopicId ?: 0L
-                    if (topic != 0L) {
-                        this.topicId = TdApi.MessageTopicForum(topic.toInt())
-                    }
-                }
-            if (onComplete == null) {
-                client.send(req, this)
-            } else {
-                client.send(req) { obj ->
-                    val outcome =
-                        when (obj) {
-                            is TdApi.Message -> Result.success(obj)
-                            is TdApi.Error -> Result.failure(IllegalStateException(obj.message.orEmpty().ifBlank { "Failed to send inline result" }))
-                            else -> Result.failure(IllegalStateException("Unexpected response from Telegram"))
-                        }
-                    scope.launch(Dispatchers.Main) { onComplete(outcome) }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send inline query result message via TDLib: ${e.message}")
-            onComplete?.invoke(Result.failure(e))
-        }
-    }
+    ) = mediaSendFlow.sendInlineQueryResult(
+        chatId,
+        queryId,
+        resultId,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        onComplete,
+    )
 
     fun sendSavedAnimation(
         chatId: Long,
@@ -2695,30 +2583,14 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        try {
-            val inputAnim =
-                TdApi.InputAnimation().apply {
-                    this.animation = TdApi.InputFileId(animFileId)
-                    this.duration = duration
-                }
-            val content =
-                TdApi.InputMessageAnimation().apply {
-                    this.animation = inputAnim
-                    this.caption = parseFormattedText(caption)
-                }
-            val req =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = content
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            dispatchMessage(req)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send saved animation via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaSendFlow.sendSavedAnimation(
+        chatId,
+        animFileId,
+        duration,
+        caption,
+        disableNotification,
+        schedulingState,
+    )
 
     fun sendVideo(
         chatId: Long,
@@ -2727,31 +2599,14 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        try {
-            val inputVideo =
-                TdApi.InputVideo().apply {
-                    this.video = TdApi.InputFileLocal(filePath)
-                    this.duration = durationSeconds
-                }
-            val videoContent =
-                TdApi.InputMessageVideo().apply {
-                    this.video = inputVideo
-                    this.caption = parseFormattedText(caption)
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = videoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            sendChatAction(chatId, TdApi.ChatActionUploadingVideo(0))
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send video via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaSendFlow.sendVideo(
+        chatId,
+        filePath,
+        durationSeconds,
+        caption,
+        disableNotification,
+        schedulingState,
+    )
 
     fun sendAnimation(
         chatId: Long,
@@ -2759,29 +2614,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        try {
-            val inputAnim =
-                TdApi.InputAnimation().apply {
-                    this.animation = TdApi.InputFileLocal(filePath)
-                }
-            val animContent =
-                TdApi.InputMessageAnimation().apply {
-                    this.animation = inputAnim
-                    this.caption = parseFormattedText(caption)
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = animContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send GIF via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState)
 
     fun sendPoll(
         chatId: Long,
@@ -8665,6 +8498,24 @@ class TelegramManager(
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
             resolveFile = { file -> resolveFile(file) },
             registerCustomEmojiSticker = { key, item -> registerCustomEmojiSticker(key, item) },
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val mediaSendFlow by lazy {
+        MediaSendFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            tag = tag,
+            inlineBots = inlineBots,
+            chatMap = chatMap,
+            dispatchMessage = { request -> dispatchMessage(request) },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            parseFormattedText = { caption -> parseFormattedText(caption) },
+            sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
+            resultHandler = this,
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
