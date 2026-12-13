@@ -207,12 +207,10 @@ class TelegramManager(
     private val _chats = MutableStateFlow<List<ChatModel>>(emptyList())
     val chats: StateFlow<List<ChatModel>> = _chats.asStateFlow()
 
-    // Stories (parity A2 step 2): raw poster reports keyed by chatId,
-    // folded by StorySummary.applyUpdate; the flow is the render-ready
-    // unseen-first poster list step 3's D-pad screen will collect.
-    private var storyPosterInputs: Map<Long, StorySummary.PosterInput> = emptyMap()
-    private val _storyPosters = MutableStateFlow<List<StorySummary.PosterSummary>>(emptyList())
-    val storyPosters: StateFlow<List<StorySummary.PosterSummary>> = _storyPosters.asStateFlow()
+    // Stories (parity A2 step 2): poster state lives in StoriesFlow;
+    // this getter is the render-ready unseen-first poster list.
+    val storyPosters: StateFlow<List<StorySummary.PosterSummary>>
+        get() = storiesFlow.storyPosters
 
     private val _missedCallCount = MutableStateFlow(0)
     val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
@@ -1615,8 +1613,7 @@ class TelegramManager(
         folderLoadsInFlight.clear()
         _contacts.value = emptyList()
         _userStatuses.value = emptyMap()
-        storyPosterInputs = emptyMap()
-        _storyPosters.value = emptyList()
+        storiesFlow.clearStoryPosters()
         _activeLiveShares.value = emptyList()
         wallpaperThemeFlow.clearChatWallpapers()
         _emojiChatThemes.value = emptyList()
@@ -4816,202 +4813,23 @@ class TelegramManager(
         client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
     }
 
-    /**
-     * Stories fetch (parity A2 step 2): ask TDLib to load the main
-     * story list; results arrive as UpdateChatActiveStories updates
-     * (one per poster), folded into [storyPosters]. Sent via
-     * sendQuery, NOT the shared onResult handler: an Ok/Error there
-     * would clear the auth timeout safeguard / set a login error
-     * (the exclusive-when trap behind CI 730). A failure just leaves
-     * the list empty until the next login or manual reload.
-     */
-    fun loadActiveStories() {
-        scope.launch {
-            runCatching { sendQuery(TdApi.LoadActiveStories(TdApi.StoryListMain())) }
-        }
-    }
+    fun loadActiveStories() = storiesFlow.loadActiveStories()
 
-    /**
-     * Stories detail fetch (parity A2 steps 3–4): OpenStory registers
-     * the view, GetStory returns the full story (kind + caption —
-     * neither is on StoryInfo), CloseStory ends the view. All via
-     * sendQuery, never the shared onResult handler (CI-730 trap).
-     * Step 4: a photo/video story's file (largest photo size via
-     * [StorySummary.pickPhotoFileId]; the video file, alternative
-     * as fallback) is downloaded through the existing suspending
-     * path before CloseStory, so the viewer opens on a local path —
-     * it cannot wait on message updates, a story has no message.
-     * A failed download still returns the text detail. Callback on
-     * the manager scope; callers hop to Main for UI.
-     */
     fun fetchStoryDetail(
         chatId: Long,
         storyId: Int,
         callback: (StorySummary.StoryDetail?, String?) -> Unit,
-    ) {
-        scope.launch {
-            try {
-                runCatching { sendQuery(TdApi.OpenStory(chatId, storyId)) }
-                val story = sendQuery(TdApi.GetStory(chatId, storyId, false)) as TdApi.Story
-                val (kind, fileId, durationSeconds) = storyMedia(story.content)
-                val localPath = if (fileId > 0) downloadFileSuspending(fileId) else null
-                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
-                callback(
-                    StorySummary.StoryDetail(
-                        kind = kind,
-                        caption = story.caption?.text?.ifBlank { null },
-                        dateSeconds = story.date,
-                        fileId = fileId,
-                        localPath = localPath,
-                        durationSeconds = durationSeconds,
-                    ),
-                    null,
-                )
-            } catch (e: Exception) {
-                runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
-                callback(null, e.message ?: "Could not load story")
-            }
-        }
-    }
+    ) = storiesFlow.fetchStoryDetail(chatId, storyId, callback)
 
-    /**
-     * Kind + downloadable file for one story's content (A2 steps
-     * 3–4, extracted for detekt complexity): largest photo size,
-     * else the video file with the alternative as fallback.
-     * fileId 0 = nothing to download (live / unsupported).
-     */
-    private fun storyMedia(content: TdApi.StoryContent?): Triple<StorySummary.StoryKind, Int, Int> =
-        when (content) {
-            is TdApi.StoryContentPhoto ->
-                Triple(
-                    StorySummary.StoryKind.PHOTO,
-                    StorySummary.pickPhotoFileId(
-                        (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
-                            StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
-                        },
-                    ),
-                    0,
-                )
-            is TdApi.StoryContentVideo -> {
-                val video = content.video ?: content.alternativeVideo
-                Triple(
-                    StorySummary.StoryKind.VIDEO,
-                    video?.video?.id ?: 0,
-                    (video?.duration ?: 0.0).toInt(),
-                )
-            }
-            is TdApi.StoryContentLive -> Triple(StorySummary.StoryKind.LIVE, 0, 0)
-            else -> Triple(StorySummary.StoryKind.UNSUPPORTED, 0, 0)
-        }
-
-    /**
-     * Post a photo/video story as the current user (parity A2
-     * step 6). TDLib wants the Saved Messages chat id when posting
-     * on behalf of the current user (postStory docs), so resolve it
-     * the same way [openSavedMessages] does. CanPostStory runs
-     * first so a Premium/limit block reads as a plain sentence
-     * instead of a raw TDLib error after an upload. All via
-     * sendQuery, never the shared onResult handler (CI-730 trap).
-     * Callback on Main. The story lives [StorySummary
-     * .STORY_TTL_SECONDS] (24 h) and is not saved to the profile
-     * page; caption may be empty.
-     */
     fun postStory(
         filePath: String,
         kind: StorySummary.StoryKind,
         caption: String,
         privacy: StorySummary.PostPrivacy,
         callback: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            callback(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val saved = sendQuery(TdApi.CreatePrivateChat(me.id, false)) as TdApi.Chat
-                val canPost = sendQuery(TdApi.CanPostStory(saved.id))
-                if (canPost !is TdApi.CanPostStoryResultOk) {
-                    withContext(Dispatchers.Main) { callback(false, canPostStoryBlockedReason(canPost)) }
-                    return@launch
-                }
-                val content: TdApi.InputStoryContent =
-                    if (kind == StorySummary.StoryKind.VIDEO) {
-                        TdApi.InputStoryContentVideo().apply {
-                            video = TdApi.InputFileLocal(filePath)
-                            addedStickerFileIds = intArrayOf()
-                        }
-                    } else {
-                        TdApi.InputStoryContentPhoto().apply {
-                            photo = TdApi.InputFileLocal(filePath)
-                            addedStickerFileIds = intArrayOf()
-                        }
-                    }
-                sendQuery(
-                    TdApi.PostStory().apply {
-                        chatId = saved.id
-                        this.content = content
-                        this.caption = TdApi.FormattedText(caption, emptyArray())
-                        privacySettings =
-                            when (privacy) {
-                                StorySummary.PostPrivacy.EVERYONE ->
-                                    TdApi.StoryPrivacySettingsEveryone(longArrayOf())
-                                StorySummary.PostPrivacy.CONTACTS ->
-                                    TdApi.StoryPrivacySettingsContacts(longArrayOf())
-                                StorySummary.PostPrivacy.CLOSE_FRIENDS ->
-                                    TdApi.StoryPrivacySettingsCloseFriends()
-                            }
-                        albumIds = intArrayOf()
-                        activePeriod = StorySummary.STORY_TTL_SECONDS
-                    },
-                )
-                loadActiveStories()
-                withContext(Dispatchers.Main) { callback(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not post story") }
-            }
-        }
-    }
+    ) = storiesFlow.postStory(filePath, kind, caption, privacy, callback)
 
-    /** Plain-language CanPostStory block (A2 step 6). */
-    private fun canPostStoryBlockedReason(result: TdApi.Object): String =
-        when (result) {
-            is TdApi.CanPostStoryResultPremiumNeeded -> "Posting stories needs Telegram Premium"
-            is TdApi.CanPostStoryResultActiveStoryLimitExceeded -> "Too many active stories right now"
-            is TdApi.CanPostStoryResultWeeklyLimitExceeded -> "Weekly story limit reached"
-            is TdApi.CanPostStoryResultMonthlyLimitExceeded -> "Monthly story limit reached"
-            is TdApi.CanPostStoryResultLiveStoryIsActive -> "A live story is already active"
-            is TdApi.CanPostStoryResultBoostNeeded -> "This chat needs more boosts to post stories"
-            else -> "Stories can't be posted right now"
-        }
-
-    private fun applyChatActiveStories(active: TdApi.ChatActiveStories) {
-        val input =
-            StorySummary.PosterInput(
-                chatId = active.chatId,
-                order = active.order,
-                maxReadStoryId = active.maxReadStoryId,
-                stories =
-                    (active.stories ?: emptyArray()).filterNotNull().map { info ->
-                        StorySummary.StoryInput(
-                            storyId = info.storyId,
-                            dateSeconds = info.date,
-                            isForCloseFriends = info.isForCloseFriends,
-                            isLive = info.isLive,
-                        )
-                    },
-                isArchivedList = active.list is TdApi.StoryListArchive,
-            )
-        synchronized(this) {
-            storyPosterInputs = StorySummary.applyUpdate(storyPosterInputs, input)
-            _storyPosters.value =
-                StorySummary.summarize(
-                    storyPosterInputs.values.toList(),
-                    (System.currentTimeMillis() / 1000).toInt(),
-                )
-        }
-    }
+    private fun applyChatActiveStories(active: TdApi.ChatActiveStories) = storiesFlow.applyChatActiveStories(active)
 
     /**
      * Chat-list pagination state (Joe-reported Dec 9 2026: scrolling
@@ -9744,6 +9562,15 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
+        )
+    }
+
+    private val storiesFlow by lazy {
+        StoriesFlow(
+            scope = scope,
+            sendQuery = { query -> sendQuery(query) },
+            hasClient = { tdClient != null },
+            downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
         )
     }
 
