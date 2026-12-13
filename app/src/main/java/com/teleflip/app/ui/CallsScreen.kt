@@ -155,13 +155,21 @@ class CallsScreen(
             center = "Call",
             right = "Back",
             onLeft = { showFocusedCallOptions() },
-            onCenter = { redialFocusedCall() },
+            onCenter = {
+                val focusedTab = focusedTabView()
+                if (focusedTab != null) {
+                    focusedTab.performClick()
+                } else {
+                    redialFocusedCall()
+                }
+            },
             onRight = { host.showChatList() },
         )
     }
 
     fun switchTab(onlyMissed: Boolean) {
         if (isOnlyMissedTab == onlyMissed && loadedEntries.isNotEmpty()) return
+        val hadTabFocus = isTabFocused()
         isOnlyMissedTab = onlyMissed
         if (onlyMissed) {
             telegramManager.clearMissedCallCount()
@@ -172,6 +180,9 @@ class CallsScreen(
         isLoadingPage = false
         focusedMessageId = null
         updateTabHighlight()
+        if (hadTabFocus) {
+            focusSelectedTab()
+        }
         loadCallsPage(reset = true)
     }
 
@@ -193,6 +204,13 @@ class CallsScreen(
             KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()
             else -> false
         }
+
+    fun focusTopTarget() {
+        focusSelectedTab()
+        if (!isTabFocused()) {
+            restoreFocusIfNeeded()
+        }
+    }
 
     fun restoreFocusIfNeeded() {
         val rv = rvCalls ?: return
@@ -316,7 +334,16 @@ class CallsScreen(
         return false
     }
 
-    private fun isTabFocused(): Boolean = tabAll?.hasFocus() == true || tabMissed?.hasFocus() == true
+    private fun focusedTabView(): View? =
+        when {
+            tabAll?.hasFocus() == true -> tabAll
+            tabMissed?.hasFocus() == true -> tabMissed
+            else -> null
+        }
+
+    private fun isTabFocused(): Boolean = focusedTabView() != null
+
+    private fun isActiveCallOverlayFocused(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
 
     private fun focusSelectedTab() {
         val tab = if (isOnlyMissedTab) tabMissed else tabAll
@@ -397,6 +424,9 @@ class CallsScreen(
         emptyLayout?.visibility = if (isEmpty) View.VISIBLE else View.GONE
         rvCalls?.visibility = if (isEmpty) View.GONE else View.VISIBLE
         emptyTitle?.text = if (isOnlyMissedTab) "No missed calls" else "No calls yet"
+        if (isEmpty && !isActiveCallOverlayFocused()) {
+            focusSelectedTab()
+        }
     }
 
     private fun focusCallAt(position: Int) {

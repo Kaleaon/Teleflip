@@ -60,8 +60,11 @@ class ConversationFocusFlow(
             view is Button || view is Spinner -> true
             isConversationBannerView(view) -> true
             isMessageInlineControlView(view) -> true
+            isCallsTabView(view) -> true
             else -> state.isTabView(view)
         }
+
+    private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
 
