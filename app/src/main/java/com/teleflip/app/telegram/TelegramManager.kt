@@ -2222,64 +2222,14 @@ class TelegramManager(
     fun saveChatDraft(
         chatId: Long,
         draftText: String,
-    ) {
-        val trimmed = draftText.trim()
-        if (trimmed.isEmpty()) {
-            chatDrafts.remove(chatId)
-        } else {
-            chatDrafts[chatId] = trimmed
-        }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(draftText = trimmed)
-        }
-        // Perf round 2: coalesced flush instead of an immediate
-        // whole-list emission per draft save (the collector
-        // re-filters and re-submits the entire chat list).
-        scheduleChatListFlush()
-
-        val draftMessage =
-            if (trimmed.isNotEmpty()) {
-                TdApi.DraftMessage(
-                    null,
-                    (System.currentTimeMillis() / 1000).toInt(),
-                    TdApi.DraftMessageContentText(
-                        parseFormattedText(trimmed),
-                        null,
-                    ),
-                    0L,
-                    null,
-                )
-            } else {
-                null
-            }
-        val req = TdApi.SetChatDraftMessage(chatId, null, draftMessage)
-        tdClient?.send(req, this)
-    }
+    ) = draftFlow.saveChatDraft(chatId, draftText)
 
     fun handleChatDraftUpdated(
         chatId: Long,
         draftText: String,
-    ) {
-        val trimmed = draftText.trim()
-        if (trimmed.isEmpty()) {
-            chatDrafts.remove(chatId)
-        } else {
-            chatDrafts[chatId] = trimmed
-        }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(draftText = trimmed)
-        }
-        // Immediate emission, unlike saveChatDraft's coalesced
-        // flush: a cloud draft sync is a rare remote event, not a
-        // per-keystroke local save, and chats.value must carry the
-        // synced draft at once (CI #1005: coalescing here left the
-        // published list stale and broke draft-sync semantics).
-        _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
-    }
+    ) = draftFlow.handleChatDraftUpdated(chatId, draftText)
 
-    fun getChatDraft(chatId: Long): String = chatDrafts[chatId] ?: ""
+    fun getChatDraft(chatId: Long): String = draftFlow.getChatDraft(chatId)
 
     fun sendPhoto(
         chatId: Long,
@@ -8070,6 +8020,19 @@ class TelegramManager(
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
             reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val draftFlow by lazy {
+        DraftFlow(
+            chatDrafts = chatDrafts,
+            chatMap = chatMap,
+            chats = _chats,
+            scheduleChatListFlush = { scheduleChatListFlush() },
+            sortChatList = { chats -> sortChatList(chats) },
+            parseFormattedText = { text -> parseFormattedText(text) },
+            tdClient = { tdClient },
+            resultHandler = this,
         )
     }
 
