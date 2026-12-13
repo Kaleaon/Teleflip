@@ -18,6 +18,8 @@ class PasscodeUnlockPendingState(
     val setPendingTargetChatId: (Long) -> Unit,
     val pendingNavigationAction: () -> (() -> Unit)?,
     val setPendingNavigationAction: ((() -> Unit)?) -> Unit,
+    val pendingOpenMissedCalls: () -> Boolean = { false },
+    val setPendingOpenMissedCalls: (Boolean) -> Unit = {},
 )
 
 /** Live MainActivity state the passcode-unlock flow reads/writes. */
@@ -54,6 +56,7 @@ class PasscodeUnlockFlow(
     private val state: PasscodeUnlockState,
     private val actions: PasscodeUnlockActions,
     private val passcodePinLength: Int,
+    private val showCallsScreen: (Boolean) -> Unit = {},
 ) {
     // Post-unlock continuation, verbatim from the old
     // attemptPasscodeUnlock: a pending proxy prompt, share, Telegram
@@ -92,6 +95,10 @@ class PasscodeUnlockFlow(
                         avatarLetters = "TG",
                     )
             actions.openConversation(targetChat)
+        } else if (state.pending.pendingOpenMissedCalls()) {
+            state.pending.setPendingOpenMissedCalls(false)
+            state.pending.setPendingNavigationAction(null)
+            showCallsScreen(true)
         } else {
             val pending = state.pending.pendingNavigationAction()
             state.pending.setPendingNavigationAction(null)
@@ -118,6 +125,7 @@ class PasscodeUnlockFlow(
     // navigation state, clear the passcode, sign out, and show login.
     fun handlePasscodeReset() {
         state.pending.setPendingTargetChatId(0L)
+        state.pending.setPendingOpenMissedCalls(false)
         state.pending.setPendingNavigationAction(null)
         PasscodeManager.disablePasscode(activity)
         actions.performLogout()

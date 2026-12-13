@@ -18,6 +18,7 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.security.PasscodeManager
+import java.util.Collections
 
 data class IncomingMessageNotification(
     val chatId: Long,
@@ -37,6 +38,7 @@ object NotificationHelper {
     const val CHANNEL_BACKGROUND_SYNC = "teleflip_bg_sync"
     const val CHANNEL_CHAT_PREFIX = "teleflip_chat_"
     const val EXTRA_OPEN_CHAT_ID = "extra_open_chat_id"
+    const val EXTRA_OPEN_CALLS_MISSED = "extra_open_calls_missed"
     const val GROUP_KEY_MESSAGES = "com.teleflip.app.GROUP_MESSAGES"
     const val SUMMARY_NOTIFICATION_ID = 4202
     const val CALL_NOTIFICATION_ID_OFFSET = 900000
@@ -342,6 +344,64 @@ object NotificationHelper {
         } catch (ignored: Throwable) {
             // Safe no-op in headless unit tests where NotificationManager is mocked
         }
+    }
+}
+
+private const val MISSED_CALL_NOTIFICATION_ID_BASE = 950000
+private val postedMissedCallIds: MutableSet<Int> = Collections.synchronizedSet(mutableSetOf())
+
+fun NotificationHelper.showMissedCallNotification(
+    context: Context,
+    callId: Int,
+    callerName: String,
+    isVideo: Boolean = false,
+) {
+    try {
+        ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val notificationId = MISSED_CALL_NOTIFICATION_ID_BASE + callId
+        val openIntent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, true)
+            }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = PendingIntent.getActivity(context, notificationId, openIntent, pendingFlags)
+
+        val notification =
+            NotificationCompat.Builder(context, NotificationHelper.CHANNEL_MESSAGES)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(CallLabels.missedCallNotificationTitle(isVideo))
+                .setContentText(CallLabels.missedCallNotificationText(callerName, isVideo))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+
+        postedMissedCallIds.add(notificationId)
+        nm.notify(notificationId, notification)
+        acquireWakeLock(context, WAKE_LOCK_MESSAGE_MS)
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
+fun NotificationHelper.cancelMissedCallNotifications(context: Context) {
+    try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val idsToCancel =
+            synchronized(postedMissedCallIds) {
+                val snapshot = postedMissedCallIds.toList()
+                postedMissedCallIds.clear()
+                snapshot
+            }
+        for (id in idsToCancel) {
+            nm.cancel(id)
+        }
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
     }
 }
 

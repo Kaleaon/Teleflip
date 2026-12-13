@@ -76,6 +76,8 @@ class KeyDispatchFlow(
     private val state: KeyDispatchState,
     private val flows: KeyDispatchFlows,
     private val actions: KeyDispatchActions,
+    private val callsScreen: () -> CallsScreen,
+    private val showCallsScreen: (Boolean) -> Unit,
 ) {
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
@@ -145,6 +147,12 @@ class KeyDispatchFlow(
                     }
                 }
                 return true
+            } else if (state.currentScreen() == Screen.CHAT_LIST) {
+                showCallsScreen(false)
+                return true
+            } else if (state.currentScreen() == Screen.CALLS) {
+                callsScreen().redialFocusedCall()
+                return true
             } else if (state.currentScreen() == Screen.LOGIN && state.softkeyManager().handleKeyEvent(keyCode, event)) {
                 return true
             }
@@ -185,6 +193,10 @@ class KeyDispatchFlow(
         }
 
         if (flows.focusNavigationFlow().handleCallOverlayDpad(keyCode, event)) {
+            return true
+        }
+
+        if (state.currentScreen() == Screen.CALLS && event.action == KeyEvent.ACTION_DOWN && callsScreen().handleKeyDown(keyCode)) {
             return true
         }
 

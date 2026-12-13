@@ -12,6 +12,9 @@ import androidx.core.content.ContextCompat
 import com.teleflip.app.calls.AndroidCallAudioSession
 import com.teleflip.app.calls.AndroidCallTonePlayer
 import com.teleflip.app.calls.CallAudioSession
+import com.teleflip.app.calls.CallLabels
+import com.teleflip.app.calls.CallLogEntry
+import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.CallTransportController
@@ -73,6 +76,8 @@ import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.WallpaperKind
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.notifications.cancelMissedCallNotifications
+import com.teleflip.app.notifications.showMissedCallNotification
 import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.DatabaseKeyStore
 import com.teleflip.app.storage.CachedChat
@@ -217,6 +222,15 @@ class TelegramManager(
     private var storyPosterInputs: Map<Long, StorySummary.PosterInput> = emptyMap()
     private val _storyPosters = MutableStateFlow<List<StorySummary.PosterSummary>>(emptyList())
     val storyPosters: StateFlow<List<StorySummary.PosterSummary>> = _storyPosters.asStateFlow()
+
+    private val _missedCallCount = MutableStateFlow(0)
+    val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
+    private val missedNotifiedCallIds = java.util.Collections.synchronizedSet(HashSet<Int>())
+
+    fun clearMissedCallCount() {
+        _missedCallCount.value = 0
+        NotificationHelper.cancelMissedCallNotifications(context)
+    }
 
     private val _messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<MessageModel>>> = _messages.asStateFlow()
@@ -6138,7 +6152,7 @@ class TelegramManager(
         tdClient?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
             val msg = result as? TdApi.Message ?: return@send
             val sender = getSenderDisplayName(msg)
-            val snippet = extractMessageText(msg.content).replace('\n', ' ').trim().take(40)
+            val snippet = extractMessageTextForMessage(msg).replace('\n', ' ').trim().take(40)
             val preview = if (snippet.isNotBlank()) "$sender: $snippet" else sender
             if (preview.isNotBlank()) {
                 _messages.update { current ->
@@ -7128,7 +7142,7 @@ class TelegramManager(
             chatId = msg.chatId,
             chatTitle = chatTitle,
             senderName = getSenderDisplayName(msg),
-            text = extractMessageText(msg.content),
+            text = extractMessageTextForMessage(msg),
             time = formatTime(dateMillis),
             dateMillis = dateMillis,
             dateLabel = SearchFilterPolicy.formatCalendarDate(dateMillis),
@@ -9101,6 +9115,12 @@ class TelegramManager(
             NotificationHelper.showIncomingCallNotification(context, call.id, userName, call.isVideo)
         }
 
+        val discardedReason = (call.state as? TdApi.CallStateDiscarded)?.reason
+        if (!call.isOutgoing && discardedReason is TdApi.CallDiscardReasonMissed && missedNotifiedCallIds.add(call.id)) {
+            _missedCallCount.value += 1
+            NotificationHelper.showMissedCallNotification(context, call.id, userName, call.isVideo)
+        }
+
         if (state == CallState.DISCARDED || state == CallState.ERROR) {
             scope.launch {
                 delay(1500L)
@@ -9109,6 +9129,73 @@ class TelegramManager(
                 }
             }
         }
+    }
+
+    fun searchCallMessages(
+        offset: String = "",
+        limit: Int = 30,
+        onlyMissed: Boolean = false,
+        onResult: (CallLogPage?, String?) -> Unit,
+    ) {
+        val client = tdClient
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected to Telegram")
+            }
+            return
+        }
+        client.send(TdApi.SearchCallMessages(offset, limit, onlyMissed)) { result ->
+            when (result) {
+                is TdApi.FoundMessages -> {
+                    val entries = result.messages?.mapNotNull { mapCallLogMessage(it) }.orEmpty()
+                    val page =
+                        CallLogPage(
+                            entries = entries,
+                            nextOffset = result.nextOffset.orEmpty(),
+                            totalCount = result.totalCount,
+                        )
+                    scope.launch(Dispatchers.Main) { onResult(page, null) }
+                }
+                is TdApi.Error -> {
+                    scope.launch(Dispatchers.Main) { onResult(null, result.message) }
+                }
+                else -> {
+                    scope.launch(Dispatchers.Main) { onResult(null, "Unexpected call history response") }
+                }
+            }
+        }
+    }
+
+    private fun mapCallLogMessage(msg: TdApi.Message): CallLogEntry? {
+        val call = msg.content as? TdApi.MessageCall ?: return null
+        val chat = chatMap[msg.chatId]
+        val userId = getDirectChatUserId(msg.chatId) ?: msg.chatId
+        val user = userCache[userId]
+        val peerName =
+            chat?.title?.takeIf { it.isNotBlank() }
+                ?: user?.let { u ->
+                    if (!u.lastName.isNullOrBlank()) "${u.firstName} ${u.lastName}" else u.firstName
+                }?.takeIf { it.isNotBlank() }
+                ?: "Chat #${msg.chatId}"
+        val avatarLetters =
+            chat?.avatarLetters?.takeIf { it.isNotBlank() }
+                ?: peerName.split(" ").mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString("").ifBlank { "TG" }
+        val outcome = CallLabels.outcomeFor(msg.isOutgoing, call.discardReason, call.duration)
+        val dateMillis = msg.date.toLong() * 1000L
+        return CallLogEntry(
+            messageId = msg.id,
+            chatId = msg.chatId,
+            userId = userId,
+            peerName = peerName,
+            avatarLetters = avatarLetters,
+            avatarFilePath = chat?.avatarPath,
+            isOutgoing = msg.isOutgoing,
+            isVideo = call.isVideo,
+            outcome = outcome,
+            durationSec = call.duration,
+            dateSec = msg.date,
+            timeLabel = formatTime(dateMillis),
+        )
     }
 
     fun loadChatProfile(
@@ -10421,6 +10508,8 @@ class TelegramManager(
         return model
     }
 
+    internal fun addOrUpdateChatForTesting(chat: TdApi.Chat) = addOrUpdateChat(chat)
+
     private fun addOrUpdateChat(chat: TdApi.Chat) {
         if (chat.type is TdApi.ChatTypeSupergroup) {
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
@@ -10436,7 +10525,7 @@ class TelegramManager(
         recordChatTheme(chat.id, chat.theme)
         val title = chat.title.ifBlank { "Chat #${chat.id}" }
         val lastMsg = chat.lastMessage
-        val lastMsgText = extractMessageText(lastMsg?.content)
+        val lastMsgText = extractMessageTextForMessage(lastMsg)
         val timeStr = if (lastMsg != null) formatTime(lastMsg.date.toLong() * 1000) else ""
 
         val type =
@@ -10627,7 +10716,7 @@ class TelegramManager(
         synchronized(chatMap) {
             val old = chatMap[chatId]
             if (old != null) {
-                val lastMsgText = if (msg != null) extractMessageText(msg.content) else old.lastMessage
+                val lastMsgText = if (msg != null) extractMessageTextForMessage(msg) else old.lastMessage
                 val timeStr = if (msg != null) formatTime(msg.date.toLong() * 1000) else old.time
                 val mainPosition = positions?.let { mainListPosition(it) }
                 chatMap[chatId] =
@@ -10979,7 +11068,7 @@ class TelegramManager(
                 id = msg.id,
                 chatId = msg.chatId,
                 senderName = getSenderDisplayName(msg),
-                text = extractMessageText(msg.content),
+                text = extractMessageTextForMessage(msg),
                 time = formatTime(msg.date.toLong() * 1000),
                 isOutbound = msg.isOutgoing,
                 status = messageStatus(msg),
@@ -12467,6 +12556,20 @@ class TelegramManager(
             else -> null
         }
 
+    private fun extractMessageTextForMessage(msg: TdApi.Message?): String {
+        if (msg == null) return ""
+        val call = msg.content as? TdApi.MessageCall
+        if (call != null) {
+            return CallLabels.inlineCallMessageText(
+                isOutgoing = msg.isOutgoing,
+                isVideo = call.isVideo,
+                discardReason = call.discardReason,
+                durationSec = call.duration,
+            )
+        }
+        return extractMessageText(msg.content)
+    }
+
     private fun extractMessageText(content: TdApi.MessageContent?): String {
         if (content == null) return ""
         giveawayBoostText(content)?.let { return it }
@@ -12511,9 +12614,12 @@ class TelegramManager(
             }
             TdApi.MessageCall.CONSTRUCTOR -> {
                 val call = content as TdApi.MessageCall
-                val icon = if (call.isVideo) "📹" else "📞"
-                val dur = if (call.duration > 0) " (${call.duration}s)" else ""
-                "$icon [Call$dur]"
+                CallLabels.inlineCallMessageText(
+                    isOutgoing = false,
+                    isVideo = call.isVideo,
+                    discardReason = call.discardReason,
+                    durationSec = call.duration,
+                )
             }
             TdApi.MessagePinMessage.CONSTRUCTOR -> "📌 [Pinned a message]"
             TdApi.MessageChatAddMembers.CONSTRUCTOR -> "👥 [Added member(s)]"
