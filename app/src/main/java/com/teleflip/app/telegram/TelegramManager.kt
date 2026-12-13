@@ -48,7 +48,6 @@ import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.MediaType
-import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
@@ -4072,187 +4071,32 @@ class TelegramManager(
             _chats.value.map { if (it.id == chatId) it.withTopic() else it }
     }
 
-    fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersCache[chatId].orEmpty()
+    fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
     fun loadGroupMembers(
         chatId: Long,
         onResult: (List<GroupMember>, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(groupMembersCache[chatId].orEmpty(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                val members =
-                    when (val type = chat.type) {
-                        is TdApi.ChatTypeBasicGroup -> {
-                            val info = sendQuery(TdApi.GetBasicGroupFullInfo(type.basicGroupId)) as TdApi.BasicGroupFullInfo
-                            info.members.toList()
-                        }
-                        is TdApi.ChatTypeSupergroup -> {
-                            val result =
-                                sendQuery(
-                                    TdApi.GetSupergroupMembers().apply {
-                                        supergroupId = type.supergroupId
-                                        filter = TdApi.SupergroupMembersFilterRecent()
-                                        limit = 200
-                                    },
-                                ) as TdApi.ChatMembers
-                            result.members.toList()
-                        }
-                        else -> error("This chat has no group members")
-                    }
-                val models =
-                    members.mapNotNull { member ->
-                        mapChatMemberToGroupMember(member)
-                    }
-                groupMembersCache[chatId] = models
-                withContext(Dispatchers.Main) { onResult(models, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(groupMembersCache[chatId].orEmpty(), e.message) }
-            }
-        }
-    }
-
-    private suspend fun mapChatMemberToGroupMember(member: TdApi.ChatMember): GroupMember? {
-        val userId = (member.memberId as? TdApi.MessageSenderUser)?.userId ?: return null
-        val user = userCache[userId] ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User).also { userCache[userId] = it }
-        val creator = member.status is TdApi.ChatMemberStatusCreator
-        val admin = creator || member.status is TdApi.ChatMemberStatusAdministrator
-        val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
-        val displayName = "${user.firstName} ${user.lastName}".trim().ifEmpty { username.ifEmpty { "User $userId" } }
-        return GroupMember(
-            userId = userId,
-            name = displayName,
-            username = username,
-            role =
-                if (creator) {
-                    "Owner"
-                } else if (admin) {
-                    "Admin"
-                } else {
-                    "Member"
-                },
-            status = if (user.status is TdApi.UserStatusOnline) "online" else "offline",
-            isAdmin = admin,
-            isCreator = creator,
-        )
-    }
+    ) = groupMembersFlow.loadGroupMembers(chatId, onResult)
 
     fun searchChatMembersForMention(
         chatId: Long,
         query: String,
         limit: Int = 50,
         onResult: (List<GroupMember>, String?) -> Unit,
-    ) {
-        val trimmedQuery = query.trim()
-        if (tdClient == null) {
-            onResult(filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val result =
-                    sendQuery(
-                        TdApi.SearchChatMembers(chatId, trimmedQuery, limit, null),
-                    ) as TdApi.ChatMembers
-                val models =
-                    result.members.mapNotNull { member ->
-                        mapChatMemberToGroupMember(member)
-                    }
-                if (trimmedQuery.isEmpty() && models.isNotEmpty() && groupMembersCache[chatId].isNullOrEmpty()) {
-                    groupMembersCache[chatId] = models
-                }
-                withContext(Dispatchers.Main) { onResult(models, null) }
-            } catch (e: Exception) {
-                val fallback = filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery)
-                withContext(Dispatchers.Main) { onResult(fallback, e.message) }
-            }
-        }
-    }
-
-    private fun filterGroupMembersForMention(
-        members: List<GroupMember>,
-        query: String,
-    ): List<GroupMember> {
-        if (query.isBlank()) return members
-        val needle = query.trim().removePrefix("@").lowercase()
-        if (needle.isEmpty()) return members
-        return members.filter { member ->
-            member.name.lowercase().contains(needle) ||
-                member.username.lowercase().contains(needle)
-        }
-    }
+    ) = groupMembersFlow.searchChatMembersForMention(chatId, query, limit, onResult)
 
     fun setChatMemberAdminRole(
         chatId: Long,
         userId: Long,
         makeAdmin: Boolean,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                val status: TdApi.ChatMemberStatus =
-                    if (makeAdmin) {
-                        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                        val self = sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id))) as TdApi.ChatMember
-                        val rights =
-                            when (val selfStatus = self.status) {
-                                is TdApi.ChatMemberStatusCreator ->
-                                    TdApi.ChatAdministratorRights().apply {
-                                        canManageChat = true
-                                        canDeleteMessages = true
-                                        canInviteUsers = true
-                                        canRestrictMembers = true
-                                        canPromoteMembers = true
-                                        canChangeInfo = true
-                                        if ((chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true) {
-                                            canPostMessages = true
-                                            canEditMessages = true
-                                        } else {
-                                            canPinMessages = true
-                                            canManageTopics = true
-                                        }
-                                    }
-                                is TdApi.ChatMemberStatusAdministrator -> selfStatus.rights
-                                else -> error("Administrator permission required")
-                            }
-                        TdApi.ChatMemberStatusAdministrator().apply {
-                            canBeEdited = true
-                            this.rights = rights
-                        }
-                    } else {
-                        TdApi.ChatMemberStatusMember()
-                    }
-                sendQuery(TdApi.SetChatMemberStatus(chatId, TdApi.MessageSenderUser(userId), status))
-                groupMembersCache.remove(chatId)
-                withContext(Dispatchers.Main) { onResult?.invoke(true) }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not change member role")
-                withContext(Dispatchers.Main) { onResult?.invoke(false) }
-            }
-        }
-    }
+    ) = groupMembersFlow.setChatMemberAdminRole(chatId, userId, makeAdmin, onResult)
 
     fun removeChatMember(
         chatId: Long,
         userId: Long,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                sendQuery(TdApi.SetChatMemberStatus(chatId, TdApi.MessageSenderUser(userId), TdApi.ChatMemberStatusLeft()))
-                groupMembersCache.remove(chatId)
-                withContext(Dispatchers.Main) { onResult?.invoke(true) }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not remove member")
-                withContext(Dispatchers.Main) { onResult?.invoke(false) }
-            }
-        }
-    }
+    ) = groupMembersFlow.removeChatMember(chatId, userId, onResult)
 
     /**
      * C2: banned members of a supergroup/channel, for the unban
@@ -4261,138 +4105,21 @@ class TelegramManager(
     fun loadBannedMembers(
         chatId: Long,
         onResult: (List<GroupMember>, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                val type =
-                    chat.type as? TdApi.ChatTypeSupergroup
-                        ?: error("Bans only work in supergroups and channels, not basic groups")
-                val result =
-                    sendQuery(
-                        TdApi.GetSupergroupMembers().apply {
-                            supergroupId = type.supergroupId
-                            filter = TdApi.SupergroupMembersFilterBanned("")
-                            limit = 200
-                        },
-                    ) as TdApi.ChatMembers
-                val models =
-                    result.members.mapNotNull { member ->
-                        val userId =
-                            (member.memberId as? TdApi.MessageSenderUser)?.userId
-                                ?: return@mapNotNull null
-                        val user =
-                            userCache[userId]
-                                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
-                                    .also { userCache[userId] = it }
-                        GroupMember(
-                            userId = userId,
-                            name = "${user.firstName} ${user.lastName}".trim(),
-                            username = user.usernames?.activeUsernames?.firstOrNull().orEmpty(),
-                            role = "Banned",
-                            status =
-                                if (user.status is TdApi.UserStatusOnline) {
-                                    "online"
-                                } else {
-                                    "offline"
-                                },
-                            isBanned = true,
-                            bannedUntilDate =
-                                (member.status as? TdApi.ChatMemberStatusBanned)
-                                    ?.bannedUntilDate ?: 0,
-                        )
-                    }
-                withContext(Dispatchers.Main) { onResult(models, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
-            }
-        }
-    }
+    ) = groupMembersFlow.loadBannedMembers(chatId, onResult)
 
     /** C2: ban forever (bannedUntilDate 0); the right is re-checked. */
     fun banChatMember(
         chatId: Long,
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        setBanStatus(chatId, userId, banned = true, onResult)
-    }
+    ) = groupMembersFlow.banChatMember(chatId, userId, onResult)
 
     /** C2: unban to left, so they may rejoin but are not re-added. */
     fun unbanChatMember(
         chatId: Long,
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        setBanStatus(chatId, userId, banned = false, onResult)
-    }
-
-    private fun setBanStatus(
-        chatId: Long,
-        userId: Long,
-        banned: Boolean,
-        onResult: (Boolean, String?) -> Unit,
-    ) {
-        scope.launch {
-            try {
-                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val self =
-                    sendQuery(
-                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-                    ) as TdApi.ChatMember
-                val target =
-                    sendQuery(
-                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId)),
-                    ) as TdApi.ChatMember
-                val selfStatus =
-                    when (self.status) {
-                        is TdApi.ChatMemberStatusCreator ->
-                            GroupInfoEditPolicy.SelfStatus.CREATOR
-                        is TdApi.ChatMemberStatusAdministrator ->
-                            GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                        is TdApi.ChatMemberStatusMember ->
-                            GroupInfoEditPolicy.SelfStatus.MEMBER
-                        else -> GroupInfoEditPolicy.SelfStatus.OTHER
-                    }
-                val refusal =
-                    MemberBanPolicy.refusalReason(
-                        selfStatus = selfStatus,
-                        adminCanRestrictMembers =
-                            (self.status as? TdApi.ChatMemberStatusAdministrator)
-                                ?.rights?.canRestrictMembers == true,
-                        isSupergroup = chat.type is TdApi.ChatTypeSupergroup,
-                        targetIsCreator =
-                            target.status is TdApi.ChatMemberStatusCreator,
-                        targetIsSelf = userId == me.id,
-                    )
-                if (refusal != null) error(refusal)
-                val status: TdApi.ChatMemberStatus =
-                    if (banned) {
-                        TdApi.ChatMemberStatusBanned(0)
-                    } else {
-                        TdApi.ChatMemberStatusLeft()
-                    }
-                sendQuery(
-                    TdApi.SetChatMemberStatus(
-                        chatId,
-                        TdApi.MessageSenderUser(userId),
-                        status,
-                    ),
-                )
-                groupMembersCache.remove(chatId)
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not change ban status")
-                }
-            }
-        }
-    }
+    ) = groupMembersFlow.unbanChatMember(chatId, userId, onResult)
 
     /**
      * C3: invite links Joe created for this group/channel. The
@@ -10349,6 +10076,17 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
+        )
+    }
+
+    private val groupMembersFlow by lazy {
+        GroupMembersFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            reportOperationError = { message -> reportOperationError(message) },
+            groupMembersCache = groupMembersCache,
+            userCache = userCache,
         )
     }
 
