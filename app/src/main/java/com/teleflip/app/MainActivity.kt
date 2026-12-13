@@ -163,7 +163,6 @@ import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
-import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
 import com.teleflip.app.ui.MessageAssistHost
 import com.teleflip.app.ui.MessageComposeHost
@@ -173,7 +172,6 @@ import com.teleflip.app.ui.MessageOptionsHosts
 import com.teleflip.app.ui.OpenConversationActions
 import com.teleflip.app.ui.OpenConversationFlow
 import com.teleflip.app.ui.OpenConversationState
-import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.OverlayFocusHost
 import com.teleflip.app.ui.OverlaySoftkeyHost
 import com.teleflip.app.ui.OverlaySoftkeySiblings
@@ -194,9 +192,6 @@ import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
 import com.teleflip.app.ui.PinnedBannerHost
 import com.teleflip.app.ui.PinnedBannerViews
-import com.teleflip.app.ui.PromptAction
-import com.teleflip.app.ui.PromptDialog
-import com.teleflip.app.ui.PromptSpec
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
@@ -214,6 +209,9 @@ import com.teleflip.app.ui.ShareDeepLinkDialogs
 import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
+import com.teleflip.app.ui.SmallDialogsActions
+import com.teleflip.app.ui.SmallDialogsFlow
+import com.teleflip.app.ui.SmallDialogsState
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
@@ -867,6 +865,23 @@ class MainActivity : AppCompatActivity() {
                     renderConversation = { chat, targetMessageId ->
                         renderConversation(chat, targetMessageId)
                     },
+                ),
+        )
+    }
+
+    // CODE-01 slice 58: quick-replies / symbols / account-reset
+    // dialogs, extracted into ui/SmallDialogsFlow (providers force
+    // nothing early; stubs delegate).
+    private val smallDialogsFlow by lazy {
+        SmallDialogsFlow(
+            activity = this,
+            state =
+                SmallDialogsState(
+                    telegramManager = { telegramManager },
+                ),
+            actions =
+                SmallDialogsActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
                 ),
         )
     }
@@ -4263,30 +4278,9 @@ class MainActivity : AppCompatActivity() {
         msg: MessageModel,
     ): Boolean = accessibilityActions.handleMessageAccessibilityAction(actionId, msg)
 
-    private fun showQuickRepliesMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        val quicks =
-            listOf(
-                "OK! 👍",
-                "On my way! 🚗",
-                "Call you in a few minutes.",
-                "Sounds good!",
-                "Can't talk right now, will reply later.",
-                "Sent from my Android Flip Phone 📱",
-            )
-        val options =
-            quicks.mapIndexed { index, text ->
-                MenuOption(index + 1, text) {
-                    telegramManager.sendMessage(chat.id, text)
-                }
-            }
-        OptionsMenuDialog(this, "Quick Replies", options).show()
-    }
+    private fun showQuickRepliesMenu(chat: ChatModel) = smallDialogsFlow.showQuickRepliesMenu(chat)
 
-    private fun showSymbolsDialog(onSelected: (String) -> Unit) {
-        commitActiveInputEngines()
-        SymbolsDialog(this, onSelected).show()
-    }
+    private fun showSymbolsDialog(onSelected: (String) -> Unit) = smallDialogsFlow.showSymbolsDialog(onSelected)
 
     // =========================================================================
     // SCREEN 3: LOGIN
@@ -4821,20 +4815,7 @@ class MainActivity : AppCompatActivity() {
         loginFocusSoftkeys.updateLoginFocusChain()
     }
 
-    private fun showAccountResetConfirmationDialog() {
-        PromptDialog(
-            this,
-            PromptSpec(
-                title = "Reset Account?",
-                message =
-                    "Warning: Resetting your account will permanently delete your session and cloud messages for this account. " +
-                        "This action cannot be undone. Are you sure you want to reset your account?",
-                positive = PromptAction("Reset Account") { telegramManager.resetAccount() },
-                negative = PromptAction("Cancel"),
-                destructive = true,
-            ),
-        ).show()
-    }
+    private fun showAccountResetConfirmationDialog() = smallDialogsFlow.showAccountResetConfirmationDialog()
 
     private fun getDevicePhoneNumber(): String? = devicePhoneHelpers.getDevicePhoneNumber()
 
