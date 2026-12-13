@@ -74,7 +74,6 @@ import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheLimits
 import com.teleflip.app.storage.ChatCacheStore
-import com.teleflip.app.storage.ChatExportManager
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.StorageManager
@@ -109,7 +108,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 
 sealed class AuthState {
     object Initial : AuthState()
@@ -3093,128 +3091,20 @@ class TelegramManager(
     suspend fun fetchAllCloudMessages(
         chatId: Long,
         onProgress: ((loadedCount: Int) -> Unit)? = null,
-    ): List<TdApi.Message> {
-        val allMessages = mutableListOf<TdApi.Message>()
-        var fromMessageId = 0L
-        val client = tdClient ?: return emptyList()
-
-        while (true) {
-            val batch =
-                suspendCancellableCoroutine<Array<TdApi.Message>?> { cont ->
-                    client.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, 100, false)) { result ->
-                        if (result is TdApi.Messages) {
-                            cont.resume(result.messages)
-                        } else {
-                            cont.resume(null)
-                        }
-                    }
-                }
-
-            if (batch.isNullOrEmpty()) {
-                break
-            }
-
-            allMessages.addAll(batch)
-            onProgress?.invoke(allMessages.size)
-
-            val oldest = batch.last()
-            if (oldest.id == fromMessageId || batch.size < 100) {
-                break
-            }
-            fromMessageId = oldest.id
-        }
-
-        return allMessages
-    }
+    ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, onProgress)
 
     suspend fun importChatHistoryFromCloud(
         chatId: Long,
         autoDownloadMedia: Boolean = true,
         onProgress: ((loadedMessages: Int, queuedMedia: Int) -> Unit)? = null,
-    ): Pair<Int, Int> =
-        withContext(Dispatchers.Default) {
-            val rawMessages =
-                fetchAllCloudMessages(chatId) { count ->
-                    onProgress?.invoke(count, 0)
-                }
-
-            val convertedList =
-                rawMessages.filterNot { replacedMessageIds.containsKey(it.chatId to it.id) }.map { msg ->
-                    toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
-                }
-
-            val currentMap = _messages.value.toMutableMap()
-            val existing = currentMap[chatId] ?: emptyList()
-            val merged =
-                (existing + convertedList).distinctBy { it.id }.map { item ->
-                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
-                    if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
-                }.sortedBy { it.id }
-            currentMap[chatId] = merged
-            _messages.value = currentMap
-
-            var queuedMediaCount = 0
-            if (autoDownloadMedia) {
-                for (msg in rawMessages) {
-                    val mediaInfo = extractMediaFileInfo(msg.content)
-                    if (mediaInfo.first != 0 && mediaInfo.second.isNullOrBlank()) {
-                        requestFileDownload(mediaInfo.first, 1)
-                        queuedMediaCount++
-                        onProgress?.invoke(rawMessages.size, queuedMediaCount)
-                    }
-                }
-            }
-
-            Pair(rawMessages.size, queuedMediaCount)
-        }
+    ): Pair<Int, Int> = historyFlow.importChatHistoryFromCloud(chatId, autoDownloadMedia, onProgress)
 
     suspend fun exportChatHistory(
         chatId: Long,
         chatTitle: String,
         options: ChatExportOptions,
         onProgress: ((ChatExportProgress) -> Unit)? = null,
-    ): Result<File> =
-        withContext(Dispatchers.Default) {
-            onProgress?.invoke(
-                ChatExportProgress(
-                    stage = com.teleflip.app.storage.ExportStage.FETCHING_CLOUD_HISTORY,
-                    statusText = "Syncing complete cloud history for \"$chatTitle\"...",
-                ),
-            )
-
-            val rawMessages =
-                if (tdClient != null) {
-                    fetchAllCloudMessages(chatId) { count ->
-                        onProgress?.invoke(
-                            ChatExportProgress(
-                                stage = com.teleflip.app.storage.ExportStage.FETCHING_CLOUD_HISTORY,
-                                messagesProcessed = count,
-                                totalMessages = count,
-                                statusText = "Loaded  cloud messages...",
-                            ),
-                        )
-                    }
-                } else {
-                    emptyList()
-                }
-
-            val messagesToExport =
-                if (rawMessages.isNotEmpty()) {
-                    rawMessages.reversed().map { msg -> toMessageModel(msg).copy(senderName = getSenderDisplayName(msg)) }
-                } else {
-                    _messages.value[chatId] ?: emptyList()
-                }
-
-            ChatExportManager.exportChat(
-                context = context,
-                chatId = chatId,
-                chatTitle = chatTitle,
-                messages = messagesToExport,
-                options = options,
-                fileDownloader = { fileId -> downloadFileSuspending(fileId) },
-                onProgress = onProgress,
-            )
-        }
+    ): Result<File> = historyFlow.exportChatHistory(chatId, chatTitle, options, onProgress)
 
     fun searchChats(
         query: String,
@@ -3366,23 +3256,7 @@ class TelegramManager(
         revoke: Boolean = false,
         removeFromChatList: Boolean = false,
         onComplete: (() -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.DeleteChatHistory().apply {
-                        this.chatId = chatId
-                        this.removeFromChatList = removeFromChatList
-                        this.revoke = revoke
-                    },
-                )
-                purgeChatLocalState(chatId, removeFromChatList = removeFromChatList)
-                withContext(Dispatchers.Main) { onComplete?.invoke() }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not clear chat history")
-            }
-        }
-    }
+    ) = historyFlow.deleteChatHistory(chatId, revoke, removeFromChatList, onComplete)
 
     fun deleteChat(
         chatId: Long,
@@ -3392,51 +3266,15 @@ class TelegramManager(
         revoke: Boolean = false,
         deleteForAllMembers: Boolean = false,
         onComplete: (() -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                when {
-                    isSecretChat && secretChatId != 0 -> {
-                        sendQuery(TdApi.CloseSecretChat(secretChatId))
-                        sendQuery(TdApi.DeleteChatHistory(chatId, true, false))
-                    }
-                    chatType == ChatType.GROUP || chatType == ChatType.CHANNEL -> {
-                        if (deleteForAllMembers) {
-                            sendQuery(TdApi.DeleteChat(chatId))
-                        } else {
-                            sendQuery(TdApi.LeaveChat(chatId))
-                        }
-                    }
-                    else -> {
-                        sendQuery(TdApi.DeleteChatHistory(chatId, true, revoke))
-                    }
-                }
-                purgeChatLocalState(chatId, removeFromChatList = true)
-                withContext(Dispatchers.Main) { onComplete?.invoke() }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not delete chat")
-            }
-        }
-    }
-
-    private fun purgeChatLocalState(
-        chatId: Long,
-        removeFromChatList: Boolean,
-    ) {
-        activeChatCacheStore().deleteChat(chatId)
-        if (removeFromChatList) {
-            synchronized(chatMap) {
-                chatMap.remove(chatId)
-            }
-            synchronized(pendingChats) {
-                pendingChats.remove(chatId)
-            }
-            _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
-            _messages.update { it - chatId }
-        } else {
-            _messages.update { it + (chatId to emptyList()) }
-        }
-    }
+    ) = historyFlow.deleteChat(
+        chatId,
+        chatType,
+        isSecretChat,
+        secretChatId,
+        revoke,
+        deleteForAllMembers,
+        onComplete,
+    )
 
     // =========================================================================
     // Contact Management
@@ -7516,6 +7354,29 @@ class TelegramManager(
             chats = _chats,
             sendQuery = { query -> sendQuery(query) },
             cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
+        )
+    }
+
+    private val historyFlow by lazy {
+        HistoryFlow(
+            scope = scope,
+            context = context,
+            tdClient = { tdClient },
+            messages = _messages,
+            chats = _chats,
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            replacedMessageIds = replacedMessageIds,
+            downloadedFilePaths = downloadedFilePaths,
+            sendQuery = { query -> sendQuery(query) },
+            toMessageModel = { msg -> toMessageModel(msg) },
+            getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
+            extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
+            requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
+            downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
+            activeChatCacheStore = { activeChatCacheStore() },
+            sortChatList = { chats -> sortChatList(chats) },
+            reportOperationError = { message -> reportOperationError(message) },
         )
     }
 

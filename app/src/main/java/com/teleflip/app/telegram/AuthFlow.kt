@@ -71,7 +71,7 @@ class AuthFlow(
     }
 
     private fun isClientActive(): Boolean {
-        return tdClient != null && connectionState.value != "Init error"
+        return tdClient() != null && connectionState.value != "Init error"
     }
 
     private fun handleClientUnavailable() {
