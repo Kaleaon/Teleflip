@@ -145,6 +145,9 @@ import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.InCallStateHost
 import com.teleflip.app.ui.InlineBotDrawerController
 import com.teleflip.app.ui.InlineBotDrawerHost
+import com.teleflip.app.ui.IntentTargetActions
+import com.teleflip.app.ui.IntentTargetFlow
+import com.teleflip.app.ui.IntentTargetState
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeyDispatchActions
 import com.teleflip.app.ui.KeyDispatchFlow
@@ -920,6 +923,34 @@ class MainActivity : AppCompatActivity() {
                     startVideoNote = { chat -> startVideoNoteFlow(chat) },
                     sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
                     showLoginScreen = { authState -> showLoginScreen(authState) },
+                ),
+        )
+    }
+
+    // CODE-01 slice 60: notification intent targets, extracted
+    // into ui/IntentTargetFlow (providers force nothing early;
+    // pending-target fields stay here for tests).
+    private val intentTargetFlow by lazy {
+        IntentTargetFlow(
+            activity = this,
+            state =
+                IntentTargetState(
+                    telegramManager = { telegramManager },
+                    pendingTargetChatId = { pendingTargetChatId },
+                    setPendingTargetChatId = { pendingTargetChatId = it },
+                    pendingOpenMissedCalls = { pendingOpenMissedCalls },
+                    setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
+                ),
+            actions =
+                IntentTargetActions(
+                    handleShareIntents = { intent ->
+                        shareDeepLinkDialogs.handleDeepLinkIntent(intent)
+                        shareDeepLinkDialogs.handleShareIntent(intent)
+                        intent?.data?.let { uri -> shareDeepLinkDialogs.handleTelegramDeepLink(uri) }
+                    },
+                    openConversation = { chat -> openConversation(chat) },
+                    showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed = onlyMissed) },
+                    showPasscodeUnlockScreen = { passcodeLockDialogs.showPasscodeUnlockScreen() },
                 ),
         )
     }
@@ -2908,67 +2939,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleInitialNotificationTargets(): Boolean {
-        val hadPendingTarget = pendingTargetChatId != 0L || pendingOpenMissedCalls
-        when {
-            PasscodeManager.isLocked(this) -> passcodeLockDialogs.showPasscodeUnlockScreen()
-            pendingTargetChatId != 0L -> {
-                val targetId = pendingTargetChatId
-                pendingTargetChatId = 0L
-                val targetChat =
-                    telegramManager.chats.value.find { it.id == targetId }
-                        ?: ChatModel(
-                            id = targetId,
-                            title = "Chat #$targetId",
-                            lastMessage = "",
-                            time = "",
-                            unreadCount = 0,
-                            chatType = ChatType.DIRECT,
-                            avatarLetters = "TG",
-                        )
-                openConversation(targetChat)
-            }
-            pendingOpenMissedCalls -> {
-                pendingOpenMissedCalls = false
-                showCallsScreen(onlyMissed = true)
-            }
-        }
-        return hadPendingTarget
-    }
+    private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        shareDeepLinkDialogs.handleDeepLinkIntent(intent)
-        shareDeepLinkDialogs.handleShareIntent(intent)
-        intent?.data?.let { uri -> shareDeepLinkDialogs.handleTelegramDeepLink(uri) }
-        val targetOpenChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
-        if (targetOpenChatId != 0L) {
-            pendingTargetChatId = targetOpenChatId
-            if (!PasscodeManager.isLocked(this) && telegramManager.authState.value is AuthState.Ready) {
-                val targetChat =
-                    telegramManager.chats.value.find { it.id == targetOpenChatId }
-                        ?: ChatModel(
-                            id = targetOpenChatId,
-                            title = "Chat #$targetOpenChatId",
-                            lastMessage = "",
-                            time = "",
-                            unreadCount = 0,
-                            chatType = ChatType.DIRECT,
-                            avatarLetters = "TG",
-                        )
-                pendingTargetChatId = 0L
-                openConversation(targetChat)
-            }
-        }
-        val openMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
-        if (openMissedCalls) {
-            pendingOpenMissedCalls = true
-            if (!PasscodeManager.isLocked(this) && telegramManager.authState.value is AuthState.Ready) {
-                pendingOpenMissedCalls = false
-                showCallsScreen(onlyMissed = true)
-            }
-        }
+        intentTargetFlow.handleNewIntent(intent)
     }
 
     override fun onStart() {
