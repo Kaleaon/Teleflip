@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,7 +30,7 @@ class DiagnosticsDialog
                 Dispatchers.Main + dialogJob +
                     CoroutineFailureHandler.handler("DiagnosticsDialog"),
             )
-        private var scrollLogs: ScrollView? = null
+        private var scrollController: DialogDpadScrollController? = null
         private var btnClose: Button? = null
 
         override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,8 +47,7 @@ class DiagnosticsDialog
 
             val tvLogs = findViewById<TextView>(R.id.tv_diag_logs)
             btnClose = findViewById(R.id.btn_close_diag)
-            scrollLogs = findViewById(R.id.scroll_diag_logs)
-            scrollLogs?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            scrollController = findViewById<ScrollView>(R.id.scroll_diag_logs)?.let { DialogDpadScrollController(it) }
 
             tvLogs?.text = LOADING_LOGS_TEXT
             dialogScope.launch {
@@ -61,7 +59,7 @@ class DiagnosticsDialog
                 dismiss()
             }
 
-            scrollLogs?.requestFocus()
+            scrollController?.focus()
         }
 
         override fun onStop() {
@@ -84,42 +82,28 @@ class DiagnosticsDialog
             }
 
         private fun handleDpadDown(): Boolean {
-            val scroll = scrollLogs ?: return false
+            val controller = scrollController ?: return false
             if (btnClose?.isFocused != true) {
-                if (scroll.scrollY < maxScrollY(scroll)) {
-                    scroll.smoothScrollBy(0, scrollStepPx(scroll))
-                } else {
+                controller.handleDpadDownWhenFocused {
                     btnClose?.requestFocus()
+                    true
                 }
             }
             return true
         }
 
         private fun handleDpadUp(): Boolean {
-            val scroll = scrollLogs ?: return false
+            val controller = scrollController ?: return false
             if (btnClose?.isFocused == true) {
-                scroll.requestFocus()
-            } else if (scroll.scrollY > 0) {
-                scroll.smoothScrollBy(0, -scrollStepPx(scroll))
+                controller.focus()
+            } else {
+                controller.handleDpadUpWhenFocused()
             }
             return true
-        }
-
-        private fun maxScrollY(scroll: ScrollView): Int {
-            val child = scroll.getChildAt(0) ?: return 0
-            val visibleHeight = scroll.height - scroll.paddingTop - scroll.paddingBottom
-            return (child.height - visibleHeight).coerceAtLeast(0)
-        }
-
-        private fun scrollStepPx(scroll: ScrollView): Int {
-            val minStepPx = (DEFAULT_SCROLL_STEP_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-            return (scroll.height / SCROLL_STEP_DIVISOR).coerceAtLeast(minStepPx)
         }
 
         private companion object {
             const val MAX_LOG_LINES = 30
             const val LOADING_LOGS_TEXT = "Loading logs..."
-            const val DEFAULT_SCROLL_STEP_DP = 48
-            const val SCROLL_STEP_DIVISOR = 3
         }
     }
