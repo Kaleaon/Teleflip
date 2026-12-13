@@ -46,7 +46,7 @@ class CountrySelectDialog(
         rvCountries = findViewById(R.id.rv_country_list)
         tvEmpty = findViewById(R.id.tv_country_empty)
 
-        keypadEngine =
+        val engine =
             KeypadInputEngine(
                 editText = etSearch,
                 modeIndicator = tvInputMode,
@@ -55,6 +55,8 @@ class CountrySelectDialog(
                     SymbolsDialog(context) { sym -> keypadEngine?.insertSymbol(sym) }.show()
                 },
             )
+        keypadEngine = engine
+        registerKeypadInput(etSearch, engine)
 
         rvCountries.layoutManager = LinearLayoutManager(context)
         rvCountries.itemAnimator = null
@@ -161,19 +163,19 @@ class CountrySelectDialog(
         }
     }
 
-    override fun onStop() {
-        keypadEngine?.commitCurrentChar()
-        super.onStop()
-    }
-
-    override fun onBackPressed() {
-        keypadEngine?.commitCurrentChar()
-        dismiss()
-    }
-
-    override fun dismiss() {
-        keypadEngine?.commitCurrentChar()
-        super.dismiss()
+    override fun resolveKeypadEngine(event: KeyEvent): KeypadInputEngine? {
+        val engine = keypadEngine
+        return when {
+            engine == null -> null
+            etSearch.hasFocus() -> engine
+            !isKeypadInputKey(event.keyCode) -> null
+            else -> {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    etSearch.requestFocus()
+                }
+                engine
+            }
+        }
     }
 
     override fun onKeyDown(
@@ -181,46 +183,30 @@ class CountrySelectDialog(
         event: KeyEvent,
     ): Boolean {
         if (isBackOrRightSoftKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
+            commitAllKeypadEngines()
             dismiss()
             return true
         }
         if (isSoftLeftKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
+            commitAllKeypadEngines()
             etSearch.setText("")
             etSearch.requestFocus()
             return true
         }
 
-        val isKeypadKey =
-            (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                keyCode == KeyEvent.KEYCODE_STAR ||
-                keyCode == KeyEvent.KEYCODE_POUND ||
-                keyCode == KeyEvent.KEYCODE_DEL
-
         return if (etSearch.hasFocus()) {
-            handleSearchFocusedKey(keyCode, event, isKeypadKey)
+            handleSearchFocusedKey(keyCode, event)
         } else {
-            handleListFocusedKey(keyCode, event, isKeypadKey)
+            handleListFocusedKey(keyCode, event)
         }
     }
 
     private fun handleSearchFocusedKey(
         keyCode: Int,
         event: KeyEvent,
-        isKeypadKey: Boolean,
     ): Boolean {
-        if (isKeypadKey && keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
-        if ((keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) &&
-            keypadEngine?.hasPendingInput == true
-        ) {
-            keypadEngine?.handleKeyEvent(keyCode, event)
-            return true
-        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && filteredCountries.isNotEmpty()) {
-            keypadEngine?.commitCurrentChar()
+            commitAllKeypadEngines()
             focusResultAt(0)
             return true
         }
@@ -230,14 +216,7 @@ class CountrySelectDialog(
     private fun handleListFocusedKey(
         keyCode: Int,
         event: KeyEvent,
-        isKeypadKey: Boolean,
     ): Boolean {
-        if (isKeypadKey) {
-            etSearch.requestFocus()
-            if (keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
-        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
             return moveListFocus(delta = 1)
         }

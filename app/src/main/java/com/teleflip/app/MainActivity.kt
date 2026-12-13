@@ -188,6 +188,7 @@ import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
 import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.SoftkeyUtils
+import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
 import com.teleflip.app.ui.StoriesHost
@@ -238,17 +239,40 @@ class MainActivity : AppCompatActivity() {
             voiceRecordingFlow.pendingRecording = value
         }
     private lateinit var locationHelper: LocationHelper
+    private val starsTopUpRecovery by lazy {
+        StarsTopUpRecoveryCoordinator(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            activeChat = { activeChat },
+            openConversation = { chat, targetMessageId ->
+                openConversation(chat, targetMessageId)
+            },
+            showChatList = { showChatListScreen() },
+        )
+    }
+
     private val featureMenus by lazy {
-        TelegramFeatureMenus(this, telegramManager, { text, error ->
-            showToast(
-                text,
-                error,
-            )
-        }, { chat -> openConversation(chat) }, { chat, messageId -> openConversation(chat, messageId) }, { chatId ->
-            activeChat?.takeIf {
-                it.id == chatId
-            }?.let { locationFlow.sendLocationFlow(it) }
-        }, { url -> openBrowser(url) }, { url -> openBrowser(url, miniApp = true) })
+        TelegramFeatureMenus(
+            this,
+            telegramManager,
+            { text, error ->
+                showToast(
+                    text,
+                    error,
+                )
+            },
+            { chat -> openConversation(chat) },
+            { chat, messageId -> openConversation(chat, messageId) },
+            { chatId ->
+                activeChat?.takeIf {
+                    it.id == chatId
+                }?.let { locationFlow.sendLocationFlow(it) }
+            },
+            { url -> openBrowser(url) },
+            { url -> openBrowser(url, miniApp = true) },
+            starsTopUpRecovery,
+        )
     }
 
     // CODE-01 slice 25: pending-action undo (archive-with-undo,
@@ -995,6 +1019,7 @@ class MainActivity : AppCompatActivity() {
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
+            openConversation = { chat -> openConversation(chat) },
         )
     }
 
@@ -1542,10 +1567,6 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.showPollVoteMenu(msg)
                     }
 
-                    override fun showChatListScreen() {
-                        this@MainActivity.showChatListScreen()
-                    }
-
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
@@ -1782,10 +1803,7 @@ class MainActivity : AppCompatActivity() {
             telegramManager = telegramManager,
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
-            activeChat = { activeChat },
-            openConversation = { chat, targetMessageId ->
-                openConversation(chat, targetMessageId)
-            },
+            starsTopUpRecovery = starsTopUpRecovery,
             openMediaViewer = { msg -> openMediaViewer(msg) },
         )
     }
@@ -2243,6 +2261,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_backup_session to "Back Up",
                 R.id.btn_restore_session to "Restore",
                 R.id.btn_check_updates to "Check",
+                R.id.btn_ask_question to "Open",
+                R.id.btn_telegram_faq to "Open",
                 R.id.btn_send_bug_reports to "Send",
                 R.id.btn_save_config to "Save",
                 R.id.btn_logout to "Log Out",
@@ -2321,7 +2341,7 @@ class MainActivity : AppCompatActivity() {
                         Screen.PASSCODE_LOCK -> finish()
                         Screen.CONVERSATION -> {
                             val chat = activeChat
-                            if (paidMediaDialogs.returnFromPaidMediaTopUpIfActive(chat)) {
+                            if (starsTopUpRecovery.returnFromTopUpIfActive(chat)) {
                                 return
                             }
                             // Back from a forum topic returns to the
@@ -3012,6 +3032,7 @@ class MainActivity : AppCompatActivity() {
     // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
         chatListRenderFlow.renderChatListScreen()
+        starsTopUpRecovery.maybePromptRetry(null)
     }
 
     // CODE-01 slice 43: tab focus / paging / filtering live in
@@ -3502,7 +3523,7 @@ class MainActivity : AppCompatActivity() {
 
         etComposeInput?.requestFocus()
         updateActiveCallOverlay()
-        paidMediaDialogs.maybePromptPaidMediaRetry(chat)
+        starsTopUpRecovery.maybePromptRetry(chat)
     }
 
     // CODE-01 slice 46: slow-mode ticker + resend live in
@@ -5024,6 +5045,8 @@ class MainActivity : AppCompatActivity() {
                 btnBackupSession,
                 btnRestoreSession,
                 btnCheckUpdates,
+                btnAskQuestion,
+                btnTelegramFaq,
                 btnSendBugReports,
                 btnSave,
                 btnLogout,
@@ -5630,31 +5653,9 @@ class MainActivity : AppCompatActivity() {
             return true
         }
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
-        }
-
-        // In Conversation: Route keypad keys (digits, *, #) to compose box engine even if scrolling messages
-        if (currentScreen == Screen.CONVERSATION) {
-            val isComposeInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    (etComposeInput?.hasFocus() == true && (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
-            if (isComposeInputKey) {
-                if (etComposeInput?.hasFocus() != true) {
-                    etComposeInput?.requestFocus()
-                }
-                if (composeInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
+        // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
+        if (currentScreen == Screen.CONVERSATION && handleConversationKeypadEvent(keyCode, event)) {
+            return true
         }
 
         // In Login: Route keypad keys to login input engine
@@ -5795,6 +5796,44 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun isVoiceCaptureOrReviewActive(): Boolean = voiceRecorder.isRecording() || pendingVoiceRecording != null || dictationFlow.isDictating()
+
+    private fun isConversationKeypadKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND
+
+    private fun handleConversationKeypadEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        val isKeypadKey = isConversationKeypadKey(keyCode)
+        if (isVoiceCaptureOrReviewActive()) {
+            return isKeypadKey
+        }
+
+        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
+        // while it is playing or paused (phase110 step 1). Runs before the
+        // compose engine below, which owns the digits as T9 input while
+        // typing; when no seek runs, the keys fall through unchanged.
+        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
+        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
+        }
+
+        val isFocusedComposeEditKey =
+            etComposeInput?.hasFocus() == true &&
+                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (!isKeypadKey && !isFocusedComposeEditKey) return false
+        if (etComposeInput?.isShown != true) return false
+
+        if (etComposeInput?.hasFocus() != true) {
+            etComposeInput?.requestFocus()
+        }
+        return composeInputEngine?.handleKeyEvent(keyCode, event) == true
+    }
+
     private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
 
     private fun conversationRightSoftkeyLabel(): String = if (isReplyOrEditModeActive()) "Cancel" else "Back"
@@ -5815,7 +5854,12 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun isCenterClickableView(view: View): Boolean = view is Button || view is Spinner || isConversationBannerView(view)
+    private fun isCenterClickableView(view: View): Boolean =
+        when {
+            view is Button || view is Spinner -> true
+            isConversationBannerView(view) -> true
+            else -> chatListTabFilter.isTabView(view)
+        }
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
 
@@ -6284,17 +6328,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun focusSelectedTabView() {
-        val targetTabId =
-            when {
-                isArchivedTabSelected -> R.id.tab_archived
-                isFoldersTabSelected -> R.id.tab_folders
-                currentChatTypeFilter == ChatType.DIRECT -> R.id.tab_direct
-                currentChatTypeFilter == ChatType.GROUP -> R.id.tab_groups
-                currentChatTypeFilter == ChatType.CHANNEL -> R.id.tab_channels
-                currentChatTypeFilter == ChatType.BOT -> R.id.tab_bots
-                else -> R.id.tab_all
-            }
-        findViewById<View>(targetTabId)?.requestFocus()
+        chatListTabFilter.findSelectedTabView()?.requestFocus()
     }
 
     private fun focusChatAt(position: Int) {
@@ -6393,9 +6427,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
+        val folders = telegramManager.chatFolders.value
         val currentIndex =
-            TabCycle.indexFor(currentChatTypeFilter, isArchivedTabSelected, isFoldersTabSelected)
-        val selection = TabCycle.selectionForIndex(TabCycle.nextIndex(currentIndex, direction))
+            TabCycle.indexFor(
+                currentChatTypeFilter,
+                isArchivedTabSelected,
+                isFoldersTabSelected,
+                activeFolderId,
+                folders,
+            )
+        val selection =
+            TabCycle.selectionForIndex(
+                TabCycle.nextIndex(currentIndex, direction, folders),
+                folders,
+            )
+        activeFolderId = selection.folderId
+        activeFolderFilter = selection.folderTitle
+        selection.folderId?.let { telegramManager.loadFolderChats(it) }
         applyChatFilterAndDebounce(
             selection.filter,
             archivedMode = selection.archivedMode,

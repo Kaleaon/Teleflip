@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_gif_preview_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfSurface"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/tv_gif_preview_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="GIF"
+        android:textColor="?attr/tfFocusGold"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:paddingBottom="4dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider"
+        android:layout_marginBottom="4dp" />
+
+    <ImageView
+        android:id="@+id/iv_gif_preview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scaleType="fitCenter"
+        android:contentDescription="GIF preview" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

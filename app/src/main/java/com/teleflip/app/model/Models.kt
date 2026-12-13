@@ -153,6 +153,13 @@ enum class MediaType {
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
 
+data class MessageReactionSummary(
+    val key: String,
+    val totalCount: Int = 1,
+    val isChosen: Boolean = false,
+    val recentSenderIds: List<Long> = emptyList(),
+)
+
 data class MessageModel(
     val id: Long,
     val chatId: Long,
@@ -182,7 +189,8 @@ data class MessageModel(
     val replyToPreview: String = "",
     val isEdited: Boolean = false,
     val isPinned: Boolean = false,
-    val reactions: List<String> = emptyList(),
+    val reactions: List<MessageReactionSummary> = emptyList(),
+    val canGetAddedReactions: Boolean = false,
     val forwardedFrom: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<PollOption> = emptyList(),
@@ -222,7 +230,20 @@ data class MessageModel(
     val paymentReceiptInvoiceMessageId: Long = 0L,
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
-)
+) {
+    @Transient
+    @Volatile
+    var formattedText: CharSequence? = null
+
+    @Transient
+    @Volatile
+    var formattedCaption: CharSequence? = null
+
+    fun invalidateFormattedText() {
+        formattedText = null
+        formattedCaption = null
+    }
+}
 
 data class MessageSearchResult(
     val messageId: Long,

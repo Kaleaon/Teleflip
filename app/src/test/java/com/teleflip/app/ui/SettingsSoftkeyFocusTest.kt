@@ -93,6 +93,8 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_backup_session,
                 R.id.btn_restore_session,
                 R.id.btn_check_updates,
+                R.id.btn_ask_question,
+                R.id.btn_telegram_faq,
                 R.id.btn_send_bug_reports,
                 R.id.btn_save_config,
                 R.id.btn_logout,

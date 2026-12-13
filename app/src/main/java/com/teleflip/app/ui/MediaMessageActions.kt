@@ -7,6 +7,7 @@ import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PollOption
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.launch
 import java.io.File
@@ -30,6 +31,9 @@ class MediaMessageActions(
     private val commitInputEngines: () -> Unit,
     private val saveMessageToDevice: (MessageModel) -> Unit,
     private val requestVideoNotePermissions: () -> Unit,
+    private val showOptionsDialog: (String, List<MenuOption>, Int) -> Unit = { title, options, initialPage ->
+        OptionsMenuDialog(activity, title, options, initialPage = initialPage).show()
+    },
 ) {
     fun openMediaViewer(
         msg: MessageModel,
@@ -75,9 +79,23 @@ class MediaMessageActions(
     fun showPollVoteMenu(msg: MessageModel) {
         commitInputEngines()
         if (msg.pollIsClosed) {
-            notify("This poll is closed", false)
+            if (msg.pollIsAnonymous) {
+                notify("This poll is closed", false)
+            } else {
+                showPollVotersOptionMenu(msg)
+            }
             return
         }
+        if (msg.pollAllowsMultipleAnswers && !msg.pollIsQuiz) {
+            val initialSelection =
+                msg.pollOptions.mapIndexedNotNull { idx, opt -> if (opt.isChosen) idx else null }.toMutableSet()
+            showMultiChoicePollMenu(msg, initialSelection, initialPage = 0)
+            return
+        }
+        showSingleChoicePollMenu(msg)
+    }
+
+    private fun showSingleChoicePollMenu(msg: MessageModel) {
         val options = mutableListOf<MenuOption>()
         msg.pollOptions.forEachIndexed { idx, opt ->
             val mark = if (opt.isChosen) "✓ " else ""
@@ -85,6 +103,63 @@ class MediaMessageActions(
                 MenuOption(idx + 1, "${mark}Vote: ${opt.text} (${opt.votePercentage}%)") {
                     telegramManager.votePoll(msg.chatId, msg.id, idx)
                     notify("Voted for '${opt.text}'", false)
+                },
+            )
+        }
+        appendCommonPollActions(msg, options)
+        showOptionsDialog(msg.pollQuestion.ifBlank { "Poll Options" }, options, 0)
+    }
+
+    private fun showMultiChoicePollMenu(
+        msg: MessageModel,
+        selectedIndices: MutableSet<Int>,
+        initialPage: Int,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        msg.pollOptions.forEachIndexed { idx, opt ->
+            val mark = if (idx in selectedIndices) "☑ " else "☐ "
+            options.add(
+                MenuOption(idx + 1, "${mark}${opt.text} (${opt.votePercentage}%)") {
+                    if (!selectedIndices.remove(idx)) {
+                        selectedIndices.add(idx)
+                    }
+                    showMultiChoicePollMenu(msg, selectedIndices, initialPage = idx / POLL_MENU_PAGE_SIZE)
+                },
+            )
+        }
+        val submitIdx = options.size
+        options.add(
+            MenuOption(submitIdx + 1, "✓ Submit Vote (${selectedIndices.size} selected)") {
+                if (selectedIndices.isEmpty()) {
+                    notify("Select at least one option", false)
+                    showMultiChoicePollMenu(msg, selectedIndices, initialPage = submitIdx / POLL_MENU_PAGE_SIZE)
+                } else {
+                    val chosen = selectedIndices.sorted().toIntArray()
+                    telegramManager.votePoll(msg.chatId, msg.id, chosen)
+                    notify("Vote submitted (${chosen.size} selected)", false)
+                }
+            },
+        )
+        appendCommonPollActions(msg, options)
+        showOptionsDialog(msg.pollQuestion.ifBlank { "Poll Options" }, options, initialPage)
+    }
+
+    private fun appendCommonPollActions(
+        msg: MessageModel,
+        options: MutableList<MenuOption>,
+    ) {
+        if (!msg.pollIsQuiz && msg.pollOptions.any { it.isChosen }) {
+            options.add(
+                MenuOption(options.size + 1, "↩ Retract Vote") {
+                    telegramManager.retractPollVote(msg.chatId, msg.id)
+                    notify("Vote retracted", false)
+                },
+            )
+        }
+        if (!msg.pollIsAnonymous) {
+            options.add(
+                MenuOption(options.size + 1, "👥 View Voters") {
+                    showPollVotersOptionMenu(msg)
                 },
             )
         }
@@ -96,7 +171,48 @@ class MediaMessageActions(
                 },
             )
         }
-        OptionsMenuDialog(activity, msg.pollQuestion.ifBlank { "Poll Options" }, options).show()
+    }
+
+    private fun showPollVotersOptionMenu(msg: MessageModel) {
+        if (msg.pollOptions.isEmpty()) {
+            notify("No poll options available", false)
+            return
+        }
+        val options =
+            msg.pollOptions.mapIndexed { idx, opt ->
+                val countLabel = if (opt.voterCount == 1) "1 voter" else "${opt.voterCount} voters"
+                MenuOption(idx + 1, "👥 ${opt.text} ($countLabel)") {
+                    loadAndShowOptionVoters(msg, idx, opt)
+                }
+            }
+        val title = "Voters: ${msg.pollQuestion.ifBlank { "Poll" }}"
+        showOptionsDialog(title, options, 0)
+    }
+
+    private fun loadAndShowOptionVoters(
+        msg: MessageModel,
+        optionIndex: Int,
+        option: PollOption,
+    ) {
+        notify("Loading voters…", false)
+        activity.lifecycleScope.launch {
+            val result = telegramManager.getPollVoters(msg.chatId, msg.id, optionIndex)
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            result
+                .onSuccess { voters ->
+                    if (voters.isEmpty()) {
+                        notify("No voters for '${option.text}'", false)
+                    } else {
+                        val voterOptions =
+                            voters.mapIndexed { idx, name ->
+                                MenuOption(idx + 1, name) {}
+                            }
+                        showOptionsDialog("Voters: ${option.text} (${voters.size})", voterOptions, 0)
+                    }
+                }.onFailure { error ->
+                    notify(error.message ?: "Failed to load poll voters", true)
+                }
+        }
     }
 
     fun handleTranscribeVoiceMessage(msg: MessageModel) {
@@ -182,5 +298,9 @@ class MediaMessageActions(
             onStatus = { message, isError -> notify(message, isError) },
             onChatAction = { action -> telegramManager.sendChatAction(chat.id, action, chat.activeTopicId) },
         ).show()
+    }
+
+    companion object {
+        private const val POLL_MENU_PAGE_SIZE = 9
     }
 }

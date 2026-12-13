@@ -304,4 +304,120 @@ class ChatExportManagerTest {
             assertTrue(fullContent.contains("User \\\"1\\\""))
             assertTrue(fullContent.contains("Line 1\\nWith \\\"quotes\\\" & special chars \\\\ path/test"))
         }
+
+    @Test
+    fun testExportChat_reportsDiskFlushProgressDuringJsonGeneration() =
+        runBlocking {
+            val messages =
+                (1..500).map { i ->
+                    MessageModel(
+                        id = i.toLong(),
+                        chatId = 42L,
+                        senderName = "Sender\t$i",
+                        text = "Msg $i\r\nwith \"quotes\" and \\ slash",
+                        time = "09:${i % 60}",
+                        isOutbound = i % 2 == 0,
+                        status = MessageStatus.READ,
+                        mediaType = MediaType.NONE,
+                    )
+                }
+
+            val options =
+                ChatExportOptions(
+                    includeText = true,
+                    includePhotos = false,
+                    includeGifs = false,
+                    includeVideos = false,
+                    includeVoice = false,
+                    includeDocuments = false,
+                    targetStorageType = StorageLocationType.INTERNAL,
+                )
+
+            val generatingUpdates = mutableListOf<ChatExportProgress>()
+            val result =
+                ChatExportManager.exportChat(
+                    context = mockContext,
+                    chatId = 42L,
+                    chatTitle = "Flush Progress Chat",
+                    messages = messages,
+                    options = options,
+                    onProgress = { progress ->
+                        if (progress.stage == ExportStage.GENERATING_FILES) {
+                            generatingUpdates.add(progress)
+                        }
+                    },
+                )
+
+            assertTrue(result.isSuccess)
+            val counts = generatingUpdates.map { it.messagesProcessed }
+            assertEquals(listOf(0, 200, 400, 500), counts)
+            assertTrue(generatingUpdates.all { it.totalMessages == 500 })
+            assertTrue(generatingUpdates.last().statusText.contains("500/500"))
+
+            val jsonFile = File(result.getOrNull()!!, "messages.json")
+            val jsonText = jsonFile.readText()
+            assertTrue(jsonText.startsWith("{\n"))
+            assertTrue(jsonText.trimEnd().endsWith("}"))
+            assertTrue(jsonText.contains("Sender\\t1"))
+            assertTrue(jsonText.contains("Msg 1\\r\\nwith \\\"quotes\\\" and \\\\ slash"))
+        }
+
+    @Test
+    fun testExportChat_twentyThousandMessagesStreamsCleanly() =
+        runBlocking {
+            val total = 20_000
+            val messages =
+                (1..total).map { i ->
+                    MessageModel(
+                        id = i.toLong(),
+                        chatId = 77L,
+                        senderName = "User$i",
+                        text = "Message payload #$i",
+                        time = "10:00",
+                        isOutbound = i % 2 == 0,
+                        status = MessageStatus.READ,
+                        mediaType = MediaType.NONE,
+                    )
+                }
+
+            val options =
+                ChatExportOptions(
+                    includeText = true,
+                    includePhotos = false,
+                    includeGifs = false,
+                    includeVideos = false,
+                    includeVoice = false,
+                    includeDocuments = false,
+                    targetStorageType = StorageLocationType.INTERNAL,
+                )
+
+            var flushCallbacks = 0
+            var lastFlushed = 0
+            val result =
+                ChatExportManager.exportChat(
+                    context = mockContext,
+                    chatId = 77L,
+                    chatTitle = "Large History",
+                    messages = messages,
+                    options = options,
+                    onProgress = { progress ->
+                        if (progress.stage == ExportStage.GENERATING_FILES && progress.messagesProcessed > 0) {
+                            flushCallbacks++
+                            assertTrue(progress.messagesProcessed >= lastFlushed)
+                            lastFlushed = progress.messagesProcessed
+                        }
+                    },
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(total, lastFlushed)
+            assertEquals(100, flushCallbacks)
+
+            val jsonFile = File(result.getOrNull()!!, "messages.json")
+            assertTrue(jsonFile.exists())
+            assertTrue(jsonFile.length() > 1_000_000L)
+            val firstLines = jsonFile.bufferedReader().use { reader -> (1..5).mapNotNull { reader.readLine() }.joinToString("\n") }
+            assertTrue(firstLines.contains("\"chatId\": 77"))
+            assertTrue(firstLines.contains("\"messageCount\": 20000"))
+        }
 }

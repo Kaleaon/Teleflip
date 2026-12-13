@@ -12,6 +12,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -355,4 +359,30 @@ class DialogExtensionsTest {
         }
         scenario.close()
     }
+
+    @Test
+    fun chatExportProgressDialog_backKeyCancelsExportJob() =
+        runTest {
+            var exportJob: Job? = null
+            val dialog =
+                ChatExportProgressDialog(context) {
+                    exportJob?.cancel()
+                }
+            dialog.show()
+
+            exportJob =
+                launch {
+                    delay(10_000)
+                }
+
+            assertTrue(dialog.isShowing)
+            assertFalse(exportJob.isCancelled)
+
+            val backEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+            val handled = dialog.dispatchKeyEvent(backEvent)
+
+            assertTrue(handled)
+            assertTrue(exportJob.isCancelled)
+            assertFalse(dialog.isShowing)
+        }
 }

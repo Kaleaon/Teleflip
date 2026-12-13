@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Environment
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -181,7 +182,11 @@ class ImageBrowserDialog(
         if (allEntries.isEmpty()) {
             return listOf(
                 MessageRow(
-                    if (sdAvailable) "No pictures here yet" else "Can't read the SD card — check it is inserted",
+                    when {
+                        onPickImage != null -> "No pictures on this phone yet"
+                        sdAvailable -> "No pictures here yet"
+                        else -> "Can't read the SD card — check it is inserted"
+                    },
                 ),
             )
         }
@@ -348,7 +353,27 @@ class ImageBrowserDialog(
          * walk would spend the visit budget on music and app data on
          * Go-class hardware, so v1 scans the image folders only.
          */
-        fun scanSdCardImages(context: Context): List<ImageEntry> {
+        fun scanSdCardImages(context: Context): List<ImageEntry> = ImageBrowserHelper.scanImageFiles(sdCardRoots(context))
+
+        /**
+         * The pick-mode scan: every picture the phone itself holds —
+         * internal DCIM / Pictures / Downloads plus the SD roots.
+         * Pick mode shipped scanning the SD card only, so a picture
+         * saved to internal storage (camera default without a card,
+         * a browser download) never showed a preview to pick by.
+         * Overlapping roots dedupe by path in the helper, and the
+         * helper's visit/entry caps bound the walk.
+         */
+        fun scanDeviceImages(context: Context): List<ImageEntry> {
+            val roots = mutableListOf<File>()
+            for (type in listOf(Environment.DIRECTORY_DCIM, Environment.DIRECTORY_PICTURES, Environment.DIRECTORY_DOWNLOADS)) {
+                Environment.getExternalStoragePublicDirectory(type)?.takeIf { it.isDirectory }?.let { roots += it }
+            }
+            roots += sdCardRoots(context)
+            return ImageBrowserHelper.scanImageFiles(roots)
+        }
+
+        private fun sdCardRoots(context: Context): List<File> {
             val roots = mutableListOf<File>()
             StorageManager.getDownloadDirectory(context).takeIf { it.exists() }?.let { roots += it }
             val sdRoot =
@@ -358,7 +383,7 @@ class ImageBrowserDialog(
                     File(sdRoot, dirName).takeIf { it.isDirectory }?.let { roots += it }
                 }
             }
-            return ImageBrowserHelper.scanImageFiles(roots)
+            return roots
         }
     }
 }

@@ -117,4 +117,69 @@ class ContentDescriptionFormatterTest {
         assertEquals("Voice message, Playing, 12 seconds", ContentDescriptionFormatter.getVoiceMessageDescription(context, true, 12))
         assertEquals("Zoom scale 1.5x", ContentDescriptionFormatter.getZoomDescription(context, 1.5f))
     }
+
+    @Test
+    fun testGetSymbolDescription_punctuationSymbols() {
+        val context = mock(Context::class.java)
+        val cases =
+            listOf(
+                Triple("?", com.teleflip.app.R.string.cd_symbol_question_mark, "Question mark"),
+                Triple("!", com.teleflip.app.R.string.cd_symbol_exclamation_mark, "Exclamation mark"),
+                Triple("@", com.teleflip.app.R.string.cd_symbol_at_sign, "At sign"),
+                Triple("#", com.teleflip.app.R.string.cd_symbol_hash, "Hash"),
+                Triple("$", com.teleflip.app.R.string.cd_symbol_dollar, "Dollar sign"),
+                Triple("%", com.teleflip.app.R.string.cd_symbol_percent, "Percent"),
+                Triple("&", com.teleflip.app.R.string.cd_symbol_ampersand, "Ampersand"),
+                Triple("*", com.teleflip.app.R.string.cd_symbol_asterisk, "Asterisk"),
+                Triple("(", com.teleflip.app.R.string.cd_symbol_open_parenthesis, "Open parenthesis"),
+                Triple(")", com.teleflip.app.R.string.cd_symbol_close_parenthesis, "Close parenthesis"),
+                Triple("-", com.teleflip.app.R.string.cd_symbol_hyphen, "Hyphen"),
+                Triple("+", com.teleflip.app.R.string.cd_symbol_plus, "Plus sign"),
+                Triple("=", com.teleflip.app.R.string.cd_symbol_equals, "Equals sign"),
+                Triple("/", com.teleflip.app.R.string.cd_symbol_slash, "Forward slash"),
+                Triple(":", com.teleflip.app.R.string.cd_symbol_colon, "Colon"),
+                Triple(";", com.teleflip.app.R.string.cd_symbol_semicolon, "Semicolon"),
+                Triple("\"", com.teleflip.app.R.string.cd_symbol_quote, "Double quote"),
+                Triple("'", com.teleflip.app.R.string.cd_symbol_apostrophe, "Apostrophe"),
+                Triple("<", com.teleflip.app.R.string.cd_symbol_less_than, "Less than"),
+                Triple(">", com.teleflip.app.R.string.cd_symbol_greater_than, "Greater than"),
+                Triple(",", com.teleflip.app.R.string.cd_symbol_comma, "Comma"),
+                Triple(".", com.teleflip.app.R.string.cd_symbol_period, "Period"),
+                Triple("~", com.teleflip.app.R.string.cd_symbol_tilde, "Tilde"),
+                Triple("_", com.teleflip.app.R.string.cd_symbol_underscore, "Underscore"),
+            )
+
+        for ((symbol, resId, expected) in cases) {
+            `when`(context.getString(resId)).thenReturn(expected)
+            assertEquals(expected, ContentDescriptionFormatter.getSymbolDescription(context, symbol))
+        }
+    }
+
+    @Test
+    fun testGetSymbolDescription_emojiSymbols() {
+        val context = mock(Context::class.java)
+        val cases =
+            listOf(
+                Triple("😊", com.teleflip.app.R.string.cd_emoji_smiling_face, "Smiling face"),
+                Triple("😂", com.teleflip.app.R.string.cd_emoji_joy_face, "Face with tears of joy"),
+                Triple("👍", com.teleflip.app.R.string.cd_emoji_thumbs_up, "Thumbs up"),
+                Triple("❤️", com.teleflip.app.R.string.cd_emoji_red_heart, "Red heart"),
+                Triple("🔥", com.teleflip.app.R.string.cd_emoji_fire, "Fire"),
+                Triple("🎉", com.teleflip.app.R.string.cd_emoji_party_popper, "Party popper"),
+                Triple("👏", com.teleflip.app.R.string.cd_emoji_clapping_hands, "Clapping hands"),
+                Triple("🙏", com.teleflip.app.R.string.cd_emoji_folded_hands, "Folded hands"),
+            )
+
+        for ((symbol, resId, expected) in cases) {
+            `when`(context.getString(resId)).thenReturn(expected)
+            assertEquals(expected, ContentDescriptionFormatter.getSymbolDescription(context, symbol))
+        }
+    }
+
+    @Test
+    fun testGetSymbolDescription_unmappedSymbol_returnsRawSymbol() {
+        val context = mock(Context::class.java)
+        assertEquals("§", ContentDescriptionFormatter.getSymbolDescription(context, "§"))
+        assertEquals("", ContentDescriptionFormatter.getSymbolDescription(context, ""))
+    }
 }

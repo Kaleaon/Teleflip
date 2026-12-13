@@ -42,10 +42,14 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, event)
-
-        assertTrue("KEYCODE_2 should be consumed when EditText is focused", handled)
+        assertTrue(
+            "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+        )
+        assertTrue(
+            "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
+        )
         assertEquals("A", etServer.text.toString())
     }
 
@@ -57,10 +61,9 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, event)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
 
-        assertFalse("KEYCODE_DPAD_RIGHT should not be consumed as input key in ProxySettingsDialog", handled)
+        assertFalse("KEYCODE_DPAD_RIGHT should not be consumed when no multi-tap char is pending", handled)
     }
 
     @Test
@@ -70,8 +73,7 @@ class ProxySettingsDialogTest {
 
         dialog.currentFocus?.clearFocus()
 
-        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, event)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
 
         assertFalse("KEYCODE_2 should not be consumed when no EditText is focused", handled)
     }
@@ -84,13 +86,12 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        val eventBack = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_BACK, eventBack)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
 
-        assertTrue("KEYCODE_BACK should be handled by onKeyDown", handled)
+        assertTrue("KEYCODE_BACK should be handled by dispatchKeyEvent", handled)
         assertEquals("A", etServer.text.toString())
         assertFalse("Dialog should be dismissed after back key", dialog.isShowing)
     }
@@ -103,15 +104,14 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         assertTrue(dialog.isShowing)
 
-        val softRightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, softRightEvent)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
 
-        assertTrue("Soft Right key should be handled in onKeyDown", handled)
+        assertTrue("Soft Right key should be handled in dispatchKeyEvent", handled)
         assertFalse("Dialog should be dismissed after Soft Right key", dialog.isShowing)
         assertEquals("A", etServer.text.toString())
     }
@@ -126,8 +126,8 @@ class ProxySettingsDialogTest {
         val tvMode = dialog.findViewById<TextView>(R.id.tv_proxy_input_mode)
 
         etServer.requestFocus()
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         assertEquals("A", etServer.text.toString())
 
@@ -146,11 +146,10 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        val eventLsk = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, eventLsk)
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
 
         assertTrue("Soft Left Key should be handled when EditText is focused", handled)
         assertEquals("", etServer.text.toString())
@@ -164,8 +163,8 @@ class ProxySettingsDialogTest {
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
         etServer.requestFocus()
 
-        val event2 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, event2)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         dialog.onBackPressed()
 
@@ -259,14 +258,13 @@ class ProxySettingsDialogTest {
             etServer.setText("")
             etServer.requestFocus()
 
-            val key2Event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-            dialog.onKeyDown(KeyEvent.KEYCODE_2, key2Event)
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
             // Multi-tap has pending "A"
             assertEquals("A", etServer.text.toString())
 
-            val navEvent = KeyEvent(KeyEvent.ACTION_DOWN, dpadKey)
-            dialog.onKeyDown(dpadKey, navEvent)
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, dpadKey))
 
             // Character must be committed
             assertEquals("D-pad key $dpadKey should commit character", "A", etServer.text.toString())
