@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
@@ -46,12 +45,9 @@ import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
-import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
-import com.teleflip.app.notifications.NotificationHelper
-import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
@@ -65,6 +61,12 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.AccessibilityActions
 import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
+import com.teleflip.app.ui.ActivityCreateActions
+import com.teleflip.app.ui.ActivityCreateConstants
+import com.teleflip.app.ui.ActivityCreateDialogs
+import com.teleflip.app.ui.ActivityCreateFlow
+import com.teleflip.app.ui.ActivityCreateState
+import com.teleflip.app.ui.ActivityCreateViews
 import com.teleflip.app.ui.AskQuestionDialog
 import com.teleflip.app.ui.AttachChatHost
 import com.teleflip.app.ui.AttachComposeHost
@@ -118,7 +120,6 @@ import com.teleflip.app.ui.DictationFlow
 import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
 import com.teleflip.app.ui.DownloadManagerDialogs
-import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FocusNavigationActions
 import com.teleflip.app.ui.FocusNavigationFlow
 import com.teleflip.app.ui.FocusNavigationState
@@ -1073,6 +1074,63 @@ class MainActivity : AppCompatActivity() {
                     groupAdminDialogs = { groupAdminDialogs },
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
+                ),
+        )
+    }
+
+    // CODE-01 slice 63: activity create sequence, extracted into
+    // ui/ActivityCreateFlow (providers force nothing early; theme
+    // application and super.onCreate stay in onCreate below).
+    private val activityCreateFlow by lazy {
+        ActivityCreateFlow(
+            activity = this,
+            state =
+                ActivityCreateState(
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    pendingVoiceRecording = { pendingVoiceRecording },
+                    activeReplyMessage = { activeReplyMessage },
+                    activeEditMessage = { activeEditMessage },
+                    voiceRecorder = { voiceRecorder },
+                    telegramManager = { telegramManager },
+                    setPendingTargetChatId = { pendingTargetChatId = it },
+                    setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
+                ),
+            views =
+                ActivityCreateViews(
+                    setMainContainer = { mainContainer = it },
+                    setSoftkeyManager = { softkeyManager = it },
+                    setupActiveCallOverlay = { setupActiveCallOverlay() },
+                    setTelegramManager = { telegramManager = it },
+                    setVoiceRecorder = { voiceRecorder = it },
+                    setVoicePlayer = { voicePlayer = it },
+                    setLocationHelper = { locationHelper = it },
+                ),
+            actions =
+                ActivityCreateActions(
+                    cancelVoiceRecordingUI = { chat -> cancelVoiceRecordingUI(chat) },
+                    clearReplyOrEditMode = { clearReplyOrEditMode() },
+                    showChatListScreen = { showChatListScreen() },
+                    openConversation = { chat -> openConversation(chat) },
+                    showLoginScreen = { authState -> showLoginScreen(authState) },
+                    showSettingsScreen = { showSettingsScreen() },
+                    observeTelegramState = { observeTelegramState() },
+                    handleInitialNotificationTargets = { handleInitialNotificationTargets() },
+                ),
+            dialogs =
+                ActivityCreateDialogs(
+                    selfUpdateReportFlow = { selfUpdateReportFlow },
+                    inlineBotDrawerController = { inlineBotDrawerController },
+                    starsTopUpRecovery = { starsTopUpRecovery },
+                    forumTopicDialogs = { forumTopicDialogs },
+                    inCallScreen = { inCallScreen },
+                    shareDeepLinkDialogs = { shareDeepLinkDialogs },
+                ),
+            constants =
+                ActivityCreateConstants(
+                    phonePermRequestCode = REQ_PHONE_PERM,
+                    notificationPermRequestCode = REQ_NOTIFICATION_PERM,
+                    extraReopenSettings = EXTRA_REOPEN_SETTINGS,
                 ),
         )
     }
@@ -2911,154 +2969,7 @@ class MainActivity : AppCompatActivity() {
         // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        EdgeToEdge.apply(this)
-
-        // Crash-report port (P-01): the handler already installed
-        // in TeleFlipApp.onCreate; this second init re-attaches
-        // the log file / queue and does not re-wrap the handler.
-        selfUpdateReportFlow.initCrashReporter()
-        selfUpdateReportFlow.registerReportFlushNetworkCallback()
-
-        val phonePerms = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_STATE)
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_NUMBERS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_NUMBERS)
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_CONTACTS)
-        }
-        if (phonePerms.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, phonePerms.toTypedArray(), REQ_PHONE_PERM)
-        }
-        // MAN-01: POST_NOTIFICATIONS is a runtime permission from API 33;
-        // without asking, message alerts stay silently off on newer phones.
-        // Below API 33 it is auto-granted, so the gate skips the request.
-        if (NotificationPermission.shouldRequest(
-                Build.VERSION.SDK_INT,
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-            )
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION_PERM)
-        }
-
-        mainContainer = findViewById(R.id.main_container)
-
-        val softkeyBar = findViewById<View>(R.id.softkey_bar)
-        val tvLsk = findViewById<TextView>(R.id.tv_softkey_left)
-        val tvCenter = findViewById<TextView>(R.id.tv_softkey_center)
-        val tvRsk = findViewById<TextView>(R.id.tv_softkey_right)
-        softkeyManager = SoftkeyManager(softkeyBar, tvLsk, tvCenter, tvRsk)
-        setupActiveCallOverlay()
-
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (voiceRecorder.isRecording() || pendingVoiceRecording != null) {
-                        activeChat?.let { cancelVoiceRecordingUI(it) }
-                        return
-                    }
-                    if (currentScreen == Screen.CONVERSATION && inlineBotDrawerController.isVisible()) {
-                        inlineBotDrawerController.dismiss(preserveText = true)
-                        return
-                    }
-                    if (currentScreen == Screen.CONVERSATION && (activeReplyMessage != null || activeEditMessage != null)) {
-                        clearReplyOrEditMode()
-                        return
-                    }
-                    when (currentScreen) {
-                        Screen.PASSCODE_LOCK -> finish()
-                        Screen.CONVERSATION -> {
-                            val chat = activeChat
-                            if (starsTopUpRecovery.returnFromTopUpIfActive(chat)) {
-                                return
-                            }
-                            // Back from a forum topic returns to the
-                            // topic list (slice 4); the chat list goes
-                            // underneath first so dismissing the list
-                            // cannot trap Back in the conversation.
-                            if (chat != null &&
-                                ForumTopicRecallPolicy.backTarget(chat.isForum) ==
-                                ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
-                            ) {
-                                showChatListScreen()
-                                forumTopicDialogs.showForumTopicsMenu(chat)
-                            } else {
-                                showChatListScreen()
-                            }
-                        }
-                        Screen.PROFILE -> {
-                            if (activeChat != null) {
-                                openConversation(activeChat!!)
-                            } else {
-                                showChatListScreen()
-                            }
-                        }
-                        Screen.IN_CALL -> {
-                            inCallScreen.minimizeCall()
-                        }
-                        Screen.SETTINGS -> {
-                            if (telegramManager.authState.value is AuthState.Ready) {
-                                showChatListScreen()
-                            } else {
-                                showLoginScreen(telegramManager.authState.value)
-                            }
-                        }
-                        Screen.LOGIN -> {
-                            if (telegramManager.authState.value is AuthState.WaitCode) {
-                                if (!telegramManager.isAuthQueryInProgress) {
-                                    telegramManager.showPhoneNumberLogin()
-                                }
-                            } else {
-                                finish()
-                            }
-                        }
-                        Screen.CALLS -> showChatListScreen()
-                        Screen.CHAT_LIST -> finish()
-                    }
-                }
-            },
-        )
-
-        telegramManager = TelegramManager.getInstance(this)
-        voiceRecorder = VoiceRecorder(this)
-        voicePlayer = VoicePlayer(this)
-        locationHelper = LocationHelper(this)
-
-        NotificationHelper.ensureChannels(this)
-        if (telegramManager.backgroundPushEnabled) {
-            TeleFlipNotificationService.startOrStop(this, true)
-        }
-
-        observeTelegramState()
-
-        telegramManager.start()
-
-        shareDeepLinkDialogs.handleDeepLinkIntent(intent)
-        shareDeepLinkDialogs.handleShareIntent(intent)
-
-        pendingTargetChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
-        pendingOpenMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
-
-        intent?.data?.let { uri -> shareDeepLinkDialogs.handleTelegramDeepLink(uri) }
-
-        val hadPendingChatTarget = handleInitialNotificationTargets()
-
-        // Theme change (1.1.0 scope, bug (f)): recreate() drops the
-        // activity back to its default screen, so re-open Settings
-        // when the cycle button asked for it — unless a notification
-        // deep-link target was pending, which wins and opens its chat.
-        // When locked, showSettingsScreen() defers via
-        // pendingNavigationAction and Settings returns after unlock.
-        if (intent?.getBooleanExtra(EXTRA_REOPEN_SETTINGS, false) == true) {
-            intent.removeExtra(EXTRA_REOPEN_SETTINGS)
-            if (!hadPendingChatTarget) {
-                showSettingsScreen()
-            }
-        }
+        activityCreateFlow.onCreate()
     }
 
     private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
