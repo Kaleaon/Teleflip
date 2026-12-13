@@ -104,6 +104,9 @@ import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.ConversationDpadActions
 import com.teleflip.app.ui.ConversationDpadFlow
 import com.teleflip.app.ui.ConversationDpadViews
+import com.teleflip.app.ui.ConversationKeypadActions
+import com.teleflip.app.ui.ConversationKeypadSoftkeyFlow
+import com.teleflip.app.ui.ConversationKeypadState
 import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
@@ -565,6 +568,36 @@ class MainActivity : AppCompatActivity() {
                     },
                     requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
                     clearFocusedMessageId = { focusedMessageId = null },
+                ),
+        )
+    }
+
+    // CODE-01 slice 50: conversation keypad + softkey routing,
+    // extracted into ui/ConversationKeypadSoftkeyFlow (providers
+    // force nothing early; the stubs keep call sites unchanged).
+    private val conversationKeypadSoftkeyFlow by lazy {
+        ConversationKeypadSoftkeyFlow(
+            activity = this,
+            state =
+                ConversationKeypadState(
+                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    hasPendingVoiceRecording = { pendingVoiceRecording != null },
+                    isDictating = { dictationFlow.isDictating() },
+                    etComposeInput = { etComposeInput },
+                    composeInputEngine = { composeInputEngine },
+                    inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
+                    replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                ),
+            actions =
+                ConversationKeypadActions(
+                    seekFocusedVoiceMessage = { delta -> voicePlaybackFlow.seekFocusedVoiceMessage(delta) },
+                    softkeyManager = { softkeyManager },
+                    showAttachMenu = { chat -> showAttachMenu(chat) },
+                    dispatchOutbound = { chat -> dispatchOutboundMessageWithOptions(chat) },
+                    jumpToQuotedMessage = { quotedMessageId -> jumpToQuotedMessage(quotedMessageId) },
+                    handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
+                    showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
+                    showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
                 ),
         )
     }
@@ -5941,99 +5974,26 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun isVoiceCaptureOrReviewActive(): Boolean = voiceRecorder.isRecording() || pendingVoiceRecording != null || dictationFlow.isDictating()
-
-    private fun isConversationKeypadKey(keyCode: Int): Boolean =
-        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-            keyCode == KeyEvent.KEYCODE_STAR ||
-            keyCode == KeyEvent.KEYCODE_POUND
-
     private fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        val isKeypadKey = isConversationKeypadKey(keyCode)
-        if (isVoiceCaptureOrReviewActive()) {
-            return isKeypadKey
-        }
+    ): Boolean = conversationKeypadSoftkeyFlow.handleConversationKeypadEvent(keyCode, event)
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
-        }
-
-        val isFocusedComposeEditKey =
-            etComposeInput?.hasFocus() == true &&
-                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        if (!isKeypadKey && !isFocusedComposeEditKey) return false
-        if (etComposeInput?.isShown != true) return false
-
-        if (etComposeInput?.hasFocus() != true) {
-            etComposeInput?.requestFocus()
-        }
-        return composeInputEngine?.handleKeyEvent(keyCode, event) == true
-    }
-
-    private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
-
-    private fun conversationRightSoftkeyLabel(): String =
-        when {
-            inlineBotDrawerController.isVisible() -> "Close"
-            isReplyOrEditModeActive() -> "Cancel"
-            else -> "Back"
-        }
+    private fun conversationRightSoftkeyLabel(): String = conversationKeypadSoftkeyFlow.conversationRightSoftkeyLabel()
 
     private fun handleConversationRightSoftkey() {
-        onBackPressedDispatcher.onBackPressed()
+        conversationKeypadSoftkeyFlow.handleConversationRightSoftkey()
     }
 
     private fun updateComposeSoftkeys(chat: ChatModel) {
-        if (voiceRecorder.isRecording()) return
-        softkeyManager.update(
-            left = "Attach",
-            center = "Send",
-            right = conversationRightSoftkeyLabel(),
-            onLeft = { showAttachMenu(chat) },
-            onCenter = { dispatchOutboundMessageWithOptions(chat) },
-            onRight = { handleConversationRightSoftkey() },
-        )
+        conversationKeypadSoftkeyFlow.updateComposeSoftkeys(chat)
     }
 
     private fun updateSoftkeysForInlineControl(
         msg: MessageModel,
         controlId: Int,
     ) {
-        if (voiceRecorder.isRecording()) return
-        val (centerLabel, onCenter) =
-            when (controlId) {
-                R.id.tv_reply_quote ->
-                    "Jump" to {
-                        jumpToQuotedMessage(msg.replyToMessageId)
-                        Unit
-                    }
-                R.id.btn_transcribe ->
-                    "Transcribe" to {
-                        handleTranscribeVoiceMessage(msg)
-                    }
-                R.id.tv_reactions ->
-                    "React" to {
-                        showReactionPickerDialog(msg)
-                    }
-                else -> return
-            }
-        softkeyManager.update(
-            left = "Options",
-            center = centerLabel,
-            right = conversationRightSoftkeyLabel(),
-            onLeft = { showMessageOptionsMenu(msg) },
-            onCenter = onCenter,
-            onRight = { handleConversationRightSoftkey() },
-        )
+        conversationKeypadSoftkeyFlow.updateSoftkeysForInlineControl(msg, controlId)
     }
 
     private fun isCenterClickableView(view: View): Boolean =
