@@ -171,6 +171,7 @@ class ReplyEditComposeFlow(
             views.layoutSlowModeBanner()?.announceForAccessibility(warningText)
             return
         }
+        telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
         if (editing != null) {
             if (isCaptionableMedia(editing)) {
                 telegramManager.editMessageCaption(chat.id, editing.id, text) {
