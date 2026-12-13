@@ -241,13 +241,18 @@ class TelegramManager(
     private val _chatThemes = MutableStateFlow<Map<Long, String>>(emptyMap())
     val chatThemes: StateFlow<Map<Long, String>> = _chatThemes.asStateFlow()
 
-    private val supergroupToChatIdMap = ConcurrentHashMap<Long, Long>()
+    // Heap slice 5 (Dec 12 OOM family): these id maps/sets were
+    // unbounded ConcurrentHashMaps retained for the process life.
+    // Every entry is re-derivable (chat updates re-record the
+    // supergroup mapping; an evicted forum check just re-queries
+    // GetSupergroup once), so both are LRU-bounded like the heap
+    // slice 3 / perf round 2 caches.
+    private val supergroupToChatIdMap = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
 
     // Supergroups already asked about forum state this session, so
     // addOrUpdateChat does not re-query GetSupergroup on every
     // chat refresh. UpdateSupergroup keeps the state current.
-    private val forumCheckedSupergroups: MutableSet<Long> =
-        java.util.Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
+    private val forumCheckedSupergroups = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
 
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -593,7 +598,7 @@ class TelegramManager(
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
     private val messageEffectCache =
-        java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Boolean>>()
+        BoundedCache<Long, Pair<String, Boolean>>(MESSAGE_EFFECT_CACHE_LIMIT)
     private val messageEffectPending =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
 
@@ -607,8 +612,14 @@ class TelegramManager(
     @Volatile
     var currentUserIsPremium: Boolean = false
         private set
-    val groupMembersCache = java.util.concurrent.ConcurrentHashMap<Long, List<GroupMember>>()
-    val chatNotificationSettingsCache = java.util.concurrent.ConcurrentHashMap<Long, TdApi.ChatNotificationSettings>()
+
+    // Perf round 2 (Dec 12 2026): member lists are the biggest
+    // retained values in the manager (a large group is thousands
+    // of models) and both caches were unbounded — every group or
+    // chat ever opened stayed resident. Re-fetchable from TDLib.
+    val groupMembersCache = BoundedCache<Long, List<GroupMember>>(GROUP_MEMBERS_CACHE_LIMIT)
+    val chatNotificationSettingsCache =
+        BoundedCache<Long, TdApi.ChatNotificationSettings>(CHAT_SETTINGS_CACHE_LIMIT)
     var scopePrivateChatsMuted = false
     var scopeGroupChatsMuted = false
     var scopeChannelChatsMuted = false
@@ -973,6 +984,27 @@ class TelegramManager(
 
         /** Forum chats whose topic lists stay resident (heap slice 3). */
         const val FORUM_TOPICS_CACHE_LIMIT = 128
+
+        /** Groups whose member lists stay resident (perf round 2). */
+        const val GROUP_MEMBERS_CACHE_LIMIT = 32
+
+        /** Chats whose notification settings stay resident. */
+        const val CHAT_SETTINGS_CACHE_LIMIT = 512
+
+        /** Resolved message-effect labels kept resident. */
+        const val MESSAGE_EFFECT_CACHE_LIMIT = 512
+
+        /** Downloaded file id -> path resolutions kept resident. */
+        const val DOWNLOADED_PATH_CACHE_LIMIT = 2048
+
+        /** Reply-preview dedupe entries kept resident (heap slice 5). */
+        const val REPLY_PREVIEW_CACHE_LIMIT = 2048
+
+        /** Replaced (old -> new) message ids kept resident (heap slice 5). */
+        const val REPLACED_MESSAGE_CACHE_LIMIT = 4096
+
+        /** Poll message -> poll id entries kept resident (heap slice 5). */
+        const val POLL_MESSAGE_CACHE_LIMIT = 1024
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(
@@ -2312,7 +2344,10 @@ class TelegramManager(
             val existing = chatMap[chatId]
             if (existing != null) chatMap[chatId] = existing.copy(draftText = trimmed)
         }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        // Perf round 2: coalesced flush instead of an immediate
+        // whole-list emission per draft save (the collector
+        // re-filters and re-submits the entire chat list).
+        scheduleChatListFlush()
 
         val draftMessage =
             if (trimmed.isNotEmpty()) {
@@ -2347,7 +2382,12 @@ class TelegramManager(
             val existing = chatMap[chatId]
             if (existing != null) chatMap[chatId] = existing.copy(draftText = trimmed)
         }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        // Immediate emission, unlike saveChatDraft's coalesced
+        // flush: a cloud draft sync is a rare remote event, not a
+        // per-keystroke local save, and chats.value must carry the
+        // synced draft at once (CI #1005: coalescing here left the
+        // published list stale and broke draft-sync semantics).
+        _chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
     }
 
     fun getChatDraft(chatId: Long): String = chatDrafts[chatId] ?: ""
@@ -5906,13 +5946,17 @@ class TelegramManager(
         }
     }
 
-    private val requestedReplyPreviews = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+    // Heap slice 5: dedupe set for reply-preview fetches, LRU-bounded;
+    // an evicted entry only risks one repeat GetMessage if that old
+    // reply row re-renders with a blank preview.
+    private val requestedReplyPreviews =
+        BoundedCache<Pair<Long, Long>, Boolean>(REPLY_PREVIEW_CACHE_LIMIT)
 
     private fun resolveReplyPreviewAsync(
         chatId: Long,
         replyToId: Long,
     ) {
-        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId)) return
+        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId, true)) return
         tdClient?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
             val msg = result as? TdApi.Message ?: return@send
             val sender = getSenderDisplayName(msg)
@@ -6568,7 +6612,11 @@ class TelegramManager(
 
             val currentMap = _messages.value.toMutableMap()
             val existing = currentMap[chatId] ?: emptyList()
-            val merged = (existing + convertedList).distinctBy { it.id }.map { it.copy(mediaFilePath = downloadedFilePaths[it.mediaFileId] ?: it.mediaFilePath) }.sortedBy { it.id }
+            val merged =
+                (existing + convertedList).distinctBy { it.id }.map { item ->
+                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
+                    if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
+                }.sortedBy { it.id }
             currentMap[chatId] = merged
             _messages.value = currentMap
 
@@ -8116,7 +8164,18 @@ class TelegramManager(
     // Telegram API ToS §1.4 Compliance: Typing indicator
     // Typing status must be sent and displayed correctly
     // =========================================================================
+    private val lastTypingSentAtMs = BoundedCache<Long, Long>(128)
+
     fun sendTypingAction(chatId: Long) {
+        // Perf round 2: the compose watcher calls this per text
+        // change — several TT9 presses per character. One action
+        // per TypingActionPolicy window keeps the indicator lit
+        // without a TDLib request per keystroke.
+        val nowMs = System.currentTimeMillis()
+        if (!com.teleflip.app.model.TypingActionPolicy.shouldSend(lastTypingSentAtMs[chatId], nowMs)) {
+            return
+        }
+        lastTypingSentAtMs[chatId] = nowMs
         try {
             val req =
                 TdApi.SendChatAction().apply {
@@ -8130,6 +8189,7 @@ class TelegramManager(
     }
 
     fun cancelTypingAction(chatId: Long) {
+        lastTypingSentAtMs.remove(chatId)
         try {
             val req =
                 TdApi.SendChatAction().apply {
@@ -9984,7 +10044,7 @@ class TelegramManager(
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
             supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
             if (!supergroupType.isChannel &&
-                forumCheckedSupergroups.add(supergroupType.supergroupId)
+                forumCheckedSupergroups.add(supergroupType.supergroupId, true)
             ) {
                 tdClient?.send(TdApi.GetSupergroup(supergroupType.supergroupId), this)
             }
@@ -10461,9 +10521,16 @@ class TelegramManager(
             else -> MessageStatus.SENT
         }
 
-    private val lastReadOutboxIds = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    // Heap slice 5: per-chat read watermarks and old->new message
+    // id reconciliation, LRU-bounded. Chat updates refresh the
+    // watermark for every live chat, so eviction only drops chats
+    // untouched for thousands of others; a replaced-id eviction
+    // only matters if that stale id is re-delivered after 4096
+    // newer replacements.
+    private val lastReadOutboxIds = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
 
-    private val replacedMessageIds = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Long>()
+    private val replacedMessageIds =
+        BoundedCache<Pair<Long, Long>, Long>(REPLACED_MESSAGE_CACHE_LIMIT)
 
     private fun reconcileSentMessage(
         oldMessageId: Long,
@@ -10482,7 +10549,10 @@ class TelegramManager(
         }
     }
 
-    private val pollMessageIds = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Long>()
+    // Heap slice 5: LRU-bounded; an evicted entry only means a
+    // live UpdatePoll no longer patches that ancient poll row.
+    private val pollMessageIds =
+        BoundedCache<Pair<Long, Long>, Long>(POLL_MESSAGE_CACHE_LIMIT)
 
     private fun pollOptions(poll: TdApi.Poll): List<PollOption> =
         poll.options.map { option ->
@@ -10844,7 +10914,7 @@ class TelegramManager(
                         } else {
                             item.replyToPreview
                         }
-                    item.copy(mediaFilePath = resolvedPath, replyToPreview = resolvedPreview)
+                    copyIfResolved(item, resolvedPath, resolvedPreview)
                 }
             if (merged == currentExisting) current else current + (chatId to merged)
         }
@@ -10855,6 +10925,23 @@ class TelegramManager(
             resolveReplyPreviewAsync(chatId, replyId)
         }
     }
+
+    /**
+     * Perf round 2: only copy when something actually resolved —
+     * the history merge maps over the chat's whole retained
+     * history per page, and copying every model each time is
+     * pure allocation churn on the 48 MiB heap.
+     */
+    private fun copyIfResolved(
+        item: MessageModel,
+        resolvedPath: String?,
+        resolvedPreview: String,
+    ): MessageModel =
+        if (resolvedPath == item.mediaFilePath && resolvedPreview == item.replyToPreview) {
+            item
+        } else {
+            item.copy(mediaFilePath = resolvedPath, replyToPreview = resolvedPreview)
+        }
 
     private fun syncPinnedMessagesToChat(
         chatId: Long,
@@ -11624,7 +11711,7 @@ class TelegramManager(
         }
     }
 
-    private val downloadedFilePaths = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val downloadedFilePaths = BoundedCache<Int, String>(DOWNLOADED_PATH_CACHE_LIMIT)
 
     private fun localFilePath(file: TdApi.File): String? =
         file.local?.let { local ->

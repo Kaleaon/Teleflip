@@ -20,14 +20,23 @@ data class MenuOption(
 class OptionsMenuDialog(
     context: Context,
     private val title: String,
-    private val options: List<MenuOption>,
+    options: List<MenuOption>,
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
 ) : BaseDialog(context) {
+    private var options: List<MenuOption> = options
     internal var currentPage: Int = initialPage.coerceIn(0, ((options.size - 1).coerceAtLeast(0) / 9))
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+
+    fun updateOptions(newOptions: List<MenuOption>) {
+        options = newOptions
+        currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        if (isShowing) {
+            updatePage()
+        }
+    }
 
     override fun onStart() {
         super.onStart()

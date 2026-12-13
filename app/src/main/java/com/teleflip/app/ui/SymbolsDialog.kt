@@ -175,7 +175,8 @@ class SymbolsDialog(
             val shortcutBadge = "${position + 1}."
             holder.tvShortcut?.text = shortcutBadge
             holder.tvSymbol.text = symbol
-            holder.itemView.contentDescription = "$shortcutBadge $symbol"
+            val symbolDescription = ContentDescriptionFormatter.getSymbolDescription(holder.itemView.context, symbol)
+            holder.itemView.contentDescription = "$shortcutBadge $symbolDescription"
             holder.itemView.setOnClickListener {
                 selectSymbol(symbol)
             }
