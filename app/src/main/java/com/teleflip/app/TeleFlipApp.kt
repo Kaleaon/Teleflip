@@ -104,5 +104,6 @@ class TeleFlipApp : Application() {
         if (ImageCachePolicy.shouldClearOnTrim(level)) {
             Coil.imageLoader(this).memoryCache?.clear()
         }
+        TelegramManager.getInstanceOrNull()?.onTrimMemory(level)
     }
 }

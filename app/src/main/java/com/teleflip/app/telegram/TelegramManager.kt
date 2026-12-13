@@ -43,6 +43,7 @@ import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
@@ -217,6 +218,7 @@ class TelegramManager(
 
     private val _messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<MessageModel>>> = _messages.asStateFlow()
+    private val recentMessageChatOrder = LinkedHashSet<Long>()
 
     // B3 step 2: Joe's own running live shares, as TDLib reports them
     // via UpdateActiveLiveLocationMessages. The UI reads this to offer
@@ -721,6 +723,19 @@ class TelegramManager(
     }
 
     @androidx.annotation.VisibleForTesting
+    internal fun appendMessageForTesting(
+        chatId: Long,
+        message: MessageModel,
+    ) {
+        appendMessage(chatId, message)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun snapshotMessagesForTesting() {
+        snapshotMessages()
+    }
+
+    @androidx.annotation.VisibleForTesting
     internal fun setActiveCallForTesting(call: ActiveCall?) {
         _activeCall.value = call
     }
@@ -837,7 +852,7 @@ class TelegramManager(
     private var chatCacheRestored = false
     private var chatCacheCollectorsStarted = false
     private var lastSavedChats: List<ChatModel>? = null
-    private var lastSavedMessages: Map<Long, List<MessageModel>> = emptyMap()
+    private var lastSavedMessageFingerprints: Map<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint> = emptyMap()
 
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
@@ -882,9 +897,16 @@ class TelegramManager(
                     val restoredMessages = restoreBoundedMessages(store, models)
                     if (restoredMessages.isNotEmpty() && _messages.value.isEmpty()) {
                         _messages.value = restoredMessages
+                        synchronized(recentMessageChatOrder) {
+                            recentMessageChatOrder.clear()
+                            for (chatId in restoredMessages.keys.reversed()) {
+                                recentMessageChatOrder.add(chatId)
+                            }
+                        }
                     }
                     lastSavedChats = models
-                    lastSavedMessages = restoredMessages
+                    lastSavedMessageFingerprints =
+                        restoredMessages.mapValues { (_, list) -> LiveMessageRetentionPolicy.fingerprintOf(list) }
                 }
             }
         }
@@ -973,20 +995,23 @@ class TelegramManager(
         val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         val current = _messages.value
         if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
+        val nextFingerprints = HashMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>(current.size)
         try {
             val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
-                if (messages == lastSavedMessages[chatId]) continue
+                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
+                nextFingerprints[chatId] = fingerprint
+                if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
                 store.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedMessages = current
+                lastSavedMessageFingerprints = nextFingerprints
             }
         } catch (e: OutOfMemoryError) {
             // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedMessages = current
+                lastSavedMessageFingerprints = nextFingerprints
             }
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
@@ -999,10 +1024,10 @@ class TelegramManager(
         const val DEFAULT_CHAT_BATCH_SIZE = 10
 
         /** Chats whose cached messages restore at startup (see restoreChatCache). */
-        const val RESTORE_MESSAGE_CHAT_LIMIT = 15
+        const val RESTORE_MESSAGE_CHAT_LIMIT = LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS
 
         /** Cached messages restored per chat at startup (the tail). */
-        const val RESTORE_MESSAGE_PER_CHAT_LIMIT = 50
+        const val RESTORE_MESSAGE_PER_CHAT_LIMIT = LiveMessageRetentionPolicy.INACTIVE_CHAT_MESSAGE_LIMIT
 
         /** Delay before the automatic contact sync after Ready. */
         const val AUTO_CONTACT_SYNC_DELAY_MS = 30_000L
@@ -1143,6 +1168,9 @@ class TelegramManager(
                 instance ?: TelegramManager(context.applicationContext ?: context).also { instance = it }
             }
         }
+
+        /** Non-allocating instance getter for memory-pressure callbacks such as `onTrimMemory`. */
+        fun getInstanceOrNull(): TelegramManager? = instance
 
         @androidx.annotation.VisibleForTesting
         internal fun resetInstance() {
@@ -1623,7 +1651,8 @@ class TelegramManager(
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
         lastSavedChats = null
-        lastSavedMessages = emptyMap()
+        lastSavedMessageFingerprints = emptyMap()
+        synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
         chatCacheRestored = false
     }
 
@@ -2705,7 +2734,12 @@ class TelegramManager(
                     replyToPreview = resolvedPreview,
                 )
             if (index < 0) updated.add(resolved) else updated[index] = resolved
-            current + (chatId to updated)
+            applyLiveMessageRetention(
+                current = current,
+                chatId = chatId,
+                updatedMessages = updated,
+                anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+            )
         }
         if (needAsyncReplyLookup) {
             resolveReplyPreviewAsync(chatId, message.replyToMessageId)
@@ -3177,8 +3211,56 @@ class TelegramManager(
     // Telegram API ToS §1.4 Compliance: Chat open/close lifecycle
     // Required so that last-seen/online statuses are reported correctly
     // =========================================================================
+    private fun touchMessageChat(chatId: Long) {
+        synchronized(recentMessageChatOrder) {
+            recentMessageChatOrder.remove(chatId)
+            recentMessageChatOrder.add(chatId)
+        }
+    }
+
+    internal fun applyLiveMessageRetention(
+        current: Map<Long, List<MessageModel>>,
+        chatId: Long,
+        updatedMessages: List<MessageModel>,
+        anchor: LiveMessageRetentionPolicy.TrimAnchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+    ): Map<Long, List<MessageModel>> {
+        val trimmed =
+            LiveMessageRetentionPolicy.trimMessages(
+                messages = updatedMessages,
+                isActiveChat = chatId == openChatId,
+                anchor = anchor,
+            )
+        val recentOrder =
+            synchronized(recentMessageChatOrder) {
+                recentMessageChatOrder.remove(chatId)
+                recentMessageChatOrder.add(chatId)
+                recentMessageChatOrder.toList()
+            }
+        val unchanged =
+            current.containsKey(chatId) &&
+                current[chatId] == trimmed &&
+                current.size <= LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS
+        if (unchanged) return current
+
+        val withUpdated = current + (chatId to trimmed)
+        val bounded =
+            LiveMessageRetentionPolicy.enforceChatLimit(
+                messagesByChat = withUpdated,
+                recentChatOrder = recentOrder,
+                pinnedChatId = openChatId,
+            )
+        if (bounded.size < withUpdated.size) {
+            synchronized(recentMessageChatOrder) {
+                recentMessageChatOrder.retainAll(bounded.keys)
+            }
+            lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in bounded }
+        }
+        return bounded
+    }
+
     fun openChat(chatId: Long) {
         openChatId = chatId
+        touchMessageChat(chatId)
         if (synchronized(chatMap) { chatMap[chatId]?.isMarkedUnread == true }) markChatUnread(chatId, false) { }
         tdClient?.send(TdApi.OpenChat(chatId), this)
     }
@@ -3186,7 +3268,52 @@ class TelegramManager(
     fun closeChat(chatId: Long) {
         if (openChatId == chatId) openChatId = 0L
         cancelTypingAction(chatId)
+        _messages.update { current ->
+            val existing = current[chatId]
+            val updated =
+                if (existing != null) {
+                    val trimmed =
+                        LiveMessageRetentionPolicy.trimMessages(
+                            messages = existing,
+                            isActiveChat = false,
+                            anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                        )
+                    if (trimmed.size == existing.size) current else current + (chatId to trimmed)
+                } else {
+                    current
+                }
+            val recentOrder = synchronized(recentMessageChatOrder) { recentMessageChatOrder.toList() }
+            val bounded =
+                LiveMessageRetentionPolicy.enforceChatLimit(
+                    messagesByChat = updated,
+                    recentChatOrder = recentOrder,
+                    pinnedChatId = openChatId,
+                )
+            if (bounded.size < updated.size) {
+                synchronized(recentMessageChatOrder) {
+                    recentMessageChatOrder.retainAll(bounded.keys)
+                }
+                lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in bounded }
+            }
+            bounded
+        }
         tdClient?.send(TdApi.CloseChat(chatId), this)
+    }
+
+    fun onTrimMemory(level: Int) {
+        if (!LiveMessageRetentionPolicy.shouldDropInactiveChatsOnTrim(level)) return
+        _messages.update { current ->
+            LiveMessageRetentionPolicy.applyTrimMemory(
+                messagesByChat = current,
+                openChatId = openChatId,
+                level = level,
+            )
+        }
+        val retainedKeys = _messages.value.keys
+        synchronized(recentMessageChatOrder) {
+            recentMessageChatOrder.retainAll(retainedKeys)
+        }
+        lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in retainedKeys }
     }
 
     data class ChatMessageSearchParams(
@@ -5662,9 +5789,13 @@ class TelegramManager(
                     if (wasPinned) model.copy(isPinned = true) else model
                 }
 
+        val fetchedOldestId = list.minOfOrNull { it.id }
+        val fetchedNewestId = list.maxOfOrNull { it.id }
         val unresolvedReplyIds = mutableSetOf<Long>()
         _messages.update { current ->
             val currentExisting = current[chatId].orEmpty()
+            val existingOldestId = currentExisting.firstOrNull()?.id
+            val existingNewestId = currentExisting.lastOrNull()?.id
             val rawMerged = (currentExisting + list).distinctBy { it.id }.sortedBy { it.id }
             val byId = rawMerged.associateBy { it.id }
             val merged =
@@ -5685,7 +5816,20 @@ class TelegramManager(
                         }
                     copyIfResolved(item, resolvedPath, resolvedPreview)
                 }
-            if (merged == currentExisting) current else current + (chatId to merged)
+            val anchor =
+                LiveMessageRetentionPolicy.anchorForMergedPage(
+                    existingOldestId = existingOldestId,
+                    fetchedOldestId = fetchedOldestId,
+                    existingNewestId = existingNewestId,
+                    fetchedNewestId = fetchedNewestId,
+                    isActiveChat = chatId == openChatId,
+                )
+            applyLiveMessageRetention(
+                current = current,
+                chatId = chatId,
+                updatedMessages = merged,
+                anchor = anchor,
+            )
         }
 
         syncPinnedMessagesToChat(chatId, chat)
@@ -7377,6 +7521,14 @@ class TelegramManager(
             activeChatCacheStore = { activeChatCacheStore() },
             sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },
+            applyMessageRetention = { current, chatId, updated ->
+                applyLiveMessageRetention(
+                    current = current,
+                    chatId = chatId,
+                    updatedMessages = updated,
+                    anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                )
+            },
         )
     }
 
