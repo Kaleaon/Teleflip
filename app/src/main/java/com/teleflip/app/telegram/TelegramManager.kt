@@ -1031,6 +1031,12 @@ class TelegramManager(
 
         /** Poll message -> poll id entries kept resident (heap slice 5). */
         const val POLL_MESSAGE_CACHE_LIMIT = 1024
+
+        /** Custom-emoji stickers kept resident (heap slice 6). */
+        const val CUSTOM_EMOJI_CACHE_LIMIT = 512
+
+        /** Chats whose pinned seed was requested (heap slice 6). */
+        const val PINNED_SEED_CACHE_LIMIT = 2048
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(
@@ -1110,7 +1116,16 @@ class TelegramManager(
                 "custom_emoji_1005" to StickerItem(fileId = 1005, emoji = "🎉", filePath = null, setName = "Custom Emoji 1005"),
             )
 
-        private val customEmojiCache = java.util.concurrent.ConcurrentHashMap<String, StickerItem>(DEFAULT_CUSTOM_EMOJIS)
+        // Heap slice 6: was an unbounded static ConcurrentHashMap;
+        // every registered custom emoji stayed resident for the
+        // process life. Defaults are re-seeded here and also fall
+        // back via DEFAULT_CUSTOM_EMOJIS on read, so eviction of a
+        // default is harmless; a registered sticker evicted under
+        // pressure simply re-registers on its next use.
+        private val customEmojiCache =
+            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT).apply {
+                DEFAULT_CUSTOM_EMOJIS.forEach { (key, item) -> this[key] = item }
+            }
 
         @Volatile
         private var instance: TelegramManager? = null
@@ -6529,8 +6544,12 @@ class TelegramManager(
         _folderUnreadCounts.update { current -> current + (folderId to count) }
     }
 
-    /** Chats whose pinned-message seed was already requested this session (once per open). */
-    private val pinnedSeedRequested = mutableSetOf<Long>()
+    /**
+     * Chats whose pinned-message seed was already requested this
+     * session (once per open). Heap slice 6: LRU-bounded — an
+     * evicted chat just re-seeds once on its next open.
+     */
+    private val pinnedSeedRequested = BoundedCache<Long, Boolean>(PINNED_SEED_CACHE_LIMIT)
 
     fun loadMessages(
         chatId: Long,
@@ -6580,7 +6599,7 @@ class TelegramManager(
      */
     private fun requestPinnedMessageSeed(chatId: Long) {
         val client = tdClient ?: return
-        val firstTime = synchronized(pinnedSeedRequested) { pinnedSeedRequested.add(chatId) }
+        val firstTime = pinnedSeedRequested.add(chatId, true)
         if (!firstTime) return
         val req =
             TdApi.SearchChatMessages().apply {
