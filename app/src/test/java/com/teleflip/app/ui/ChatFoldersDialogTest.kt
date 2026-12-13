@@ -20,6 +20,7 @@ import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,6 +31,7 @@ import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowDialog
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(AndroidJUnit4::class)
@@ -154,11 +156,23 @@ class ChatFoldersDialogTest {
         val reorderReq = sentQueries.filterIsInstance<TdApi.ReorderChatFolders>().firstOrNull()
         assertEquals(listOf(2, 1), reorderReq?.chatFolderIds?.toList())
 
-        // Delete the first folder now (id = 2)
+        // Pressing Delete opens DestructiveActionDialog with focus on Cancel and makes no TDLib call yet
         val firstCard = container.getChildAt(0) as LinearLayout
         val firstActions = firstCard.getChildAt(1) as LinearLayout
         val deleteBtn = firstActions.getChildAt(2) as Button
         deleteBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        assertTrue(confirmDialog.isShowing)
+        assertTrue(
+            "Cancel button must have initial focus on DestructiveActionDialog",
+            confirmDialog.findViewById<Button>(R.id.btn_destructive_cancel).hasFocus(),
+        )
+        assertTrue("No DeleteChatFolder should be sent before confirmation", sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().isEmpty())
+
+        // Confirming deletion in standalone mode sends DeleteChatFolder with empty leaveChatIds
+        confirmDialog.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
         Thread.sleep(250)
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -168,6 +182,93 @@ class ChatFoldersDialogTest {
         assertEquals(1, telegramManager.chatFolders.value.size)
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun listModeDeleteCancelMakesNoTdlibCallAndConfirmDismissesForUndo() {
+        val requestedDeletes = mutableListOf<Pair<Int, String>>()
+        val dialog =
+            ChatFoldersDialog(
+                context = activity,
+                telegramManager = telegramManager,
+                onRequestDeleteFolder = { id, title -> requestedDeletes.add(id to title) },
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val container = dialog.findViewById<LinearLayout>(R.id.layout_folders_container)
+        val firstCard = container.getChildAt(0) as LinearLayout
+        val firstActions = firstCard.getChildAt(1) as LinearLayout
+        val deleteBtn = firstActions.getChildAt(2) as Button
+
+        // Open confirmation and cancel
+        deleteBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val firstConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        assertTrue(firstConfirm.findViewById<Button>(R.id.btn_destructive_cancel).hasFocus())
+        firstConfirm.findViewById<Button>(R.id.btn_destructive_cancel).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("Cancelling must not schedule deletion", requestedDeletes.isEmpty())
+        assertTrue("Cancelling must not send DeleteChatFolder", sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().isEmpty())
+        assertTrue("Folder dialog must stay open after cancel", dialog.isShowing)
+
+        // Open confirmation again and confirm
+        deleteBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val secondConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        secondConfirm.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("Confirming with undo callback must dismiss ChatFoldersDialog", dialog.isShowing)
+        assertEquals(listOf(1 to "Work"), requestedDeletes)
+        assertTrue("TDLib delete must wait for undo expiry", sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().isEmpty())
+    }
+
+    @Test
+    fun editorModeDeleteRequiresConfirmationAndSchedulesUndoOnConfirm() {
+        val requestedDeletes = mutableListOf<Pair<Int, String>>()
+        val dialog =
+            ChatFoldersDialog(
+                context = activity,
+                telegramManager = telegramManager,
+                onRequestDeleteFolder = { id, title -> requestedDeletes.add(id to title) },
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Open first folder in editor mode
+        val container = dialog.findViewById<LinearLayout>(R.id.layout_folders_container)
+        val firstCard = container.getChildAt(0) as LinearLayout
+        val editBtn = firstCard.getChildAt(0) as Button
+        editBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val editorDeleteBtn = dialog.findViewById<Button>(R.id.btn_folder_delete)
+        assertEquals(View.VISIBLE, editorDeleteBtn.visibility)
+
+        // Click Delete in editor -> Cancel
+        editorDeleteBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val firstConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        assertTrue(firstConfirm.findViewById<Button>(R.id.btn_destructive_cancel).hasFocus())
+        firstConfirm.findViewById<Button>(R.id.btn_destructive_cancel).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(requestedDeletes.isEmpty())
+        assertTrue(sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().isEmpty())
+        assertTrue(dialog.isShowing)
+
+        // Click Delete in editor -> Confirm
+        editorDeleteBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val secondConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        secondConfirm.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(listOf(1 to "Work"), requestedDeletes)
+        assertTrue(sentQueries.filterIsInstance<TdApi.DeleteChatFolder>().isEmpty())
     }
 
     @Test

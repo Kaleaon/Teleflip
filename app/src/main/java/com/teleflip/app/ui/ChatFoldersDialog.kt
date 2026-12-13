@@ -36,6 +36,8 @@ class ChatFoldersDialog(
     private val startInCreateMode: Boolean = false,
     private val initialIncludedChatId: Long? = null,
     private val onFoldersChanged: (() -> Unit)? = null,
+    private val onRequestDeleteFolder: ((Int, String) -> Unit)? = null,
+    private val isFolderHidden: (Int) -> Boolean = { false },
 ) : BaseDialog(context) {
     private enum class Mode {
         LIST,
@@ -227,7 +229,7 @@ class ChatFoldersDialog(
     private fun renderFolderList() {
         val container = foldersContainer ?: return
         container.removeAllViews()
-        val folders = telegramManager.chatFolders.value
+        val folders = telegramManager.chatFolders.value.filterNot { isFolderHidden(it.id) }
         tvEmpty?.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
 
         folders.forEachIndexed { index, folder ->
@@ -355,20 +357,43 @@ class ChatFoldersDialog(
     }
 
     private fun deleteFolderFromList(folder: ChatFolderModel) {
-        telegramManager.deleteChatFolder(folder.id) { ok, err ->
-            if (!ok) {
-                showDialogError(err ?: "Could not delete folder")
-            } else {
-                clearDialogError()
-                renderFolderList()
-                onFoldersChanged?.invoke()
-                StatusMessageDispatcher.showStatus(
-                    context,
-                    "Deleted folder '${folder.title}' (chats kept)",
-                    isError = false,
-                )
-            }
-        }
+        confirmDeleteFolder(folder.id, folder.title)
+    }
+
+    private fun confirmDeleteFolder(
+        folderId: Int,
+        folderTitle: String,
+    ) {
+        val cleanTitle = folderTitle.trim().ifBlank { "folder" }
+        val spec = ChatDeletionPolicy.buildDeleteFolderSpec(cleanTitle)
+        DestructiveActionDialog(
+            context = context,
+            spec = spec,
+            onConfirm = {
+                val undoRequest = onRequestDeleteFolder
+                if (undoRequest != null) {
+                    dismiss()
+                    undoRequest(folderId, cleanTitle)
+                } else {
+                    isSaving = true
+                    telegramManager.deleteChatFolder(folderId) { ok, err ->
+                        isSaving = false
+                        if (!ok) {
+                            showDialogError(err ?: "Could not delete folder")
+                        } else {
+                            clearDialogError()
+                            onFoldersChanged?.invoke()
+                            StatusMessageDispatcher.showStatus(
+                                context,
+                                "Deleted folder '$cleanTitle' (chats kept)",
+                                isError = false,
+                            )
+                            if (mode == Mode.EDITOR) showListMode() else renderFolderList()
+                        }
+                    }
+                }
+            },
+        ).show()
     }
 
     private fun openEditor(folder: ChatFolderModel?) {
@@ -560,17 +585,7 @@ class ChatFoldersDialog(
         commitTitleInput()
         val folderId = editingFolderId
         val title = etTitle?.text?.toString()?.trim().orEmpty().ifBlank { "folder" }
-        isSaving = true
-        telegramManager.deleteChatFolder(folderId) { ok, err ->
-            isSaving = false
-            if (!ok) {
-                showDialogError(err ?: "Could not delete folder")
-            } else {
-                onFoldersChanged?.invoke()
-                StatusMessageDispatcher.showStatus(context, "Deleted folder '$title' (chats kept)", isError = false)
-                showListMode()
-            }
-        }
+        confirmDeleteFolder(folderId, title)
     }
 
     private fun handleBackNavigation() {

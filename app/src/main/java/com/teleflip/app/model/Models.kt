@@ -69,6 +69,14 @@ data class ChatFolderRules(
     }
 }
 
+data class FolderUnreadCount(
+    val totalCount: Int = 0,
+    val unreadCount: Int = 0,
+    val unreadUnmutedCount: Int = 0,
+    val markedAsUnreadCount: Int = 0,
+    val markedAsUnreadUnmutedCount: Int = 0,
+)
+
 data class ChatFolderModel(
     val id: Int,
     val title: String,

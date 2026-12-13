@@ -339,6 +339,8 @@ class MainActivity : AppCompatActivity() {
 
                     override fun refreshVisibleChats() = this@MainActivity.refreshVisibleChats()
 
+                    override fun refreshVisibleFolders() = this@MainActivity.refreshVisibleFolders()
+
                     override fun refreshVisibleConversationMessages(chatId: Long) = this@MainActivity.refreshVisibleConversationMessages(chatId)
                 },
             views =
@@ -388,6 +390,7 @@ class MainActivity : AppCompatActivity() {
             this,
             { telegramManager },
             { chatId -> pendingUndoController.isChatHidden(chatId) },
+            { folderId -> pendingUndoController.isFolderHidden(folderId) },
         )
     }
 
@@ -606,7 +609,7 @@ class MainActivity : AppCompatActivity() {
                     override fun renderChatFolderTabs(rootView: View) {
                         this@MainActivity.renderChatFolderTabs(
                             rootView,
-                            telegramManager.chatFolders.value,
+                            visibleFolders(telegramManager.chatFolders.value),
                         )
                     }
 
@@ -2755,12 +2758,13 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             telegramManager.chatFolders.collectLatest { folders ->
                 if (currentScreen == Screen.CHAT_LIST) {
+                    val visible = visibleFolders(folders)
                     val view = mainContainer.getChildAt(0)
                     if (view != null) {
-                        renderChatFolderTabs(view, folders)
+                        renderChatFolderTabs(view, visible)
                     }
                     if (isFoldersTabSelected && activeFolderId != null) {
-                        val activeFolder = folders.find { it.id == activeFolderId }
+                        val activeFolder = visible.find { it.id == activeFolderId }
                         if (activeFolder != null) {
                             activeFolderFilter = activeFolder.title
                             applyChatFilterAndDebounce(null, foldersMode = true)
@@ -2771,6 +2775,17 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else if (isFoldersTabSelected) {
                         applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            telegramManager.folderUnreadCounts.collectLatest { unreadCounts ->
+                if (currentScreen == Screen.CHAT_LIST) {
+                    val view = mainContainer.getChildAt(0)
+                    if (view != null) {
+                        chatFolderTabs.updateFolderUnreadBadges(view, unreadCounts)
                     }
                 }
             }
@@ -3090,11 +3105,50 @@ class MainActivity : AppCompatActivity() {
         chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
     }
 
+    private fun visibleFolders(folders: List<com.teleflip.app.model.ChatFolderModel>): List<com.teleflip.app.model.ChatFolderModel> {
+        return folders.filterNot { pendingUndoController.isFolderHidden(it.id) }
+    }
+
     private fun renderChatFolderTabs(
         rootView: View,
         folders: List<com.teleflip.app.model.ChatFolderModel>,
     ) {
-        chatFolderTabs.renderChatFolderTabs(rootView, folders)
+        chatFolderTabs.renderChatFolderTabs(rootView, folders, telegramManager.folderUnreadCounts.value)
+    }
+
+    private fun refreshVisibleFolders() {
+        if (currentScreen != Screen.CHAT_LIST) return
+        val visible = visibleFolders(telegramManager.chatFolders.value)
+        val view = mainContainer.getChildAt(0)
+        if (view != null) {
+            renderChatFolderTabs(view, visible)
+        }
+        if (isFoldersTabSelected && activeFolderId != null) {
+            val activeFolder = visible.find { it.id == activeFolderId }
+            if (activeFolder != null) {
+                activeFolderFilter = activeFolder.title
+                applyChatFilterAndDebounce(null, foldersMode = true)
+            } else {
+                activeFolderId = null
+                activeFolderFilter = null
+                applyChatFilterAndDebounce(null)
+            }
+        } else if (isFoldersTabSelected) {
+            applyChatFilterAndDebounce(null, foldersMode = true)
+        }
+    }
+
+    private fun scheduleFolderDeletionWithUndo(
+        folderId: Int,
+        folderTitle: String,
+    ) {
+        pendingUndoController.schedule(
+            PendingUndoAction.DeleteFolder(
+                folderId = folderId,
+                folderTitle = folderTitle,
+            ),
+        )
+        refreshVisibleFolders()
     }
 
     private fun setupTabs(rootView: View) {
@@ -3117,6 +3171,11 @@ class MainActivity : AppCompatActivity() {
             startInCreateMode = startInCreateMode,
             initialIncludedChatId = initialIncludedChatId,
             onFoldersChanged = onChanged,
+            onRequestDeleteFolder = { folderId, folderTitle ->
+                scheduleFolderDeletionWithUndo(folderId, folderTitle)
+                onChanged?.invoke()
+            },
+            isFolderHidden = { folderId -> pendingUndoController.isFolderHidden(folderId) },
         ).show()
     }
 
@@ -6574,7 +6633,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
-        val folders = telegramManager.chatFolders.value
+        val folders = visibleFolders(telegramManager.chatFolders.value)
         val currentIndex =
             TabCycle.indexFor(
                 currentChatTypeFilter,

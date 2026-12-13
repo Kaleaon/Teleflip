@@ -33,6 +33,7 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ContactsImportPolicy
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
@@ -657,6 +658,9 @@ class TelegramManager(
     private val _folderChatIds = MutableStateFlow<Map<Int, List<Long>>>(emptyMap())
     val folderChatIds: StateFlow<Map<Int, List<Long>>> = _folderChatIds.asStateFlow()
 
+    private val _folderUnreadCounts = MutableStateFlow<Map<Int, FolderUnreadCount>>(emptyMap())
+    val folderUnreadCounts: StateFlow<Map<Int, FolderUnreadCount>> = _folderUnreadCounts.asStateFlow()
+
     @androidx.annotation.VisibleForTesting
     internal var mainChatListPosition: Int = 0
 
@@ -719,6 +723,11 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun setFolderChatIdsForTesting(folderChats: Map<Int, List<Long>>) {
         _folderChatIds.value = folderChats
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setFolderUnreadCountsForTesting(counts: Map<Int, FolderUnreadCount>) {
+        _folderUnreadCounts.value = counts
     }
 
     // =========================================================================
@@ -1552,6 +1561,7 @@ class TelegramManager(
         _currentUser.value = null
         _chatFolders.value = emptyList()
         _folderChatIds.value = emptyMap()
+        _folderUnreadCounts.value = emptyMap()
         mainChatListPosition = 0
         folderLoadsInFlight.clear()
         _contacts.value = emptyList()
@@ -3751,6 +3761,7 @@ class TelegramManager(
                 sendQuery(TdApi.DeleteChatFolder(folderId, longArrayOf()))
                 _chatFolders.update { current -> current.filterNot { it.id == folderId } }
                 _folderChatIds.update { current -> current - folderId }
+                _folderUnreadCounts.update { current -> current - folderId }
                 synchronized(chatMap) {
                     chatMap.entries.forEach { (id, chat) ->
                         if (chat.folderPositions.containsKey(folderId)) {
@@ -6452,6 +6463,7 @@ class TelegramManager(
         val activeIds = updatedFolders.map { it.id }.toSet()
         _chatFolders.value = updatedFolders
         _folderChatIds.update { current -> current.filterKeys { it in activeIds } }
+        _folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
         updatedFolders.forEach { folder ->
             if (folder.id > 0) {
                 client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
@@ -6481,6 +6493,21 @@ class TelegramManager(
         val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
         currentFolders[idx] = parsed
         _chatFolders.value = currentFolders
+    }
+
+    private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
+        val folderList = update.chatList as? TdApi.ChatListFolder ?: return
+        val folderId = folderList.chatFolderId
+        if (folderId <= 0) return
+        val count =
+            FolderUnreadCount(
+                totalCount = update.totalCount.coerceAtLeast(0),
+                unreadCount = update.unreadCount.coerceAtLeast(0),
+                unreadUnmutedCount = update.unreadUnmutedCount.coerceAtLeast(0),
+                markedAsUnreadCount = update.markedAsUnreadCount.coerceAtLeast(0),
+                markedAsUnreadUnmutedCount = update.markedAsUnreadUnmutedCount.coerceAtLeast(0),
+            )
+        _folderUnreadCounts.update { current -> current + (folderId to count) }
     }
 
     /** Chats whose pinned-message seed was already requested this session (once per open). */
@@ -9829,6 +9856,9 @@ class TelegramManager(
             TdApi.ChatFolder.CONSTRUCTOR -> {
                 val folder = obj as TdApi.ChatFolder
                 handleChatFolderReceived(folder)
+            }
+            TdApi.UpdateUnreadChatCount.CONSTRUCTOR -> {
+                handleUpdateUnreadChatCount(obj as TdApi.UpdateUnreadChatCount)
             }
             TdApi.Messages.CONSTRUCTOR -> {
                 val msgs = (obj as TdApi.Messages).messages
