@@ -1,0 +1,128 @@
+package com.teleflip.app.telegram
+
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Voice-note and video-note sending plus speech recognition of
+ * voice notes, extracted verbatim from TelegramManager (CODE-01
+ * slice 94). TelegramManager keeps delegating stubs; the scope,
+ * log tag, suspending query runner, send-options builder,
+ * chat-action sender, message dispatcher, and operation-error
+ * reporting arrive as seams so behaviour is unchanged.
+ */
+class MediaNoteFlow(
+    private val scope: CoroutineScope,
+    private val tag: String,
+    private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    private val createSendOptions: (
+        Boolean,
+        TdApi.MessageSchedulingState?,
+    ) -> TdApi.MessageSendOptions,
+    private val sendChatAction: (Long, TdApi.ChatAction) -> Unit,
+    private val dispatchMessage: (TdApi.SendMessage) -> Unit,
+    private val reportOperationError: (String) -> Unit,
+) {
+    fun sendVoiceNote(
+        chatId: Long,
+        filePath: String,
+        durationSeconds: Int,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        // Live TDLib Send Voice Note
+        try {
+            val inputVoice =
+                TdApi.InputVoiceNote().apply {
+                    this.voiceNote = TdApi.InputFileLocal(filePath)
+                    this.duration = durationSeconds
+                    this.waveform = byteArrayOf()
+                }
+            val voiceContent =
+                TdApi.InputMessageVoiceNote().apply {
+                    this.voiceNote = inputVoice
+                }
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = voiceContent
+                    this.options = createSendOptions(disableNotification, schedulingState)
+                }
+            sendChatAction(chatId, TdApi.ChatActionUploadingVoiceNote(0))
+            dispatchMessage(sendReq)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send voice note via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not send message")
+        }
+    }
+
+    fun sendVideoNote(
+        chatId: Long,
+        filePath: String,
+        durationSeconds: Int,
+        length: Int,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        // Live TDLib Send Video Note (parity queue A3, step 1; shapes
+        // verified by javap against tdlib-android core 0.1.3).
+        try {
+            val inputVideo =
+                TdApi.InputVideoNote().apply {
+                    this.videoNote = TdApi.InputFileLocal(filePath)
+                    this.thumbnail = null
+                    this.duration = durationSeconds
+                    this.length = length
+                }
+            val videoContent =
+                TdApi.InputMessageVideoNote().apply {
+                    this.videoNote = inputVideo
+                }
+            val sendReq =
+                TdApi.SendMessage().apply {
+                    this.chatId = chatId
+                    this.inputMessageContent = videoContent
+                    this.options = createSendOptions(disableNotification, schedulingState)
+                }
+            sendChatAction(chatId, TdApi.ChatActionUploadingVideoNote(0))
+            dispatchMessage(sendReq)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send video note via TDLib: ${e.message}")
+            reportOperationError(e.message ?: "Could not send message")
+        }
+    }
+
+    fun recognizeSpeech(
+        chatId: Long,
+        messageId: Long,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        scope.launch {
+            try {
+                val res = sendQuery(TdApi.RecognizeSpeech(chatId, messageId))
+                if (res is TdApi.Ok) {
+                    withContext(Dispatchers.Main) {
+                        onResult?.invoke(true, null)
+                    }
+                } else if (res is TdApi.Error) {
+                    val errMsg = res.message.ifBlank { "Speech recognition failed" }
+                    withContext(Dispatchers.Main) {
+                        onResult?.invoke(false, errMsg)
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        onResult?.invoke(false, "Speech recognition failed")
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult?.invoke(false, e.message ?: "Speech recognition error")
+                }
+            }
+        }
+    }
+}

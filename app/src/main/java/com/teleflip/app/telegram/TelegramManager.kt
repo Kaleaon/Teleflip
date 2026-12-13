@@ -3188,32 +3188,13 @@ class TelegramManager(
         durationSeconds: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        // Live TDLib Send Voice Note
-        try {
-            val inputVoice =
-                TdApi.InputVoiceNote().apply {
-                    this.voiceNote = TdApi.InputFileLocal(filePath)
-                    this.duration = durationSeconds
-                    this.waveform = byteArrayOf()
-                }
-            val voiceContent =
-                TdApi.InputMessageVoiceNote().apply {
-                    this.voiceNote = inputVoice
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = voiceContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            sendChatAction(chatId, TdApi.ChatActionUploadingVoiceNote(0))
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send voice note via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaNoteFlow.sendVoiceNote(
+        chatId,
+        filePath,
+        durationSeconds,
+        disableNotification,
+        schedulingState,
+    )
 
     fun sendVideoNote(
         chatId: Long,
@@ -3222,64 +3203,20 @@ class TelegramManager(
         length: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        // Live TDLib Send Video Note (parity queue A3, step 1; shapes
-        // verified by javap against tdlib-android core 0.1.3).
-        try {
-            val inputVideo =
-                TdApi.InputVideoNote().apply {
-                    this.videoNote = TdApi.InputFileLocal(filePath)
-                    this.thumbnail = null
-                    this.duration = durationSeconds
-                    this.length = length
-                }
-            val videoContent =
-                TdApi.InputMessageVideoNote().apply {
-                    this.videoNote = inputVideo
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = videoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            sendChatAction(chatId, TdApi.ChatActionUploadingVideoNote(0))
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send video note via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = mediaNoteFlow.sendVideoNote(
+        chatId,
+        filePath,
+        durationSeconds,
+        length,
+        disableNotification,
+        schedulingState,
+    )
 
     fun recognizeSpeech(
         chatId: Long,
         messageId: Long,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                val res = sendQuery(TdApi.RecognizeSpeech(chatId, messageId))
-                if (res is TdApi.Ok) {
-                    withContext(Dispatchers.Main) {
-                        onResult?.invoke(true, null)
-                    }
-                } else if (res is TdApi.Error) {
-                    val errMsg = res.message.ifBlank { "Speech recognition failed" }
-                    withContext(Dispatchers.Main) {
-                        onResult?.invoke(false, errMsg)
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        onResult?.invoke(false, "Speech recognition failed")
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult?.invoke(false, e.message ?: "Speech recognition error")
-                }
-            }
-        }
-    }
+    ) = mediaNoteFlow.recognizeSpeech(chatId, messageId, onResult)
 
     fun sendLocation(
         chatId: Long,
@@ -8268,6 +8205,20 @@ class TelegramManager(
             parseFormattedText = { caption -> parseFormattedText(caption) },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val mediaNoteFlow by lazy {
+        MediaNoteFlow(
+            scope = scope,
+            tag = tag,
+            sendQuery = { query -> sendQuery(query) },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
+            dispatchMessage = { request -> dispatchMessage(request) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
