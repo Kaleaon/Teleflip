@@ -56,6 +56,8 @@ class AuthFlow(
                         is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitEmailAddress -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitEmailCode -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         else -> authState.value = AuthState.Error(timeoutMsg)
@@ -81,6 +83,8 @@ class AuthFlow(
             is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitEmailAddress -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitEmailCode -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = msg)
             is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = msg)
             else -> authState.value = AuthState.WaitPhoneNumber(errorMessage = msg)
@@ -152,7 +156,11 @@ class AuthFlow(
 
     fun showPhoneNumberLogin() {
         val currentState = authState.value
-        if (isAuthQueryInProgress && currentState is AuthState.WaitCode) {
+        val blockWhileInFlight =
+            currentState is AuthState.WaitCode ||
+                currentState is AuthState.WaitEmailAddress ||
+                currentState is AuthState.WaitEmailCode
+        if (isAuthQueryInProgress && blockWhileInFlight) {
             com.teleflip.app.report.AdbReporter.reportInfo(tag, "showPhoneNumberLogin ignored: authorization query already in flight")
             return
         }
@@ -190,6 +198,64 @@ class AuthFlow(
         isAuthQueryInProgress = true
         startAuthTimeoutSafeguard()
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting authentication code resend")
+        tdClient()?.send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()), resultHandler)
+    }
+
+    fun setAuthenticationEmailAddress(email: String) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "setAuthenticationEmailAddress ignored: authorization query already in flight")
+            return
+        }
+        val trimmed = email.trim()
+        if (!isValidEmailAddress(trimmed)) {
+            authState.value = AuthState.WaitEmailAddress(errorMessage = INVALID_EMAIL_MESSAGE)
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting authentication email address")
+        tdClient()?.send(TdApi.SetAuthenticationEmailAddress(trimmed), resultHandler)
+    }
+
+    fun checkAuthenticationEmailCode(code: String) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "checkAuthenticationEmailCode ignored: authorization query already in flight")
+            return
+        }
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) {
+            val curr = authState.value
+            if (curr is AuthState.WaitEmailCode) {
+                authState.value = curr.copy(errorMessage = "Please enter email verification code.")
+            }
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting email authentication code")
+        tdClient()?.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(trimmed)), resultHandler)
+    }
+
+    fun resendEmailAuthenticationCode() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "resendEmailAuthenticationCode ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting email authentication code resend")
         tdClient()?.send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()), resultHandler)
     }
 
@@ -272,5 +338,19 @@ class AuthFlow(
         startAuthTimeoutSafeguard()
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting user registration")
         tdClient()?.send(TdApi.RegisterUser(valid.firstName, valid.lastName, disableNotification), resultHandler)
+    }
+
+    companion object {
+        const val INVALID_EMAIL_MESSAGE = "Please enter a valid email address."
+
+        fun isValidEmailAddress(email: String): Boolean {
+            val trimmed = email.trim()
+            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+            val atIndex = trimmed.indexOf('@')
+            if (atIndex <= 0 || atIndex != trimmed.lastIndexOf('@')) return false
+            val domain = trimmed.substring(atIndex + 1)
+            if (domain.isEmpty() || !domain.contains('.')) return false
+            return domain.split('.').all { it.isNotEmpty() }
+        }
     }
 }
