@@ -126,6 +126,17 @@ class MediaViewerButtonFocus(
     var buttonMode: Boolean = false
         private set
 
+    /**
+     * Buttons are not focusable in touch mode, so a plain
+     * requestFocus() is refused while the window is in touch
+     * mode (Robolectric, and any touch-first device); the
+     * from-touch request lands the highlight regardless, the
+     * same fallback CallsScreen uses (CI #1126).
+     */
+    private fun focus(button: Button) {
+        button.requestFocus() || button.requestFocusFromTouch()
+    }
+
     private fun visibleRows(): List<List<Button>> =
         rows
             .map { row -> row.filter { it.visibility == View.VISIBLE } }
@@ -152,7 +163,7 @@ class MediaViewerButtonFocus(
     fun enter() {
         buttonMode = true
         val target = focusedButton() ?: visibleRows().firstOrNull()?.firstOrNull()
-        target?.requestFocus()
+        target?.let { focus(it) }
         onFocusChanged()
         target?.let { announce(labelFor(it)) }
     }
@@ -200,7 +211,7 @@ class MediaViewerButtonFocus(
     fun ensureValid() {
         if (!buttonMode) return
         if (focusedButton() == null) {
-            visibleRows().firstOrNull()?.firstOrNull()?.requestFocus()
+            visibleRows().firstOrNull()?.firstOrNull()?.let { focus(it) }
         }
         onFocusChanged()
     }
@@ -223,7 +234,7 @@ class MediaViewerButtonFocus(
         val current = focusedButton()
         if (current == null) {
             val first = visible.first().first()
-            first.requestFocus()
+            focus(first)
             onFocusChanged()
             announce(labelFor(first))
             return true
@@ -245,7 +256,7 @@ class MediaViewerButtonFocus(
                 }
                 else -> return false
             }
-        target.requestFocus()
+        focus(target)
         onFocusChanged()
         announce(labelFor(target))
         return true

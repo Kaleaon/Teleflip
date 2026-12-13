@@ -4390,25 +4390,14 @@ class TelegramManager(
         accuracy: Float,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        // Live TDLib Send Location
-        try {
-            val locContent =
-                TdApi.InputMessageLocation().apply {
-                    this.location = TdApi.Location(latitude, longitude, accuracy.toDouble())
-                }
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = locContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send location via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = locationSendFlow.sendLocation(
+        chatId,
+        latitude,
+        longitude,
+        accuracy,
+        disableNotification,
+        schedulingState,
+    )
 
     /**
      * C9: send a named venue at the given position. The name and
@@ -4423,34 +4412,7 @@ class TelegramManager(
         accuracy: Float,
         title: String,
         address: String,
-    ) {
-        val error = VenuePolicy.sendError(title, latitude, longitude)
-        if (error != null) {
-            reportOperationError(error)
-            return
-        }
-        try {
-            val venue =
-                TdApi.Venue(
-                    TdApi.Location(latitude, longitude, accuracy.toDouble()),
-                    VenuePolicy.cleanTitle(title),
-                    VenuePolicy.cleanAddress(address),
-                    "",
-                    "",
-                    "",
-                )
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = TdApi.InputMessageVenue(venue)
-                    this.options = createSendOptions(false, null)
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send venue via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not send venue")
-        }
-    }
+    ) = locationSendFlow.sendVenue(chatId, latitude, longitude, accuracy, title, address)
 
     /**
      * B3 step 2: start sharing live location for [livePeriodSeconds].
@@ -4465,29 +4427,13 @@ class TelegramManager(
         longitude: Double,
         accuracy: Float,
         livePeriodSeconds: Int,
-    ) {
-        try {
-            val content =
-                TdApi.InputMessageLiveLocation(
-                    TdApi.LiveLocation(
-                        TdApi.Location(latitude, longitude, accuracy.toDouble()),
-                        livePeriodSeconds,
-                        0,
-                        0,
-                    ),
-                )
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = content
-                    this.options = createSendOptions(false, null)
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send live location via TDLib: ${e.message}")
-            reportOperationError(e.message ?: "Could not share live location")
-        }
-    }
+    ) = locationSendFlow.sendLiveLocation(
+        chatId,
+        latitude,
+        longitude,
+        accuracy,
+        livePeriodSeconds,
+    )
 
     /**
      * Move a running live share to a fresh position. The edit carries
@@ -4502,48 +4448,20 @@ class TelegramManager(
         longitude: Double,
         accuracy: Float,
         remainingSeconds: Int,
-    ) {
-        if (remainingSeconds <= 0) return
-        editLiveLocation(
-            chatId,
-            messageId,
-            TdApi.LiveLocation(
-                TdApi.Location(latitude, longitude, accuracy.toDouble()),
-                remainingSeconds,
-                0,
-                0,
-            ),
-        )
-    }
+    ) = locationSendFlow.updateLiveLocation(
+        chatId,
+        messageId,
+        latitude,
+        longitude,
+        accuracy,
+        remainingSeconds,
+    )
 
     /** End a running live share now (null location stops it in TDLib). */
     fun stopLiveLocation(
         chatId: Long,
         messageId: Long,
-    ) {
-        editLiveLocation(chatId, messageId, null)
-    }
-
-    private fun editLiveLocation(
-        chatId: Long,
-        messageId: Long,
-        location: TdApi.LiveLocation?,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("Cannot update live location: TDLib is not initialized")
-            return
-        }
-        try {
-            client.send(TdApi.EditMessageLiveLocation(chatId, messageId, null, location)) { result ->
-                if (result is TdApi.Error) {
-                    Log.e(tag, "Live location edit failed: ${result.message}")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to edit live location via TDLib: ${e.message}")
-        }
-    }
+    ) = locationSendFlow.stopLiveLocation(chatId, messageId)
 
     fun updateMessageStatus(
         chatId: Long,
@@ -9439,6 +9357,17 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             hasClient = { tdClient != null },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
+        )
+    }
+
+    private val locationSendFlow by lazy {
+        LocationSendFlow(
+            tdClient = { tdClient },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            dispatchMessage = { request -> dispatchMessage(request) },
+            reportOperationError = { message -> reportOperationError(message) },
         )
     }
 
