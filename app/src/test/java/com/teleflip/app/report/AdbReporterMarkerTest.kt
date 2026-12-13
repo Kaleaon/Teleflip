@@ -92,8 +92,11 @@ class AdbReporterMarkerTest {
 
     @Test
     fun testMarkerSuppressedByCoveringExitReport() {
-        assertTrue(CleanShutdownMarker.write(filesDir))
         val markerTime = 1_700_000_000_000L
+        // Write at markerTime, not just backdate the mtime: the
+        // marker records startedAtMs in its body and inspect()
+        // keys the suppression window off that recorded start.
+        assertTrue(CleanShutdownMarker.write(filesDir, markerTime))
         assertTrue(CleanShutdownMarker.file(filesDir).setLastModified(markerTime))
 
         val filed = CleanShutdownMarker.check(filesDir, listOf(markerTime + 30_000L))
@@ -104,8 +107,11 @@ class AdbReporterMarkerTest {
 
     @Test
     fun testMarkerAtSuppressionBoundaryIsSuppressed() {
-        assertTrue(CleanShutdownMarker.write(filesDir))
         val markerTime = 1_700_000_000_000L
+        // Write at markerTime, not just backdate the mtime: the
+        // marker records startedAtMs in its body and inspect()
+        // keys the suppression window off that recorded start.
+        assertTrue(CleanShutdownMarker.write(filesDir, markerTime))
         assertTrue(CleanShutdownMarker.file(filesDir).setLastModified(markerTime))
 
         val filed = CleanShutdownMarker.check(filesDir, listOf(markerTime + CleanShutdownMarker.SUPPRESSION_WINDOW_MS))
@@ -115,8 +121,11 @@ class AdbReporterMarkerTest {
 
     @Test
     fun testMarkerOutsideSuppressionWindowFilesReport() {
-        assertTrue(CleanShutdownMarker.write(filesDir))
         val markerTime = 1_700_000_000_000L
+        // Write at markerTime, not just backdate the mtime: the
+        // marker records startedAtMs in its body and inspect()
+        // keys the suppression window off that recorded start.
+        assertTrue(CleanShutdownMarker.write(filesDir, markerTime))
         assertTrue(CleanShutdownMarker.file(filesDir).setLastModified(markerTime))
 
         val filed = CleanShutdownMarker.check(filesDir, listOf(markerTime + CleanShutdownMarker.SUPPRESSION_WINDOW_MS + 1L))
