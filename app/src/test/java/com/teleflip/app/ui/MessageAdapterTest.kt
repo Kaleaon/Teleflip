@@ -323,6 +323,66 @@ class MessageAdapterTest {
     }
 
     @Test
+    fun testInlineControlFocusCallbackAndTranscribeRecyclingCleanup() {
+        val focusedEvents = mutableListOf<Pair<Long, Int>>()
+        val customAdapter =
+            MessageAdapter(
+                onInlineControlFocused = { msg, viewId ->
+                    focusedEvents.add(msg.id to viewId)
+                },
+            )
+
+        val voiceMsgWithControls =
+            MessageModel(
+                id = 301L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "🎤 [Voice Note]",
+                time = "11:05 AM",
+                isOutbound = false,
+                mediaType = MediaType.VOICE,
+                durationSeconds = 4,
+                replyToMessageId = 101L,
+                replyToPreview = "Quoted text",
+                reactions = listOf(MessageReactionSummary("👍", totalCount = 1, isChosen = false)),
+            )
+
+        val parent = FrameLayout(context)
+        val viewHolder = customAdapter.onCreateViewHolder(parent, 0)
+        customAdapter.submitList(listOf(voiceMsgWithControls, msg1Text))
+        customAdapter.onBindViewHolder(viewHolder, 0)
+
+        val tvReplyQuote = viewHolder.itemView.findViewById<TextView>(R.id.tv_reply_quote)
+        val btnTranscribe = viewHolder.itemView.findViewById<TextView>(R.id.btn_transcribe)
+        val tvReactions = viewHolder.itemView.findViewById<TextView>(R.id.tv_reactions)
+
+        tvReplyQuote.onFocusChangeListener?.onFocusChange(tvReplyQuote, true)
+        btnTranscribe.onFocusChangeListener?.onFocusChange(btnTranscribe, true)
+        tvReactions.onFocusChangeListener?.onFocusChange(tvReactions, true)
+
+        assertEquals(
+            listOf(
+                301L to R.id.tv_reply_quote,
+                301L to R.id.btn_transcribe,
+                301L to R.id.tv_reactions,
+            ),
+            focusedEvents,
+        )
+
+        // Recycle the same ViewHolder for a plain non-voice message
+        customAdapter.onBindViewHolder(viewHolder, 1)
+
+        assertEquals(android.view.View.GONE, btnTranscribe.visibility)
+        assertEquals(false, btnTranscribe.isFocusable)
+        assertEquals(false, btnTranscribe.isFocusableInTouchMode)
+        assertEquals(false, btnTranscribe.isClickable)
+        assertEquals(false, btnTranscribe.hasOnClickListeners())
+        assertEquals(null, btnTranscribe.onFocusChangeListener)
+        assertEquals(null, tvReplyQuote.onFocusChangeListener)
+        assertEquals(null, tvReactions.onFocusChangeListener)
+    }
+
+    @Test
     fun testOnBindViewHolderReusesMemoizedFormattedTextAndInvalidatesOnEdit() {
         val freshAdapter = MessageAdapter()
         val formattedMsg =
