@@ -42,6 +42,7 @@ import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChangePhonePolicy
+import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
@@ -87,6 +88,11 @@ import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
 import com.teleflip.app.ui.ChatListChatHost
+import com.teleflip.app.ui.ChatListFolderActions
+import com.teleflip.app.ui.ChatListFolderFlow
+import com.teleflip.app.ui.ChatListFolderSiblings
+import com.teleflip.app.ui.ChatListFolderState
+import com.teleflip.app.ui.ChatListFolderViews
 import com.teleflip.app.ui.ChatListMenuHolders
 import com.teleflip.app.ui.ChatListNavHost
 import com.teleflip.app.ui.ChatListOptionsDialogs
@@ -1131,6 +1137,42 @@ class MainActivity : AppCompatActivity() {
                     phonePermRequestCode = REQ_PHONE_PERM,
                     notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                     extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                ),
+        )
+    }
+
+    // CODE-01 slice 64: chat-list folder cluster + shared toast,
+    // extracted into ui/ChatListFolderFlow (providers force nothing
+    // early; the stubs keep call sites unchanged).
+    private val chatListFolderFlow by lazy {
+        ChatListFolderFlow(
+            activity = this,
+            state =
+                ChatListFolderState(
+                    telegramManager = { telegramManager },
+                    currentScreen = { currentScreen },
+                    isFoldersTabSelected = { isFoldersTabSelected },
+                    activeFolderId = { activeFolderId },
+                    setActiveFolderId = { activeFolderId = it },
+                    setActiveFolderFilter = { activeFolderFilter = it },
+                    activeDialogCount = { activeDialogCount },
+                    savedFocusView = { savedFocusView },
+                    setSavedFocusView = { savedFocusView = it },
+                ),
+            views =
+                ChatListFolderViews(
+                    mainContainer = { mainContainer },
+                ),
+            actions =
+                ChatListFolderActions(
+                    renderChatFolderTabs = { rootView, folders -> renderChatFolderTabs(rootView, folders) },
+                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
+                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+                    },
+                ),
+            siblings =
+                ChatListFolderSiblings(
+                    pendingUndoController = { pendingUndoController },
                 ),
         )
     }
@@ -3462,50 +3504,26 @@ class MainActivity : AppCompatActivity() {
         chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
     }
 
-    private fun visibleFolders(folders: List<com.teleflip.app.model.ChatFolderModel>): List<com.teleflip.app.model.ChatFolderModel> {
-        return folders.filterNot { pendingUndoController.isFolderHidden(it.id) }
-    }
+    // CODE-01 slice 64: chat-list folder cluster + shared toast
+    // live in ui/ChatListFolderFlow; stubs keep call sites unchanged.
+    private fun visibleFolders(folders: List<ChatFolderModel>): List<ChatFolderModel> = chatListFolderFlow.visibleFolders(folders)
 
     private fun renderChatFolderTabs(
         rootView: View,
-        folders: List<com.teleflip.app.model.ChatFolderModel>,
+        folders: List<ChatFolderModel>,
     ) {
         chatFolderTabs.renderChatFolderTabs(rootView, folders, telegramManager.folderUnreadCounts.value)
     }
 
     private fun refreshVisibleFolders() {
-        if (currentScreen != Screen.CHAT_LIST) return
-        val visible = visibleFolders(telegramManager.chatFolders.value)
-        val view = mainContainer.getChildAt(0)
-        if (view != null) {
-            renderChatFolderTabs(view, visible)
-        }
-        if (isFoldersTabSelected && activeFolderId != null) {
-            val activeFolder = visible.find { it.id == activeFolderId }
-            if (activeFolder != null) {
-                activeFolderFilter = activeFolder.title
-                applyChatFilterAndDebounce(null, foldersMode = true)
-            } else {
-                activeFolderId = null
-                activeFolderFilter = null
-                applyChatFilterAndDebounce(null)
-            }
-        } else if (isFoldersTabSelected) {
-            applyChatFilterAndDebounce(null, foldersMode = true)
-        }
+        chatListFolderFlow.refreshVisibleFolders()
     }
 
     private fun scheduleFolderDeletionWithUndo(
         folderId: Int,
         folderTitle: String,
     ) {
-        pendingUndoController.schedule(
-            PendingUndoAction.DeleteFolder(
-                folderId = folderId,
-                folderTitle = folderTitle,
-            ),
-        )
-        refreshVisibleFolders()
+        chatListFolderFlow.scheduleFolderDeletionWithUndo(folderId, folderTitle)
     }
 
     private fun setupTabs(rootView: View) {
@@ -3518,31 +3536,14 @@ class MainActivity : AppCompatActivity() {
         openerView: View? = null,
         onChanged: (() -> Unit)? = null,
     ) {
-        if (openerView != null && activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = openerView
-        }
-        com.teleflip.app.ui.ChatFoldersDialog(
-            context = this,
-            telegramManager = telegramManager,
-            timeoutMs = telegramManager.keypadTimeoutMs,
-            startInCreateMode = startInCreateMode,
-            initialIncludedChatId = initialIncludedChatId,
-            onFoldersChanged = onChanged,
-            onRequestDeleteFolder = { folderId, folderTitle ->
-                scheduleFolderDeletionWithUndo(folderId, folderTitle)
-                onChanged?.invoke()
-            },
-            isFolderHidden = { folderId -> pendingUndoController.isFolderHidden(folderId) },
-        ).show()
+        chatListFolderFlow.showChatFoldersManagerDialog(startInCreateMode, initialIncludedChatId, openerView, onChanged)
     }
 
     private fun showToast(
         msg: String,
         isError: Boolean = false,
     ) {
-        com.teleflip.app.report.AdbReporter.reportPopup("UI_Popup", msg, isError)
-        android.widget.Toast.makeText(this, msg, if (isError) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
-        com.teleflip.app.ui.StatusMessageDispatcher.showStatus(this, msg, isError)
+        chatListFolderFlow.showToast(msg, isError)
     }
 
     // CODE-01 slice 47: dialog focus state lives in
