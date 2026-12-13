@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.view.KeyEvent
 import android.webkit.WebView
 import com.teleflip.app.R
 import com.teleflip.app.storage.BrowserStorage
@@ -16,16 +17,15 @@ import com.teleflip.app.ui.MenuOption
  * menu call [toggle]; [restoreJs] applies the persisted value once
  * per WebView.
  *
- * The `onJsDisabling` callback fires when JavaScript is about to
- * be turned off: reader mode and link-jump mode both need the JS
- * indexer, so they must be left first — otherwise the user would
- * be stranded in a mode whose keys silently do nothing.
+ * The `onModeReset` callback fires whenever light mode toggles:
+ * reader mode and link-jump/native-focus modes are reset back to
+ * scroll mode before the page reloads under the new JS setting.
  */
 class BrowserLightModeController(
     private val webView: WebView,
     private val context: Context,
     private val announce: (String) -> Unit,
-    private val onJsDisabling: () -> Unit = {},
+    private val onModeReset: () -> Unit = {},
 ) {
     init {
         // The persisted value applies once per WebView, at
@@ -41,20 +41,57 @@ class BrowserLightModeController(
     fun isLightMode(): Boolean = !BrowserStorage.isJavaScriptEnabled(context)
 
     /**
-     * Whether link-jump mode may be ENTERED from [mode]: it needs
-     * the JS indexer, so entering is refused while light mode is
-     * on — and the refusal is announced here. Leaving link-jump
-     * mode is always allowed, or the toggle would strand the user
-     * in it. (Spec §2 fallback: the guards live here, not in the
-     * Activity — the Activity tripped detekt LargeClass at 608/600
-     * with them inline.)
+     * Handles `*` link-mode toggle when light mode is active by toggling
+     * native WebView link focus and announcing the resulting mode.
+     * Returns true when handled in light mode, false otherwise.
      */
-    fun linkModeAllowed(mode: BrowserMode): Boolean {
-        if (mode == BrowserMode.SCROLL && isLightMode()) {
-            announce(context.getString(R.string.browser_needs_javascript))
-            return false
-        }
+    fun handleLightModeLinkToggle(controller: DpadWebViewController): Boolean {
+        if (!isLightMode()) return false
+        val after = controller.toggleNativeFocusMode()
+        announce(
+            context.getString(
+                if (after == BrowserMode.NATIVE_FOCUS) R.string.browser_link_mode else R.string.browser_scroll_mode,
+            ),
+        )
         return true
+    }
+
+    /**
+     * Runs page-finished link indexing: skips [BrowserFocusIndexer] while
+     * light mode is active (JS off), otherwise installs and collects links.
+     */
+    fun onPageFinished(
+        controller: DpadWebViewController,
+        onReady: () -> Unit,
+    ) {
+        if (isLightMode()) {
+            controller.onPageLoaded(0)
+            onReady()
+        } else {
+            BrowserFocusIndexer.install(webView)
+            BrowserFocusIndexer.collect(webView) { count ->
+                controller.onPageLoaded(count)
+                onReady()
+            }
+        }
+    }
+
+    /**
+     * Activates the currently focused link: in [BrowserMode.NATIVE_FOCUS],
+     * dispatches DPAD_CENTER down and up directly to [webView] (avoiding
+     * key-event recursion through the Activity/softkey bar); otherwise
+     * delegates to [clickJsLink].
+     */
+    fun activateLink(
+        mode: BrowserMode,
+        clickJsLink: () -> Unit,
+    ) {
+        if (mode == BrowserMode.NATIVE_FOCUS) {
+            webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        } else {
+            clickJsLink()
+        }
     }
 
     /**
@@ -71,12 +108,8 @@ class BrowserLightModeController(
     }
 
     fun toggle() {
-        if (isLightMode()) {
-            apply(enabled = true)
-        } else {
-            onJsDisabling()
-            apply(enabled = false)
-        }
+        onModeReset()
+        apply(enabled = isLightMode())
     }
 
     /** The light-mode entry for the LSK menu, dynamic label carrying the state. */

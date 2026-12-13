@@ -64,6 +64,20 @@ class BoundedCache<K, V>(
         return true
     }
 
+    /**
+     * Rewrite every value in place (ConcurrentHashMap.replaceAll
+     * analogue, for the custom-emoji file-path refresh). Iteration
+     * order is untouched: replacing a value in an access-order
+     * LinkedHashMap does not count as an access, so LRU order is
+     * preserved.
+     */
+    @Synchronized
+    fun replaceAll(transform: (K, V) -> V) {
+        for (entry in entries.entries) {
+            entry.setValue(transform(entry.key, entry.value))
+        }
+    }
+
     @Synchronized
     fun remove(key: K): V? = entries.remove(key)
 

@@ -1,0 +1,193 @@
+package com.teleflip.app.ui
+
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.telegram.TelegramManager
+
+/**
+ * Shared low-balance Telegram Stars recovery coordinator for paid media,
+ * bot invoices, and Star channel subscriptions.
+ *
+ * Holds at most one pending recovery target at a time: shows the D-pad
+ * insufficient-Stars dialog, launches `@PremiumBot`, routes Back navigation
+ * to the originating chat (or chat list when started outside a conversation),
+ * and prompts a D-pad retry dialog.
+ */
+class StarsTopUpRecoveryCoordinator(
+    private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
+    private val activeChat: () -> ChatModel?,
+    private val openConversation: (ChatModel, Long?) -> Unit,
+    private val showChatList: () -> Unit,
+) {
+    sealed class RecoveryTarget {
+        abstract val requiredStars: Long
+        abstract val actionDescription: String
+        abstract val retryTitle: String
+        abstract val retryMessage: String
+        abstract val retryButtonLabel: String
+        abstract val targetMessageId: Long?
+
+        data class PaidMedia(
+            val quote: TelegramManager.PaidMediaQuote,
+            val message: MessageModel,
+            val onRetry: (TelegramManager.PaidMediaQuote) -> Unit,
+        ) : RecoveryTarget() {
+            override val requiredStars: Long get() = quote.stars
+            override val actionDescription: String get() = "unlock this media"
+            override val retryTitle: String get() = "Retry Paid Media Unlock"
+            override val retryMessage: String
+                get() {
+                    val unit = starUnit(quote.stars)
+                    return "Pay ${quote.stars} Telegram $unit to unlock this media?"
+                }
+            override val retryButtonLabel: String get() = "Pay ${quote.stars} ${starUnit(quote.stars)}"
+            override val targetMessageId: Long get() = quote.messageId
+        }
+
+        data class BotInvoice(
+            val quote: TelegramManager.InvoiceQuote.Stars,
+            val message: MessageModel,
+            val title: String,
+            val onRetry: (TelegramManager.InvoiceQuote.Stars) -> Unit,
+        ) : RecoveryTarget() {
+            override val requiredStars: Long get() = quote.stars
+            override val actionDescription: String get() = "pay for $title"
+            override val retryTitle: String get() = "Retry Invoice Payment"
+            override val retryMessage: String
+                get() {
+                    val unit = starUnit(quote.stars)
+                    return "Pay ${quote.stars} Telegram $unit for $title?"
+                }
+            override val retryButtonLabel: String get() = "Pay ${quote.stars} ${starUnit(quote.stars)}"
+            override val targetMessageId: Long get() = quote.messageId
+        }
+
+        data class StarSubscription(
+            val quote: TelegramManager.SubscriptionInviteQuote,
+            val inviteLink: String,
+            val channelTitle: String,
+            val priceText: String,
+            val onRetry: (TelegramManager.SubscriptionInviteQuote) -> Unit,
+        ) : RecoveryTarget() {
+            override val requiredStars: Long get() = quote.stars
+            override val actionDescription: String get() = "subscribe to $channelTitle"
+            override val retryTitle: String get() = "Retry Star Subscription"
+            override val retryMessage: String get() = "Pay $priceText to subscribe to $channelTitle?"
+            override val retryButtonLabel: String get() = "Pay $priceText"
+            override val targetMessageId: Long? get() = null
+        }
+    }
+
+    private data class PendingRecovery(
+        val target: RecoveryTarget,
+        val sourceChat: ChatModel?,
+        val botChatId: Long? = null,
+    )
+
+    private var pendingRecovery: PendingRecovery? = null
+
+    fun promptInsufficientStars(target: RecoveryTarget) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        pendingRecovery = PendingRecovery(target = target, sourceChat = activeChat())
+        val unit = starUnit(target.requiredStars)
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Insufficient Stars Balance",
+                message =
+                    "Your Telegram Stars balance is too low to ${target.actionDescription}.\n\n" +
+                        "Required: ${target.requiredStars} $unit.\n" +
+                        "Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}, " +
+                        "then return here to complete the payment.",
+                positive =
+                    PromptAction("Top Up Stars") {
+                        pendingRecovery = PendingRecovery(target = target, sourceChat = activeChat())
+                        openPremiumBotForStarsTopUp()
+                    },
+                negative = PromptAction("Cancel") { clearPendingRecovery() },
+                onCancel = { clearPendingRecovery() },
+            ),
+        ).show()
+    }
+
+    private fun openPremiumBotForStarsTopUp() {
+        notify("Opening @${TelegramManager.PREMIUM_BOT_USERNAME}…", false)
+        telegramManager.openPremiumBotChat { botChat, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (botChat != null) {
+                    pendingRecovery = pendingRecovery?.copy(botChatId = botChat.id)
+                    openConversation(botChat, null)
+                } else {
+                    clearPendingRecovery()
+                    notify(error ?: "Could not open @${TelegramManager.PREMIUM_BOT_USERNAME}", true)
+                }
+            }
+        }
+    }
+
+    fun returnFromTopUpIfActive(currentChat: ChatModel?): Boolean {
+        val recovery = pendingRecovery
+        val botId = recovery?.botChatId
+        val handled =
+            if (recovery != null && botId != null && currentChat?.id == botId) {
+                val sourceChat = recovery.sourceChat
+                if (sourceChat != null) {
+                    openConversation(sourceChat, recovery.target.targetMessageId)
+                } else {
+                    showChatList()
+                }
+                true
+            } else {
+                false
+            }
+        return handled
+    }
+
+    fun maybePromptRetry(chat: ChatModel?) {
+        val recovery = pendingRecovery ?: return
+        val botId = recovery.botChatId ?: return
+        val matchesSource =
+            if (recovery.sourceChat != null) {
+                chat?.id == recovery.sourceChat.id
+            } else {
+                chat == null
+            }
+        if (chat?.id != botId && matchesSource) {
+            pendingRecovery = recovery.copy(botChatId = null)
+            showRetryDialog(recovery.target)
+        }
+    }
+
+    private fun showRetryDialog(target: RecoveryTarget) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = target.retryTitle,
+                message = target.retryMessage,
+                positive =
+                    PromptAction(target.retryButtonLabel) {
+                        when (target) {
+                            is RecoveryTarget.PaidMedia -> target.onRetry(target.quote)
+                            is RecoveryTarget.BotInvoice -> target.onRetry(target.quote)
+                            is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
+                        }
+                    },
+                negative = PromptAction("Cancel") { clearPendingRecovery() },
+                onCancel = { clearPendingRecovery() },
+            ),
+        ).show()
+    }
+
+    fun clearPendingRecovery() {
+        pendingRecovery = null
+    }
+
+    companion object {
+        private fun starUnit(stars: Long): String = if (stars == 1L) "Star" else "Stars"
+    }
+}

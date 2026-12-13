@@ -1,0 +1,361 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.InlineBotPolicy
+import com.teleflip.app.model.InlineBotResult
+import com.teleflip.app.model.InlineBotResultType
+import com.teleflip.app.model.InlineBotSwitchPm
+import com.teleflip.app.model.InlineQueryOutcome
+import com.teleflip.app.model.InlineQueryPage
+import org.drinkless.tdlib.TdApi
+import java.util.Locale
+
+/**
+ * Generalized TDLib inline bot query engine.
+ *
+ * Resolves any public bot username to its user ID (cached in memory alongside
+ * `@gif`), verifies inline capability, queries `GetInlineQueryResults` with
+ * pagination offset, maps all supported `InlineQueryResult` subtypes into a
+ * unified display model, and resolves bot usernames / switch-PM chats.
+ */
+class InlineBotEngine(
+    private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
+    private val requestFileDownload: (Int, Int) -> Unit,
+) {
+    private data class CachedInlineBot(
+        val userId: Long,
+        val isInline: Boolean,
+    )
+
+    // Heap slice 8: were unbounded ConcurrentHashMaps retained for
+    // the process life — one entry per distinct inline bot ever
+    // resolved, never evicted (clearCache had no caller). Entries
+    // are re-resolvable from TDLib on demand, so LRU-bound both.
+    private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
+    private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
+
+    fun clearCache() {
+        botByUsername.clear()
+        usernameByBotId.clear()
+    }
+
+    /** Resolve a bot's active `@username` from its TDLib user ID (cached). */
+    fun resolveBotUsername(
+        botUserId: Long,
+        done: (Result<String>) -> Unit,
+    ) {
+        if (botUserId == 0L) {
+            done(Result.failure(IllegalStateException("Could not identify this inline bot")))
+            return
+        }
+        val cached = usernameByBotId[botUserId]
+        if (cached != null) {
+            done(Result.success(cached))
+            return
+        }
+        send(TdApi.GetUser(botUserId)) { obj ->
+            when (obj) {
+                is TdApi.User -> {
+                    val username = obj.usernames?.activeUsernames?.firstOrNull()?.trim().orEmpty()
+                    if (username.isNotEmpty()) {
+                        usernameByBotId[botUserId] = username
+                        val isInline = (obj.type as? TdApi.UserTypeBot)?.isInline == true
+                        if (isInline) {
+                            botByUsername[InlineBotPolicy.normalizeUsername(username)] =
+                                CachedInlineBot(botUserId, isInline = true)
+                        }
+                        done(Result.success(username))
+                    } else {
+                        done(Result.failure(IllegalStateException("This bot does not have a public username")))
+                    }
+                }
+                is TdApi.Error -> done(Result.failure(IllegalStateException(obj.message)))
+                else -> done(Result.failure(IllegalStateException("Could not load bot info")))
+            }
+        }
+    }
+
+    /**
+     * Resolve [username] and query TDLib for inline results in [chatId].
+     *
+     * When [verifyInlineFlag] is true (default for compose queries), non-bot
+     * or non-inline usernames yield [InlineQueryOutcome.NotInlineBot] quietly.
+     */
+    fun queryInlineBot(
+        username: String,
+        chatId: Long,
+        query: String,
+        offset: String = "",
+        verifyInlineFlag: Boolean = true,
+        done: (InlineQueryOutcome) -> Unit,
+    ) {
+        val cleanUsername = username.trim().removePrefix("@")
+        val key = InlineBotPolicy.normalizeUsername(cleanUsername)
+        if (key.isEmpty()) {
+            done(InlineQueryOutcome.NotInlineBot)
+            return
+        }
+
+        val cached = botByUsername[key]
+        if (cached != null) {
+            if (verifyInlineFlag && !cached.isInline) {
+                done(InlineQueryOutcome.NotInlineBot)
+            } else {
+                executeInlineQuery(cleanUsername, cached.userId, chatId, query, offset, done)
+            }
+            return
+        }
+
+        resolveAndQuery(cleanUsername, key, chatId, query, offset, verifyInlineFlag, done)
+    }
+
+    /** Open the bot's private chat and send `/start <parameter>` for switch-PM flows. */
+    fun openSwitchPmChat(
+        botUserId: Long,
+        parameter: String,
+        done: (Result<TdApi.Chat>) -> Unit,
+    ) {
+        send(TdApi.CreatePrivateChat(botUserId, false)) { obj ->
+            when (obj) {
+                is TdApi.Chat -> {
+                    if (parameter.isNotBlank()) {
+                        send(TdApi.SendBotStartMessage(botUserId, obj.id, parameter)) { }
+                    }
+                    done(Result.success(obj))
+                }
+                is TdApi.Error -> done(Result.failure(IllegalStateException(obj.message)))
+                else -> done(Result.failure(IllegalStateException("Could not open bot chat")))
+            }
+        }
+    }
+
+    private fun resolveAndQuery(
+        cleanUsername: String,
+        key: String,
+        chatId: Long,
+        query: String,
+        offset: String,
+        verifyInlineFlag: Boolean,
+        done: (InlineQueryOutcome) -> Unit,
+    ) {
+        send(TdApi.SearchPublicChat(cleanUsername)) { chatObj ->
+            val privateType = (chatObj as? TdApi.Chat)?.type as? TdApi.ChatTypePrivate
+            if (privateType == null) {
+                done(InlineQueryOutcome.NotInlineBot)
+                return@send
+            }
+            val userId = privateType.userId
+            if (!verifyInlineFlag) {
+                botByUsername[key] = CachedInlineBot(userId, isInline = true)
+                usernameByBotId[userId] = cleanUsername
+                executeInlineQuery(cleanUsername, userId, chatId, query, offset, done)
+                return@send
+            }
+            send(TdApi.GetUser(userId)) { userObj ->
+                val botType = (userObj as? TdApi.User)?.type as? TdApi.UserTypeBot
+                val isInline = botType?.isInline == true
+                botByUsername[key] = CachedInlineBot(userId, isInline = isInline)
+                if (isInline) {
+                    usernameByBotId[userId] = cleanUsername
+                    executeInlineQuery(cleanUsername, userId, chatId, query, offset, done)
+                } else {
+                    done(InlineQueryOutcome.NotInlineBot)
+                }
+            }
+        }
+    }
+
+    private fun executeInlineQuery(
+        botUsername: String,
+        botUserId: Long,
+        chatId: Long,
+        query: String,
+        offset: String,
+        done: (InlineQueryOutcome) -> Unit,
+    ) {
+        send(TdApi.GetInlineQueryResults(botUserId, chatId, null, query, offset)) { obj ->
+            when (obj) {
+                is TdApi.InlineQueryResults -> {
+                    val queryId = obj.inlineQueryId
+                    val mapped = obj.results.orEmpty().mapNotNull { mapResult(it, queryId) }
+                    val switchPm = extractSwitchPm(obj.button)
+                    done(
+                        InlineQueryOutcome.Success(
+                            InlineQueryPage(
+                                botUsername = botUsername,
+                                botUserId = botUserId,
+                                queryId = queryId,
+                                items = mapped,
+                                nextOffset = obj.nextOffset.orEmpty(),
+                                switchPm = switchPm,
+                            ),
+                        ),
+                    )
+                }
+                is TdApi.Error -> {
+                    done(InlineQueryOutcome.Error(obj.message.orEmpty().ifBlank { "Inline bot query failed" }))
+                }
+                else -> {
+                    done(InlineQueryOutcome.Error("Unexpected response from Telegram"))
+                }
+            }
+        }
+    }
+
+    private fun extractSwitchPm(button: TdApi.InlineQueryResultsButton?): InlineBotSwitchPm? {
+        val startBot = button?.type as? TdApi.InlineQueryResultsButtonTypeStartBot ?: return null
+        val label = button.text.orEmpty().trim().ifEmpty { "Configure bot" }
+        return InlineBotSwitchPm(text = label, parameter = startBot.parameter.orEmpty())
+    }
+
+    internal fun mapResult(
+        result: TdApi.InlineQueryResult?,
+        queryId: Long,
+    ): InlineBotResult? =
+        when (result) {
+            is TdApi.InlineQueryResultArticle ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.ARTICLE,
+                    title = result.title.orEmpty().ifBlank { "Article" },
+                    subtitle = result.description.orEmpty().ifBlank { result.url.orEmpty() },
+                )
+            is TdApi.InlineQueryResultPhoto ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.PHOTO,
+                    title = result.title.orEmpty().ifBlank { "Photo" },
+                    subtitle = result.description.orEmpty(),
+                )
+            is TdApi.InlineQueryResultAnimation -> mapAnimation(result, queryId)
+            is TdApi.InlineQueryResultVideo ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.VIDEO,
+                    title = result.title.orEmpty().ifBlank { result.video?.fileName.orEmpty().ifBlank { "Video" } },
+                    subtitle = result.description.orEmpty().ifBlank { InlineBotPolicy.formatDuration(result.video?.duration ?: 0) },
+                )
+            is TdApi.InlineQueryResultDocument ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.DOCUMENT,
+                    title = result.title.orEmpty().ifBlank { result.document?.fileName.orEmpty().ifBlank { "Document" } },
+                    subtitle = result.description.orEmpty().ifBlank { result.document?.mimeType.orEmpty() },
+                )
+            else -> mapSecondaryResult(result, queryId)
+        }
+
+    private fun mapSecondaryResult(
+        result: TdApi.InlineQueryResult?,
+        queryId: Long,
+    ): InlineBotResult? =
+        when (result) {
+            is TdApi.InlineQueryResultAudio -> {
+                val audio = result.audio
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.AUDIO,
+                    title = audio?.title.orEmpty().ifBlank { audio?.fileName.orEmpty().ifBlank { "Audio" } },
+                    subtitle = audio?.performer.orEmpty().ifBlank { InlineBotPolicy.formatDuration(audio?.duration ?: 0) },
+                )
+            }
+            is TdApi.InlineQueryResultVoiceNote ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.VOICE_NOTE,
+                    title = result.title.orEmpty().ifBlank { "Voice note" },
+                    subtitle = InlineBotPolicy.formatDuration(result.voiceNote?.duration ?: 0),
+                )
+            is TdApi.InlineQueryResultSticker ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.STICKER,
+                    title = result.sticker?.emoji.orEmpty().ifBlank { "Sticker" },
+                    subtitle = "Sticker",
+                )
+            is TdApi.InlineQueryResultContact -> {
+                val contact = result.contact
+                val name = listOf(contact?.firstName.orEmpty(), contact?.lastName.orEmpty()).joinToString(" ").trim()
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.CONTACT,
+                    title = name.ifBlank { "Contact" },
+                    subtitle = contact?.phoneNumber.orEmpty(),
+                )
+            }
+            is TdApi.InlineQueryResultLocation -> {
+                val loc = result.location
+                val coords =
+                    if (loc != null) {
+                        String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
+                    } else {
+                        ""
+                    }
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.LOCATION,
+                    title = result.title.orEmpty().ifBlank { "Location" },
+                    subtitle = coords,
+                )
+            }
+            is TdApi.InlineQueryResultVenue ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.VENUE,
+                    title = result.venue?.title.orEmpty().ifBlank { "Venue" },
+                    subtitle = result.venue?.address.orEmpty(),
+                )
+            is TdApi.InlineQueryResultGame ->
+                InlineBotResult(
+                    id = result.id.orEmpty(),
+                    queryId = queryId,
+                    type = InlineBotResultType.GAME,
+                    title = result.game?.title.orEmpty().ifBlank { "Game" },
+                    subtitle = result.game?.description.orEmpty(),
+                )
+            else -> null
+        }
+
+    private fun mapAnimation(
+        result: TdApi.InlineQueryResultAnimation,
+        queryId: Long,
+    ): InlineBotResult {
+        val anim = result.animation
+        val file = anim?.animation
+        var localPath: String? = null
+        if (file != null) {
+            if (file.local?.isDownloadingCompleted == true && !file.local.path.isNullOrBlank()) {
+                localPath = file.local.path
+            } else if (file.local?.isDownloadingActive != true) {
+                requestFileDownload(file.id, 1)
+            }
+        }
+        val title = result.title.orEmpty().ifBlank { anim?.fileName.orEmpty().ifBlank { "GIF" } }
+        val duration = anim?.duration ?: 0
+        val subtitle = InlineBotPolicy.formatDuration(duration).ifBlank { anim?.fileName.orEmpty() }
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.ANIMATION,
+            title = title,
+            subtitle = subtitle,
+            animationFileId = file?.id ?: 0,
+            animationFilePath = localPath,
+            animationDuration = duration,
+        )
+    }
+
+    companion object {
+        const val MAX_CACHED_BOTS = 128
+    }
+}

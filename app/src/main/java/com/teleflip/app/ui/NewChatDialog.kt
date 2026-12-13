@@ -72,7 +72,7 @@ class NewChatDialog(
         this.btnDirect = btnDirect
 
         if (input != null) {
-            keypadEngine =
+            val engine =
                 KeypadInputEngine(
                     editText = input,
                     modeIndicator = tvMode,
@@ -81,6 +81,8 @@ class NewChatDialog(
                         SymbolsDialog(context) { sym -> keypadEngine?.insertSymbol(sym) }.show()
                     },
                 )
+            keypadEngine = engine
+            registerKeypadInput(input, engine)
         }
 
         btnDirect?.setOnClickListener {
@@ -182,16 +184,6 @@ class NewChatDialog(
         }
     }
 
-    override fun dismiss() {
-        keypadEngine?.commitCurrentChar()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        keypadEngine?.commitCurrentChar()
-        dismiss()
-    }
-
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
@@ -201,13 +193,13 @@ class NewChatDialog(
         }
 
         if (isBackOrRightSoftKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
+            commitAllKeypadEngines()
             dismiss()
             return true
         }
 
         if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            keypadEngine?.commitCurrentChar()
+            commitAllKeypadEngines()
             etInput?.setText("")
             return true
         }
@@ -216,18 +208,8 @@ class NewChatDialog(
             handleCenterAction()
             return true
         }
-        val input = etInput
-        val isInputKey =
-            (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                keyCode == KeyEvent.KEYCODE_STAR ||
-                keyCode == KeyEvent.KEYCODE_POUND ||
-                keyCode == KeyEvent.KEYCODE_DEL
 
-        if (input?.hasFocus() == true && isInputKey) {
-            if (keypadEngine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
-        } else if (input?.hasFocus() != true && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5) {
+        if (etInput?.hasFocus() != true && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5) {
             handleNumericShortcut(keyCode)
             return true
         }

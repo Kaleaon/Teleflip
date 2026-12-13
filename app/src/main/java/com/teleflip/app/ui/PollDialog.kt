@@ -90,7 +90,7 @@ class PollDialog(
                     field.error = null
                 }
             }
-            engines[field.id] =
+            val engine =
                 KeypadInputEngine(
                     editText = field,
                     modeIndicator = tvMode,
@@ -99,6 +99,8 @@ class PollDialog(
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
                 )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
         }
 
         btnNext?.setOnClickListener {
@@ -106,7 +108,7 @@ class PollDialog(
         }
 
         btnCancel?.setOnClickListener {
-            engines.values.forEach { it.commitCurrentChar() }
+            commitAllKeypadEngines()
             dismiss()
         }
 
@@ -155,7 +157,7 @@ class PollDialog(
     }
 
     private fun handleNextStep() {
-        engines.values.forEach { it.commitCurrentChar() }
+        commitAllKeypadEngines()
         if (validateStep1Inputs()) {
             clearDialogError()
             currentStep = 2
@@ -171,7 +173,7 @@ class PollDialog(
     }
 
     private fun handleSubmit() {
-        engines.values.forEach { it.commitCurrentChar() }
+        commitAllKeypadEngines()
         if (!validateStep1Inputs()) {
             return
         }
@@ -330,7 +332,7 @@ class PollDialog(
                 }
             },
             onCenter = {
-                engines.values.forEach { it.commitCurrentChar() }
+                commitAllKeypadEngines()
                 val current = currentFocus
                 if (current is Button) {
                     current.performClick()
@@ -364,12 +366,10 @@ class PollDialog(
             return true
         }
 
-        if (isDpadNavigationKey(keyCode)) {
-            engines.values.forEach { it.commitCurrentChar() }
-        }
-
         val focusedEdit = currentFocus as? EditText
-        if (focusedEdit != null && handleFocusedEditKey(focusedEdit, keyCode, event)) {
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            engines[focusedEdit.id]?.commitCurrentChar()
+            focusedEdit.setText("")
             return true
         }
 
@@ -377,7 +377,7 @@ class PollDialog(
     }
 
     private fun handleBackOrCancel() {
-        engines.values.forEach { it.commitCurrentChar() }
+        commitAllKeypadEngines()
         if (currentStep == 2) {
             currentStep = 1
             updateStepViews()
@@ -385,38 +385,5 @@ class PollDialog(
         } else {
             dismiss()
         }
-    }
-
-    private fun isDpadNavigationKey(keyCode: Int): Boolean =
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> true
-            else -> false
-        }
-
-    private fun handleFocusedEditKey(
-        focusedEdit: EditText,
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            engines[focusedEdit.id]?.commitCurrentChar()
-            focusedEdit.setText("")
-            return true
-        }
-        val isInputKey =
-            (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                keyCode == KeyEvent.KEYCODE_STAR ||
-                keyCode == KeyEvent.KEYCODE_POUND ||
-                keyCode == KeyEvent.KEYCODE_DEL ||
-                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-        val handled = isInputKey && engines[focusedEdit.id]?.handleKeyEvent(keyCode, event) == true
-        if (!handled) {
-            engines[focusedEdit.id]?.commitCurrentChar()
-        }
-        return handled
     }
 }

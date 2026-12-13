@@ -111,6 +111,48 @@ class TelegramStarSubscriptionCheckoutTest {
     }
 
     @Test
+    fun insufficientStarsPreservesSubscriptionQuoteForRetryAndExpiresAfterTtl() {
+        paymentResponse = TdApi.Error(400, "BALANCE_TOO_LOW")
+        var quote: TelegramManager.SubscriptionInviteQuote? = null
+        manager.quoteSubscriptionInvite("https://t.me/+retry123") { result, _ -> quote = result }
+        assertNotNull(quote)
+
+        var firstResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseSubscriptionInviteWithResult(quote!!) { firstResult = it }
+        val failure = firstResult as TelegramManager.StarsPurchaseResult.Failure
+        assertEquals(TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS, failure.kind)
+        assertEquals(100L, failure.requiredStars)
+        assertTrue(failure.message.contains("Insufficient Telegram Stars"))
+
+        // Retrying within TTL succeeds with the preserved quote.
+        paymentResponse = TdApi.PaymentResult(true, "")
+        var retryResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseSubscriptionInviteWithResult(quote!!) { retryResult = it }
+        assertTrue(retryResult is TelegramManager.StarsPurchaseResult.Success)
+        assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+
+        // A preserved quote that ages past the 5-minute TTL returns QUOTE_EXPIRED and is cleaned up.
+        paymentResponse = TdApi.Error(400, "NOT_ENOUGH_STARS")
+        var secondQuote: TelegramManager.SubscriptionInviteQuote? = null
+        manager.quoteSubscriptionInvite("https://t.me/+retry123") { result, _ -> secondQuote = result }
+        var lowResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseSubscriptionInviteWithResult(secondQuote!!) { lowResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS,
+            (lowResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+
+        nowMs += StarSubscriptionPolicy.QUOTE_EXPIRY_MS + 1L
+        var expiredResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseSubscriptionInviteWithResult(secondQuote!!) { expiredResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED,
+            (expiredResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+        assertEquals(3, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+    }
+
+    @Test
     fun lowBalanceOrUnconfirmedResultNeverReportsSuccess() {
         val responses =
             listOf(

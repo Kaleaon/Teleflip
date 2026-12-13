@@ -69,6 +69,14 @@ data class ChatFolderRules(
     }
 }
 
+data class FolderUnreadCount(
+    val totalCount: Int = 0,
+    val unreadCount: Int = 0,
+    val unreadUnmutedCount: Int = 0,
+    val markedAsUnreadCount: Int = 0,
+    val markedAsUnreadUnmutedCount: Int = 0,
+)
+
 data class ChatFolderModel(
     val id: Int,
     val title: String,
@@ -114,6 +122,7 @@ data class ChatModel(
     val lastMessageId: Long = 0L,
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
+    val activeChatAction: String = "",
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
@@ -152,6 +161,13 @@ enum class MediaType {
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
 
+data class MessageReactionSummary(
+    val key: String,
+    val totalCount: Int = 1,
+    val isChosen: Boolean = false,
+    val recentSenderIds: List<Long> = emptyList(),
+)
+
 data class MessageModel(
     val id: Long,
     val chatId: Long,
@@ -181,7 +197,8 @@ data class MessageModel(
     val replyToPreview: String = "",
     val isEdited: Boolean = false,
     val isPinned: Boolean = false,
-    val reactions: List<String> = emptyList(),
+    val reactions: List<MessageReactionSummary> = emptyList(),
+    val canGetAddedReactions: Boolean = false,
     val forwardedFrom: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<PollOption> = emptyList(),

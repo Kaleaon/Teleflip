@@ -8,6 +8,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.ViewCountLabel
+import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 
 /** Host seams back into `MainActivity` for [ConversationMenus]. */
@@ -255,42 +257,122 @@ class ConversationMenus(
     }
 
     fun showReactionPickerDialog(msg: MessageModel) {
-        val reactionChoices =
-            listOf(
-                "👍" to "👍 Thumbs Up",
-                "❤️" to "❤️ Heart",
-                "😂" to "😂 Laugh",
-                "🔥" to "🔥 Fire",
-                "🎉" to "🎉 Celebrate",
-                "🙏" to "🙏 Thanks",
-                "😢" to "😢 Sad",
-                "👀" to "👀 Eyes",
-            )
+        telegramManager.fetchAvailableReactions(msg.chatId, msg.id) { available ->
+            if (activity.isFinishing || activity.isDestroyed) return@fetchAvailableReactions
+            val currentMsg =
+                telegramManager.messages.value[msg.chatId]?.find { it.id == msg.id } ?: msg
+            val canViewReactors = canViewMessageReactors(currentMsg)
+
+            if (available.unavailableReason != null && available.options.isEmpty() && !available.allowCustomEmoji) {
+                if (!canViewReactors) {
+                    notify(available.unavailableReason, false)
+                    return@fetchAvailableReactions
+                }
+                val viewOnlyOptions =
+                    listOf(
+                        MenuOption(1, "👥 View reactions") {
+                            showMessageReactorsDialog(currentMsg)
+                        },
+                    )
+                OptionsMenuDialog(activity, "Reactions", viewOnlyOptions).show()
+                return@fetchAvailableReactions
+            }
+
+            val options = buildReactionPickerOptions(currentMsg, available, canViewReactors)
+            if (options.isEmpty()) {
+                notify("Reactions are disabled for this message", false)
+            } else {
+                OptionsMenuDialog(activity, "React to Message", options).show()
+            }
+        }
+    }
+
+    private fun canViewMessageReactors(msg: MessageModel): Boolean =
+        msg.reactions.isNotEmpty() &&
+            (msg.canGetAddedReactions || msg.reactions.any { it.recentSenderIds.isNotEmpty() })
+
+    private fun buildReactionPickerOptions(
+        currentMsg: MessageModel,
+        available: com.teleflip.app.telegram.AvailableReactionsResult,
+        canViewReactors: Boolean,
+    ): List<MenuOption> {
         val options = mutableListOf<MenuOption>()
-        reactionChoices.forEachIndexed { idx, (emoji, label) ->
-            val hasReaction = msg.reactions.contains(emoji)
-            val prefix = if (hasReaction) "✓ " else ""
+        if (canViewReactors) {
+            val totalCount = currentMsg.reactions.sumOf { it.totalCount.coerceAtLeast(1) }
             options.add(
-                MenuOption(idx + 1, "$prefix$label") {
-                    telegramManager.toggleMessageReaction(msg.chatId, msg.id, emoji)
-                    notify(if (hasReaction) "Removed $emoji reaction" else "Reacted with $emoji", false)
+                MenuOption(options.size + 1, "👥 View reactions (${ViewCountLabel.compact(totalCount)})") {
+                    showMessageReactorsDialog(currentMsg)
                 },
             )
         }
-        options.add(
-            MenuOption(options.size + 1, "✨ Custom Emoji...") {
-                showCustomEmojiPickerDialog(msg)
-            },
-        )
-        OptionsMenuDialog(activity, "React to Message", options).show()
+        available.options.forEach { choice ->
+            val existing = currentMsg.reactions.find { it.key == choice.key }
+            val isChosen = existing?.isChosen == true
+            val prefix = if (isChosen) "✓ " else ""
+            val countSuffix = existing?.let { " (${ViewCountLabel.compact(it.totalCount)})" } ?: ""
+            options.add(
+                MenuOption(options.size + 1, "$prefix${choice.label}$countSuffix") {
+                    telegramManager.toggleMessageReaction(currentMsg.chatId, currentMsg.id, choice.key)
+                    val actionMsg =
+                        if (isChosen) "Removed ${choice.label} reaction" else "Reacted with ${choice.label}"
+                    notify(actionMsg, false)
+                },
+            )
+        }
+        if (available.allowCustomEmoji || available.fromFallback) {
+            options.add(
+                MenuOption(options.size + 1, "✨ Custom Emoji...") {
+                    showCustomEmojiPickerDialog(currentMsg)
+                },
+            )
+        }
+        return options
+    }
+
+    fun showMessageReactorsDialog(
+        msg: MessageModel,
+        offset: String = "",
+    ) {
+        telegramManager.fetchMessageAddedReactions(msg.chatId, msg.id, offset = offset) { page ->
+            if (activity.isFinishing || activity.isDestroyed) return@fetchMessageAddedReactions
+            if (page == null || page.items.isEmpty()) {
+                notify("No reaction details available", false)
+                return@fetchMessageAddedReactions
+            }
+            val options = mutableListOf<MenuOption>()
+            page.items.forEach { item ->
+                val symbol =
+                    if (item.reactionKey.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
+                        TelegramManager.getCustomEmojiSticker(item.reactionKey)?.emoji?.ifBlank { "✨" } ?: "✨"
+                    } else {
+                        item.reactionKey
+                    }
+                val suffix = if (item.isOutgoing) " (You)" else ""
+                val label = "$symbol ${item.senderName}$suffix"
+                options.add(
+                    MenuOption(options.size + 1, label) {
+                        notify(label, false)
+                    },
+                )
+            }
+            if (page.nextOffset.isNotBlank()) {
+                options.add(
+                    MenuOption(options.size + 1, "➡️ Load more...") {
+                        showMessageReactorsDialog(msg, page.nextOffset)
+                    },
+                )
+            }
+            val title = "Reactions (${ViewCountLabel.compact(page.totalCount.coerceAtLeast(page.items.size))})"
+            OptionsMenuDialog(activity, title, options).show()
+        }
     }
 
     fun showCustomEmojiPickerDialog(msg: MessageModel) {
         telegramManager.fetchCustomEmojiStickers { customEmojis ->
             val options =
                 customEmojis.mapIndexed { idx, item ->
-                    val key = "custom_emoji_${item.fileId}"
-                    val hasReaction = msg.reactions.contains(key)
+                    val key = "${ReactionMapper.CUSTOM_EMOJI_PREFIX}${item.fileId}"
+                    val hasReaction = msg.reactions.any { it.key == key && it.isChosen }
                     val prefix = if (hasReaction) "✓ " else ""
                     val label = "$prefix${item.emoji} ${item.setName}"
                     MenuOption(idx + 1, label) {

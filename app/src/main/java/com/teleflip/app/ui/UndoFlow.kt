@@ -21,6 +21,8 @@ interface UndoHost {
 
     fun refreshVisibleChats()
 
+    fun refreshVisibleFolders()
+
     fun refreshVisibleConversationMessages(chatId: Long)
 }
 
@@ -121,6 +123,14 @@ class UndoFlow(
             is PendingUndoAction.ArchiveChat -> {
                 // Already archived when scheduled; countdown expiry confirms archive.
             }
+            is PendingUndoAction.DeleteFolder -> {
+                telegramManager.deleteChatFolder(action.folderId) { ok, err ->
+                    if (!ok) {
+                        host.refreshVisibleFolders()
+                        host.showToast(err ?: "Could not delete folder")
+                    }
+                }
+            }
         }
     }
 
@@ -140,6 +150,13 @@ class UndoFlow(
                         host.showToast("Unarchived ${action.chatTitle}")
                     }
                 }
+            }
+            is PendingUndoAction.DeleteFolder -> {
+                host.refreshVisibleFolders()
+                val msg = "Deletion of folder ${action.folderTitle} cancelled"
+                host.showToast(msg)
+                val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
+                announceTarget.announceForAccessibility(msg)
             }
         }
         restoreFocusAfterUndoIfNeeded()

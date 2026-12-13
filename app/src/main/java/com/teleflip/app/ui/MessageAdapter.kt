@@ -46,6 +46,7 @@ class MessageAdapter(
     private val onQuoteClick: ((Long) -> Unit)? = null,
     private val onReplyQuoteClick: ((MessageModel) -> Unit)? = null,
     private val onReactionsClick: ((MessageModel) -> Unit)? = null,
+    private val onInlineControlFocused: ((MessageModel, Int) -> Unit)? = null,
 ) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
     private val differ = BoundedListDiffer(this, MessageDiffCallback())
 
@@ -298,6 +299,53 @@ class MessageAdapter(
         AccessibilityActionManager.clearActions(holder.itemView)
     }
 
+    private fun bindInlineControlFocus(
+        view: View?,
+        message: MessageModel,
+        visible: Boolean,
+    ) {
+        if (visible) {
+            view?.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus) {
+                    onInlineControlFocused?.invoke(message, v.id)
+                }
+            }
+        } else {
+            view?.onFocusChangeListener = null
+        }
+    }
+
+    private fun bindTranscribeButton(
+        btnTranscribe: TextView?,
+        tvTranscript: TextView?,
+        message: MessageModel,
+    ) {
+        if (message.mediaType == MediaType.VOICE) {
+            btnTranscribe?.visibility = View.VISIBLE
+            btnTranscribe?.isFocusable = true
+            btnTranscribe?.isFocusableInTouchMode = true
+            btnTranscribe?.isClickable = true
+            btnTranscribe?.setOnClickListener {
+                onTranscribeClick?.invoke(message)
+            }
+            bindInlineControlFocus(btnTranscribe, message, visible = true)
+            if (message.transcript.isNotBlank()) {
+                tvTranscript?.visibility = View.VISIBLE
+                tvTranscript?.text = "💬 ${message.transcript}"
+            } else {
+                tvTranscript?.visibility = View.GONE
+            }
+        } else {
+            btnTranscribe?.visibility = View.GONE
+            btnTranscribe?.setOnClickListener(null)
+            btnTranscribe?.isFocusable = false
+            btnTranscribe?.isFocusableInTouchMode = false
+            btnTranscribe?.isClickable = false
+            bindInlineControlFocus(btnTranscribe, message, visible = false)
+            tvTranscript?.visibility = View.GONE
+        }
+    }
+
     inner class MessageViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootLayout: LinearLayout = itemView.findViewById(R.id.layout_message_root)
         private val bubbleLayout: LinearLayout = itemView.findViewById(R.id.layout_bubble)
@@ -482,10 +530,12 @@ class MessageAdapter(
                     onQuoteClick?.invoke(message.replyToMessageId)
                     onReplyQuoteClick?.invoke(message)
                 }
+                bindInlineControlFocus(tvReplyQuote, message, visible = true)
             } else {
+                tvReplyQuote?.setOnClickListener(null)
                 tvReplyQuote?.isFocusable = false
                 tvReplyQuote?.isClickable = false
-                tvReplyQuote?.setOnClickListener(null)
+                bindInlineControlFocus(tvReplyQuote, message, visible = false)
             }
 
             // Media attachment preview
@@ -796,100 +846,18 @@ class MessageAdapter(
                 }
             }
 
-            if (message.mediaType == MediaType.VOICE) {
-                btnTranscribe?.visibility = View.VISIBLE
-                btnTranscribe?.setOnClickListener {
-                    onTranscribeClick?.invoke(message)
-                }
-                btnTranscribe?.isFocusable = true
-                btnTranscribe?.isFocusableInTouchMode = true
-                if (message.transcript.isNotBlank()) {
-                    tvTranscript?.visibility = View.VISIBLE
-                    tvTranscript?.text = "💬 ${message.transcript}"
-                } else {
-                    tvTranscript?.visibility = View.GONE
-                }
-            } else {
-                btnTranscribe?.visibility = View.GONE
-                tvTranscript?.visibility = View.GONE
-            }
+            bindTranscribeButton(btnTranscribe, tvTranscript, message)
 
+            bindMessageReactions(tvReactions, message, reactionDisposables)
             if (message.reactions.isNotEmpty()) {
-                tvReactions?.visibility = View.VISIBLE
-                tvReactions?.isFocusable = true
-                tvReactions?.isClickable = true
-                tvReactions?.contentDescription = "Reactions: ${message.reactions.joinToString(", ")}"
-                tvReactions?.setOnClickListener {
-                    onReactionsClick?.invoke(message)
-                }
-                val ssb = SpannableStringBuilder()
-                val density = context.resources.displayMetrics.density
-                val targetSize = (16 * density).toInt().coerceAtLeast(1)
-
-                message.reactions.forEachIndexed { idx, reaction ->
-                    if (idx > 0) ssb.append(" ")
-
-                    if (reaction.startsWith("custom_emoji_")) {
-                        val sticker = TelegramManager.getCustomEmojiSticker(reaction)
-                        val fallbackSymbol = sticker?.emoji?.ifBlank { "✨" } ?: "✨"
-                        val startPos = ssb.length
-                        ssb.append(fallbackSymbol)
-                        val endPos = ssb.length
-
-                        val filePath =
-                            customEmojiResolver?.invoke(reaction)
-                                ?: TelegramManager.getCustomEmojiFilePath(reaction)
-
-                        if (!filePath.isNullOrBlank()) {
-                            val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, filePath) ?: filePath
-                            val request =
-                                ImageRequest.Builder(context)
-                                    .data(File(resolvedPath))
-                                    // 16dp slot: cap the decode instead
-                                    // of full sticker size per bind
-                                    // (perf round 2, Dec 12 2026).
-                                    .size(targetSize, targetSize)
-                                    .target(
-                                        onSuccess = { drawable ->
-                                            val bitmap =
-                                                if (drawable is BitmapDrawable && drawable.bitmap != null) {
-                                                    drawable.bitmap
-                                                } else {
-                                                    val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else targetSize
-                                                    val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else targetSize
-                                                    val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                                    val canvas = Canvas(bm)
-                                                    drawable.setBounds(0, 0, canvas.width, canvas.height)
-                                                    drawable.draw(canvas)
-                                                    bm
-                                                }
-                                            val bitmapDrawable =
-                                                BitmapDrawable(context.resources, bitmap).apply {
-                                                    setBounds(0, 0, targetSize, targetSize)
-                                                }
-                                            val imageSpan = ImageSpan(bitmapDrawable, ImageSpan.ALIGN_BOTTOM)
-                                            if (startPos < ssb.length && endPos <= ssb.length) {
-                                                ssb.setSpan(imageSpan, startPos, endPos, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                                tvReactions?.text = ssb
-                                            }
-                                        },
-                                    )
-                                    .build()
-
-                            val disposable = context.imageLoader.enqueue(request)
-                            reactionDisposables.add(disposable)
-                        }
-                    } else {
-                        ssb.append(reaction)
-                    }
-                }
-                tvReactions?.text = ssb
+                bindInlineControlFocus(tvReactions, message, visible = true)
             } else {
                 tvReactions?.visibility = View.GONE
+                tvReactions?.setOnClickListener(null)
                 tvReactions?.isFocusable = false
                 tvReactions?.isClickable = false
                 tvReactions?.contentDescription = null
-                tvReactions?.setOnClickListener(null)
+                bindInlineControlFocus(tvReactions, message, visible = false)
             }
 
             val metaPrefix =
@@ -961,5 +929,110 @@ class MessageAdapter(
             clearReactionDisposables()
             ivPhoto.setImageDrawable(null)
         }
+    }
+
+    private fun bindMessageReactions(
+        tvReactions: TextView?,
+        message: MessageModel,
+        reactionDisposables: MutableList<coil.request.Disposable>,
+    ) {
+        if (message.reactions.isEmpty() || tvReactions == null) return
+        val context = tvReactions.context
+        tvReactions.visibility = View.VISIBLE
+        tvReactions.isFocusable = true
+        tvReactions.isClickable = true
+        tvReactions.contentDescription =
+            StickerEffectDecorator.formatReactionsContentDescription(message.reactions)
+        tvReactions.setOnClickListener {
+            onReactionsClick?.invoke(message)
+        }
+        val ssb = SpannableStringBuilder()
+        val density = context.resources.displayMetrics.density
+        val targetSize = (16 * density).toInt().coerceAtLeast(1)
+
+        message.reactions.forEachIndexed { idx, reaction ->
+            if (idx > 0) ssb.append("  ")
+            val chipStart = ssb.length
+            if (reaction.isChosen) ssb.append("✓")
+            val key = reaction.key
+
+            if (key.startsWith("custom_emoji_")) {
+                val sticker = TelegramManager.getCustomEmojiSticker(key)
+                val fallbackSymbol = sticker?.emoji?.ifBlank { "✨" } ?: "✨"
+                val startPos = ssb.length
+                ssb.append(fallbackSymbol)
+                enqueueCustomEmojiReactionSpan(
+                    tvReactions = tvReactions,
+                    ssb = ssb,
+                    key = key,
+                    startPos = startPos,
+                    endPos = ssb.length,
+                    targetSize = targetSize,
+                    reactionDisposables = reactionDisposables,
+                )
+            } else {
+                ssb.append(key)
+            }
+            ssb.append(" ")
+            ssb.append(com.teleflip.app.model.ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
+            if (reaction.isChosen) {
+                ssb.setSpan(
+                    android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    chipStart,
+                    ssb.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+        tvReactions.text = ssb
+    }
+
+    private fun enqueueCustomEmojiReactionSpan(
+        tvReactions: TextView,
+        ssb: SpannableStringBuilder,
+        key: String,
+        startPos: Int,
+        endPos: Int,
+        targetSize: Int,
+        reactionDisposables: MutableList<coil.request.Disposable>,
+    ) {
+        val context = tvReactions.context
+        val filePath = customEmojiResolver?.invoke(key) ?: TelegramManager.getCustomEmojiFilePath(key)
+        if (filePath.isNullOrBlank()) return
+        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, filePath) ?: filePath
+        val request =
+            ImageRequest.Builder(context)
+                .data(File(resolvedPath))
+                // 16dp slot: cap the decode instead
+                // of full sticker size per bind
+                // (perf round 2, Dec 12 2026).
+                .size(targetSize, targetSize)
+                .target(
+                    onSuccess = { drawable ->
+                        val bitmap =
+                            if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                                drawable.bitmap
+                            } else {
+                                val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else targetSize
+                                val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else targetSize
+                                val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                val canvas = Canvas(bm)
+                                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                                drawable.draw(canvas)
+                                bm
+                            }
+                        val bitmapDrawable =
+                            BitmapDrawable(context.resources, bitmap).apply {
+                                setBounds(0, 0, targetSize, targetSize)
+                            }
+                        val imageSpan = ImageSpan(bitmapDrawable, ImageSpan.ALIGN_BOTTOM)
+                        if (startPos < ssb.length && endPos <= ssb.length) {
+                            ssb.setSpan(imageSpan, startPos, endPos, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            tvReactions.text = ssb
+                        }
+                    },
+                )
+                .build()
+        reactionDisposables.add(context.imageLoader.enqueue(request))
     }
 }

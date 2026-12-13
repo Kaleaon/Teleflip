@@ -231,4 +231,146 @@ class TelegramFeaturesTest {
         }
         assertEquals(true, toggledResult)
     }
+
+    @Test
+    fun testUpdateChatActionDirectAndGroupFormattingAndCancel() {
+        val directChat = ChatModel(10L, "Alice", "Hi", "12:00", 0, ChatType.DIRECT, "A")
+        val groupChat = ChatModel(20L, "Team", "Hey", "12:00", 0, ChatType.GROUP, "T")
+        telegramManager.setChatsForTesting(listOf(directChat, groupChat))
+        telegramManager.updateUserCache(
+            TdApi.User().apply {
+                id = 100L
+                firstName = "Alice"
+            },
+        )
+        telegramManager.updateUserCache(
+            TdApi.User().apply {
+                id = 200L
+                firstName = "Bob"
+            },
+        )
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(10L, null, TdApi.MessageSenderUser(100L), TdApi.ChatActionTyping()),
+        )
+        assertEquals("typing…", telegramManager.chatActions.value[10L])
+        assertEquals("typing…", telegramManager.chats.value.first { it.id == 10L }.activeChatAction)
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(20L, null, TdApi.MessageSenderUser(100L), TdApi.ChatActionRecordingVoiceNote()),
+        )
+        assertEquals("Alice is recording voice…", telegramManager.chatActions.value[20L])
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(20L, null, TdApi.MessageSenderUser(200L), TdApi.ChatActionRecordingVoiceNote()),
+        )
+        assertEquals("Alice, Bob are recording voice…", telegramManager.chatActions.value[20L])
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(10L, null, TdApi.MessageSenderUser(100L), TdApi.ChatActionCancel()),
+        )
+        assertEquals(null, telegramManager.chatActions.value[10L])
+        assertEquals("", telegramManager.chats.value.first { it.id == 10L }.activeChatAction)
+    }
+
+    @Test
+    fun testUpdateChatActionExpiryAndIncomingMessageClear() {
+        val directChat = ChatModel(30L, "Peer", "Hi", "12:00", 0, ChatType.DIRECT, "P")
+        telegramManager.setChatsForTesting(listOf(directChat))
+        telegramManager.chatActionExpiryMs = 120L
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(30L, null, TdApi.MessageSenderUser(300L), TdApi.ChatActionTyping()),
+        )
+        assertEquals("typing…", telegramManager.chatActions.value[30L])
+
+        Thread.sleep(250)
+        assertEquals(null, telegramManager.chatActions.value[30L])
+        assertEquals("", telegramManager.chats.value.first { it.id == 30L }.activeChatAction)
+
+        // Incoming message from same sender clears active action immediately
+        telegramManager.chatActionExpiryMs = 6_000L
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(30L, null, TdApi.MessageSenderUser(300L), TdApi.ChatActionUploadingPhoto(0)),
+        )
+        assertEquals("sending photo…", telegramManager.chatActions.value[30L])
+
+        val incomingMsg =
+            TdApi.Message().apply {
+                id = 9001L
+                chatId = 30L
+                isOutgoing = false
+                senderId = TdApi.MessageSenderUser(300L)
+                date = 1_700_000_000
+                content = TdApi.MessageText(TdApi.FormattedText("Done", emptyArray()), null, null)
+            }
+        telegramManager.onResult(TdApi.UpdateNewMessage(incomingMsg))
+        assertEquals(null, telegramManager.chatActions.value[30L])
+        assertEquals("", telegramManager.chats.value.first { it.id == 30L }.activeChatAction)
+    }
+
+    @Test
+    fun testUpdateChatActionForumTopicFiltering() {
+        val forumChat = ChatModel(40L, "Forum", "Hi", "12:00", 0, ChatType.GROUP, "F", isForum = true)
+        telegramManager.setChatsForTesting(listOf(forumChat))
+        telegramManager.updateUserCache(
+            TdApi.User().apply {
+                id = 400L
+                firstName = "Dana"
+            },
+        )
+
+        telegramManager.onResult(
+            TdApi.UpdateChatAction(
+                40L,
+                TdApi.MessageTopicForum(77),
+                TdApi.MessageSenderUser(400L),
+                TdApi.ChatActionTyping(),
+            ),
+        )
+        assertEquals("Dana is typing…", telegramManager.getActiveChatAction(40L, messageThreadId = 77L))
+        assertEquals("", telegramManager.getActiveChatAction(40L, messageThreadId = 88L))
+    }
+
+    @Test
+    fun testSendChatActionThrottlingCloseChatAndMediaUploads() {
+        val mockClient = mock(Client::class.java)
+        telegramManager.setTdClientForTesting(mockClient)
+        var fakeNow = 10_000L
+        telegramManager.chatActionClockMs = { fakeNow }
+        telegramManager.chatActionThrottleMs = 5_000L
+
+        // First typing sends; second within 5s is throttled; third after 5s sends
+        telegramManager.sendTypingAction(50L)
+        fakeNow += 2_000L
+        telegramManager.sendTypingAction(50L)
+        fakeNow += 3_000L
+        telegramManager.sendTypingAction(50L)
+
+        // closeChat cancels typing immediately (never throttled) and closes chat
+        telegramManager.closeChat(50L)
+
+        // Media upload methods emit matching upload actions
+        telegramManager.sendPhoto(51L, "/tmp/a.jpg")
+        telegramManager.sendDocument(52L, "/tmp/b.pdf")
+        telegramManager.sendVideo(53L, "/tmp/c.mp4", durationSeconds = 5)
+        telegramManager.sendVoiceNote(54L, "/tmp/d.ogg", durationSeconds = 3)
+        telegramManager.sendVideoNote(55L, "/tmp/e.mp4", durationSeconds = 4, length = 240)
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), Mockito.any())
+        val actions = captor.allValues.filterIsInstance<TdApi.SendChatAction>()
+
+        val chat50Actions = actions.filter { it.chatId == 50L }
+        assertEquals(3, chat50Actions.size)
+        assertTrue(chat50Actions[0].action is TdApi.ChatActionTyping)
+        assertTrue(chat50Actions[1].action is TdApi.ChatActionTyping)
+        assertTrue(chat50Actions[2].action is TdApi.ChatActionCancel)
+
+        assertTrue(actions.any { it.chatId == 51L && it.action is TdApi.ChatActionUploadingPhoto })
+        assertTrue(actions.any { it.chatId == 52L && it.action is TdApi.ChatActionUploadingDocument })
+        assertTrue(actions.any { it.chatId == 53L && it.action is TdApi.ChatActionUploadingVideo })
+        assertTrue(actions.any { it.chatId == 54L && it.action is TdApi.ChatActionUploadingVoiceNote })
+        assertTrue(actions.any { it.chatId == 55L && it.action is TdApi.ChatActionUploadingVideoNote })
+    }
 }

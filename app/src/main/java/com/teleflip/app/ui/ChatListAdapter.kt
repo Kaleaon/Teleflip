@@ -200,12 +200,19 @@ class ChatListAdapter(
 
             tvTime.text = chat.time
 
-            if (chat.draftText.isNotBlank()) {
-                tvLastMsg.text = "Draft: ${chat.draftText}"
-                tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.focus_highlight_gold))
-            } else {
-                tvLastMsg.text = chat.lastMessage
-                tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            when {
+                chat.activeChatAction.isNotBlank() -> {
+                    tvLastMsg.text = chat.activeChatAction
+                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_accent))
+                }
+                chat.draftText.isNotBlank() -> {
+                    tvLastMsg.text = "Draft: ${chat.draftText}"
+                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.focus_highlight_gold))
+                }
+                else -> {
+                    tvLastMsg.text = chat.lastMessage
+                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                }
             }
 
             if (chat.unreadCount > 0 || chat.isMarkedUnread) {

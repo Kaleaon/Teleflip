@@ -219,12 +219,14 @@ object InvoicePaymentPolicy {
         error: String?,
         verificationUrl: String?,
     ): String {
-        if (!verificationUrl.isNullOrBlank()) {
-            return "Payment requires external verification in official Telegram and was not completed."
-        }
         val cleanError = error.orEmpty().trim()
-        return cleanError.ifBlank {
-            "Payment was not completed. Check your Stars balance and try again."
+        return when {
+            !verificationUrl.isNullOrBlank() ->
+                "Payment requires external verification in official Telegram and was not completed."
+            StarsPaymentErrorMatcher.isInsufficientStarsError(cleanError) ->
+                StarsPaymentErrorMatcher.INSUFFICIENT_STARS_MESSAGE
+            cleanError.isNotEmpty() -> cleanError
+            else -> "Payment was not completed. Check your Stars balance and try again."
         }
     }
 
