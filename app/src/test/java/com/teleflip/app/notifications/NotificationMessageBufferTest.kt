@@ -90,4 +90,23 @@ class NotificationMessageBufferTest {
         assertEquals(10, buffer.getMessages(999L).size)
         assertEquals(1, buffer.activeChatCount())
     }
+
+    @Test
+    fun testChatCountIsBoundedEvictingLeastRecentlyAppended() {
+        val buffer = NotificationMessageBuffer(maxChats = 3)
+
+        fun msg(text: String) = BufferedNotificationMessage("u", "S", text, 1000L)
+        buffer.append(1L, "A", msg("a1"))
+        buffer.append(2L, "B", msg("b1"))
+        buffer.append(3L, "C", msg("c1"))
+        // Re-appending chat 1 makes it most-recent; chat 2 is now eldest.
+        buffer.append(1L, "A", msg("a2"))
+        buffer.append(4L, "D", msg("d1"))
+
+        assertEquals(3, buffer.activeChatCount())
+        assertTrue(buffer.getMessages(2L).isEmpty())
+        assertEquals(listOf("a1", "a2"), buffer.getMessages(1L).map { it.text })
+        assertEquals(listOf("c1"), buffer.getMessages(3L).map { it.text })
+        assertEquals(listOf("d1"), buffer.getMessages(4L).map { it.text })
+    }
 }

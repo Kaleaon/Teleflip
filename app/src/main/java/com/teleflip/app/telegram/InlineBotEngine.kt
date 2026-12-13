@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.InlineBotResult
 import com.teleflip.app.model.InlineBotResultType
@@ -8,7 +9,6 @@ import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Generalized TDLib inline bot query engine.
@@ -27,8 +27,12 @@ class InlineBotEngine(
         val isInline: Boolean,
     )
 
-    private val botByUsername = ConcurrentHashMap<String, CachedInlineBot>()
-    private val usernameByBotId = ConcurrentHashMap<Long, String>()
+    // Heap slice 8: were unbounded ConcurrentHashMaps retained for
+    // the process life — one entry per distinct inline bot ever
+    // resolved, never evicted (clearCache had no caller). Entries
+    // are re-resolvable from TDLib on demand, so LRU-bound both.
+    private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
+    private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
 
     fun clearCache() {
         botByUsername.clear()
@@ -349,5 +353,9 @@ class InlineBotEngine(
             animationFilePath = localPath,
             animationDuration = duration,
         )
+    }
+
+    companion object {
+        const val MAX_CACHED_BOTS = 128
     }
 }
