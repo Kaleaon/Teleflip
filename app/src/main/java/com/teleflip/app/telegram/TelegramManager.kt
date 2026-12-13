@@ -1930,58 +1930,16 @@ class TelegramManager(
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
         entities: List<TdApi.TextEntity> = emptyList(),
-    ) {
-        if (text.isBlank()) return
-
-        if (tdClient == null) {
-            reportOperationError("Cannot send message: TDLib is not initialized")
-            return
-        }
-        // Slice 5b: refuse a closed-topic send before the draft
-        // is cleared, so the typed text survives the refusal.
-        forumTopicSendRefusal(chatId)?.let {
-            reportOperationError(it)
-            return
-        }
-        saveChatDraft(chatId, "")
-
-        // Live TDLib send text message
-        val delay = _slowModeStates.value[chatId]?.delaySeconds ?: 0
-        if (delay > 0) {
-            updateSlowModeCooldown(chatId, delay)
-        }
-
-        val formattedText =
-            if (entities.isNotEmpty()) {
-                TdApi.FormattedText(text, entities.toTypedArray())
-            } else {
-                parseFormattedText(text)
-            }
-        val content =
-            TdApi.InputMessageText(
-                formattedText,
-                // B2 step 2: null keeps TDLib's default (preview
-                // generated); the Send Options choice sends the bare
-                // link with the preview explicitly disabled.
-                if (disableLinkPreview) {
-                    TdApi.LinkPreviewOptions(true, "", false, false, false)
-                } else {
-                    null
-                },
-                true,
-            )
-        val sendReq =
-            TdApi.SendMessage().apply {
-                this.chatId = chatId
-                this.inputMessageContent = content
-                this.options =
-                    createSendOptions(disableNotification, schedulingState, effectId)
-                if (replyToMessageId != 0L) {
-                    applyReplyToMessageId(this, replyToMessageId)
-                }
-            }
-        dispatchMessage(sendReq)
-    }
+    ) = messageSendFlow.sendMessage(
+        chatId,
+        text,
+        replyToMessageId,
+        disableNotification,
+        schedulingState,
+        disableLinkPreview,
+        effectId,
+        entities,
+    )
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()
@@ -2000,57 +1958,7 @@ class TelegramManager(
         Log.e(tag, message)
     }
 
-    private fun dispatchMessage(request: TdApi.SendMessage) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("Cannot send message: TDLib is not initialized")
-            return
-        }
-        forumTopicSendRefusal(request.chatId)?.let {
-            reportOperationError(it)
-            return
-        }
-        val topicId = chatMap[request.chatId]?.activeTopicId ?: 0L
-        if (topicId != 0L) {
-            request.topicId = TdApi.MessageTopicForum(topicId.toInt())
-        }
-        client.send(request) { result ->
-            if (result is TdApi.Error) {
-                val msg = result.message.orEmpty()
-                val slowModeMatch = Regex("""SLOWMODE_WAIT_(\d+)""", RegexOption.IGNORE_CASE).find(msg)
-                if (slowModeMatch != null) {
-                    val seconds = slowModeMatch.groupValues[1].toIntOrNull() ?: 0
-                    if (seconds > 0) {
-                        updateSlowModeCooldown(request.chatId, seconds)
-                    }
-                } else {
-                    reportOperationError("Message was not sent: $msg")
-                }
-            }
-            // UpdateNewMessage owns insertion. The send callback may arrive after
-            // UpdateMessageSendSucceeded and contain an obsolete pending ID.
-        }
-    }
-
-    private fun applyReplyToMessageId(
-        sendReq: TdApi.SendMessage,
-        replyToMessageId: Long,
-    ) {
-        try {
-            val field = sendReq.javaClass.getField("replyToMessageId")
-            field.setLong(sendReq, replyToMessageId)
-        } catch (e: Throwable) {
-            try {
-                val replyToField = sendReq.javaClass.getField("replyTo")
-                val replyClass = Class.forName("org.drinkless.tdlib.TdApi\$InputMessageReplyToMessage")
-                val replyObj = replyClass.getDeclaredConstructor().newInstance()
-                replyClass.getField("messageId").setLong(replyObj, replyToMessageId)
-                replyToField.set(sendReq, replyObj)
-            } catch (ex: Throwable) {
-                Log.w(tag, "Reply field mapping not supported in this TDLib build: ${ex.message}")
-            }
-        }
-    }
+    private fun dispatchMessage(request: TdApi.SendMessage) = messageSendFlow.dispatchMessage(request)
 
     fun editMessageText(
         chatId: Long,
@@ -7790,6 +7698,25 @@ class TelegramManager(
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
             reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val messageSendFlow by lazy {
+        MessageSendFlow(
+            tdClient = { tdClient },
+            chatMap = chatMap,
+            slowModeStates = _slowModeStates,
+            forumTopicSendRefusal = { chatId -> forumTopicSendRefusal(chatId) },
+            saveChatDraft = { chatId, text -> saveChatDraft(chatId, text) },
+            updateSlowModeCooldown = { chatId, seconds ->
+                updateSlowModeCooldown(chatId, seconds)
+            },
+            parseFormattedText = { text -> parseFormattedText(text) },
+            createSendOptions = { disableNotification, schedulingState, effectId ->
+                createSendOptions(disableNotification, schedulingState, effectId)
+            },
+            reportOperationError = { message -> reportOperationError(message) },
+            tag = tag,
         )
     }
 
