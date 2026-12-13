@@ -69,7 +69,7 @@ class EditProfileDialog(
 
         btnSave?.setOnClickListener { submitProfile() }
         btnCancel?.setOnClickListener {
-            commitAllEngines()
+            commitAllKeypadEngines()
             dismiss()
         }
 
@@ -84,7 +84,7 @@ class EditProfileDialog(
         val editTexts = listOfNotNull(etFirstName, etLastName, etUsername, etBio)
         editTexts.forEach { field ->
             field.onFocusChangeListener = focusChangeListener
-            engines[field.id] =
+            val engine =
                 KeypadInputEngine(
                     editText = field,
                     modeIndicator = tvMode,
@@ -95,6 +95,8 @@ class EditProfileDialog(
                         }.show()
                     },
                 )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
         }
     }
 
@@ -123,7 +125,7 @@ class EditProfileDialog(
 
     private fun submitProfile() {
         if (isSubmitting) return
-        commitAllEngines()
+        commitAllKeypadEngines()
         isSubmitting = true
         btnSave?.isEnabled = false
         clearDialogError()
@@ -161,7 +163,7 @@ class EditProfileDialog(
                 },
                 onCenter = { submitProfile() },
                 onRight = {
-                    commitAllEngines()
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
@@ -172,7 +174,7 @@ class EditProfileDialog(
                 right = "Cancel",
                 onLeft = null,
                 onCenter = {
-                    commitAllEngines()
+                    commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
                         current.performClick()
@@ -181,32 +183,11 @@ class EditProfileDialog(
                     }
                 },
                 onRight = {
-                    commitAllEngines()
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
         }
-    }
-
-    private fun commitAllEngines() {
-        engines.values.forEach { it.commitCurrentChar() }
-    }
-
-    override fun dismiss() {
-        commitAllEngines()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        commitAllEngines()
-        dismiss()
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && isDpadNavigationKey(event.keyCode)) {
-            commitAllEngines()
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(
@@ -218,46 +199,20 @@ class EditProfileDialog(
         }
 
         if (isBackOrRightSoftKey(keyCode)) {
-            commitAllEngines()
+            commitAllKeypadEngines()
             dismiss()
             return true
         }
 
-        if (isDpadNavigationKey(keyCode)) {
-            commitAllEngines()
-        }
-
         val focusedEdit = currentFocus as? EditText
-        if (focusedEdit != null && handleFocusedEditKeyDown(focusedEdit, keyCode, event)) {
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            engines[focusedEdit.id]?.commitCurrentChar()
+            focusedEdit.setText("")
             return true
         }
 
         return super.onKeyDown(keyCode, event)
     }
-
-    private fun handleFocusedEditKeyDown(
-        focusedEdit: EditText,
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            engines[focusedEdit.id]?.commitCurrentChar()
-            focusedEdit.setText("")
-            return true
-        }
-        val isInputKey =
-            (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                keyCode == KeyEvent.KEYCODE_STAR ||
-                keyCode == KeyEvent.KEYCODE_POUND ||
-                keyCode == KeyEvent.KEYCODE_DEL
-        return isInputKey && engines[focusedEdit.id]?.handleKeyEvent(keyCode, event) == true
-    }
-
-    private fun isDpadNavigationKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
     companion object {
         private const val DEFAULT_KEYPAD_TIMEOUT_MS = 500L

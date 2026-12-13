@@ -130,7 +130,7 @@ class ChatNotificationSettingsDialog(
 
         etCustomValue?.onFocusChangeListener = focusChangeListener
         if (etCustomValue != null && tvMode != null) {
-            engine =
+            val customEngine =
                 KeypadInputEngine(
                     editText = etCustomValue,
                     modeIndicator = tvMode,
@@ -141,6 +141,8 @@ class ChatNotificationSettingsDialog(
                 ).apply {
                     setMode(InputMode.NUMERIC)
                 }
+            engine = customEngine
+            registerKeypadInput(etCustomValue, customEngine)
         }
 
         listOfNotNull(
@@ -245,7 +247,7 @@ class ChatNotificationSettingsDialog(
         updateToneUI()
 
         btnSave?.setOnClickListener {
-            engine?.commitCurrentChar()
+            commitAllKeypadEngines()
             val muteForSeconds =
                 when (selectedMode) {
                     MuteDurationMode.UNMUTE -> 0
@@ -274,7 +276,7 @@ class ChatNotificationSettingsDialog(
         }
 
         btnCancel?.setOnClickListener {
-            engine?.commitCurrentChar()
+            commitAllKeypadEngines()
             dismiss()
         }
 
@@ -290,15 +292,15 @@ class ChatNotificationSettingsDialog(
                 center = "Save",
                 right = "Cancel",
                 onLeft = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     focused.setText("")
                 },
                 onCenter = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                 },
                 onRight = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
@@ -308,11 +310,11 @@ class ChatNotificationSettingsDialog(
                 center = "Select",
                 right = "Cancel",
                 onLeft = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                 },
                 onCenter = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
                         current.performClick()
@@ -321,21 +323,11 @@ class ChatNotificationSettingsDialog(
                     }
                 },
                 onRight = {
-                    engine?.commitCurrentChar()
+                    commitAllKeypadEngines()
                     dismiss()
                 },
             )
         }
-    }
-
-    override fun dismiss() {
-        engine?.commitCurrentChar()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        engine?.commitCurrentChar()
-        dismiss()
     }
 
     override fun onKeyDown(
@@ -347,38 +339,18 @@ class ChatNotificationSettingsDialog(
         }
 
         if (isBackOrRightSoftKey(keyCode)) {
-            engine?.commitCurrentChar()
+            commitAllKeypadEngines()
             dismiss()
             return true
         }
 
-        if (isDpadNavigationKey(keyCode)) {
-            engine?.commitCurrentChar()
-        }
-
         val focusedEdit = currentFocus as? EditText
-        if (focusedEdit != null) {
-            if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-                engine?.commitCurrentChar()
-                focusedEdit.setText("")
-                return true
-            }
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL
-            if (isInputKey && engine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            commitAllKeypadEngines()
+            focusedEdit.setText("")
+            return true
         }
 
         return super.onKeyDown(keyCode, event)
     }
-
-    private fun isDpadNavigationKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 }

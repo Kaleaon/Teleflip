@@ -138,11 +138,13 @@ class ChatNotificationSettingsDialogTest {
         val etCustom = dialog.findViewById<EditText>(R.id.et_custom_duration_value)
         btnCustom.performClick()
 
-        dialog.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
-        dialog.onKeyDown(KeyEvent.KEYCODE_5, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
         assertEquals("45", etCustom.text.toString())
 
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         assertTrue("Left softkey should be handled on EditText focus", handled)
         assertEquals("", etCustom.text.toString())
         assertTrue("Dialog should remain open after clearing EditText", dialog.isShowing)
@@ -171,10 +173,12 @@ class ChatNotificationSettingsDialogTest {
         val btnCustom = dialog.findViewById<Button>(R.id.btn_mute_preset_custom)
         btnCustom.performClick()
 
-        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
-        dialog.onKeyDown(KeyEvent.KEYCODE_0, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
 
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue("Center softkey should save when EditText is focused", handled)
         assertFalse("Dialog should dismiss after saving", dialog.isShowing)
         verify(mockTelegramManager).setChatNotificationSettings(
@@ -295,8 +299,9 @@ class ChatNotificationSettingsDialogTest {
         btnCustom.performClick()
 
         // Switch from NUMERIC to CAP_FIRST multi-tap mode via '#' so pending multi-tap state can be tested
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue("Engine should have pending multi-tap input", engine.hasPendingInput)
 
         // Losing focus to another view must invoke KeypadInputEngine's wrapped focus listener to commit pending char
@@ -305,7 +310,7 @@ class ChatNotificationSettingsDialogTest {
 
         // Re-focus EditText, start another multi-tap char, and verify dismiss() commits it
         etCustom.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue("Engine should have pending multi-tap input before dismiss", engine.hasPendingInput)
 
         dialog.dismiss()
