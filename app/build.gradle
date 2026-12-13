@@ -111,7 +111,7 @@ dependencies {
 
     // TDLib native Android library and coroutine wrapper
     implementation 'io.github.tdlib-android:core:0.1.3'
-    implementation 'io.github.tdlib-android:ktx:0.1.3'
+    implementation 'io.github.tdlib-android:ktx:0.1.5'
 
     // Coil image loading library
     implementation 'io.coil-kt:coil:2.7.0'
