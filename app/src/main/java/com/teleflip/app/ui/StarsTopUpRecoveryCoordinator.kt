@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
@@ -94,28 +93,24 @@ class StarsTopUpRecoveryCoordinator(
         if (activity.isFinishing || activity.isDestroyed) return
         pendingRecovery = PendingRecovery(target = target, sourceChat = activeChat())
         val unit = starUnit(target.requiredStars)
-        val dialog =
-            AlertDialog.Builder(activity)
-                .setTitle("Insufficient Stars Balance")
-                .setMessage(
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Insufficient Stars Balance",
+                message =
                     "Your Telegram Stars balance is too low to ${target.actionDescription}.\n\n" +
                         "Required: ${target.requiredStars} $unit.\n" +
                         "Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}, " +
                         "then return here to complete the payment.",
-                )
-                .setPositiveButton("Top Up Stars") { _, _ ->
-                    pendingRecovery = PendingRecovery(target = target, sourceChat = activeChat())
-                    openPremiumBotForStarsTopUp()
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
+                positive =
+                    PromptAction("Top Up Stars") {
+                        pendingRecovery = PendingRecovery(target = target, sourceChat = activeChat())
+                        openPremiumBotForStarsTopUp()
+                    },
+                negative = PromptAction("Cancel") { clearPendingRecovery() },
+                onCancel = { clearPendingRecovery() },
+            ),
+        ).show()
     }
 
     private fun openPremiumBotForStarsTopUp() {
@@ -169,26 +164,23 @@ class StarsTopUpRecoveryCoordinator(
 
     private fun showRetryDialog(target: RecoveryTarget) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val dialog =
-            AlertDialog.Builder(activity)
-                .setTitle(target.retryTitle)
-                .setMessage(target.retryMessage)
-                .setPositiveButton(target.retryButtonLabel) { _, _ ->
-                    when (target) {
-                        is RecoveryTarget.PaidMedia -> target.onRetry(target.quote)
-                        is RecoveryTarget.BotInvoice -> target.onRetry(target.quote)
-                        is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
-                    }
-                }
-                .setNegativeButton("Cancel") { _, _ ->
-                    clearPendingRecovery()
-                }
-                .setOnCancelListener {
-                    clearPendingRecovery()
-                }
-                .create()
-        configureDpadAlertDialog(dialog)
-        dialog.show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = target.retryTitle,
+                message = target.retryMessage,
+                positive =
+                    PromptAction(target.retryButtonLabel) {
+                        when (target) {
+                            is RecoveryTarget.PaidMedia -> target.onRetry(target.quote)
+                            is RecoveryTarget.BotInvoice -> target.onRetry(target.quote)
+                            is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
+                        }
+                    },
+                negative = PromptAction("Cancel") { clearPendingRecovery() },
+                onCancel = { clearPendingRecovery() },
+            ),
+        ).show()
     }
 
     fun clearPendingRecovery() {
@@ -197,23 +189,5 @@ class StarsTopUpRecoveryCoordinator(
 
     companion object {
         private fun starUnit(stars: Long): String = if (stars == 1L) "Star" else "Stars"
-    }
-}
-
-internal fun configureDpadAlertDialog(dialog: AlertDialog) {
-    dialog.setOnShowListener {
-        val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        val negativeBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-        positiveBtn?.isFocusable = true
-        positiveBtn?.isFocusableInTouchMode = true
-        negativeBtn?.isFocusable = true
-        negativeBtn?.isFocusableInTouchMode = true
-        if (positiveBtn != null && negativeBtn != null) {
-            positiveBtn.nextFocusLeftId = negativeBtn.id
-            positiveBtn.nextFocusUpId = negativeBtn.id
-            negativeBtn.nextFocusRightId = positiveBtn.id
-            negativeBtn.nextFocusDownId = positiveBtn.id
-        }
-        positiveBtn?.requestFocus()
     }
 }

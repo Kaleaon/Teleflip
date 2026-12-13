@@ -1,0 +1,253 @@
+package com.teleflip.app.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
+import android.widget.TextView
+import com.teleflip.app.R
+
+data class PromptAction(
+    val label: String,
+    val onClick: (() -> Unit)? = null,
+)
+
+data class PromptSpec(
+    val title: String,
+    val message: String,
+    val positive: PromptAction? = PromptAction("OK"),
+    val negative: PromptAction? = null,
+    val neutral: PromptAction? = null,
+    val destructive: Boolean = false,
+    val onCancel: (() -> Unit)? = null,
+    val onStepLeft: (() -> Boolean)? = null,
+    val onStepRight: (() -> Boolean)? = null,
+)
+
+class PromptDialog(
+    context: Context,
+    private val spec: PromptSpec,
+) : BaseDialog(context) {
+    private lateinit var btnPositive: Button
+    private lateinit var btnNeutral: Button
+    private lateinit var btnNegative: Button
+    private var completed = false
+
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.dialog_prompt)
+
+        findViewById<TextView>(R.id.tv_prompt_title).text = spec.title
+        findViewById<TextView>(R.id.tv_prompt_message).text = spec.message
+
+        btnPositive = findViewById(R.id.btn_prompt_positive)
+        btnNeutral = findViewById(R.id.btn_prompt_neutral)
+        btnNegative = findViewById(R.id.btn_prompt_negative)
+
+        configureButtons()
+        configureFocusNavigation()
+        configureSoftkeys()
+        applyInitialFocus()
+    }
+
+    private fun configureButtons() {
+        bindActionButton(btnPositive, spec.positive) { triggerAction(spec.positive?.onClick) }
+        bindActionButton(btnNeutral, spec.neutral) { triggerAction(spec.neutral?.onClick) }
+        bindActionButton(btnNegative, spec.negative) { triggerNegative() }
+
+        if (spec.destructive && spec.positive != null) {
+            btnPositive.setTextColor(resolveThemeColor(R.attr.tfTextError))
+            btnPositive.setTypeface(null, Typeface.BOLD)
+        }
+    }
+
+    private fun bindActionButton(
+        button: Button,
+        action: PromptAction?,
+        onClick: () -> Unit,
+    ) {
+        if (action == null) {
+            button.visibility = View.GONE
+            button.setOnClickListener(null)
+        } else {
+            button.visibility = View.VISIBLE
+            button.text = action.label
+            button.setOnClickListener { onClick() }
+        }
+    }
+
+    private fun visibleButtons(): List<Button> = listOf(btnPositive, btnNeutral, btnNegative).filter { it.visibility == View.VISIBLE }
+
+    private fun configureFocusNavigation() {
+        val buttons = visibleButtons()
+        if (buttons.size < 2) return
+        buttons.forEachIndexed { index, button ->
+            val prev = buttons[(index - 1 + buttons.size) % buttons.size]
+            val next = buttons[(index + 1) % buttons.size]
+            button.nextFocusUpId = prev.id
+            button.nextFocusDownId = next.id
+            if (!hasHorizontalStepping()) {
+                button.nextFocusLeftId = next.id
+                button.nextFocusRightId = prev.id
+            }
+        }
+    }
+
+    private fun configureSoftkeys() {
+        if (hasHorizontalStepping()) {
+            val leftLabel = spec.neutral?.label.orEmpty()
+            val centerLabel = spec.positive?.label ?: visibleButtons().firstOrNull()?.text?.toString().orEmpty()
+            val rightLabel = spec.negative?.label ?: "Back"
+            setupSoftkeys(
+                left = leftLabel,
+                center = centerLabel,
+                right = rightLabel,
+                onLeft = if (spec.onStepLeft != null && spec.neutral != null) ({ handleStepLeft() }) else null,
+                onCenter = { triggerFocusedOrFallback(defaultFocusButton()) },
+                onRight = { triggerNegative() },
+            )
+            return
+        }
+
+        val hasNegative = spec.negative != null
+        val positiveLabel = spec.positive?.label.orEmpty()
+        val negativeLabel = spec.negative?.label ?: "Back"
+
+        if (spec.destructive && hasNegative) {
+            setupSoftkeys(
+                left = "",
+                center = "Select",
+                right = negativeLabel,
+                onLeft = null,
+                onCenter = { triggerFocusedOrFallback(btnNegative) },
+                onRight = { triggerNegative() },
+            )
+        } else {
+            setupSoftkeys(
+                left = positiveLabel,
+                center = if (hasNegative) "Select" else positiveLabel,
+                right = negativeLabel,
+                onLeft = if (spec.positive != null) ({ triggerAction(spec.positive.onClick) }) else null,
+                onCenter = { triggerFocusedOrFallback(defaultFocusButton()) },
+                onRight = { triggerNegative() },
+            )
+        }
+    }
+
+    private fun defaultFocusButton(): Button? =
+        when {
+            spec.destructive && btnNegative.visibility == View.VISIBLE -> btnNegative
+            btnPositive.visibility == View.VISIBLE -> btnPositive
+            else -> visibleButtons().firstOrNull()
+        }
+
+    private fun applyInitialFocus() {
+        val target = defaultFocusButton() ?: return
+        target.requestFocus()
+        target.post {
+            target.requestFocus()
+            target.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            if (spec.destructive) {
+                target.announceForAccessibility("${spec.title} ${spec.message} Focus is on ${target.text}.")
+            }
+        }
+    }
+
+    private fun triggerFocusedOrFallback(fallback: Button?) {
+        val focused = currentFocus
+        if (focused is Button && focused.visibility == View.VISIBLE) {
+            focused.performClick()
+        } else {
+            fallback?.performClick()
+        }
+    }
+
+    private fun triggerAction(action: (() -> Unit)?) {
+        if (completed) return
+        completed = true
+        dismiss()
+        action?.invoke()
+    }
+
+    private fun triggerNegative() {
+        if (completed) return
+        completed = true
+        val callback = spec.negative?.onClick ?: spec.onCancel
+        dismiss()
+        callback?.invoke()
+    }
+
+    private fun hasHorizontalStepping(): Boolean = spec.onStepLeft != null || spec.onStepRight != null
+
+    private fun handleStepLeft(): Boolean {
+        val handler = spec.onStepLeft ?: return false
+        if (completed) return true
+        if (handler.invoke()) {
+            completed = true
+            dismiss()
+        }
+        return true
+    }
+
+    private fun handleStepRight(): Boolean {
+        val handler = spec.onStepRight ?: return false
+        if (completed) return true
+        if (handler.invoke()) {
+            completed = true
+            dismiss()
+        }
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && spec.onStepLeft != null) {
+                return handleStepLeft()
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && spec.onStepRight != null) {
+                return handleStepRight()
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && spec.onStepLeft != null) {
+            return handleStepLeft()
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && spec.onStepRight != null) {
+            return handleStepRight()
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onBackPressed() {
+        if (completed) return
+        completed = true
+        dismiss()
+        spec.onCancel?.invoke()
+    }
+
+    private fun resolveThemeColor(attrRes: Int): Int {
+        val typedValue = TypedValue()
+        return if (context.theme.resolveAttribute(attrRes, typedValue, true)) {
+            typedValue.data
+        } else {
+            Color.WHITE
+        }
+    }
+}

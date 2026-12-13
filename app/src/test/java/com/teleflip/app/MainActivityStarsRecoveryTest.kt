@@ -1,13 +1,14 @@
 package com.teleflip.app
 
+import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.PromptDialog
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -112,30 +113,32 @@ class MainActivityStarsRecoveryTest {
     fun insufficientStarsShowsRecoveryAlertDialogWithRequiredStarsAndDpadFocus() {
         invokeShowPaidMediaUnlockConfirmation(lockedMediaMessage)
 
-        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue(confirmDialog.isShowing)
         ShadowToast.reset()
 
-        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
-        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue(recoveryDialog.isShowing)
 
-        val messageView = recoveryDialog.findViewById<TextView>(android.R.id.message)
+        val messageView = recoveryDialog.findViewById<TextView>(R.id.tv_prompt_message)
         assertNotNull(messageView)
         val messageText = messageView!!.text.toString()
         assertTrue("Dialog must display required Stars count", messageText.contains("50 Stars"))
         assertTrue("Dialog must explain insufficient balance", messageText.contains("balance is too low", ignoreCase = true))
 
-        val topUpBtn = recoveryDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        val cancelBtn = recoveryDialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        val topUpBtn = recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive)
+        val cancelBtn = recoveryDialog.findViewById<Button>(R.id.btn_prompt_negative)
         assertEquals("Top Up Stars", topUpBtn.text.toString())
         assertEquals("Cancel", cancelBtn.text.toString())
         assertTrue("Top Up button must be focusable for D-pad", topUpBtn.isFocusable)
         assertTrue("Cancel button must be focusable for D-pad", cancelBtn.isFocusable)
         assertEquals(cancelBtn.id, topUpBtn.nextFocusLeftId)
         assertEquals(topUpBtn.id, cancelBtn.nextFocusRightId)
+        assertEquals("Top Up Stars", recoveryDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Cancel", recoveryDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
         assertFalse(
             "Should not show BALANCE_TOO_LOW toast when showing recovery dialog",
             ShadowToast.getTextOfLatestToast().orEmpty().contains("BALANCE_TOO_LOW"),
@@ -145,15 +148,15 @@ class MainActivityStarsRecoveryTest {
     @Test
     fun cancelOnInsufficientStarsDialogDismissesWithoutErrorToastAndKeepsMediaLocked() {
         invokeShowPaidMediaUnlockConfirmation(lockedMediaMessage)
-        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
-        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue(recoveryDialog.isShowing)
         ShadowToast.reset()
 
-        recoveryDialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        recoveryDialog.findViewById<Button>(R.id.btn_prompt_negative).performClick()
         ShadowLooper.idleMainLooper()
 
         assertFalse(recoveryDialog.isShowing)
@@ -165,12 +168,12 @@ class MainActivityStarsRecoveryTest {
     @Test
     fun topUpStarsOpensPremiumBotAndReturningPromptsRetryWithPreservedQuote() {
         invokeShowPaidMediaUnlockConfirmation(lockedMediaMessage)
-        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
-        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
-        recoveryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val recoveryDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
+        recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         val botSearch = requests.filterIsInstance<TdApi.SearchPublicChat>().single()
@@ -183,11 +186,11 @@ class MainActivityStarsRecoveryTest {
         ShadowLooper.idleMainLooper()
 
         assertEquals(sourceChat.id, activity.activeChat?.id)
-        val retryDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val retryDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue("Returning from @PremiumBot should show retry dialog", retryDialog.isShowing)
-        assertEquals("Pay 50 Stars", retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        assertEquals("Pay 50 Stars", retryDialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString())
 
-        retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         val paymentRequests = requests.filterIsInstance<TdApi.SendPaymentForm>()
@@ -201,13 +204,13 @@ class MainActivityStarsRecoveryTest {
         paymentResponse = TdApi.Error(500, "INTERNAL_SERVER_ERROR")
 
         invokeShowPaidMediaUnlockConfirmation(lockedMediaMessage)
-        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         ShadowToast.reset()
 
-        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
-        val latestDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        val latestDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertFalse("Non-balance errors should not open a recovery dialog", latestDialog.isShowing)
         assertEquals("INTERNAL_SERVER_ERROR", ShadowToast.getTextOfLatestToast())
     }

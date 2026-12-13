@@ -108,6 +108,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_add_contact.xml",
             "app/src/main/res/layout/dialog_chat_folders.xml",
             "app/src/main/res/layout/dialog_destructive_action.xml",
+            "app/src/main/res/layout/dialog_prompt.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
             "app/src/main/res/layout/item_inline_bot_result.xml",
         )
@@ -280,6 +281,13 @@ class TextSizeDriftTest {
                     "@+id/tv_destructive_message" to minPrimarySp,
                     "@+id/btn_destructive_cancel" to minPrimarySp,
                     "@+id/btn_destructive_confirm" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_prompt.xml" to
+                listOf(
+                    "@+id/tv_prompt_message" to minPrimarySp,
+                    "@+id/btn_prompt_positive" to minPrimarySp,
+                    "@+id/btn_prompt_neutral" to minPrimarySp,
+                    "@+id/btn_prompt_negative" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_gif_preview.xml" to
                 listOf("@+id/tv_gif_preview_title" to minPrimarySp),

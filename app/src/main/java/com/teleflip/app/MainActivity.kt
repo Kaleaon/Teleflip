@@ -24,7 +24,6 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -193,6 +192,9 @@ import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
 import com.teleflip.app.ui.PinnedBannerHost
 import com.teleflip.app.ui.PinnedBannerViews
+import com.teleflip.app.ui.PromptAction
+import com.teleflip.app.ui.PromptDialog
+import com.teleflip.app.ui.PromptSpec
 import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
@@ -4737,19 +4739,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAccountResetConfirmationDialog() {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Reset Account?")
-            .setMessage(
-                "Warning: Resetting your account will permanently delete your session and cloud messages for this account. This action cannot be undone. Are you sure you want to reset your account?",
-            )
-            .setPositiveButton("Reset Account") { dialog, _ ->
-                dialog.dismiss()
-                telegramManager.resetAccount()
-            }
-            .setNegativeButton("Cancel") { dialog, _ ->
-                dialog.dismiss()
-            }
-            .show()
+        PromptDialog(
+            this,
+            PromptSpec(
+                title = "Reset Account?",
+                message =
+                    "Warning: Resetting your account will permanently delete your session and cloud messages for this account. " +
+                        "This action cannot be undone. Are you sure you want to reset your account?",
+                positive = PromptAction("Reset Account") { telegramManager.resetAccount() },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+            ),
+        ).show()
     }
 
     private fun getDevicePhoneNumber(): String? = devicePhoneHelpers.getDevicePhoneNumber()

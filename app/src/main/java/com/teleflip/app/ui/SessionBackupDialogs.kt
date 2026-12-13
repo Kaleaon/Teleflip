@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -23,7 +22,7 @@ import kotlin.system.exitProcess
 /**
  * Settings entries for the SD-card session backup (parity A1 step 4b;
  * Joe's order Dec 7, 2026): "Back Up Session" and "Restore Session"
- * buttons, D-pad + soft-key only (plain AlertDialogs, Center picks,
+ * buttons, D-pad + soft-key only (PromptDialog, Center picks,
  * Back cancels). The ordering logic lives in
  * [SessionBackupCoordinator]; this class supplies the Android pieces
  * — the public backup folder, the TDLib database directory, the
@@ -72,12 +71,15 @@ class SessionBackupDialogs(
             notify(SessionBackupMessages.NO_BACKUP_FOLDER, true)
             return
         }
-        AlertDialog.Builder(activity)
-            .setTitle("💾 Back Up Session")
-            .setMessage(SessionBackupMessages.backupWarning(backupDir.absolutePath))
-            .setPositiveButton("Back Up") { _, _ -> runBackup(backupDir, slot) }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "💾 Back Up Session",
+                message = SessionBackupMessages.backupWarning(backupDir.absolutePath),
+                positive = PromptAction("Back Up") { runBackup(backupDir, slot) },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     fun showRestoreConfirm() {
@@ -96,12 +98,15 @@ class SessionBackupDialogs(
             notify(SessionBackupMessages.NO_RESTORABLE_BACKUP, true)
             return
         }
-        AlertDialog.Builder(activity)
-            .setTitle("💾 Restore Session")
-            .setMessage(SessionBackupMessages.restoreWarning(backupDir.absolutePath))
-            .setPositiveButton("Restore") { _, _ -> restoreFrom(backupDir, slot) }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "💾 Restore Session",
+                message = SessionBackupMessages.restoreWarning(backupDir.absolutePath),
+                positive = PromptAction("Restore") { restoreFrom(backupDir, slot) },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     /**
@@ -133,12 +138,15 @@ class SessionBackupDialogs(
         val dir = backupDir
         if (!offer || dir == null) return
         firstRunOffered = true
-        AlertDialog.Builder(activity)
-            .setTitle("💾 Session Backup Found")
-            .setMessage(SessionBackupMessages.firstRunOffer(dir.absolutePath))
-            .setPositiveButton("Restore") { _, _ -> restoreFrom(dir, AccountSlotPolicy.PRIMARY_SLOT) }
-            .setNegativeButton("Sign In Instead", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "💾 Session Backup Found",
+                message = SessionBackupMessages.firstRunOffer(dir.absolutePath),
+                positive = PromptAction("Restore") { restoreFrom(dir, AccountSlotPolicy.PRIMARY_SLOT) },
+                negative = PromptAction("Sign In Instead"),
+            ),
+        ).show()
     }
 
     // The stored storage choice dies with an erased app, so both

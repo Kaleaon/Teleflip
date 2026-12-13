@@ -2,13 +2,8 @@ package com.teleflip.app.ui
 
 import android.app.Activity
 import android.net.Uri
-import android.widget.EditText
-import android.widget.LinearLayout
 import androidx.activity.result.ActivityResult
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
@@ -128,30 +123,15 @@ class StoriesDialogs(
         kind: StorySummary.StoryKind,
     ) {
         commitInputEngines()
-        val container =
-            LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 20, 40, 20)
-            }
-        val etCaption =
-            EditText(activity).apply {
-                hint = "Caption (optional)"
-                setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-                setHintTextColor(ContextCompat.getColor(activity, R.color.text_hint))
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_edittext_selector)
-                setPadding(24, 20, 24, 20)
-            }
-        container.addView(etCaption)
-        AlertDialog.Builder(activity)
-            .setTitle("📖 Story caption")
-            .setView(container)
-            .setPositiveButton("Next") { dialog, _ ->
-                dialog.dismiss()
-                showStoryPrivacyMenu(filePath, kind, etCaption.text.toString().trim())
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
-        etCaption.post { etCaption.requestFocus() }
+        KeypadTextDialog(
+            context = activity,
+            title = "📖 Story caption",
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Next",
+            hint = "Caption (optional)",
+        ) { caption ->
+            showStoryPrivacyMenu(filePath, kind, caption.trim())
+        }.show()
     }
 
     /** Who may see the story (A2 step 6), then post it. */
@@ -301,24 +281,30 @@ class StoriesDialogs(
                 "$kindText\n\n${detail.caption}"
             }
         // A2 step 5: live/unsupported/failed-download
-        // stories step with Previous/Next buttons too.
-        val builder =
-            AlertDialog.Builder(activity)
-                .setTitle("📖 $title (${index + 1}/${poster.stories.size})")
-                .setMessage(body)
-                .setNeutralButton("Back") { dialog, _ -> dialog.dismiss() }
-        if (index > 0) {
-            builder.setNegativeButton("◀ Previous") { dialog, _ ->
-                dialog.dismiss()
-                stepStory(poster, title, index, -1)
-            }
-        }
-        if (index < poster.stories.size - 1) {
-            builder.setPositiveButton("Next ▶") { dialog, _ ->
-                dialog.dismiss()
-                stepStory(poster, title, index, 1)
-            }
-        }
-        builder.show()
+        // stories step with Previous/Next buttons, softkeys, and D-pad Left/Right.
+        val hasPrevious = index > 0
+        val hasNext = index < poster.stories.size - 1
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "📖 $title (${index + 1}/${poster.stories.size})",
+                message = body,
+                positive =
+                    if (hasNext) {
+                        PromptAction("Next ▶") { stepStory(poster, title, index, 1) }
+                    } else {
+                        null
+                    },
+                neutral =
+                    if (hasPrevious) {
+                        PromptAction("◀ Previous") { stepStory(poster, title, index, -1) }
+                    } else {
+                        null
+                    },
+                negative = PromptAction("Back"),
+                onStepLeft = { stepStory(poster, title, index, -1) },
+                onStepRight = { stepStory(poster, title, index, 1) },
+            ),
+        ).show()
     }
 }

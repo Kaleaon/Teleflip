@@ -1,7 +1,6 @@
 package com.teleflip.app.ui
 
 import android.text.format.DateFormat
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
@@ -108,24 +107,28 @@ class ContactsProfileDialogs(
         if (ProfilePhotoPolicy.canRemove(photoId)) {
             options.add(
                 MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
-                    AlertDialog.Builder(activity)
-                        .setTitle("Remove profile photo?")
-                        .setMessage(ProfilePhotoPolicy.removeConfirmMessage())
-                        .setPositiveButton("Remove") { dialog, _ ->
-                            dialog.dismiss()
-                            telegramManager.deleteProfilePhoto { ok, err ->
-                                if (ok) {
-                                    notify("Profile photo removed", false)
-                                } else {
-                                    notify(
-                                        err ?: "Could not remove the profile photo",
-                                        true,
-                                    )
-                                }
-                            }
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Remove profile photo?",
+                            message = ProfilePhotoPolicy.removeConfirmMessage(),
+                            positive =
+                                PromptAction("Remove") {
+                                    telegramManager.deleteProfilePhoto { ok, err ->
+                                        if (ok) {
+                                            notify("Profile photo removed", false)
+                                        } else {
+                                            notify(
+                                                err ?: "Could not remove the profile photo",
+                                                true,
+                                            )
+                                        }
+                                    }
+                                },
+                            negative = PromptAction("Cancel"),
+                            destructive = true,
+                        ),
+                    ).show()
                 },
             )
         }
@@ -154,18 +157,17 @@ class ContactsProfileDialogs(
                     "${ChangePhonePolicy.maskedLabel(current)}. " +
                     "Changing it moves the account to the new number."
             }
-        AlertDialog.Builder(activity)
-            .setTitle("📞 Change Phone Number")
-            .setMessage(
-                "$warning\n\nYou will need the new phone nearby: " +
-                    "Telegram sends it a code to enter here.",
-            )
-            .setPositiveButton("Continue") { dialog, _ ->
-                dialog.dismiss()
-                promptNewPhoneNumber(current)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "📞 Change Phone Number",
+                message =
+                    "$warning\n\nYou will need the new phone nearby: " +
+                        "Telegram sends it a code to enter here.",
+                positive = PromptAction("Continue") { promptNewPhoneNumber(current) },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     private fun promptNewPhoneNumber(current: String) {
@@ -186,22 +188,25 @@ class ContactsProfileDialogs(
     }
 
     private fun confirmChangePhone(newNumber: String) {
-        AlertDialog.Builder(activity)
-            .setTitle("Send the code?")
-            .setMessage(ChangePhonePolicy.confirmMessage(newNumber))
-            .setPositiveButton("Send Code") { dialog, _ ->
-                dialog.dismiss()
-                notify("Asking Telegram to send the code...", false)
-                telegramManager.startChangePhoneNumber(newNumber) { ok, err ->
-                    if (ok) {
-                        promptChangePhoneCode(newNumber)
-                    } else {
-                        notify(err ?: "Telegram could not send a code.", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Send the code?",
+                message = ChangePhonePolicy.confirmMessage(newNumber),
+                positive =
+                    PromptAction("Send Code") {
+                        notify("Asking Telegram to send the code...", false)
+                        telegramManager.startChangePhoneNumber(newNumber) { ok, err ->
+                            if (ok) {
+                                promptChangePhoneCode(newNumber)
+                            } else {
+                                notify(err ?: "Telegram could not send a code.", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     private fun promptChangePhoneCode(newNumber: String) {
@@ -285,26 +290,30 @@ class ContactsProfileDialogs(
                         if (session.isCurrent) {
                             notify("Current device session cannot be removed", false)
                         } else {
-                            AlertDialog.Builder(activity)
-                                .setTitle("Stop Session?")
-                                .setMessage(
-                                    "${session.deviceModel} (${session.platform})\n" +
-                                        "${session.appName} ${session.appVersion}\n" +
-                                        "IP: ${session.ip}\n" +
-                                        "Last active: ${session.activeDate}",
-                                )
-                                .setPositiveButton("Stop Session") { _, _ ->
-                                    telegramManager.terminateSession(session.id) { ok, err ->
-                                        if (ok) {
-                                            notify("Session terminated", false)
-                                            showActiveSessionsMenu()
-                                        } else {
-                                            notify("Error: ${err ?: "Failed"}", true)
-                                        }
-                                    }
-                                }
-                                .setNegativeButton("Cancel", null)
-                                .show()
+                            PromptDialog(
+                                activity,
+                                PromptSpec(
+                                    title = "Stop Session?",
+                                    message =
+                                        "${session.deviceModel} (${session.platform})\n" +
+                                            "${session.appName} ${session.appVersion}\n" +
+                                            "IP: ${session.ip}\n" +
+                                            "Last active: ${session.activeDate}",
+                                    positive =
+                                        PromptAction("Stop Session") {
+                                            telegramManager.terminateSession(session.id) { ok, err ->
+                                                if (ok) {
+                                                    notify("Session terminated", false)
+                                                    showActiveSessionsMenu()
+                                                } else {
+                                                    notify("Error: ${err ?: "Failed"}", true)
+                                                }
+                                            }
+                                        },
+                                    negative = PromptAction("Cancel"),
+                                    destructive = true,
+                                ),
+                            ).show()
                         }
                     },
                 )
