@@ -3330,38 +3330,10 @@ class TelegramManager(
         allowsMultipleAnswers: Boolean = false,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) {
-        val trimmedQuestion = question.trim()
-        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
-        if (trimmedQuestion.isEmpty() || cleanOptions.size < 2) return
-
-        try {
-            val pollContent =
-                TdApi.InputMessagePoll().apply {
-                    this.isAnonymous = isAnonymous
-                    this.allowsMultipleAnswers = if (!isQuiz) allowsMultipleAnswers else false
-                    if (isQuiz) {
-                        val validIndex = if (correctOptionIndex in cleanOptions.indices) correctOptionIndex else 0
-                        val correctOptionIds = intArrayOf(validIndex)
-                        val formattedExp = TdApi.FormattedText(explanation.trim(), emptyArray())
-                        this.type = TdApi.InputPollTypeQuiz(correctOptionIds, formattedExp, null)
-                    } else {
-                        this.type = TdApi.InputPollTypeRegular(false)
-                    }
-                }
-            setPollQuestionAndOptionsCompat(pollContent, trimmedQuestion, cleanOptions)
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = pollContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Throwable) {
-            Log.w(tag, "Failed to dispatch TDLib InputMessagePoll: ${e.message}")
-            reportOperationError(e.message ?: "Could not send message")
-        }
-    }
+    ) = pollDiceFlow.sendPoll(
+        chatId, question, options, isAnonymous, isQuiz, correctOptionIndex,
+        explanation, allowsMultipleAnswers, disableNotification, schedulingState,
+    )
 
     /**
      * Sends one of Telegram's animated dice games (parity queue C8).
@@ -3371,92 +3343,24 @@ class TelegramManager(
     fun sendDice(
         chatId: Long,
         emoji: String,
-    ) {
-        val game = DiceGamePolicy.gameFor(emoji)
-        if (game == null) {
-            reportOperationError("That dice game is not available")
-            return
-        }
-        try {
-            val sendReq =
-                TdApi.SendMessage().apply {
-                    this.chatId = chatId
-                    this.inputMessageContent = TdApi.InputMessageDice(game.emoji, true)
-                    this.options = createSendOptions()
-                }
-            dispatchMessage(sendReq)
-        } catch (e: Throwable) {
-            Log.w(tag, "Failed to dispatch TDLib InputMessageDice: ${e.message}")
-            reportOperationError(e.message ?: "Could not send dice game")
-        }
-    }
-
-    private fun setPollQuestionAndOptionsCompat(
-        pollContent: TdApi.InputMessagePoll,
-        question: String,
-        options: List<String>,
-    ) {
-        try {
-            val qField = pollContent.javaClass.getField("question")
-            if (qField.type == String::class.java) {
-                qField.set(pollContent, question)
-            } else {
-                qField.set(pollContent, TdApi.FormattedText(question, emptyArray()))
-            }
-            val optField = pollContent.javaClass.getField("options")
-            if (optField.type == Array<String>::class.java) {
-                optField.set(pollContent, options.toTypedArray())
-            } else if (optField.type == Array<TdApi.InputPollOption>::class.java) {
-                val inputPollOptions =
-                    options.map { TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null) }.toTypedArray()
-                optField.set(pollContent, inputPollOptions)
-            } else {
-                val ftArray = options.map { TdApi.FormattedText(it, emptyArray()) }.toTypedArray()
-                optField.set(pollContent, ftArray)
-            }
-        } catch (_: Throwable) {
-        }
-    }
+    ) = pollDiceFlow.sendDice(chatId, emoji)
 
     fun votePoll(
         chatId: Long,
         messageId: Long,
         optionIndex: Int,
-    ) {
-        votePoll(chatId, messageId, intArrayOf(optionIndex))
-    }
+    ) = pollDiceFlow.votePoll(chatId, messageId, optionIndex)
 
     fun votePoll(
         chatId: Long,
         messageId: Long,
         optionIds: IntArray,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("TDLib is not initialized")
-            return
-        }
-        try {
-            val req =
-                TdApi.SetPollAnswer().apply {
-                    this.chatId = chatId
-                    this.messageId = messageId
-                    this.optionIds = optionIds
-                }
-            client.send(req) { result ->
-                if (result is TdApi.Error) reportOperationError(result.message)
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "votePoll TDLib call failed: ${e.message}")
-        }
-    }
+    ) = pollDiceFlow.votePoll(chatId, messageId, optionIds)
 
     fun retractPollVote(
         chatId: Long,
         messageId: Long,
-    ) {
-        votePoll(chatId, messageId, intArrayOf())
-    }
+    ) = pollDiceFlow.retractPollVote(chatId, messageId)
 
     suspend fun getPollVoters(
         chatId: Long,
@@ -3464,45 +3368,12 @@ class TelegramManager(
         optionId: Int,
         offset: Int = 0,
         limit: Int = 50,
-    ): Result<List<String>> {
-        return try {
-            val response = sendQuery(TdApi.GetPollVoters(chatId, messageId, optionId, offset, limit))
-            if (response is TdApi.PollVoters) {
-                val names = response.voters.orEmpty().map { voter -> resolveSenderName(voter.voterId) }
-                Result.success(names)
-            } else {
-                Result.failure(IllegalStateException("Unexpected poll voters response"))
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(tag, "getPollVoters TDLib call failed: ${e.message}")
-            Result.failure(e)
-        }
-    }
+    ): Result<List<String>> = pollDiceFlow.getPollVoters(chatId, messageId, optionId, offset, limit)
 
     fun stopPoll(
         chatId: Long,
         messageId: Long,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("TDLib is not initialized")
-            return
-        }
-        try {
-            val req =
-                TdApi.StopPoll().apply {
-                    this.chatId = chatId
-                    this.messageId = messageId
-                }
-            client.send(req) { result ->
-                if (result is TdApi.Error) reportOperationError(result.message)
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "stopPoll TDLib call failed: ${e.message}")
-        }
-    }
+    ) = pollDiceFlow.stopPoll(chatId, messageId)
 
     fun toggleChatArchived(
         chatId: Long,
@@ -10465,6 +10336,19 @@ class TelegramManager(
             getSenderDisplayName = { message -> getSenderDisplayName(message) },
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
+        )
+    }
+
+    private val pollDiceFlow by lazy {
+        PollDiceFlow(
+            tdClient = { tdClient },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            dispatchMessage = { request -> dispatchMessage(request) },
+            reportOperationError = { message -> reportOperationError(message) },
+            sendQuery = { query -> sendQuery(query) },
+            resolveSenderName = { sender -> resolveSenderName(sender) },
         )
     }
 
