@@ -61,7 +61,6 @@ import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
@@ -170,6 +169,9 @@ import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
+import com.teleflip.app.ui.OpenConversationActions
+import com.teleflip.app.ui.OpenConversationFlow
+import com.teleflip.app.ui.OpenConversationState
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.OverlayFocusHost
 import com.teleflip.app.ui.OverlaySoftkeyHost
@@ -832,6 +834,30 @@ class MainActivity : AppCompatActivity() {
                     },
                 ),
             passcodePinLength = PASSCODE_PIN_LENGTH,
+        )
+    }
+
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel, extracted into ui/OpenConversationFlow (providers
+    // force nothing early; stubs delegate).
+    private val openConversationFlow by lazy {
+        OpenConversationFlow(
+            activity = this,
+            state =
+                OpenConversationState(
+                    currentFocus = { currentFocus },
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    telegramManager = { telegramManager },
+                    forumTopicDialogs = { forumTopicDialogs },
+                ),
+            actions =
+                OpenConversationActions(
+                    navigateToConversation = { render -> navigateTo(Screen.CONVERSATION, render) },
+                    renderConversation = { chat, targetMessageId ->
+                        renderConversation(chat, targetMessageId)
+                    },
+                ),
         )
     }
 
@@ -3525,20 +3551,10 @@ class MainActivity : AppCompatActivity() {
         dialogFocusFlow.onDialogDismissed()
     }
 
-    private fun getFocusedOrTopChat(): ChatModel? {
-        val focusedView = currentFocus
-        val rv = rvChats
-        if (focusedView != null && rv != null) {
-            val itemView = rv.findContainingItemView(focusedView)
-            if (itemView != null) {
-                val pos = rv.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    return chatListAdapter?.getItemAt(pos)
-                }
-            }
-        }
-        return chatListAdapter?.getItemAt(0)
-    }
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel live in ui/OpenConversationFlow; stubs keep call
+    // sites (openConversation stays test-visible).
+    private fun getFocusedOrTopChat(): ChatModel? = openConversationFlow.getFocusedOrTopChat()
 
     // =========================================================================
     // SCREEN 2: CONVERSATION / CHAT
@@ -3550,55 +3566,7 @@ class MainActivity : AppCompatActivity() {
         targetMessageId: Long? = null,
         forceConversation: Boolean = false,
     ) {
-        // Joe-reported 1.0.7 bug (e): tapping a notification didn't
-        // clear it. The notification's own auto-cancel is defeated
-        // whenever a TDLib replay re-posts it after the tap, so opening
-        // the chat cancels its notification outright — this is the one
-        // funnel every open path runs through (chat list, notification
-        // tap, deep link, passcode restore), so it also covers the
-        // cold-start race where the replay lands before the open.
-        NotificationHelper.cancelMessageNotification(this, chat.id)
-        // Forum supergroups open on their topic list until a topic
-        // is chosen (Joe, Dec 10 2026) instead of one flattened
-        // chat; target messages and the explicit all-topics row
-        // (forceConversation) go straight to the conversation.
-        // Slice 4: a remembered last topic reopens directly, so
-        // returning to the group lands where Joe left off; Back
-        // from there returns to the topic list.
-        if (!forceConversation &&
-            ForumTopicNavPolicy.entryFor(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-                hasTargetMessage = targetMessageId != null,
-            ) == ForumTopicNavPolicy.Entry.TOPIC_LIST
-        ) {
-            val remembered =
-                ForumTopicRecallPolicy.reopenTopic(
-                    isForum = chat.isForum,
-                    activeTopicId = chat.activeTopicId,
-                    hasTargetMessage = targetMessageId != null,
-                    remembered = ForumTopicMemory.remembered(this, chat.id),
-                )
-            if (remembered == null) {
-                forumTopicDialogs.showForumTopicsMenu(chat)
-                return
-            }
-            telegramManager.selectForumTopic(chat.id, remembered.topicId, remembered.name)
-            navigateTo(Screen.CONVERSATION) {
-                renderConversation(
-                    chat.copy(
-                        isForum = true,
-                        activeTopicId = remembered.topicId,
-                        activeTopicName = remembered.name,
-                    ),
-                    targetMessageId,
-                )
-            }
-            return
-        }
-        navigateTo(Screen.CONVERSATION) {
-            renderConversation(chat, targetMessageId)
-        }
+        openConversationFlow.openConversation(chat, targetMessageId, forceConversation)
     }
 
     // CODE-01 slice 45: conversation presence + read-marking live
