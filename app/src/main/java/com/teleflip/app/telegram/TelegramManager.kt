@@ -7305,81 +7305,14 @@ class TelegramManager(
     // =========================================================================
     // Active Sessions & Devices Security
     // =========================================================================
-    fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) {
-        val client = tdClient
-        if (client == null) {
-            onResult(emptyList())
-            return
-        }
-        client.send(TdApi.GetActiveSessions()) { obj ->
-            if (obj is TdApi.Sessions) {
-                val list =
-                    obj.sessions.map { s ->
-                        val dateStr = formatTime(s.lastActiveDate.toLong() * 1000)
-                        SessionModel(
-                            id = s.id,
-                            isCurrent = s.isCurrent,
-                            deviceModel = s.deviceModel,
-                            platform = s.platform,
-                            systemVersion = s.systemVersion,
-                            appName = s.applicationName,
-                            appVersion = s.applicationVersion,
-                            ip = s.ipAddress,
-                            country = s.location,
-                            activeDate = dateStr,
-                        )
-                    }
-                scope.launch(Dispatchers.Main) {
-                    onResult(list)
-                }
-            } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult(emptyList())
-                }
-            }
-        }
-    }
+    fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) = accountSecurityFlow.loadActiveSessions(onResult)
 
-    fun terminateAllOtherSessions(onResult: (Boolean, String?) -> Unit) {
-        val client = tdClient
-        if (client == null) {
-            onResult(false, "Not connected")
-            return
-        }
-        client.send(TdApi.TerminateAllOtherSessions()) { obj ->
-            scope.launch(Dispatchers.Main) {
-                if (obj is TdApi.Ok) {
-                    onResult(true, null)
-                } else if (obj is TdApi.Error) {
-                    onResult(false, obj.message)
-                } else {
-                    onResult(false, "Failed to terminate sessions")
-                }
-            }
-        }
-    }
+    fun terminateAllOtherSessions(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.terminateAllOtherSessions(onResult)
 
     fun terminateSession(
         sessionId: Long,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult(false, "Not connected")
-            return
-        }
-        client.send(TdApi.TerminateSession(sessionId)) { obj ->
-            scope.launch(Dispatchers.Main) {
-                if (obj is TdApi.Ok) {
-                    onResult(true, null)
-                } else if (obj is TdApi.Error) {
-                    onResult(false, obj.message)
-                } else {
-                    onResult(false, "Failed to terminate session")
-                }
-            }
-        }
-    }
+    ) = accountSecurityFlow.terminateSession(sessionId, onResult)
 
     // =========================================================================
     // Storage & Media Cache Cleaner
@@ -8417,95 +8350,17 @@ class TelegramManager(
     // =========================================================================
     // Blocked Users Management
     // =========================================================================
-    fun loadBlockedUsers(onResult: (List<ContactModel>) -> Unit) {
-        val client = tdClient
-        if (client == null) {
-            onResult(emptyList())
-            return
-        }
-        val req = TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 100)
-        client.send(req) { obj ->
-            if (obj is TdApi.MessageSenders) {
-                val userIds =
-                    obj.senders.mapNotNull { sender ->
-                        if (sender is TdApi.MessageSenderUser) sender.userId else null
-                    }
-                if (userIds.isEmpty()) {
-                    scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-                    return@send
-                }
-                val blockedList = mutableListOf<ContactModel>()
-                val latch = java.util.concurrent.atomic.AtomicInteger(userIds.size)
-                for (uid in userIds) {
-                    client.send(TdApi.GetUser(uid)) { uObj ->
-                        if (uObj is TdApi.User) {
-                            blockedList.add(
-                                ContactModel(
-                                    userId = uObj.id,
-                                    firstName = uObj.firstName,
-                                    lastName = uObj.lastName,
-                                    phoneNumber = uObj.phoneNumber,
-                                    username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                                    isOnline = false,
-                                ),
-                            )
-                        }
-                        if (latch.decrementAndGet() == 0) {
-                            scope.launch(Dispatchers.Main) { onResult(blockedList) }
-                        }
-                    }
-                }
-            } else {
-                scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-            }
-        }
-    }
+    fun loadBlockedUsers(onResult: (List<ContactModel>) -> Unit) = accountSecurityFlow.loadBlockedUsers(onResult)
 
     fun blockUser(
         userId: Long,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(false, "Not connected")
-            return
-        }
-        val req = TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), TdApi.BlockListMain())
-        client.send(req) { obj ->
-            scope.launch(Dispatchers.Main) {
-                if (obj is TdApi.Ok) {
-                    onResult?.invoke(true, null)
-                } else if (obj is TdApi.Error) {
-                    onResult?.invoke(false, obj.message)
-                } else {
-                    onResult?.invoke(false, "Failed to block user")
-                }
-            }
-        }
-    }
+    ) = accountSecurityFlow.blockUser(userId, onResult)
 
     fun unblockUser(
         userId: Long,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(false, "Not connected")
-            return
-        }
-        val req = TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), null)
-        client.send(req) { obj ->
-            scope.launch(Dispatchers.Main) {
-                if (obj is TdApi.Ok) {
-                    onResult?.invoke(true, null)
-                } else if (obj is TdApi.Error) {
-                    onResult?.invoke(false, obj.message)
-                } else {
-                    onResult?.invoke(false, "Failed to unblock user")
-                }
-            }
-        }
-    }
+    ) = accountSecurityFlow.unblockUser(userId, onResult)
 
     private fun clearCallSession() {
         cancelCallRequest = true
@@ -11448,6 +11303,14 @@ class TelegramManager(
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
             userCache = userCache,
+        )
+    }
+
+    private val accountSecurityFlow by lazy {
+        AccountSecurityFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            formatTime = { millis -> formatTime(millis) },
         )
     }
 
