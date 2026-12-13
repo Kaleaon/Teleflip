@@ -48,7 +48,7 @@
     <ID>CyclomaticComplexMethod:ConversationRenderFlow.kt$ConversationRenderFlow$fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:LoginRenderFlow.kt$LoginRenderFlow$fun renderLoginScreen(state: AuthState)</ID>
     <ID>CyclomaticComplexMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
+    <ID>CyclomaticComplexMethod:SettingsRenderFlow.kt$SettingsRenderFlow$fun renderSettingsScreen()</ID>
     <ID>CyclomaticComplexMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>CyclomaticComplexMethod:ConversationMenus.kt$ConversationMenus$fun showSendMediaPicker( chat: ChatModel, isPhoto: Boolean, isSticker: Boolean = false, )</ID>
     <ID>CyclomaticComplexMethod:OverlaySoftkeySync.kt$OverlaySoftkeySync$fun updateActiveCallOverlay()</ID>
@@ -98,7 +98,7 @@
     <ID>LongMethod:ConversationRenderFlow.kt$ConversationRenderFlow$fun renderConversation( chat: ChatModel, targetMessageId: Long? = null, )</ID>
     <ID>LongMethod:LoginRenderFlow.kt$LoginRenderFlow$fun renderLoginScreen(state: AuthState)</ID>
     <ID>LongMethod:ProfileScreenFlow.kt$ProfileScreenFlow$fun renderProfileScreen(chat: ChatModel)</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun renderSettingsScreen()</ID>
+    <ID>LongMethod:SettingsRenderFlow.kt$SettingsRenderFlow$fun renderSettingsScreen()</ID>
     <ID>LongMethod:MessageOptionsDialogs.kt$MessageOptionsDialogs$fun showMessageOptionsMenu(msg: MessageModel)</ID>
     <ID>LongMethod:FocusedMessageSoftkeys.kt$FocusedMessageSoftkeys$fun updateSoftkeysForFocusedMessage( chat: ChatModel, msg: MessageModel, )</ID>
     <ID>LongMethod:MessageAdapter.kt$MessageAdapter.MessageViewHolder$fun bind(message: MessageModel)</ID>

@@ -1,33 +1,25 @@
 package com.teleflip.app
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
-import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.location.LocationHelper
-import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
@@ -35,21 +27,13 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
-import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.ProxyItem
-import com.teleflip.app.notifications.TeleFlipNotificationService
-import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
-import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.McpStorage
-import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
-import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PhoneNumberFormat
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.AccessibilityActions
@@ -137,7 +121,6 @@ import com.teleflip.app.ui.FocusedMessageSoftkeyMenus
 import com.teleflip.app.ui.FocusedMessageSoftkeyViews
 import com.teleflip.app.ui.FocusedMessageSoftkeys
 import com.teleflip.app.ui.FontSizeApplier
-import com.teleflip.app.ui.FontSizePolicy
 import com.teleflip.app.ui.ForumTopicDialogs
 import com.teleflip.app.ui.ForumTopicHost
 import com.teleflip.app.ui.ForwardSaveDialogs
@@ -159,7 +142,6 @@ import com.teleflip.app.ui.KeyDispatchFlow
 import com.teleflip.app.ui.KeyDispatchFlows
 import com.teleflip.app.ui.KeyDispatchState
 import com.teleflip.app.ui.KeyDispatchViews
-import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.LifecycleActions
 import com.teleflip.app.ui.LifecycleFlow
@@ -181,7 +163,6 @@ import com.teleflip.app.ui.LoginRenderStateB
 import com.teleflip.app.ui.LoginRenderStateC
 import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
-import com.teleflip.app.ui.McpSettingsDialog
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MessageAdapter
@@ -222,7 +203,6 @@ import com.teleflip.app.ui.ProfileScreenDialogs
 import com.teleflip.app.ui.ProfileScreenFlow
 import com.teleflip.app.ui.ProfileScreenState
 import com.teleflip.app.ui.ProfileScreenViews
-import com.teleflip.app.ui.ProxySettingsDialog
 import com.teleflip.app.ui.ReadAloudDialogs
 import com.teleflip.app.ui.ReadAloudHost
 import com.teleflip.app.ui.RegistrationFlow
@@ -235,6 +215,13 @@ import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
+import com.teleflip.app.ui.SettingsRenderActionsA
+import com.teleflip.app.ui.SettingsRenderActionsB
+import com.teleflip.app.ui.SettingsRenderDialogsA
+import com.teleflip.app.ui.SettingsRenderDialogsB
+import com.teleflip.app.ui.SettingsRenderFlow
+import com.teleflip.app.ui.SettingsRenderStateA
+import com.teleflip.app.ui.SettingsRenderStateB
 import com.teleflip.app.ui.ShareDeepLinkDialogs
 import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
@@ -247,7 +234,6 @@ import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
 import com.teleflip.app.ui.StoriesHost
-import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.TelegramStateActionsA
 import com.teleflip.app.ui.TelegramStateActionsB
@@ -259,7 +245,6 @@ import com.teleflip.app.ui.TelegramStateStateB
 import com.teleflip.app.ui.TelegramStateStateC
 import com.teleflip.app.ui.TelegramStateStateD
 import com.teleflip.app.ui.ThemeApplier
-import com.teleflip.app.ui.ThemePalettes
 import com.teleflip.app.ui.UndoFlow
 import com.teleflip.app.ui.UndoHost
 import com.teleflip.app.ui.UndoViews
@@ -273,10 +258,7 @@ import com.teleflip.app.ui.VoiceRecordingViews
 import com.teleflip.app.ui.WaitCodeFlow
 import com.teleflip.app.ui.WaitCodeViews
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.net.URI
 
 enum class Screen {
     LOGIN,
@@ -2455,6 +2437,64 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // CODE-01 slice 68: settings screen render.
+    private val settingsRenderFlow by lazy {
+        SettingsRenderFlow(
+            activity = this,
+            stateA =
+                SettingsRenderStateA(
+                    telegramManager = { telegramManager },
+                    setCurrentScreen = { currentScreen = it },
+                    mainContainer = { mainContainer },
+                    softkeyManager = { softkeyManager },
+                    settingsInputEngines = { settingsInputEngines },
+                    setSettingsFocusControls = { settingsFocusControls = it },
+                    setSettingsSoftkeyUpdater = { settingsSoftkeyUpdater = it },
+                    settingsCenterLabels = { SETTINGS_CENTER_LABELS },
+                    extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                ),
+            stateB =
+                SettingsRenderStateB(
+                    bytesPerMb = BYTES_PER_MB,
+                    reqPhonePerm = REQ_PHONE_PERM,
+                ),
+            dialogsA =
+                SettingsRenderDialogsA(
+                    featureMenus = { featureMenus },
+                    contactsProfileDialogs = { contactsProfileDialogs },
+                    accountSwitchDialogs = { accountSwitchDialogs },
+                    chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
+                    passcodeLockDialogs = { passcodeLockDialogs },
+                    voiceModelSettings = { voiceModelSettings },
+                    storageSettingsDialogs = { storageSettingsDialogs },
+                    downloadManagerDialogs = { downloadManagerDialogs },
+                    sessionBackupDialogs = { sessionBackupDialogs },
+                ),
+            dialogsB =
+                SettingsRenderDialogsB(
+                    selfUpdateReportFlow = { selfUpdateReportFlow },
+                ),
+            actionsA =
+                SettingsRenderActionsA(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    showChatFoldersManagerDialog = { onChanged ->
+                        showChatFoldersManagerDialog(onChanged = onChanged)
+                    },
+                    showActiveSessionsMenu = { showActiveSessionsMenu() },
+                    showToast = { msg, isError -> showToast(msg, isError) },
+                    showAskQuestionDialog = { showAskQuestionDialog() },
+                    showChatListScreen = { showChatListScreen() },
+                    showLoginScreen = { showLoginScreen(it) },
+                    performLogout = { performLogout() },
+                    updateActiveCallOverlay = { updateActiveCallOverlay() },
+                ),
+            actionsB =
+                SettingsRenderActionsB(
+                    rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
+                ),
+        )
+    }
+
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
     // extracted into ui/PinnedBannerFlow.
@@ -3906,505 +3946,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // CODE-01 slice 68: settings screen render lives in
+    // ui/SettingsRenderFlow; this delegating stub keeps the
+    // call sites and the reflection test unchanged.
     private fun renderSettingsScreen() {
-        commitActiveInputEngines()
-        currentScreen = Screen.SETTINGS
-        mainContainer.removeAllViews()
-
-        val view = LayoutInflater.from(this).inflate(R.layout.view_settings, mainContainer, true)
-
-        val layoutProfileCard = view.findViewById<View>(R.id.layout_settings_profile_card)
-        val livId = view.findViewById<LabeledInputView>(R.id.liv_api_id)
-        val livHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)
-        val etId = livId?.editText
-        val etHash = livHash?.editText
-        val spTimeout = view.findViewById<Spinner>(R.id.sp_keypad_timeout)
-        val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
-        val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
-        val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
-        val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
-        val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
-        val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
-        val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
-        val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
-        val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
-        val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
-        btnStarSubscriptions?.setOnClickListener { featureMenus.starSubscriptions.openSubscriptions() }
-        btnTelegramPrivacy?.setOnClickListener { featureMenus.privacy() }
-        btnTwoStep?.setOnClickListener { featureMenus.twoStep() }
-        val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
-        val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
-        val btnPasscodeLock = view.findViewById<Button>(R.id.btn_passcode_lock)
-        val btnProxySettings = view.findViewById<Button>(R.id.btn_proxy_settings)
-        val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
-        val btnVoiceModel = view.findViewById<Button>(R.id.btn_voice_model)
-        val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
-        val btnTheme = view.findViewById<Button>(R.id.btn_theme)
-        val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
-        val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
-        val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
-        val btnDownloads = view.findViewById<Button>(R.id.btn_downloads)
-        val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
-        val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
-        val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
-        val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
-        val btnBackupSession = view.findViewById<Button>(R.id.btn_backup_session)
-        val btnRestoreSession = view.findViewById<Button>(R.id.btn_restore_session)
-        val btnCheckUpdates = view.findViewById<Button>(R.id.btn_check_updates)
-        val btnAskQuestion = view.findViewById<Button>(R.id.btn_ask_question)
-        val btnTelegramFaq = view.findViewById<Button>(R.id.btn_telegram_faq)
-        val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
-        val btnSave = view.findViewById<Button>(R.id.btn_save_config)
-        val btnLogout = view.findViewById<Button>(R.id.btn_logout)
-        val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
-
-        val tvUser = view.findViewById<TextView>(R.id.tv_settings_user)
-        val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
-
-        telegramManager.loadCurrentUser()
-        lifecycleScope.launch {
-            telegramManager.currentUser.collectLatest { profile ->
-                if (profile != null) {
-                    val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
-                    val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                    tvUser?.text = "Account: $name$phone"
-                    val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                    tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
-                    btnProfilePhoto?.text =
-                        ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
-                    btnChangePhone?.text =
-                        ChangePhonePolicy.settingsLabel(profile.phoneNumber)
-                }
-            }
-        }
-
-        fun updateStorageLabels() {
-            val currentStorage = com.teleflip.app.storage.StorageManager.getSelectedStorageType(this)
-            val storageLabel =
-                if (currentStorage == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
-                    "MicroSD Card"
-                } else {
-                    "Internal Storage"
-                }
-            btnStorageLocation?.text = "💾 Storage: $storageLabel"
-
-            val autoMode = com.teleflip.app.storage.StorageManager.getAutoDownloadMode(this)
-            btnAutoDownload?.text = "📥 Auto-Download: ${autoMode.label}"
-
-            val keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(this)
-            btnKeepMedia?.text = "⏳ Keep Media: ${keepMedia.label}"
-
-            btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(telegramManager.getChatCacheMaxBytes())}"
-
-            val saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
-            btnSaveToGallery?.text = "📁 Save to Downloads: ${if (saveEnabled) "ON" else "OFF"}"
-        }
-        updateStorageLabels()
-
-        layoutProfileCard?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
-        btnEditProfile?.setOnClickListener { contactsProfileDialogs.showEditProfileMenu() }
-        btnProfilePhoto?.setOnClickListener { contactsProfileDialogs.showProfilePhotoMenu() }
-        btnChangePhone?.setOnClickListener { contactsProfileDialogs.showChangePhoneFlow() }
-
-        // Accounts (parity B12 slice 2): label names the active
-        // slot and the count against the 3-account cap; selecting
-        // opens the D-pad account list (switch / add account).
-        btnAccounts?.text =
-            com.teleflip.app.model.AccountListLabels.settingsLabel(
-                activeSlot = com.teleflip.app.storage.AccountSlots.activeSlot(this),
-                occupied = com.teleflip.app.storage.AccountSlots.occupiedSlots(this),
-                savedLabel =
-                    com.teleflip.app.storage.AccountSlots.label(
-                        this,
-                        com.teleflip.app.storage.AccountSlots.activeSlot(this),
-                    ),
-            )
-        btnAccounts?.setOnClickListener { accountSwitchDialogs.showAccountsDialog() }
-
-        fun updateChatFoldersLabel() {
-            val count = telegramManager.chatFolders.value.size
-            btnChatFolders?.text = if (count > 0) "📁 Chat Folders ($count)" else "📁 Chat Folders"
-        }
-        updateChatFoldersLabel()
-        btnChatFolders?.setOnClickListener {
-            showChatFoldersManagerDialog {
-                updateChatFoldersLabel()
-            }
-        }
-        btnActiveSessions?.setOnClickListener { showActiveSessionsMenu() }
-        btnBlockedUsers?.setOnClickListener { chatMuteBlockedUsersDialogs.showBlockedUsersDialog() }
-
-        fun updatePasscodeLabel() {
-            val isEnabled = PasscodeManager.isEnabled(this)
-            val timeoutLabel = PasscodeManager.getAutoLockLabel(this)
-            btnPasscodeLock?.text = if (isEnabled) "🔒 App Passcode: ON ($timeoutLabel)" else "🔒 App Passcode Lock: OFF"
-        }
-        updatePasscodeLabel()
-        btnPasscodeLock?.setOnClickListener {
-            passcodeLockDialogs.showPasscodeSettingsDialog {
-                updatePasscodeLabel()
-            }
-        }
-
-        fun updateProxyLabel() {
-            val enabledProxy = telegramManager.getEnabledProxy()
-            btnProxySettings?.text =
-                if (enabledProxy != null) {
-                    "🌐 Proxy: [${enabledProxy.type.name}] ${enabledProxy.server}:${enabledProxy.port}"
-                } else {
-                    "🌐 Proxy Settings: Disabled"
-                }
-        }
-        updateProxyLabel()
-        btnProxySettings?.setOnClickListener {
-            com.teleflip.app.ui.ProxySettingsDialog(this, telegramManager, telegramManager.keypadTimeoutMs) {
-                updateProxyLabel()
-            }.show()
-        }
-
-        fun updateMcpLabel() {
-            val config = McpStorage.getConfig(this)
-            val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
-            btnMcpSettings?.text =
-                when {
-                    normalized == null -> "🎤 Speech Server: Not set up"
-                    !config.enabled -> "🎤 Speech Server: Disabled"
-                    else -> "🎤 Speech Server: ${URI(normalized).host ?: normalized}"
-                }
-        }
-        updateMcpLabel()
-        btnMcpSettings?.setOnClickListener {
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs) {
-                updateMcpLabel()
-            }.show()
-        }
-
-        // On-device voice model (parity B10 slice 2): label carries
-        // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = voiceModelSettings.settingsLabel()
-        btnVoiceModel?.setOnClickListener {
-            voiceModelSettings.onSettingsClick { label -> btnVoiceModel.text = label }
-        }
-
-        btnStorageLocation?.setOnClickListener { storageSettingsDialogs.showStorageLocationDialog { updateStorageLabels() } }
-
-        // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
-        // cycle button like the other Settings controls — D-pad +
-        // soft-key only, no radio list. Stores the next palette and
-        // recreates so setTheme() picks it up; onCreate re-opens
-        // Settings (EXTRA_REOPEN_SETTINGS) so Joe stays put.
-        fun updateThemeLabel() {
-            btnTheme?.text = "🎨 Theme: ${ThemePalettes.labelFor(ThemeApplier.currentPaletteId(this))}"
-        }
-        updateThemeLabel()
-        btnTheme?.setOnClickListener {
-            val next = ThemePalettes.next(ThemeApplier.currentPaletteId(this))
-            ThemeApplier.storePalette(this, next.id)
-            intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
-            recreate()
-        }
-
-        // Font size (parity B6): cycle button like Theme — stores
-        // the next size and recreates so attachBaseContext re-wraps
-        // at the new scale; Settings re-opens after the recreate.
-        fun updateFontSizeLabel() {
-            btnFontSize?.text =
-                "🔤 Font Size: ${FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(this))}"
-        }
-        updateFontSizeLabel()
-        btnFontSize?.setOnClickListener {
-            val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(this))
-            FontSizeApplier.storeOption(this, next.id)
-            intent.putExtra(EXTRA_REOPEN_SETTINGS, true)
-            recreate()
-        }
-
-        // Keypad reference (standards gap A11Y-02): the README keypad
-        // map, reachable from the phone — read-only dialog, D-pad
-        // scrolls the text, RSK/Back closes.
-        btnKeypad?.setOnClickListener { KeypadReferenceDialog(this).show() }
-
-        btnAutoDownload?.setOnClickListener { storageSettingsDialogs.showAutoDownloadDialog { updateStorageLabels() } }
-        // Download manager (parity B8): label carries the live count
-        // at render time; the list itself re-reads progress on open.
-        btnDownloads?.text =
-            DownloadManagerPolicy.settingsLabel(
-                telegramManager.downloadProgress.value.values.count { it.isActive },
-            )
-        btnDownloads?.setOnClickListener { downloadManagerDialogs.showDownloadManager() }
-        btnKeepMedia?.setOnClickListener { storageSettingsDialogs.showKeepMediaDialog { updateStorageLabels() } }
-        btnChatCacheSize?.setOnClickListener { storageSettingsDialogs.showChatCacheSizeDialog { updateStorageLabels() } }
-        btnSaveToGallery?.setOnClickListener {
-            val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(this)
-            com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(this, newState)
-            updateStorageLabels()
-            if (newState) {
-                storageSettingsDialogs.requestPublicDownloadsPermission()
-                showToast("Automatic save to downloads enabled")
-            } else {
-                showToast("Automatic save to downloads disabled")
-            }
-        }
-        btnClearCache?.setOnClickListener {
-            telegramManager.clearMediaCache { _, freed ->
-                val mb = freed / BYTES_PER_MB
-                showToast("Cleared media cache ($mb MB freed)")
-            }
-        }
-
-        // Session backup / restore (parity A1): copies the signed-in
-        // session to the public TeleFlipBackup folder (SD card when
-        // selected) so an erase/reinstall can restore it; the confirm
-        // dialogs carry the sensitivity warning.
-        btnBackupSession?.setOnClickListener { sessionBackupDialogs.showBackupConfirm() }
-        btnRestoreSession?.setOnClickListener { sessionBackupDialogs.showRestoreConfirm() }
-
-        // 1.0.7 self-update: manual check from Settings. The label shows
-        // the installed version so Joe can see what he is running.
-        btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
-        btnCheckUpdates?.setOnClickListener { selfUpdateReportFlow.runManualUpdateCheck() }
-
-        btnAskQuestion?.setOnClickListener { showAskQuestionDialog() }
-        btnTelegramFaq?.setOnClickListener { com.teleflip.app.ui.TelegramFaqDialog(this).show() }
-
-        // Bug reports (queue item 6): manual send from Settings — the
-        // manual mail-composer fallback. Reports now flush
-        // automatically (launch / after capture / on reconnect); this
-        // entry stays for when Joe wants to send one by mail instead.
-        // The label carries the queued count so Joe can see what is
-        // waiting without opening anything.
-        fun updateBugReportsLabel() {
-            val count = AdbReporter.pendingReportCount()
-            btnSendBugReports?.text =
-                if (count > 0) {
-                    "📧 Send Bug Reports ($count queued)"
-                } else {
-                    "📧 Send Bug Reports"
-                }
-        }
-        updateBugReportsLabel()
-        btnSendBugReports?.setOnClickListener {
-            if (AdbReporter.pendingReportCount() <= 0) {
-                showToast("No bug reports queued.")
-            } else {
-                selfUpdateReportFlow.sendOldestQueuedReport { updateBugReportsLabel() }
-            }
-        }
-
-        fun updateBgPushLabel(enabled: Boolean) {
-            btnBgPush?.text =
-                if (enabled) {
-                    "🔔 Closed-Flip Background Push: ON"
-                } else {
-                    "🔕 Closed-Flip Background Push: OFF"
-                }
-        }
-        updateBgPushLabel(telegramManager.backgroundPushEnabled)
-        btnBgPush?.setOnClickListener {
-            val newState = !telegramManager.backgroundPushEnabled
-            telegramManager.backgroundPushEnabled = newState
-            updateBgPushLabel(newState)
-            TeleFlipNotificationService.startOrStop(this, newState)
-            showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled")
-        }
-
-        fun updateSyncContactsLabel(enabled: Boolean) {
-            btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
-        }
-        updateSyncContactsLabel(telegramManager.syncContactsEnabled)
-        btnSyncContacts?.setOnClickListener {
-            val newState = !telegramManager.syncContactsEnabled
-            telegramManager.syncContactsEnabled = newState
-            updateSyncContactsLabel(newState)
-            if (newState) {
-                val hasPerm =
-                    ContextCompat.checkSelfPermission(
-                        this,
-                        Manifest.permission.READ_CONTACTS,
-                    ) == PackageManager.PERMISSION_GRANTED
-                if (hasPerm) {
-                    // Joe toggled sync on himself: always import, even
-                    // if the phonebook fingerprint is unchanged.
-                    telegramManager.syncContacts(force = true)
-                    showToast("Contact sync enabled")
-                } else {
-                    ActivityCompat.requestPermissions(
-                        this,
-                        arrayOf(Manifest.permission.READ_CONTACTS),
-                        REQ_PHONE_PERM,
-                    )
-                }
-            } else {
-                showToast("Contact sync disabled")
-            }
-        }
-
-        val tvSettingsInputMode = view.findViewById<TextView>(R.id.tv_settings_input_mode)
-        settingsInputEngines.clear()
-        listOfNotNull(etId, etHash).forEach { field ->
-            val modeIndicator = tvSettingsInputMode ?: if (field === etId) livId?.modeView else livHash?.modeView
-            val engine =
-                KeypadInputEngine(
-                    editText = field,
-                    modeIndicator = modeIndicator,
-                    timeoutMs = telegramManager.keypadTimeoutMs,
-                    onSymbolRequested = {
-                        com.teleflip.app.ui.SymbolsDialog(this) { sym ->
-                            settingsInputEngines[field.id]?.insertSymbol(sym)
-                        }.show()
-                    },
-                )
-            if (field === etId) {
-                engine.setMode(InputMode.NUMERIC)
-            } else if (field === etHash) {
-                engine.setMode(InputMode.LOWER)
-            }
-            settingsInputEngines[field.id] = engine
-        }
-
-        etId?.setText(telegramManager.apiId.toString())
-        etHash?.setText(telegramManager.apiHash)
-
-        val timeoutValues = listOf(300L, 500L, 900L)
-        val timeoutLabels = listOf("300 ms (Fast)", "500 ms (Normal)", "900 ms (Slow)")
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, timeoutLabels)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spTimeout.adapter = adapter
-
-        val currentTimeout = telegramManager.keypadTimeoutMs
-        val initialIndex =
-            when (currentTimeout) {
-                300L -> 0
-                900L -> 2
-                else -> 1
-            }
-        spTimeout.setSelection(initialIndex)
-
-        val doSave = {
-            commitActiveInputEngines()
-            val selIndex = spTimeout.selectedItemPosition
-            if (selIndex in timeoutValues.indices) {
-                telegramManager.keypadTimeoutMs = timeoutValues[selIndex]
-                settingsInputEngines.values.forEach { it.timeoutMs = timeoutValues[selIndex] }
-            }
-            val idStr = etId?.text?.toString()?.trim().orEmpty()
-            val hashStr = etHash?.text?.toString()?.trim().orEmpty()
-            if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
-                telegramManager.apiId = idStr.toIntOrNull() ?: telegramManager.apiId
-                telegramManager.apiHash = hashStr
-                showToast("Saved! Reconnecting...")
-                telegramManager.retryConnection()
-                showChatListScreen()
-            } else {
-                showToast("Saved!")
-            }
-        }
-
-        val onBack: () -> Unit = {
-            if (telegramManager.authState.value is AuthState.Ready) {
-                showChatListScreen()
-            } else {
-                showLoginScreen(telegramManager.authState.value)
-            }
-        }
-
-        btnSave.setOnClickListener { doSave() }
-        btnLogout.setOnClickListener {
-            performLogout()
-            showLoginScreen(AuthState.WaitPhoneNumber())
-        }
-        btnBack.setOnClickListener { onBack() }
-
-        fun updateSettingsSoftkeysForView(focusedView: View?) {
-            val isCredentialInput = focusedView == null || focusedView == etId || focusedView == etHash
-            val centerLabel =
-                if (isCredentialInput) {
-                    "Save"
-                } else {
-                    SETTINGS_CENTER_LABELS[focusedView?.id] ?: "Select"
-                }
-            val onCenterAction: () -> Unit =
-                if (isCredentialInput) {
-                    { doSave() }
-                } else {
-                    { focusedView?.performClick() }
-                }
-            softkeyManager.update(
-                left = "Save",
-                center = centerLabel,
-                right = "Back",
-                onLeft = { doSave() },
-                onCenter = onCenterAction,
-                onRight = onBack,
-            )
-            updateActiveCallOverlay()
-        }
-
-        val focusableControls =
-            listOfNotNull(
-                layoutProfileCard,
-                etId,
-                etHash,
-                spTimeout,
-                btnBgPush,
-                btnSyncContacts,
-                btnEditProfile,
-                btnProfilePhoto,
-                btnChangePhone,
-                btnAccounts,
-                btnChatFolders,
-                btnStarSubscriptions,
-                btnTelegramPrivacy,
-                btnTwoStep,
-                btnActiveSessions,
-                btnBlockedUsers,
-                btnPasscodeLock,
-                btnProxySettings,
-                btnMcpSettings,
-                btnVoiceModel,
-                btnStorageLocation,
-                btnTheme,
-                btnFontSize,
-                btnKeypad,
-                btnAutoDownload,
-                btnDownloads,
-                btnKeepMedia,
-                btnChatCacheSize,
-                btnSaveToGallery,
-                btnClearCache,
-                btnBackupSession,
-                btnRestoreSession,
-                btnCheckUpdates,
-                btnAskQuestion,
-                btnTelegramFaq,
-                btnSendBugReports,
-                btnSave,
-                btnLogout,
-                btnBack,
-            )
-
-        settingsFocusControls = focusableControls
-        settingsSoftkeyUpdater = ::updateSettingsSoftkeysForView
-
-        updateActiveCallOverlay()
-        rebuildProfileFocusChain(focusableControls)
-
-        focusableControls.forEach { control ->
-            val previousListener = control.onFocusChangeListener
-            control.setOnFocusChangeListener { v, hasFocus ->
-                previousListener?.onFocusChange(v, hasFocus)
-                if (hasFocus) {
-                    updateSettingsSoftkeysForView(v)
-                }
-            }
-        }
-
-        updateSettingsSoftkeysForView(etId ?: btnEditProfile)
-
-        if (livId?.requestFocus() != true) {
-            btnEditProfile?.requestFocus() ?: view.requestFocus()
-        }
-        updateActiveCallOverlay()
+        settingsRenderFlow.renderSettingsScreen()
     }
 
     // CODE-01 slice 42: ask-question dialog lives in
