@@ -7,6 +7,9 @@ import android.net.NetworkCapabilities
 import android.os.Environment
 import androidx.core.content.ContextCompat
 import com.teleflip.app.model.AccountSlotPolicy
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -93,60 +96,64 @@ object StorageManager {
         }
     }
 
-    fun getStorageOptions(context: Context): List<StorageOption> {
-        val options = mutableListOf<StorageOption>()
+    suspend fun getStorageOptions(
+        context: Context,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): List<StorageOption> =
+        withContext(dispatcher) {
+            val options = mutableListOf<StorageOption>()
 
-        // 1. Internal Storage
-        val internalDir = context.getExternalFilesDir(null) ?: context.filesDir
-        val intFree = internalDir.freeSpace
-        val intTotal = internalDir.totalSpace
-        options.add(
-            StorageOption(
-                type = StorageLocationType.INTERNAL,
-                title = "Internal Storage",
-                description = "${formatStorageSize(intFree)} available of ${formatStorageSize(intTotal)}",
-                path = internalDir,
-                freeBytes = intFree,
-                totalBytes = intTotal,
-                isRemovable = false,
-                isAvailable = true,
-            ),
-        )
-
-        // 2. MicroSD Card / Removable External Storage
-        val sdCardDir = detectSdCardDirectory(context)
-        if (sdCardDir != null && sdCardDir.exists() && sdCardDir.canWrite()) {
-            val sdFree = sdCardDir.freeSpace
-            val sdTotal = sdCardDir.totalSpace
+            // 1. Internal Storage
+            val internalDir = context.getExternalFilesDir(null) ?: context.filesDir
+            val intFree = internalDir.freeSpace
+            val intTotal = internalDir.totalSpace
             options.add(
                 StorageOption(
-                    type = StorageLocationType.SD_CARD,
-                    title = "MicroSD Card (Removable)",
-                    description = "${formatStorageSize(sdFree)} available of ${formatStorageSize(sdTotal)}",
-                    path = sdCardDir,
-                    freeBytes = sdFree,
-                    totalBytes = sdTotal,
-                    isRemovable = true,
+                    type = StorageLocationType.INTERNAL,
+                    title = "Internal Storage",
+                    description = "${formatStorageSize(intFree)} available of ${formatStorageSize(intTotal)}",
+                    path = internalDir,
+                    freeBytes = intFree,
+                    totalBytes = intTotal,
+                    isRemovable = false,
                     isAvailable = true,
                 ),
             )
-        } else {
-            options.add(
-                StorageOption(
-                    type = StorageLocationType.SD_CARD,
-                    title = "MicroSD Card",
-                    description = "Not detected or not mounted",
-                    path = File("/storage"),
-                    freeBytes = 0L,
-                    totalBytes = 0L,
-                    isRemovable = true,
-                    isAvailable = false,
-                ),
-            )
-        }
 
-        return options
-    }
+            // 2. MicroSD Card / Removable External Storage
+            val sdCardDir = detectSdCardDirectory(context)
+            if (sdCardDir != null && sdCardDir.exists() && sdCardDir.canWrite()) {
+                val sdFree = sdCardDir.freeSpace
+                val sdTotal = sdCardDir.totalSpace
+                options.add(
+                    StorageOption(
+                        type = StorageLocationType.SD_CARD,
+                        title = "MicroSD Card (Removable)",
+                        description = "${formatStorageSize(sdFree)} available of ${formatStorageSize(sdTotal)}",
+                        path = sdCardDir,
+                        freeBytes = sdFree,
+                        totalBytes = sdTotal,
+                        isRemovable = true,
+                        isAvailable = true,
+                    ),
+                )
+            } else {
+                options.add(
+                    StorageOption(
+                        type = StorageLocationType.SD_CARD,
+                        title = "MicroSD Card",
+                        description = "Not detected or not mounted",
+                        path = File("/storage"),
+                        freeBytes = 0L,
+                        totalBytes = 0L,
+                        isRemovable = true,
+                        isAvailable = false,
+                    ),
+                )
+            }
+
+            options
+        }
 
     fun detectSdCardDirectory(
         context: Context,

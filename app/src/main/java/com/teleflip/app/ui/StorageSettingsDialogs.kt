@@ -6,11 +6,16 @@ import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.storage.AutoDownloadMode
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.KeepMediaDuration
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Storage / media settings dialogs for the Settings screen.
@@ -29,6 +34,7 @@ class StorageSettingsDialogs(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val storagePermissionRequestCode: Int,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
      * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
@@ -45,24 +51,39 @@ class StorageSettingsDialogs(
     }
 
     fun showStorageLocationDialog(onChanged: () -> Unit) {
-        val storageOptions = StorageManager.getStorageOptions(activity)
-        val currentType = StorageManager.getSelectedStorageType(activity)
-        val menuOptions =
-            storageOptions.mapIndexed { idx, opt ->
-                val check = if (opt.type == currentType) "✓ " else ""
-                val status = if (opt.isAvailable) opt.description else "Not Mounted"
-                MenuOption(idx + 1, "$check💾 ${opt.title}\n   $status") {
-                    if (!opt.isAvailable) {
-                        notify("MicroSD Card is not detected. Please insert an SD card.", true)
-                    } else {
-                        telegramManager.switchStorageLocation(opt.type) { ok, msg ->
-                            notify(msg, !ok)
-                            onChanged()
+        val dialog =
+            OptionsMenuDialog(
+                activity,
+                "💾 Storage Location (Downloads + Media)",
+                listOf(MenuOption(1, "⏳ Scanning storage...") {}),
+            )
+        dialog.show()
+        val loadJob =
+            activity.lifecycleScope.launch {
+                val storageOptions = StorageManager.getStorageOptions(activity, ioDispatcher)
+                val currentType =
+                    withContext(ioDispatcher) {
+                        StorageManager.getSelectedStorageType(activity)
+                    }
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
+                val menuOptions =
+                    storageOptions.mapIndexed { idx, opt ->
+                        val check = if (opt.type == currentType) "✓ " else ""
+                        val status = if (opt.isAvailable) opt.description else "Not Mounted"
+                        MenuOption(idx + 1, "$check💾 ${opt.title}\n   $status") {
+                            if (!opt.isAvailable) {
+                                notify("MicroSD Card is not detected. Please insert an SD card.", true)
+                            } else {
+                                telegramManager.switchStorageLocation(opt.type) { ok, msg ->
+                                    notify(msg, !ok)
+                                    onChanged()
+                                }
+                            }
                         }
                     }
-                }
+                dialog.updateOptions(menuOptions)
             }
-        OptionsMenuDialog(activity, "💾 Storage Location (Downloads + Media)", menuOptions).show()
+        dialog.setOnDismissListener { loadJob.cancel() }
     }
 
     fun showAutoDownloadDialog(onChanged: () -> Unit) {
