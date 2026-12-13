@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.AuthState
@@ -27,24 +26,26 @@ class AskQuestionDialog(
             notify("Please log in first to contact Telegram Support.", true)
             return
         }
-        AlertDialog.Builder(activity)
-            .setTitle("💬 Ask a Question")
-            .setMessage(
-                "Telegram Support is staffed by volunteers. Please check the Telegram FAQ first for quick answers.\n\n" +
-                    "Continue to open a direct chat with Telegram Support?",
-            )
-            .setPositiveButton("Continue") { dialog, _ ->
-                dialog.dismiss()
-                notify("Connecting to Telegram Support...", false)
-                telegramManager.openSupportChat { chat, err ->
-                    if (chat != null) {
-                        openConversation(chat)
-                    } else {
-                        notify(err ?: "Could not open Telegram Support", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "💬 Ask a Question",
+                message =
+                    "Telegram Support is staffed by volunteers. Please check the Telegram FAQ first for quick answers.\n\n" +
+                        "Continue to open a direct chat with Telegram Support?",
+                positive =
+                    PromptAction("Continue") {
+                        notify("Connecting to Telegram Support...", false)
+                        telegramManager.openSupportChat { chat, err ->
+                            if (chat != null) {
+                                openConversation(chat)
+                            } else {
+                                notify(err ?: "Could not open Telegram Support", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 }

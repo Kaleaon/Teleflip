@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.telegram.TelegramManager
 
@@ -69,21 +68,25 @@ class ChatMuteBlockedUsersDialogs(
         userId: Long,
         name: String,
     ) {
-        AlertDialog.Builder(activity)
-            .setTitle("Unblock User")
-            .setMessage("Are you sure you want to unblock $name?")
-            .setPositiveButton("Unblock") { _, _ ->
-                telegramManager.unblockUser(userId) { success, err ->
-                    if (success) {
-                        notify("Unblocked $name", false)
-                        showBlockedUsersDialog()
-                    } else {
-                        notify(err ?: "Failed to unblock", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Unblock User",
+                message = "Are you sure you want to unblock $name?",
+                positive =
+                    PromptAction("Unblock") {
+                        telegramManager.unblockUser(userId) { success, err ->
+                            if (success) {
+                                notify("Unblocked $name", false)
+                                showBlockedUsersDialog()
+                            } else {
+                                notify(err ?: "Failed to unblock", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     private fun showBlockUserSelectionDialog() {
@@ -110,22 +113,27 @@ class ChatMuteBlockedUsersDialogs(
         userId: Long,
         name: String,
     ) {
-        AlertDialog.Builder(activity)
-            .setTitle("Block User")
-            .setMessage("Are you sure you want to block $name? They will not be able to send you messages or call you.")
-            .setPositiveButton("Block") { _, _ ->
-                telegramManager.blockUser(userId) { success, err ->
-                    if (success) {
-                        notify("Blocked $name", false)
-                        if (isSettingsScreen()) {
-                            showBlockedUsersDialog()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Block User",
+                message = "Are you sure you want to block $name? They will not be able to send you messages or call you.",
+                positive =
+                    PromptAction("Block") {
+                        telegramManager.blockUser(userId) { success, err ->
+                            if (success) {
+                                notify("Blocked $name", false)
+                                if (isSettingsScreen()) {
+                                    showBlockedUsersDialog()
+                                }
+                            } else {
+                                notify(err ?: "Failed to block", true)
+                            }
                         }
-                    } else {
-                        notify(err ?: "Failed to block", true)
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+            ),
+        ).show()
     }
 }

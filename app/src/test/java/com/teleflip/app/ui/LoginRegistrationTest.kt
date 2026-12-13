@@ -148,8 +148,12 @@ class LoginRegistrationTest {
         btnSubmit.performClick()
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowAlertDialog.getLatestDialog()
-        assertNotNull("Terms of Service confirmation dialog should be shown", dialog)
-        assertTrue("Dialog should be showing", dialog.isShowing)
+        val dialog = ShadowAlertDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Terms of Service confirmation PromptDialog should be shown", dialog)
+        assertTrue("Dialog should be showing", dialog!!.isShowing)
+        assertEquals("Accept & Register", dialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString())
+        assertEquals("Cancel", dialog.findViewById<Button>(R.id.btn_prompt_negative).text.toString())
+        assertEquals("Accept & Register", dialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Cancel", dialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
     }
 }

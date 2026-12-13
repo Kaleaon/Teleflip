@@ -2,13 +2,11 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -170,13 +168,15 @@ class SupportAndFaqUiTest {
         activity.findViewById<Button>(R.id.btn_ask_question).performClick()
         ShadowLooper.idleMainLooper()
 
-        val confirmDialog = ShadowDialog.getLatestDialog() as? AlertDialog
-        assertNotNull("Expected volunteer confirmation AlertDialog", confirmDialog)
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Expected volunteer confirmation PromptDialog", confirmDialog)
         assertTrue(confirmDialog!!.isShowing)
-        assertEquals("Continue", confirmDialog.getButton(DialogInterface.BUTTON_POSITIVE).text.toString())
-        assertEquals("Cancel", confirmDialog.getButton(DialogInterface.BUTTON_NEGATIVE).text.toString())
+        assertEquals("Continue", confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString())
+        assertEquals("Cancel", confirmDialog.findViewById<Button>(R.id.btn_prompt_negative).text.toString())
+        assertEquals("Continue", confirmDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Cancel", confirmDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
 
-        confirmDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
         assertTrue(
             "Expected CreatePrivateChat to be dispatched",
@@ -211,9 +211,9 @@ class SupportAndFaqUiTest {
         activity.findViewById<Button>(R.id.btn_ask_question).performClick()
         ShadowLooper.idleMainLooper()
 
-        val confirmDialog = ShadowDialog.getLatestDialog() as? AlertDialog
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
         assertNotNull(confirmDialog)
-        confirmDialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        confirmDialog!!.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         assertEquals(Screen.SETTINGS, activity.currentScreen)
@@ -241,8 +241,8 @@ class SupportAndFaqUiTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
 
-        val askDialog = ShadowDialog.getLatestDialog() as? AlertDialog
-        assertNotNull("Expected Ask a Question AlertDialog on DPAD_CENTER", askDialog)
+        val askDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Expected Ask a Question PromptDialog on DPAD_CENTER", askDialog)
         assertTrue(askDialog!!.isShowing)
         askDialog.dismiss()
         ShadowLooper.idleMainLooper()

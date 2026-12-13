@@ -153,4 +153,44 @@ class DialogFocusRestoreTest {
         assertNull(activity.savedFocusView)
         assertTrue("SearchDialog dismissal should restore focus to trigger view", testButton.hasFocus())
     }
+
+    @Test
+    fun testPromptDialogHidesActivitySoftkeyBarAndRestoresFocusOnDismiss() {
+        val testButton =
+            Button(activity).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        mainContainer.addView(testButton)
+        testButton.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val softkeyBar = activity.findViewById<View>(R.id.softkey_bar)
+        val promptDialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Confirm",
+                    message = "Proceed with action?",
+                    positive = PromptAction("Continue"),
+                    negative = PromptAction("Cancel"),
+                ),
+            )
+        promptDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(testButton, activity.savedFocusView)
+        assertEquals(1, activity.activeDialogCount)
+        assertEquals(View.GONE, softkeyBar.visibility)
+
+        promptDialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(activity.savedFocusView)
+        assertEquals(0, activity.activeDialogCount)
+        assertEquals(View.VISIBLE, softkeyBar.visibility)
+        assertTrue("PromptDialog dismissal should restore focus to trigger view", testButton.hasFocus())
+    }
 }

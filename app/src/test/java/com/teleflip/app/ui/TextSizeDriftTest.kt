@@ -109,8 +109,11 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_chat_folders.xml",
             "app/src/main/res/layout/dialog_destructive_action.xml",
             "app/src/main/res/layout/dialog_mention_picker.xml",
+            "app/src/main/res/layout/dialog_prompt.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
             "app/src/main/res/layout/item_inline_bot_result.xml",
+            "app/src/main/res/layout/view_calls.xml",
+            "app/src/main/res/layout/view_call_log_item.xml",
         )
 
     /**
@@ -282,10 +285,24 @@ class TextSizeDriftTest {
                     "@+id/btn_destructive_cancel" to minPrimarySp,
                     "@+id/btn_destructive_confirm" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_prompt.xml" to
+                listOf(
+                    "@+id/tv_prompt_message" to minPrimarySp,
+                    "@+id/btn_prompt_positive" to minPrimarySp,
+                    "@+id/btn_prompt_neutral" to minPrimarySp,
+                    "@+id/btn_prompt_negative" to minPrimarySp,
+                ),
             "app/src/main/res/layout/dialog_gif_preview.xml" to
                 listOf("@+id/tv_gif_preview_title" to minPrimarySp),
             "app/src/main/res/layout/view_undo_banner.xml" to
                 listOf("@+id/tv_undo_banner_text" to minPrimarySp),
+            "app/src/main/res/layout/view_calls.xml" to
+                listOf(
+                    "@+id/tab_calls_all" to minPrimarySp,
+                    "@+id/tab_calls_missed" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/view_call_log_item.xml" to
+                listOf("@+id/tv_call_peer_name" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

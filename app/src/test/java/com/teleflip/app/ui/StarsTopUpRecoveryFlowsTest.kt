@@ -2,9 +2,10 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.view.KeyEvent
+import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import com.teleflip.app.MainActivity
+import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -203,12 +204,12 @@ class StarsTopUpRecoveryFlowsTest {
         confirmMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
         ShadowLooper.idleMainLooper()
 
-        val recoveryDialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val recoveryDialog = ShadowDialog.getLatestDialog() as PromptDialog
         assertTrue(recoveryDialog.isShowing)
-        val body = recoveryDialog.findViewById<TextView>(android.R.id.message)?.text?.toString().orEmpty()
+        val body = recoveryDialog.findViewById<TextView>(R.id.tv_prompt_message)?.text?.toString().orEmpty()
         assertTrue(body.contains("75 Stars"))
 
-        recoveryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(botChatId, activity.activeChat?.id)
 
@@ -217,11 +218,11 @@ class StarsTopUpRecoveryFlowsTest {
         ShadowLooper.idleMainLooper()
 
         assertEquals(sourceChat.id, activity.activeChat?.id)
-        val retryDialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
         assertTrue(retryDialog.isShowing)
-        assertEquals("Pay 75 Stars", retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        assertEquals("Pay 75 Stars", retryDialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString())
 
-        retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         val payments = requests.filterIsInstance<TdApi.SendPaymentForm>()
@@ -239,8 +240,8 @@ class StarsTopUpRecoveryFlowsTest {
             .dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
         ShadowLooper.idleMainLooper()
 
-        (ShadowDialog.getLatestDialog() as AlertDialog)
-            .getButton(AlertDialog.BUTTON_POSITIVE)
+        (ShadowDialog.getLatestDialog() as PromptDialog)
+            .findViewById<Button>(R.id.btn_prompt_positive)
             .performClick()
         ShadowLooper.idleMainLooper()
 
@@ -248,8 +249,8 @@ class StarsTopUpRecoveryFlowsTest {
         activity.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
 
-        val retryDialog = ShadowDialog.getLatestDialog() as AlertDialog
-        retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         assertEquals(2, requests.filterIsInstance<TdApi.GetPaymentForm>().size)
@@ -268,12 +269,12 @@ class StarsTopUpRecoveryFlowsTest {
         confirmMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
         ShadowLooper.idleMainLooper()
 
-        val recoveryDialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val recoveryDialog = ShadowDialog.getLatestDialog() as PromptDialog
         assertTrue(recoveryDialog.isShowing)
-        val body = recoveryDialog.findViewById<TextView>(android.R.id.message)?.text?.toString().orEmpty()
+        val body = recoveryDialog.findViewById<TextView>(R.id.tv_prompt_message)?.text?.toString().orEmpty()
         assertTrue(body.contains("120 Stars"))
 
-        recoveryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(botChatId, activity.activeChat?.id)
 
@@ -282,11 +283,11 @@ class StarsTopUpRecoveryFlowsTest {
         ShadowLooper.idleMainLooper()
 
         assertEquals(Screen.CHAT_LIST, activity.currentScreen)
-        val retryDialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
         assertTrue(retryDialog.isShowing)
-        assertTrue(retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString().contains("120 Stars"))
+        assertTrue(retryDialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString().contains("120 Stars"))
 
-        retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
@@ -303,8 +304,8 @@ class StarsTopUpRecoveryFlowsTest {
             .dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
         ShadowLooper.idleMainLooper()
 
-        (ShadowDialog.getLatestDialog() as AlertDialog)
-            .getButton(AlertDialog.BUTTON_POSITIVE)
+        (ShadowDialog.getLatestDialog() as PromptDialog)
+            .findViewById<Button>(R.id.btn_prompt_positive)
             .performClick()
         ShadowLooper.idleMainLooper()
 
@@ -312,8 +313,8 @@ class StarsTopUpRecoveryFlowsTest {
         activity.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
 
-        val retryDialog = ShadowDialog.getLatestDialog() as AlertDialog
-        retryDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         assertEquals(2, requests.filterIsInstance<TdApi.GetPaymentForm>().size)

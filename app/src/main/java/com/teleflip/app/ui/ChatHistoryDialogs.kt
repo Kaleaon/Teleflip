@@ -177,50 +177,53 @@ class ChatHistoryDialogs(
 
     fun showImportCloudHistoryDialog(chat: ChatModel) {
         commitInputEngines()
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("📥 Import History from Cloud")
-            .setMessage("Fetch all previous messages and media for \"${chat.title}\" directly from Telegram cloud servers?")
-            .setPositiveButton("Import All") { dialog, _ ->
-                dialog.dismiss()
-                var importJob: Job? = null
-                val progressDialog =
-                    ChatExportProgressDialog(activity) {
-                        importJob?.cancel()
-                    }
-                progressDialog.show()
-                importJob =
-                    scope.launch {
-                        try {
-                            val result =
-                                telegramManager.importChatHistoryFromCloud(
-                                    chatId = chat.id,
-                                    autoDownloadMedia = true,
-                                    onProgress = { loadedMsgs, queuedMedia ->
-                                        progressDialog.updateProgress(
-                                            ChatExportProgress(
-                                                stage = ExportStage.FETCHING_CLOUD_HISTORY,
-                                                messagesProcessed = loadedMsgs,
-                                                totalMessages = loadedMsgs,
-                                                mediaDownloaded = queuedMedia,
-                                                totalMedia = queuedMedia,
-                                                statusText = "Imported $loadedMsgs messages ($queuedMedia media queued)...",
-                                            ),
-                                        )
-                                    },
-                                )
-                            progressDialog.dismiss()
-                            notify("✅ Imported ${result.first} messages from cloud (${result.second} media syncing)", false)
-                            host.refreshImportedMessages(chat.id)
-                        } catch (e: Exception) {
-                            progressDialog.dismiss()
-                            if (e !is kotlinx.coroutines.CancellationException) {
-                                notify("Failed to import history: ${e.message}", false)
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "📥 Import History from Cloud",
+                message = "Fetch all previous messages and media for \"${chat.title}\" directly from Telegram cloud servers?",
+                positive =
+                    PromptAction("Import All") {
+                        var importJob: Job? = null
+                        val progressDialog =
+                            ChatExportProgressDialog(activity) {
+                                importJob?.cancel()
                             }
-                        }
-                    }
-            }
-            .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-            .show()
+                        progressDialog.show()
+                        importJob =
+                            scope.launch {
+                                try {
+                                    val result =
+                                        telegramManager.importChatHistoryFromCloud(
+                                            chatId = chat.id,
+                                            autoDownloadMedia = true,
+                                            onProgress = { loadedMsgs, queuedMedia ->
+                                                progressDialog.updateProgress(
+                                                    ChatExportProgress(
+                                                        stage = ExportStage.FETCHING_CLOUD_HISTORY,
+                                                        messagesProcessed = loadedMsgs,
+                                                        totalMessages = loadedMsgs,
+                                                        mediaDownloaded = queuedMedia,
+                                                        totalMedia = queuedMedia,
+                                                        statusText = "Imported $loadedMsgs messages ($queuedMedia media queued)...",
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    progressDialog.dismiss()
+                                    notify("✅ Imported ${result.first} messages from cloud (${result.second} media syncing)", false)
+                                    host.refreshImportedMessages(chat.id)
+                                } catch (e: Exception) {
+                                    progressDialog.dismiss()
+                                    if (e !is kotlinx.coroutines.CancellationException) {
+                                        notify("Failed to import history: ${e.message}", false)
+                                    }
+                                }
+                            }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     fun showExportChatHistoryDialog(chat: ChatModel) {
@@ -248,15 +251,16 @@ class ChatHistoryDialogs(
                         val exportDir = result.getOrNull()
                         progressDialog.dismiss()
                         val targetName = if (options.targetStorageType == StorageLocationType.SD_CARD) "SD Card" else "Internal Storage"
-                        androidx.appcompat.app.AlertDialog.Builder(activity)
-                            .setTitle("✅ Chat Downloaded to $targetName")
-                            .setMessage(
-                                "Chat \"${chat.title}\" was successfully exported to:\n\n" +
-                                    "${exportDir?.absolutePath}\n\n" +
-                                    "Contains messages.html, messages.txt, messages.json, and downloaded media.",
-                            )
-                            .setPositiveButton("OK") { d, _ -> d.dismiss() }
-                            .show()
+                        PromptDialog(
+                            activity,
+                            PromptSpec(
+                                title = "✅ Chat Downloaded to $targetName",
+                                message =
+                                    "Chat \"${chat.title}\" was successfully exported to:\n\n" +
+                                        "${exportDir?.absolutePath}\n\n" +
+                                        "Contains messages.html, messages.txt, messages.json, and downloaded media.",
+                            ),
+                        ).show()
                     } else {
                         progressDialog.dismiss()
                         val err = result.exceptionOrNull()

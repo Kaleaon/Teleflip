@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
@@ -34,17 +33,18 @@ class PaidMediaDialogs(
                 if (quote == null) {
                     notify(error ?: "Unable to load payment", true)
                 } else {
-                    val dialog =
-                        AlertDialog.Builder(activity)
-                            .setTitle("Unlock paid media")
-                            .setMessage("Pay ${quote.stars} Telegram Stars to unlock this media?")
-                            .setPositiveButton("Pay ${quote.stars} Stars") { _, _ ->
-                                attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .create()
-                    configureDpadAlertDialog(dialog)
-                    dialog.show()
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Unlock paid media",
+                            message = "Pay ${quote.stars} Telegram Stars to unlock this media?",
+                            positive =
+                                PromptAction("Pay ${quote.stars} Stars") {
+                                    attemptPaidMediaPurchase(msg, quote, isRecoveryRetry = false)
+                                },
+                            negative = PromptAction("Cancel"),
+                        ),
+                    ).show()
                 }
             }
         }

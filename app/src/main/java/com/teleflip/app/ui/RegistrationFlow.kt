@@ -147,17 +147,18 @@ class RegistrationFlow(
         progressLogin: View?,
     ) {
         val message = com.teleflip.app.model.RegistrationPolicy.formatTermsNotice(state.termsOfServiceText, state.minUserAge)
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("Terms of Service")
-            .setMessage(message)
-            .setPositiveButton("Accept & Register") { dialog, _ ->
-                dialog.dismiss()
-                dispatchRegistration(firstName, lastName, tvStatus, btnSubmit, progressLogin)
-            }
-            .setNegativeButton("Cancel") { dialog, _ ->
-                dialog.dismiss()
-            }
-            .show()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Terms of Service",
+                message = message,
+                positive =
+                    PromptAction("Accept & Register") {
+                        dispatchRegistration(firstName, lastName, tvStatus, btnSubmit, progressLogin)
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     private fun dispatchRegistration(

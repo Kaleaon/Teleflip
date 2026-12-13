@@ -91,6 +91,13 @@ style:
   active: true
   CollapsibleIfStatements:
     active: true
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'android.app.AlertDialog'
+        reason: 'Use PromptDialog (BaseDialog) instead of raw AlertDialog for keypad softkey and focus support.'
+      - value: 'androidx.appcompat.app.AlertDialog'
+        reason: 'Use PromptDialog (BaseDialog) instead of raw AlertDialog for keypad softkey and focus support.'
   MaxLineLength:
     active: true
     maxLineLength: 160

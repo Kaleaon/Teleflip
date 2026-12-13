@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
@@ -98,11 +97,13 @@ class ShareDeepLinkDialogs(
                     pendingTelegramLink = uri.toString()
                 } else if (telegramManager.authState.value !is AuthState.Ready) {
                     pendingTelegramLink = uri.toString()
-                    val dialog = AlertDialog.Builder(activity)
-                    dialog.setTitle("Telegram link")
-                    dialog.setMessage("Sign in to TeleFlip first — the link will open after login.")
-                    dialog.setPositiveButton("OK", null)
-                    dialog.show()
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Telegram link",
+                            message = "Sign in to TeleFlip first — the link will open after login.",
+                        ),
+                    ).show()
                 } else {
                     host.openTelegramLink(uri.toString())
                 }
@@ -148,11 +149,13 @@ class ShareDeepLinkDialogs(
             )
         when (parsed) {
             is ShareIntentParser.ParsedShare.NothingToShare -> {
-                val dialog = AlertDialog.Builder(activity)
-                dialog.setTitle("Share")
-                dialog.setMessage(parsed.reason)
-                dialog.setPositiveButton("OK", null)
-                dialog.show()
+                PromptDialog(
+                    activity,
+                    PromptSpec(
+                        title = "Share",
+                        message = parsed.reason,
+                    ),
+                ).show()
             }
             else -> {
                 pendingShare = parsed
@@ -166,13 +169,13 @@ class ShareDeepLinkDialogs(
                         maybeOpenPendingShare()
                     }
                     else -> {
-                        val dialog = AlertDialog.Builder(activity)
-                        dialog.setTitle("Share")
-                        dialog.setMessage(
-                            "Sign in to TeleFlip first — your shared item will be sent after login.",
-                        )
-                        dialog.setPositiveButton("OK", null)
-                        dialog.show()
+                        PromptDialog(
+                            activity,
+                            PromptSpec(
+                                title = "Share",
+                                message = "Sign in to TeleFlip first — your shared item will be sent after login.",
+                            ),
+                        ).show()
                     }
                 }
             }
@@ -234,11 +237,13 @@ class ShareDeepLinkDialogs(
                 }
             }
             is ShareIntentParser.ParsedShare.NothingToShare -> {
-                val dialog = AlertDialog.Builder(activity)
-                dialog.setTitle("Share")
-                dialog.setMessage(parsed.reason)
-                dialog.setPositiveButton("OK", null)
-                dialog.show()
+                PromptDialog(
+                    activity,
+                    PromptSpec(
+                        title = "Share",
+                        message = parsed.reason,
+                    ),
+                ).show()
             }
         }
     }

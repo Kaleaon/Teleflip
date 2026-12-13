@@ -137,6 +137,32 @@ class NotificationHelperTest {
     }
 
     @Test
+    fun testShowAndCancelMissedCallNotifications() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowNm = shadowOf(notificationManager)
+
+        NotificationHelper.showMissedCallNotification(context, callId = 42, callerName = "Alice", isVideo = false)
+        NotificationHelper.showMissedCallNotification(context, callId = 43, callerName = "Bob", isVideo = true)
+
+        val posted = shadowNm.allNotifications
+        assertEquals(2, posted.size)
+        val first = shadowNm.getNotification(950042)
+        assertNotNull(first)
+        assertEquals("📞 Missed Telegram Call", first.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Missed call from Alice", first.extras.getString(Notification.EXTRA_TEXT))
+        val firstIntent = shadowOf(first.contentIntent).savedIntent
+        assertTrue(firstIntent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false))
+
+        val second = shadowNm.getNotification(950043)
+        assertNotNull(second)
+        assertEquals("📹 Missed Video Call (audio only)", second.extras.getString(Notification.EXTRA_TITLE))
+
+        NotificationHelper.cancelMissedCallNotifications(context)
+        assertEquals(0, shadowNm.allNotifications.size)
+    }
+
+    @Test
     fun testThreeMessagesForOneChatStackInOrderWithMessagingStyle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

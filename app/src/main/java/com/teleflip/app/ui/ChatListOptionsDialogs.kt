@@ -43,6 +43,7 @@ interface ChatListChatHost {
 class ChatListOptionsHosts(
     val nav: ChatListNavHost,
     val chat: ChatListChatHost,
+    val showCalls: (Boolean) -> Unit = {},
 )
 
 /** Existing dialog holders the chat-list menus delegate to. */
@@ -185,6 +186,15 @@ class ChatListOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 hosts.nav.showSettings()
+            },
+        )
+        val missedCalls = telegramManager.missedCallCount.value
+        options.add(
+            MenuOption(
+                options.size + 1,
+                if (missedCalls > 0) "📞 Calls ($missedCalls missed)" else "📞 Calls",
+            ) {
+                hosts.showCalls(false)
             },
         )
         options.add(

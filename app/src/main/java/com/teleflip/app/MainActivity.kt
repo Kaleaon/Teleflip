@@ -24,21 +24,18 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
-import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -64,7 +61,6 @@ import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.report.CleanShutdownMarker
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
-import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
@@ -80,7 +76,12 @@ import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
-import com.teleflip.app.ui.ChatDeletionPolicy
+import com.teleflip.app.ui.BrowserImageMcpLaunchers
+import com.teleflip.app.ui.CallsScreen
+import com.teleflip.app.ui.CallsScreenHost
+import com.teleflip.app.ui.ChatDeleteRefreshActions
+import com.teleflip.app.ui.ChatDeleteRefreshFlow
+import com.teleflip.app.ui.ChatDeleteRefreshState
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatFolderTabs
@@ -102,12 +103,20 @@ import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
+import com.teleflip.app.ui.ConversationDpadActions
+import com.teleflip.app.ui.ConversationDpadFlow
+import com.teleflip.app.ui.ConversationDpadViews
+import com.teleflip.app.ui.ConversationFocusActions
+import com.teleflip.app.ui.ConversationFocusFlow
+import com.teleflip.app.ui.ConversationFocusState
+import com.teleflip.app.ui.ConversationFocusViews
+import com.teleflip.app.ui.ConversationKeypadActions
+import com.teleflip.app.ui.ConversationKeypadSoftkeyFlow
+import com.teleflip.app.ui.ConversationKeypadState
 import com.teleflip.app.ui.ConversationMenus
 import com.teleflip.app.ui.ConversationMenusHost
 import com.teleflip.app.ui.ConversationMenusViews
 import com.teleflip.app.ui.ConversationPresenceReadFlow
-import com.teleflip.app.ui.DeletionActionType
-import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DictationFlow
@@ -115,6 +124,10 @@ import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FocusNavigationActions
+import com.teleflip.app.ui.FocusNavigationFlow
+import com.teleflip.app.ui.FocusNavigationState
+import com.teleflip.app.ui.FocusNavigationViews
 import com.teleflip.app.ui.FocusedMessageSoftkeyHost
 import com.teleflip.app.ui.FocusedMessageSoftkeyMenus
 import com.teleflip.app.ui.FocusedMessageSoftkeyViews
@@ -127,7 +140,6 @@ import com.teleflip.app.ui.ForwardSaveDialogs
 import com.teleflip.app.ui.ForwardSaveHost
 import com.teleflip.app.ui.GroupAdminDialogs
 import com.teleflip.app.ui.GroupAdminHost
-import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
@@ -135,6 +147,11 @@ import com.teleflip.app.ui.InCallStateHost
 import com.teleflip.app.ui.InlineBotDrawerController
 import com.teleflip.app.ui.InlineBotDrawerHost
 import com.teleflip.app.ui.InviteJoinDialogs
+import com.teleflip.app.ui.KeyDispatchActions
+import com.teleflip.app.ui.KeyDispatchFlow
+import com.teleflip.app.ui.KeyDispatchFlows
+import com.teleflip.app.ui.KeyDispatchState
+import com.teleflip.app.ui.KeyDispatchViews
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.LocationFlow
@@ -145,20 +162,20 @@ import com.teleflip.app.ui.LoginFocusSoftkeys
 import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
-import com.teleflip.app.ui.McpTestDialog
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MentionDraftTracker
 import com.teleflip.app.ui.MentionPickerDialog
 import com.teleflip.app.ui.MentionTrigger
-import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
 import com.teleflip.app.ui.MessageAssistHost
 import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
-import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.OpenConversationActions
+import com.teleflip.app.ui.OpenConversationFlow
+import com.teleflip.app.ui.OpenConversationState
 import com.teleflip.app.ui.OverlayFocusHost
 import com.teleflip.app.ui.OverlaySoftkeyHost
 import com.teleflip.app.ui.OverlaySoftkeySiblings
@@ -168,8 +185,16 @@ import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
+import com.teleflip.app.ui.PasscodeUnlockActions
+import com.teleflip.app.ui.PasscodeUnlockFlow
+import com.teleflip.app.ui.PasscodeUnlockPendingState
+import com.teleflip.app.ui.PasscodeUnlockState
 import com.teleflip.app.ui.PendingActionUndoController
 import com.teleflip.app.ui.PendingUndoAction
+import com.teleflip.app.ui.PermissionResultActions
+import com.teleflip.app.ui.PermissionResultCodes
+import com.teleflip.app.ui.PermissionResultFlow
+import com.teleflip.app.ui.PermissionResultState
 import com.teleflip.app.ui.PickerResultHandlers
 import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
@@ -192,14 +217,15 @@ import com.teleflip.app.ui.ShareDeepLinkDialogs
 import com.teleflip.app.ui.ShareDeepLinkHost
 import com.teleflip.app.ui.SharedMediaDialogs
 import com.teleflip.app.ui.SlowModeResendFlow
+import com.teleflip.app.ui.SmallDialogsActions
+import com.teleflip.app.ui.SmallDialogsFlow
+import com.teleflip.app.ui.SmallDialogsState
 import com.teleflip.app.ui.SoftkeyManager
-import com.teleflip.app.ui.SoftkeyUtils
 import com.teleflip.app.ui.StarsTopUpRecoveryCoordinator
 import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
 import com.teleflip.app.ui.StoriesHost
 import com.teleflip.app.ui.SymbolsDialog
-import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
@@ -226,6 +252,7 @@ import java.net.URI
 enum class Screen {
     LOGIN,
     CHAT_LIST,
+    CALLS,
     CONVERSATION,
     SETTINGS,
     PROFILE,
@@ -535,6 +562,369 @@ class MainActivity : AppCompatActivity() {
             rvChats = { rvChats },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
+        )
+    }
+
+    // CODE-01 slice 49: conversation D-pad routing, extracted into
+    // ui/ConversationDpadFlow (providers force nothing early; the
+    // stub keeps the dispatchKeyEvent call site unchanged).
+    private val conversationDpadFlow by lazy {
+        ConversationDpadFlow(
+            activity = this,
+            inlineBotDrawerController = { inlineBotDrawerController },
+            views =
+                ConversationDpadViews(
+                    rvMessages = { rvMessages },
+                    etComposeInput = { etComposeInput },
+                    btnSendMessage = { btnSendMessage },
+                    btnCancelReplyEdit = { btnCancelReplyEdit },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                ),
+            actions =
+                ConversationDpadActions(
+                    messageCount = { messageAdapter?.itemCount ?: 0 },
+                    composeHasPendingInput = { composeInputEngine?.hasPendingInput == true },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
+                    focusConversationZoneBelowMessages = { focusConversationZoneBelowMessages() },
+                    focusConversationZoneAboveCompose = { count, reply, jump, drawer ->
+                        focusConversationZoneAboveCompose(count, reply, jump, drawer)
+                    },
+                    requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                ),
+        )
+    }
+
+    // CODE-01 slice 50: conversation keypad + softkey routing,
+    // extracted into ui/ConversationKeypadSoftkeyFlow (providers
+    // force nothing early; the stubs keep call sites unchanged).
+    private val conversationKeypadSoftkeyFlow by lazy {
+        ConversationKeypadSoftkeyFlow(
+            activity = this,
+            state =
+                ConversationKeypadState(
+                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    hasPendingVoiceRecording = { pendingVoiceRecording != null },
+                    isDictating = { dictationFlow.isDictating() },
+                    etComposeInput = { etComposeInput },
+                    composeInputEngine = { composeInputEngine },
+                    inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
+                    replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                ),
+            actions =
+                ConversationKeypadActions(
+                    seekFocusedVoiceMessage = { delta -> voicePlaybackFlow.seekFocusedVoiceMessage(delta) },
+                    softkeyManager = { softkeyManager },
+                    showAttachMenu = { chat -> showAttachMenu(chat) },
+                    dispatchOutbound = { chat -> dispatchOutboundMessageWithOptions(chat) },
+                    jumpToQuotedMessage = { quotedMessageId -> jumpToQuotedMessage(quotedMessageId) },
+                    handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
+                    showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
+                    showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
+                ),
+        )
+    }
+
+    // CODE-01 slice 51: conversation focus-zone helpers,
+    // extracted into ui/ConversationFocusFlow (providers force
+    // nothing early; the stubs keep call sites unchanged).
+    private val conversationFocusFlow by lazy {
+        ConversationFocusFlow(
+            views =
+                ConversationFocusViews(
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    btnJumpToBottom = { btnJumpToBottom },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                    btnCancelReplyEdit = { btnCancelReplyEdit },
+                    btnSendMessage = { btnSendMessage },
+                    etComposeInput = { etComposeInput },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                ),
+            state =
+                ConversationFocusState(
+                    isVoiceRecording = { voiceRecorder.isRecording() },
+                    isTabView = { view -> chatListTabFilter.isTabView(view) },
+                    isViewInsideDrawer = { view -> inlineBotDrawerController.isViewInsideDrawer(view) },
+                    drawerFocusFromAbove = { inlineBotDrawerController.focusFromAbove() },
+                    drawerFocusFromCompose = { inlineBotDrawerController.focusFromCompose() },
+                    currentFocus = { currentFocus },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                ),
+            actions =
+                ConversationFocusActions(
+                    softkeyManager = { softkeyManager },
+                    conversationRightSoftkeyLabel = { conversationRightSoftkeyLabel() },
+                    handleConversationRightSoftkey = { handleConversationRightSoftkey() },
+                    showAttachMenu = { chat -> showAttachMenu(chat) },
+                    focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 52: call-overlay D-pad + list/tab focus
+    // navigation, extracted into ui/FocusNavigationFlow
+    // (providers force nothing early; stubs keep call sites).
+    private val focusNavigationFlow by lazy {
+        FocusNavigationFlow(
+            views =
+                FocusNavigationViews(
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                    profileFocusControls = { profileFocusControls },
+                    settingsFocusControls = { settingsFocusControls },
+                    selectedTabView = { chatListTabFilter.findSelectedTabView() },
+                    decorFindFocus = { window?.decorView?.findFocus() },
+                    currentFocus = { currentFocus },
+                ),
+            state =
+                FocusNavigationState(
+                    currentScreen = { currentScreen },
+                    setFocusedChatId = { focusedChatId = it },
+                    setFocusedMessageId = { focusedMessageId = it },
+                    currentChatTypeFilter = { currentChatTypeFilter },
+                    isArchivedTabSelected = { isArchivedTabSelected },
+                    isFoldersTabSelected = { isFoldersTabSelected },
+                    activeFolderId = { activeFolderId },
+                    setActiveFolder = { folderId, folderTitle ->
+                        activeFolderId = folderId
+                        activeFolderFilter = folderTitle
+                    },
+                    visibleChatFolders = { visibleFolders(telegramManager.chatFolders.value) },
+                ),
+            actions =
+                FocusNavigationActions(
+                    isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
+                    syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    loadFolderChats = { folderId -> telegramManager.loadFolderChats(folderId) },
+                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
+                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+                    },
+                ),
+        )
+    }
+
+    // CODE-01 slice 53: top-level hardware key routing, extracted
+    // into ui/KeyDispatchFlow (providers force nothing early; the
+    // dispatchKeyEvent override delegates).
+    private val keyDispatchFlow by lazy {
+        KeyDispatchFlow(
+            views =
+                KeyDispatchViews(
+                    currentFocus = { currentFocus },
+                    decorFindFocus = { window?.decorView?.findFocus() },
+                    etLoginInput = { etLoginInput },
+                    etRegisterFirstName = { etRegisterFirstName },
+                    etRegisterLastName = { etRegisterLastName },
+                    rvChats = { rvChats },
+                    viewById = { id -> findViewById<View>(id) },
+                ),
+            state =
+                KeyDispatchState(
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    chatListAdapter = { chatListAdapter },
+                    settingsInputEngines = { settingsInputEngines },
+                    loginInputEngine = { loginInputEngine },
+                    registerFirstNameEngine = { registerFirstNameEngine },
+                    registerLastNameEngine = { registerLastNameEngine },
+                    pendingVoiceRecording = { pendingVoiceRecording },
+                    softkeyManager = { softkeyManager },
+                ),
+            flows =
+                KeyDispatchFlows(
+                    telegramManager = { telegramManager },
+                    voiceRecorder = { voiceRecorder },
+                    inCallScreen = { inCallScreen },
+                    focusNavigationFlow = { focusNavigationFlow },
+                    conversationDpadFlow = { conversationDpadFlow },
+                    conversationKeypadSoftkeyFlow = { conversationKeypadSoftkeyFlow },
+                    conversationFocusFlow = { conversationFocusFlow },
+                    overlaySoftkeySync = { overlaySoftkeySync },
+                    chatListTabFilter = { chatListTabFilter },
+                ),
+            actions =
+                KeyDispatchActions(
+                    handlePasscodeLockKeyDown = { keyCode, event -> handlePasscodeLockKeyDown(keyCode, event) },
+                    stopRecordingFlow = { chat -> stopRecordingFlow(chat) },
+                    sendPendingVoiceRecording = { chat -> sendPendingVoiceRecording(chat) },
+                    togglePendingVoicePlayback = { chat -> togglePendingVoicePlayback(chat) },
+                    initiateCallFlow = { chat -> initiateCallFlow(chat) },
+                    startVoiceRecordingFlow = { chat -> startVoiceRecordingFlow(chat) },
+                    showSettingsScreen = { showSettingsScreen() },
+                    openConversation = { chat -> openConversation(chat) },
+                    superDispatch = { event -> super.dispatchKeyEvent(event) },
+                ),
+            callsScreen = { callsScreen },
+            showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
+        )
+    }
+
+    // CODE-01 slice 54: browser / image-browser / MCP-test
+    // launchers, extracted into ui/BrowserImageMcpLaunchers
+    // (providers force nothing early; stubs delegate).
+    private val browserImageMcpLaunchers by lazy {
+        BrowserImageMcpLaunchers(
+            activity = this,
+            openMediaViewer = { msg, playlist, position ->
+                openMediaViewer(msg, playlist, position)
+            },
+            keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
+        )
+    }
+
+    // CODE-01 slice 55: delete-chat / refresh / logout, extracted
+    // into ui/ChatDeleteRefreshFlow (providers force nothing
+    // early; stubs delegate).
+    private val chatDeleteRefreshFlow by lazy {
+        ChatDeleteRefreshFlow(
+            activity = this,
+            state =
+                ChatDeleteRefreshState(
+                    currentScreen = { currentScreen },
+                    activeChat = { activeChat },
+                    telegramManager = { telegramManager },
+                    pendingUndoController = { pendingUndoController },
+                    chatListAdapter = { chatListAdapter },
+                    messageAdapter = { messageAdapter },
+                ),
+            actions =
+                ChatDeleteRefreshActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                    showChatListScreen = { showChatListScreen() },
+                    filterChatsForCurrentTab = { allChats ->
+                        filterChatsForCurrentTab(allChats)
+                    },
+                ),
+        )
+    }
+
+    // CODE-01 slice 56: passcode-unlock continuations, extracted
+    // into ui/PasscodeUnlockFlow (providers force nothing early;
+    // stubs delegate).
+    private val passcodeUnlockFlow by lazy {
+        PasscodeUnlockFlow(
+            activity = this,
+            state =
+                PasscodeUnlockState(
+                    currentScreen = { currentScreen },
+                    telegramManager = { telegramManager },
+                    passcodeLockDialogs = { passcodeLockDialogs },
+                    pending =
+                        PasscodeUnlockPendingState(
+                            pendingProxyItem = { pendingProxyItem },
+                            setPendingProxyItem = { pendingProxyItem = it },
+                            pendingTargetChatId = { pendingTargetChatId },
+                            setPendingTargetChatId = { pendingTargetChatId = it },
+                            pendingNavigationAction = { pendingNavigationAction },
+                            setPendingNavigationAction = { pendingNavigationAction = it },
+                            pendingOpenMissedCalls = { pendingOpenMissedCalls },
+                            setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
+                        ),
+                    passcodeEntryLength = { passcodeEntry.length },
+                ),
+            actions =
+                PasscodeUnlockActions(
+                    updateLoginConnectionState = { status ->
+                        updateLoginConnectionState(status)
+                    },
+                    maybeOpenPendingShare = { shareDeepLinkDialogs.maybeOpenPendingShare() },
+                    maybeOpenPendingTelegramLink = {
+                        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
+                    },
+                    openConversation = { chat -> openConversation(chat) },
+                    showChatListScreen = { showChatListScreen() },
+                    showLoginScreen = { state -> showLoginScreen(state) },
+                    performLogout = { performLogout() },
+                    attemptPasscodeUnlock = { attemptPasscodeUnlock() },
+                    softkeyHandleKeyEvent = { keyCode, event ->
+                        softkeyManager.handleKeyEvent(keyCode, event)
+                    },
+                ),
+            passcodePinLength = PASSCODE_PIN_LENGTH,
+            showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
+        )
+    }
+
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel, extracted into ui/OpenConversationFlow (providers
+    // force nothing early; stubs delegate).
+    private val openConversationFlow by lazy {
+        OpenConversationFlow(
+            activity = this,
+            state =
+                OpenConversationState(
+                    currentFocus = { currentFocus },
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    telegramManager = { telegramManager },
+                    forumTopicDialogs = { forumTopicDialogs },
+                ),
+            actions =
+                OpenConversationActions(
+                    navigateToConversation = { render -> navigateTo(Screen.CONVERSATION, render) },
+                    renderConversation = { chat, targetMessageId ->
+                        renderConversation(chat, targetMessageId)
+                    },
+                ),
+        )
+    }
+
+    // CODE-01 slice 58: quick-replies / symbols / account-reset
+    // dialogs, extracted into ui/SmallDialogsFlow (providers force
+    // nothing early; stubs delegate).
+    private val smallDialogsFlow by lazy {
+        SmallDialogsFlow(
+            activity = this,
+            state =
+                SmallDialogsState(
+                    telegramManager = { telegramManager },
+                ),
+            actions =
+                SmallDialogsActions(
+                    commitActiveInputEngines = { commitActiveInputEngines() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 59: permission-result handling, extracted into
+    // ui/PermissionResultFlow (providers force nothing early; the
+    // override keeps the super call and delegates).
+    private val permissionResultFlow by lazy {
+        PermissionResultFlow(
+            activity = this,
+            codes =
+                PermissionResultCodes(
+                    callAudio = REQ_CALL_AUDIO_PERM,
+                    videoNote = REQ_VIDEO_NOTE_PERM,
+                    audio = REQ_AUDIO_PERM,
+                    location = REQ_LOC_PERM,
+                    phone = REQ_PHONE_PERM,
+                    storage = REQ_STORAGE_PERM,
+                    notification = REQ_NOTIFICATION_PERM,
+                ),
+            state =
+                PermissionResultState(
+                    telegramManager = { telegramManager },
+                    activeChat = { activeChat },
+                    currentScreen = { currentScreen },
+                ),
+            actions =
+                PermissionResultActions(
+                    takePendingCallPermission = { inCallScreen.takePendingCallPermission() },
+                    showToast = { msg, isError -> showToast(msg, isError) },
+                    startVoiceRecording = { chat -> startVoiceRecordingFlow(chat) },
+                    startVideoNote = { chat -> startVideoNoteFlow(chat) },
+                    sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
+                    showLoginScreen = { authState -> showLoginScreen(authState) },
+                ),
         )
     }
 
@@ -1318,6 +1708,7 @@ class MainActivity : AppCompatActivity() {
 
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
                         },
+                    showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                 ),
         )
     }
@@ -1990,6 +2381,47 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    internal val callsScreen by lazy {
+        CallsScreen(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            softkeyManager = { softkeyManager },
+            host =
+                object : CallsScreenHost {
+                    override fun navigateToCalls(render: () -> Unit) {
+                        navigateTo(Screen.CALLS, render)
+                    }
+
+                    override fun setCurrentScreen(screen: Screen) {
+                        currentScreen = screen
+                    }
+
+                    override fun mainContainer(): FrameLayout = this@MainActivity.mainContainer
+
+                    override fun showChatList() {
+                        showChatListScreen()
+                    }
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun showProfile(chat: ChatModel) {
+                        showProfileScreen(chat)
+                    }
+
+                    override fun initiateAudioCall(userId: Long) {
+                        inCallScreen.initiateAudioCall(userId)
+                    }
+
+                    override fun commitInputEngines() {
+                        commitActiveInputEngines()
+                    }
+                },
+        )
+    }
+
     // CODE-01 slice 24: location flows (send-location menu, venue
     // entry, GPS send, live-share refresh loop), extracted into
     // ui/LocationFlow. Permission-result handling stays here.
@@ -2106,6 +2538,7 @@ class MainActivity : AppCompatActivity() {
     internal var activeChat: ChatModel? = null
 
     internal var pendingTargetChatId: Long = 0L
+    internal var pendingOpenMissedCalls: Boolean = false
     internal var pendingProxyItem: ProxyItem? = null
 
     private var pendingTargetMessageId: Long? = null
@@ -2441,6 +2874,7 @@ class MainActivity : AppCompatActivity() {
                                 finish()
                             }
                         }
+                        Screen.CALLS -> showChatListScreen()
                         Screen.CHAT_LIST -> finish()
                     }
                 }
@@ -2465,28 +2899,11 @@ class MainActivity : AppCompatActivity() {
         shareDeepLinkDialogs.handleShareIntent(intent)
 
         pendingTargetChatId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L) ?: 0L
+        pendingOpenMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
 
         intent?.data?.let { uri -> shareDeepLinkDialogs.handleTelegramDeepLink(uri) }
 
-        val hadPendingChatTarget = pendingTargetChatId != 0L
-        if (PasscodeManager.isLocked(this)) {
-            passcodeLockDialogs.showPasscodeUnlockScreen()
-        } else if (pendingTargetChatId != 0L) {
-            val targetId = pendingTargetChatId
-            pendingTargetChatId = 0L
-            val targetChat =
-                telegramManager.chats.value.find { it.id == targetId }
-                    ?: ChatModel(
-                        id = targetId,
-                        title = "Chat #$targetId",
-                        lastMessage = "",
-                        time = "",
-                        unreadCount = 0,
-                        chatType = ChatType.DIRECT,
-                        avatarLetters = "TG",
-                    )
-            openConversation(targetChat)
-        }
+        val hadPendingChatTarget = handleInitialNotificationTargets()
 
         // Theme change (1.1.0 scope, bug (f)): recreate() drops the
         // activity back to its default screen, so re-open Settings
@@ -2500,6 +2917,34 @@ class MainActivity : AppCompatActivity() {
                 showSettingsScreen()
             }
         }
+    }
+
+    private fun handleInitialNotificationTargets(): Boolean {
+        val hadPendingTarget = pendingTargetChatId != 0L || pendingOpenMissedCalls
+        when {
+            PasscodeManager.isLocked(this) -> passcodeLockDialogs.showPasscodeUnlockScreen()
+            pendingTargetChatId != 0L -> {
+                val targetId = pendingTargetChatId
+                pendingTargetChatId = 0L
+                val targetChat =
+                    telegramManager.chats.value.find { it.id == targetId }
+                        ?: ChatModel(
+                            id = targetId,
+                            title = "Chat #$targetId",
+                            lastMessage = "",
+                            time = "",
+                            unreadCount = 0,
+                            chatType = ChatType.DIRECT,
+                            avatarLetters = "TG",
+                        )
+                openConversation(targetChat)
+            }
+            pendingOpenMissedCalls -> {
+                pendingOpenMissedCalls = false
+                showCallsScreen(onlyMissed = true)
+            }
+        }
+        return hadPendingTarget
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -2527,6 +2972,14 @@ class MainActivity : AppCompatActivity() {
                 openConversation(targetChat)
             }
         }
+        val openMissedCalls = intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false) ?: false
+        if (openMissedCalls) {
+            pendingOpenMissedCalls = true
+            if (!PasscodeManager.isLocked(this) && telegramManager.authState.value is AuthState.Ready) {
+                pendingOpenMissedCalls = false
+                showCallsScreen(onlyMissed = true)
+            }
+        }
     }
 
     override fun onStart() {
@@ -2546,6 +2999,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     Screen.SETTINGS -> {
                         { renderSettingsScreen() }
+                    }
+                    Screen.CALLS -> {
+                        { callsScreen.renderCallsScreen(callsScreen.isOnlyMissedTab) }
                     }
                     Screen.LOGIN -> {
                         { renderLoginScreen(telegramManager.authState.value) }
@@ -2600,6 +3056,8 @@ class MainActivity : AppCompatActivity() {
                     focusChatAt(targetPos)
                 }
             }
+        } else if (currentScreen == Screen.CALLS) {
+            callsScreen.restoreFocusIfNeeded()
         } else if (currentScreen == Screen.CONVERSATION) {
             val rv = rvMessages
             val hasMsgFocus = currentFocus?.let { rv?.findContainingViewHolder(it) } != null
@@ -2719,6 +3177,9 @@ class MainActivity : AppCompatActivity() {
                                             avatarLetters = "TG",
                                         )
                                 openConversation(targetChat)
+                            } else if (pendingOpenMissedCalls) {
+                                pendingOpenMissedCalls = false
+                                showCallsScreen(onlyMissed = true)
                             } else {
                                 showChatListScreen()
                             }
@@ -3097,6 +3558,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    internal fun showCallsScreen(onlyMissed: Boolean = false) {
+        callsScreen.showCallsScreen(onlyMissed)
+    }
+
     // CODE-01 slice 48: chat-list render lives in
     // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
@@ -3238,20 +3703,10 @@ class MainActivity : AppCompatActivity() {
         dialogFocusFlow.onDialogDismissed()
     }
 
-    private fun getFocusedOrTopChat(): ChatModel? {
-        val focusedView = currentFocus
-        val rv = rvChats
-        if (focusedView != null && rv != null) {
-            val itemView = rv.findContainingItemView(focusedView)
-            if (itemView != null) {
-                val pos = rv.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    return chatListAdapter?.getItemAt(pos)
-                }
-            }
-        }
-        return chatListAdapter?.getItemAt(0)
-    }
+    // CODE-01 slice 57: focused/top chat + open-conversation
+    // funnel live in ui/OpenConversationFlow; stubs keep call
+    // sites (openConversation stays test-visible).
+    private fun getFocusedOrTopChat(): ChatModel? = openConversationFlow.getFocusedOrTopChat()
 
     // =========================================================================
     // SCREEN 2: CONVERSATION / CHAT
@@ -3263,55 +3718,7 @@ class MainActivity : AppCompatActivity() {
         targetMessageId: Long? = null,
         forceConversation: Boolean = false,
     ) {
-        // Joe-reported 1.0.7 bug (e): tapping a notification didn't
-        // clear it. The notification's own auto-cancel is defeated
-        // whenever a TDLib replay re-posts it after the tap, so opening
-        // the chat cancels its notification outright — this is the one
-        // funnel every open path runs through (chat list, notification
-        // tap, deep link, passcode restore), so it also covers the
-        // cold-start race where the replay lands before the open.
-        NotificationHelper.cancelMessageNotification(this, chat.id)
-        // Forum supergroups open on their topic list until a topic
-        // is chosen (Joe, Dec 10 2026) instead of one flattened
-        // chat; target messages and the explicit all-topics row
-        // (forceConversation) go straight to the conversation.
-        // Slice 4: a remembered last topic reopens directly, so
-        // returning to the group lands where Joe left off; Back
-        // from there returns to the topic list.
-        if (!forceConversation &&
-            ForumTopicNavPolicy.entryFor(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-                hasTargetMessage = targetMessageId != null,
-            ) == ForumTopicNavPolicy.Entry.TOPIC_LIST
-        ) {
-            val remembered =
-                ForumTopicRecallPolicy.reopenTopic(
-                    isForum = chat.isForum,
-                    activeTopicId = chat.activeTopicId,
-                    hasTargetMessage = targetMessageId != null,
-                    remembered = ForumTopicMemory.remembered(this, chat.id),
-                )
-            if (remembered == null) {
-                forumTopicDialogs.showForumTopicsMenu(chat)
-                return
-            }
-            telegramManager.selectForumTopic(chat.id, remembered.topicId, remembered.name)
-            navigateTo(Screen.CONVERSATION) {
-                renderConversation(
-                    chat.copy(
-                        isForum = true,
-                        activeTopicId = remembered.topicId,
-                        activeTopicName = remembered.name,
-                    ),
-                    targetMessageId,
-                )
-            }
-            return
-        }
-        navigateTo(Screen.CONVERSATION) {
-            renderConversation(chat, targetMessageId)
-        }
+        openConversationFlow.openConversation(chat, targetMessageId, forceConversation)
     }
 
     // CODE-01 slice 45: conversation presence + read-marking live
@@ -3912,62 +4319,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showDeleteChatDialog(chat: ChatModel) {
-        commitActiveInputEngines()
-        val spec = ChatDeletionPolicy.buildPromptSpec(chat, DeletionActionType.DELETE_CHAT)
-        DestructiveActionDialog(
-            context = this,
-            spec = spec,
-            onConfirm = { scope ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chat.id) {
-                    showChatListScreen()
-                }
-                pendingUndoController.schedule(
-                    PendingUndoAction.DeleteChat(
-                        chatId = chat.id,
-                        chatTitle = chat.title,
-                        chatType = chat.chatType,
-                        isSecretChat = chat.isSecretChat,
-                        secretChatId = chat.secretChatId,
-                        revoke = scope.revoke,
-                        deleteForAllMembers = scope.deleteForAllMembers,
-                    ),
-                )
-                refreshVisibleChats()
-            },
-        ).show()
-    }
+    // CODE-01 slice 55: delete-chat / refresh / logout live in
+    // ui/ChatDeleteRefreshFlow; stubs delegate.
+    private fun showDeleteChatDialog(chat: ChatModel): Unit = chatDeleteRefreshFlow.showDeleteChatDialog(chat)
 
-    private fun refreshVisibleChats() {
-        if (currentScreen != Screen.CHAT_LIST) return
-        val filtered = filterChatsForCurrentTab(telegramManager.chats.value)
-        chatListAdapter?.submitList(filtered)
-        val emptyView = findViewById<View>(R.id.layout_empty_state)
-        emptyView?.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-    }
+    private fun refreshVisibleChats(): Unit = chatDeleteRefreshFlow.refreshVisibleChats()
 
-    private fun refreshVisibleConversationMessages(chatId: Long) {
-        if (currentScreen != Screen.CONVERSATION || activeChat?.id != chatId) return
-        val chat = activeChat ?: return
-        val rawList =
-            if (pendingUndoController.isHistoryHidden(chatId)) {
-                emptyList()
-            } else {
-                telegramManager.messages.value[chatId] ?: emptyList()
-            }
-        val list =
-            if (chat.isForum && chat.activeTopicId != 0L) {
-                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-            } else {
-                rawList
-            }
-        messageAdapter?.submitList(list)
-    }
+    private fun refreshVisibleConversationMessages(chatId: Long): Unit = chatDeleteRefreshFlow.refreshVisibleConversationMessages(chatId)
 
-    private fun performLogout() {
-        pendingUndoController.commitPendingImmediately()
-        telegramManager.logOut()
-    }
+    private fun performLogout(): Unit = chatDeleteRefreshFlow.performLogout()
 
     // MainActivitySessionsTest reaches this by reflection; the menu
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
@@ -3987,112 +4347,18 @@ class MainActivity : AppCompatActivity() {
         passcodeLockDialogs.attemptPasscodeUnlock()
     }
 
-    // Post-unlock continuation, verbatim from the old
-    // attemptPasscodeUnlock: a pending proxy prompt, share, Telegram
-    // link or navigation action runs first; otherwise the chat list
-    // or the login screen.
-    private fun handlePasscodeUnlocked() {
-        if (pendingProxyItem != null) {
-            val proxyItem = pendingProxyItem
-            pendingProxyItem = null
-            ProxySettingsDialog(
-                context = this,
-                telegramManager = telegramManager,
-                initialProxyItem = proxyItem,
-                onProxyChanged = {
-                    if (currentScreen == Screen.LOGIN) {
-                        updateLoginConnectionState(telegramManager.connectionState.value)
-                    }
-                },
-            ).show()
-        }
-        shareDeepLinkDialogs.maybeOpenPendingShare()
-        shareDeepLinkDialogs.maybeOpenPendingTelegramLink()
-        if (pendingTargetChatId != 0L) {
-            val targetId = pendingTargetChatId
-            pendingTargetChatId = 0L
-            pendingNavigationAction = null
-            val targetChat =
-                telegramManager.chats.value.find { it.id == targetId }
-                    ?: ChatModel(
-                        id = targetId,
-                        title = "Chat #$targetId",
-                        lastMessage = "",
-                        time = "",
-                        unreadCount = 0,
-                        chatType = ChatType.DIRECT,
-                        avatarLetters = "TG",
-                    )
-            openConversation(targetChat)
-        } else {
-            val pending = pendingNavigationAction
-            pendingNavigationAction = null
-            if (pending != null) {
-                pending.invoke()
-            } else {
-                showMainOrLogin()
-            }
-        }
-    }
+    // CODE-01 slice 56: passcode-unlock continuations live in
+    // ui/PasscodeUnlockFlow; stubs delegate.
+    private fun handlePasscodeUnlocked(): Unit = passcodeUnlockFlow.handlePasscodeUnlocked()
 
-    // Shared by the biometric unlock success path (via the host) and
-    // the post-unlock continuation above: the chat list when signed
-    // in, otherwise the login screen for the current auth state.
-    private fun showMainOrLogin() {
-        if (telegramManager.authState.value is AuthState.Ready) {
-            showChatListScreen()
-        } else {
-            showLoginScreen(telegramManager.authState.value)
-        }
-    }
+    private fun showMainOrLogin(): Unit = passcodeUnlockFlow.showMainOrLogin()
 
-    // "Log Out & Reset" from the forgot-passcode dialog: clear pending
-    // navigation state, clear the passcode, sign out, and show login.
-    private fun handlePasscodeReset() {
-        pendingTargetChatId = 0L
-        pendingNavigationAction = null
-        PasscodeManager.disablePasscode(this)
-        performLogout()
-        showLoginScreen(AuthState.WaitPhoneNumber())
-    }
+    private fun handlePasscodeReset(): Unit = passcodeUnlockFlow.handlePasscodeReset()
 
     private fun handlePasscodeLockKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        return when {
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                passcodeLockDialogs.focusForgotButton()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                true
-            }
-            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
-                passcodeLockDialogs.onDigitPressed(digit)
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DEL -> {
-                passcodeLockDialogs.focusPasscodeDots()
-                passcodeLockDialogs.onBackspacePressed()
-                true
-            }
-            SoftkeyUtils.isCenterKey(keyCode) -> {
-                if (passcodeLockDialogs.isForgotButtonFocused()) {
-                    passcodeLockDialogs.performForgotClick()
-                } else if (passcodeEntry.length == PASSCODE_PIN_LENGTH) {
-                    attemptPasscodeUnlock()
-                } else {
-                    softkeyManager.handleKeyEvent(keyCode, event)
-                }
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean = passcodeUnlockFlow.handlePasscodeLockKeyDown(keyCode, event)
 
     private fun formatAutoDeleteTimer(sec: Int): String = conversationMenus.formatAutoDeleteTimer(sec)
 
@@ -4135,30 +4401,9 @@ class MainActivity : AppCompatActivity() {
         msg: MessageModel,
     ): Boolean = accessibilityActions.handleMessageAccessibilityAction(actionId, msg)
 
-    private fun showQuickRepliesMenu(chat: ChatModel) {
-        commitActiveInputEngines()
-        val quicks =
-            listOf(
-                "OK! 👍",
-                "On my way! 🚗",
-                "Call you in a few minutes.",
-                "Sounds good!",
-                "Can't talk right now, will reply later.",
-                "Sent from my Android Flip Phone 📱",
-            )
-        val options =
-            quicks.mapIndexed { index, text ->
-                MenuOption(index + 1, text) {
-                    telegramManager.sendMessage(chat.id, text)
-                }
-            }
-        OptionsMenuDialog(this, "Quick Replies", options).show()
-    }
+    private fun showQuickRepliesMenu(chat: ChatModel) = smallDialogsFlow.showQuickRepliesMenu(chat)
 
-    private fun showSymbolsDialog(onSelected: (String) -> Unit) {
-        commitActiveInputEngines()
-        SymbolsDialog(this, onSelected).show()
-    }
+    private fun showSymbolsDialog(onSelected: (String) -> Unit) = smallDialogsFlow.showSymbolsDialog(onSelected)
 
     // =========================================================================
     // SCREEN 3: LOGIN
@@ -4693,77 +4938,23 @@ class MainActivity : AppCompatActivity() {
         loginFocusSoftkeys.updateLoginFocusChain()
     }
 
-    private fun showAccountResetConfirmationDialog() {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Reset Account?")
-            .setMessage(
-                "Warning: Resetting your account will permanently delete your session and cloud messages for this account. This action cannot be undone. Are you sure you want to reset your account?",
-            )
-            .setPositiveButton("Reset Account") { dialog, _ ->
-                dialog.dismiss()
-                telegramManager.resetAccount()
-            }
-            .setNegativeButton("Cancel") { dialog, _ ->
-                dialog.dismiss()
-            }
-            .show()
-    }
+    private fun showAccountResetConfirmationDialog() = smallDialogsFlow.showAccountResetConfirmationDialog()
 
     private fun getDevicePhoneNumber(): String? = devicePhoneHelpers.getDevicePhoneNumber()
 
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION
     // =========================================================================
+    // CODE-01 slice 54: browser / image-browser / MCP-test
+    // launchers live in ui/BrowserImageMcpLaunchers; stubs delegate.
     private fun openBrowser(
         url: String? = null,
         miniApp: Boolean = false,
-    ) {
-        val intent = Intent(this, BrowserActivity::class.java)
-        if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
-        if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
-        startActivity(intent)
-    }
+    ): Unit = browserImageMcpLaunchers.openBrowser(url, miniApp)
 
-    /**
-     * Image browser (phase108 spec §2a/§2b): the dialog lists SD-card
-     * pictures; opening one builds a synthetic [MessageModel] so the
-     * media viewer can show it — `.gif` maps to ANIMATION so it routes
-     * through the animated path, the rest are PHOTO. `mediaFileId = 0`
-     * is the guard: the viewer's `!= 0` checks never fire a download
-     * request for a gallery file, and Save copies the file to the
-     * phone's Pictures folder. The whole sorted list rides along as
-     * the viewer's playlist, so `7`/`9` step through it (step 4).
-     */
-    private fun showImageBrowser() {
-        ImageBrowserDialog(
-            context = this,
-            onOpenImage = { _, entries, position ->
-                val playlist = entries.map { galleryMessage(it) }
-                openMediaViewer(playlist[position], playlist, position)
-            },
-        ).show()
-    }
+    private fun showImageBrowser(): Unit = browserImageMcpLaunchers.showImageBrowser()
 
-    /** Synthetic viewer model for one gallery file (phase108 spec §2b). */
-    private fun galleryMessage(entry: ImageBrowserHelper.ImageEntry): MessageModel =
-        MessageModel(
-            id = -1L,
-            chatId = 0L,
-            senderName = "",
-            text = entry.name,
-            time = "",
-            isOutbound = false,
-            mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
-            mediaFilePath = entry.path,
-            mediaFileId = 0,
-        )
-
-    private fun showMcpTestDialog() {
-        val config = McpStorage.getConfig(this)
-        McpTestDialog(this, lifecycleScope, config) {
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-        }.show()
-    }
+    private fun showMcpTestDialog(): Unit = browserImageMcpLaunchers.showMcpTestDialog()
 
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
@@ -5732,480 +5923,42 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // HARDWARE KEYPAD & D-PAD EVENT ROUTING
     // =========================================================================
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val keyCode = event.keyCode
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_UP) return true
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.repeatCount > 0) return true
-        if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK && telegramManager.hasOngoingCall) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val call = telegramManager.activeCall.value
-                if (call != null && !call.isOutgoing && call.state == CallState.PENDING) {
-                    inCallScreen.acceptAudioCall(call.callId)
-                } else {
-                    telegramManager.endCurrentCall()
-                }
-            }
-            return true
-        }
-
-        // Top Left hardware softkey always triggers softkey action
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            if (softkeyManager.handleKeyEvent(keyCode, event)) return true
-        }
-
-        // Top Right hardware softkey handling (isolated from KEYCODE_BACK)
-        if (SoftkeyUtils.isSoftRightKey(keyCode)) {
-            if (softkeyManager.handleKeyEvent(keyCode, event)) return true
-        }
-
-        // Passcode Unlock Screen Key Routing
-        if (currentScreen == Screen.PASSCODE_LOCK &&
-            event.action == KeyEvent.ACTION_DOWN &&
-            handlePasscodeLockKeyDown(keyCode, event)
-        ) {
-            return true
-        }
-
-        // Dedicated Call button: Start call in direct chat or accept if incoming call
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_DOWN) {
-            val call = telegramManager.activeCall.value
-            if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
-                if (!call.isOutgoing && call.state == CallState.PENDING) {
-                    inCallScreen.acceptAudioCall(call.callId)
-                    return true
-                } else if (currentScreen != Screen.IN_CALL) {
-                    inCallScreen.returnToCall()
-                    return true
-                }
-                return true
-            }
-            if (currentScreen == Screen.PROFILE) {
-                activeChat?.let { chat ->
-                    if (chat.chatType == ChatType.DIRECT) {
-                        val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
-                        inCallScreen.initiateAudioCall(userId)
-                        return true
-                    }
-                }
-            } else if (currentScreen == Screen.CONVERSATION) {
-                activeChat?.let { chat ->
-                    if (voiceRecorder.isRecording()) {
-                        stopRecordingFlow(chat)
-                    } else if (pendingVoiceRecording != null) {
-                        sendPendingVoiceRecording(chat)
-                    } else if (chat.chatType == ChatType.DIRECT) {
-                        initiateCallFlow(chat)
-                    } else {
-                        startVoiceRecordingFlow(chat)
-                    }
-                }
-                return true
-            } else if (currentScreen == Screen.LOGIN && softkeyManager.handleKeyEvent(keyCode, event)) {
-                return true
-            }
-        }
-
-        // Dedicated End Call button
-        if (keyCode == KeyEvent.KEYCODE_ENDCALL && event.action == KeyEvent.ACTION_DOWN) {
-            if (telegramManager.hasOngoingCall) {
-                telegramManager.endCurrentCall()
-                return true
-            }
-        }
-
-        // D-Pad Center / Enter Key
-        if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
-            // A held Center key repeats DOWN events, and each repeat would
-            // re-run the softkey action — for a play/pause toggle that means
-            // one long press looks like two taps (play, then stop). Only the
-            // first DOWN of a press acts; repeats are swallowed. Same guard
-            // the Call key already has at the top of this function.
-            if (event.repeatCount > 0) return true
-            if (voiceRecorder.isRecording()) {
-                activeChat?.let { stopRecordingFlow(it) }
-                return true
-            }
-            if (pendingVoiceRecording != null) {
-                activeChat?.let { togglePendingVoicePlayback(it) }
-                return true
-            }
-            val focused = currentFocus ?: window.decorView.findFocus()
-            if (focused != null && isCenterClickableView(focused)) {
-                focused.performClick()
-                return true
-            }
-            if (softkeyManager.handleKeyEvent(keyCode, event)) {
-                return true
-            }
-        }
-
-        if (handleCallOverlayDpad(keyCode, event)) {
-            return true
-        }
-
-        // In Conversation: D-Pad navigation across banners, message list, and compose controls
-        if (currentScreen == Screen.CONVERSATION && event.action == KeyEvent.ACTION_DOWN && handleConversationDpadKey(keyCode)) {
-            return true
-        }
-
-        // In Conversation: Route voice seek (4/6) and compose keypad keys unless voice capture/review is active
-        if (currentScreen == Screen.CONVERSATION && handleConversationKeypadEvent(keyCode, event)) {
-            return true
-        }
-
-        // In Login: Route keypad keys to login input engine
-        if (currentScreen == Screen.LOGIN) {
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL ||
-                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-            if (isInputKey && etRegisterFirstName?.isShown == true) {
-                val handled =
-                    if (etRegisterLastName?.hasFocus() == true) {
-                        registerLastNameEngine?.handleKeyEvent(keyCode, event) == true
-                    } else {
-                        if (etRegisterFirstName?.hasFocus() != true) {
-                            etRegisterFirstName?.requestFocus()
-                        }
-                        registerFirstNameEngine?.handleKeyEvent(keyCode, event) == true
-                    }
-                if (handled) {
-                    return true
-                }
-            } else if (isInputKey && etLoginInput?.isShown == true) {
-                if (etLoginInput?.hasFocus() != true) {
-                    etLoginInput?.requestFocus()
-                }
-                if (loginInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
-        }
-
-        // In Settings: Route keypad keys to settings input engine matching focused field
-        if (currentScreen == Screen.SETTINGS) {
-            val focusedView =
-                currentFocus
-                    ?: settingsInputEngines.keys
-                        .mapNotNull { findViewById<View>(it) }
-                        .firstOrNull { it.hasFocus() }
-            val focusedId = focusedView?.id
-            if (focusedId != null) {
-                val engine = settingsInputEngines[focusedId]
-                if (engine != null && engine.handleKeyEvent(keyCode, event)) {
-                    return true
-                }
-            }
-        }
-
-        // In Chat List: Keypad 0 opens Settings, numbers 1-9 directly open chat 1-9!
-        if (currentScreen == Screen.CHAT_LIST && event.action == KeyEvent.ACTION_DOWN) {
-            if (keyCode == KeyEvent.KEYCODE_0) {
-                showSettingsScreen()
-                return true
-            }
-            if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
-                val index = keyCode - KeyEvent.KEYCODE_1
-                val target = chatListAdapter?.getItemAt(index)
-                if (target != null) {
-                    openConversation(target)
-                    return true
-                }
-            }
-
-            if (isTabViewFocused()) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    cycleTabs(-1)
-                    focusSelectedTabView()
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    cycleTabs(1)
-                    focusSelectedTabView()
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    val itemCount = chatListAdapter?.itemCount ?: 0
-                    if (itemCount > 0) {
-                        focusChatAt(0)
-                    }
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && focusActiveCallOverlayIfVisible()) {
-                    return true
-                }
-            } else {
-                // Left/Right D-pad keys cycle filter tabs when list is focused
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    cycleTabs(-1)
-                    return true
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    cycleTabs(1)
-                    return true
-                }
-                val vh = currentFocus?.let { rvChats?.findContainingViewHolder(it) }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    val total = chatListAdapter?.itemCount ?: 0
-                    if (vh != null) {
-                        val pos = vh.adapterPosition
-                        if (pos in 0 until (total - 1)) {
-                            if (pos + 1 >= total - 4 && total >= 10) {
-                                loadMoreChatsForActiveTab()
-                            }
-                            focusChatAt(pos + 1)
-                            return true
-                        } else if (pos >= total - 1) {
-                            loadMoreChatsForActiveTab()
-                            vh.itemView.requestFocus()
-                            return true
-                        }
-                    } else if (total > 0) {
-                        focusChatAt(0)
-                        return true
-                    }
-                }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (vh != null) {
-                        val pos = vh.adapterPosition
-                        if (pos > 0) {
-                            focusChatAt(pos - 1)
-                            return true
-                        } else if (pos == 0) {
-                            focusSelectedTabView()
-                            return true
-                        }
-                    } else if (focusActiveCallOverlayIfVisible()) {
-                        return true
-                    }
-                }
-            }
-        }
-
-        if (handleTopControlUpToCallOverlay(keyCode, event)) {
-            return true
-        }
-
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun isVoiceCaptureOrReviewActive(): Boolean = voiceRecorder.isRecording() || pendingVoiceRecording != null || dictationFlow.isDictating()
-
-    private fun isConversationKeypadKey(keyCode: Int): Boolean =
-        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-            keyCode == KeyEvent.KEYCODE_STAR ||
-            keyCode == KeyEvent.KEYCODE_POUND
+    // CODE-01 slice 53: hardware key routing lives in
+    // ui/KeyDispatchFlow; this override delegates.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = keyDispatchFlow.dispatchKeyEvent(event)
 
     private fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        val isKeypadKey = isConversationKeypadKey(keyCode)
-        if (isVoiceCaptureOrReviewActive()) {
-            return isKeypadKey
-        }
+    ): Boolean = conversationKeypadSoftkeyFlow.handleConversationKeypadEvent(keyCode, event)
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (voicePlaybackFlow.seekFocusedVoiceMessage(delta)) return true
-        }
-
-        val isFocusedComposeEditKey =
-            etComposeInput?.hasFocus() == true &&
-                (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        if (!isKeypadKey && !isFocusedComposeEditKey) return false
-        if (etComposeInput?.isShown != true) return false
-
-        if (etComposeInput?.hasFocus() != true) {
-            etComposeInput?.requestFocus()
-        }
-        return composeInputEngine?.handleKeyEvent(keyCode, event) == true
-    }
-
-    private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
-
-    private fun conversationRightSoftkeyLabel(): String =
-        when {
-            inlineBotDrawerController.isVisible() -> "Close"
-            isReplyOrEditModeActive() -> "Cancel"
-            else -> "Back"
-        }
+    private fun conversationRightSoftkeyLabel(): String = conversationKeypadSoftkeyFlow.conversationRightSoftkeyLabel()
 
     private fun handleConversationRightSoftkey() {
-        onBackPressedDispatcher.onBackPressed()
+        conversationKeypadSoftkeyFlow.handleConversationRightSoftkey()
     }
 
     private fun updateComposeSoftkeys(chat: ChatModel) {
-        if (voiceRecorder.isRecording()) return
-        softkeyManager.update(
-            left = "Attach",
-            center = "Send",
-            right = conversationRightSoftkeyLabel(),
-            onLeft = { showAttachMenu(chat) },
-            onCenter = { dispatchOutboundMessageWithOptions(chat) },
-            onRight = { handleConversationRightSoftkey() },
-        )
+        conversationKeypadSoftkeyFlow.updateComposeSoftkeys(chat)
     }
 
     private fun updateSoftkeysForInlineControl(
         msg: MessageModel,
         controlId: Int,
     ) {
-        if (voiceRecorder.isRecording()) return
-        val (centerLabel, onCenter) =
-            when (controlId) {
-                R.id.tv_reply_quote ->
-                    "Jump" to {
-                        jumpToQuotedMessage(msg.replyToMessageId)
-                        Unit
-                    }
-                R.id.btn_transcribe ->
-                    "Transcribe" to {
-                        handleTranscribeVoiceMessage(msg)
-                    }
-                R.id.tv_reactions ->
-                    "React" to {
-                        showReactionPickerDialog(msg)
-                    }
-                else -> return
-            }
-        softkeyManager.update(
-            left = "Options",
-            center = centerLabel,
-            right = conversationRightSoftkeyLabel(),
-            onLeft = { showMessageOptionsMenu(msg) },
-            onCenter = onCenter,
-            onRight = { handleConversationRightSoftkey() },
-        )
+        conversationKeypadSoftkeyFlow.updateSoftkeysForInlineControl(msg, controlId)
     }
 
-    private fun isCenterClickableView(view: View): Boolean =
-        when {
-            view is Button || view is Spinner -> true
-            isConversationBannerView(view) -> true
-            isMessageInlineControlView(view) -> true
-            else -> chatListTabFilter.isTabView(view)
-        }
+    private fun isCenterClickableView(view: View): Boolean = conversationFocusFlow.isCenterClickableView(view)
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
-
-    private fun isMessageInlineControlView(view: View): Boolean =
-        when (view.id) {
-            R.id.tv_reply_quote,
-            R.id.btn_transcribe,
-            R.id.tv_reactions,
-            -> true
-            else -> false
-        }
-
-    private fun isConversationControlFocused(view: View? = currentFocus): Boolean =
-        when (view?.id) {
-            R.id.layout_pinned_banner,
-            R.id.btn_jump_to_bottom,
-            R.id.layout_reply_edit_bar,
-            R.id.btn_cancel_reply_edit,
-            R.id.btn_send,
-            -> true
-            else -> inlineBotDrawerController.isViewInsideDrawer(view)
-        }
+    private fun isConversationControlFocused(view: View? = currentFocus): Boolean = conversationFocusFlow.isConversationControlFocused(view)
 
     private fun bindConversationControlFocusListeners(chat: ChatModel) {
-        layoutPinnedBanner?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Jump",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        layoutPinnedBanner?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnJumpToBottom?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Bottom",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        btnJumpToBottom?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        layoutReplyEditBar?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Jump",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        layoutReplyEditBar?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnCancelReplyEdit?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "",
-                    center = "Cancel",
-                    right = conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        btnCancelReplyEdit?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
-        btnSendMessage?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !voiceRecorder.isRecording()) {
-                focusedMessageId = null
-                softkeyManager.update(
-                    left = "Attach",
-                    center = "Send",
-                    right = conversationRightSoftkeyLabel(),
-                    onLeft = { showAttachMenu(chat) },
-                    onCenter = {
-                        btnSendMessage?.performClick()
-                        Unit
-                    },
-                    onRight = { handleConversationRightSoftkey() },
-                )
-            }
-        }
+        conversationFocusFlow.bindConversationControlFocusListeners(chat)
     }
 
     private fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
-        val count = messageAdapter?.itemCount ?: 0
-        if (count > 0) {
-            if (preferTopMessage) {
-                focusMessageAt(0, fromDirection = 1)
-            } else {
-                focusLastVisibleOrBottomMessage(count)
-            }
-        } else {
-            etComposeInput?.requestFocus()
-        }
+        conversationFocusFlow.restoreFocusAfterConversationControlHidden(preferTopMessage)
     }
 
     private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {
@@ -6221,7 +5974,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isViewVisible(view: View?): Boolean = view != null && view.visibility == View.VISIBLE
+    private fun isViewVisible(view: View?): Boolean = conversationFocusFlow.isViewVisible(view)
 
     private fun requestOlderMessagesFromTop() {
         activeChat?.let { c ->
@@ -6232,512 +5985,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun focusLastVisibleOrBottomMessage(count: Int): Boolean {
-        if (count <= 0) return false
-        val lm = rvMessages?.layoutManager as? LinearLayoutManager
-        val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
-        val targetPos = if (lastVisible in 0 until count) lastVisible else count - 1
-        focusMessageAt(targetPos, fromDirection = -1)
-        return true
-    }
-
-    private fun focusConversationZoneBelowMessages(): Boolean {
-        focusedMessageId = null
-        return when {
-            isViewVisible(btnJumpToBottom) -> {
-                btnJumpToBottom?.requestFocus()
-                true
-            }
-            isViewVisible(layoutReplyEditBar) -> {
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            inlineBotDrawerController.focusFromAbove() -> true
-            else -> {
-                etComposeInput?.requestFocus()
-                true
-            }
-        }
-    }
+    private fun focusConversationZoneBelowMessages(): Boolean = conversationFocusFlow.focusConversationZoneBelowMessages()
 
     private fun focusConversationZoneAboveCompose(
         count: Int,
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
-    ): Boolean {
-        return when {
-            includeInlineDrawer && inlineBotDrawerController.focusFromCompose() -> {
-                focusedMessageId = null
-                true
-            }
-            includeReplyEditBar && isViewVisible(layoutReplyEditBar) -> {
-                focusedMessageId = null
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            includeJumpToBottom && isViewVisible(btnJumpToBottom) -> {
-                focusedMessageId = null
-                btnJumpToBottom?.requestFocus()
-                true
-            }
-            count > 0 -> {
-                focusLastVisibleOrBottomMessage(count)
-            }
-            isViewVisible(layoutPinnedBanner) -> {
-                focusedMessageId = null
-                layoutPinnedBanner?.requestFocus()
-                true
-            }
-            focusActiveCallOverlayIfVisible() -> {
-                focusedMessageId = null
-                true
-            }
-            else -> false
-        }
-    }
+    ): Boolean =
+        conversationFocusFlow.focusConversationZoneAboveCompose(
+            count,
+            includeReplyEditBar,
+            includeJumpToBottom,
+            includeInlineDrawer,
+        )
 
-    private fun handleConversationDpadKey(keyCode: Int): Boolean {
-        val count = messageAdapter?.itemCount ?: 0
-        val focused = currentFocus ?: window.decorView.findFocus()
-        val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
-        return when {
-            focused?.id == R.id.et_message_input -> handleConversationComposeDpad(keyCode, count)
-            focused?.id == R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
-            focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
-            focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
-            focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
-            focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
-            inlineBotDrawerController.handleDpadKey(keyCode, focused) -> true
-            vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
-            else -> false
-        }
-    }
-
-    private fun handleConversationPinnedBannerDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusActiveCallOverlayIfVisible()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (count > 0) {
-                    focusMessageAt(0, fromDirection = 1)
-                    true
-                } else {
-                    focusConversationZoneBelowMessages()
-                }
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationJumpToBottomDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = false,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (isViewVisible(layoutReplyEditBar)) {
-                    layoutReplyEditBar?.requestFocus()
-                } else {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationReplyBarDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (!inlineBotDrawerController.focusFromAbove()) {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (isViewVisible(btnCancelReplyEdit)) {
-                    btnCancelReplyEdit?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationCancelReplyDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                layoutReplyEditBar?.requestFocus()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = false,
-                    includeJumpToBottom = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (!inlineBotDrawerController.focusFromAbove()) {
-                    etComposeInput?.requestFocus()
-                }
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun isComposeCursorOnTopLine(editText: EditText): Boolean {
-        val cursor = editText.selectionStart.coerceAtLeast(0)
-        return (editText.layout?.getLineForOffset(cursor) ?: 0) == 0
-    }
-
-    private fun isComposeCursorOnLastLine(editText: EditText): Boolean {
-        val cursor = editText.selectionStart.coerceAtLeast(0)
-        val layout = editText.layout
-        val line = layout?.getLineForOffset(cursor) ?: 0
-        val lastLine = ((layout?.lineCount ?: 1) - 1).coerceAtLeast(0)
-        return line >= lastLine
-    }
-
-    private fun canStepRightFromComposeToSend(editText: EditText): Boolean {
-        val textLen = editText.text?.length ?: 0
-        val atEnd = editText.selectionStart == editText.selectionEnd && (textLen == 0 || editText.selectionEnd >= textLen)
-        return composeInputEngine?.hasPendingInput != true && atEnd && isViewVisible(btnSendMessage)
-    }
-
-    private fun handleConversationComposeDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        val editText = etComposeInput ?: return false
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (isComposeCursorOnTopLine(editText)) {
-                    focusConversationZoneAboveCompose(
-                        count = count,
-                        includeReplyEditBar = true,
-                        includeJumpToBottom = true,
-                        includeInlineDrawer = true,
-                    )
-                } else {
-                    false
-                }
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> isComposeCursorOnLastLine(editText)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (canStepRightFromComposeToSend(editText)) {
-                    btnSendMessage?.requestFocus()
-                    true
-                } else {
-                    false
-                }
-            }
-            else -> false
-        }
-    }
-
-    private fun handleConversationSendButtonDpad(
-        keyCode: Int,
-        count: Int,
-    ): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                etComposeInput?.requestFocus()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                focusConversationZoneAboveCompose(
-                    count = count,
-                    includeReplyEditBar = true,
-                    includeJumpToBottom = true,
-                    includeInlineDrawer = true,
-                )
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> true
-            else -> false
-        }
-    }
-
-    private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
-        buildList {
-            add(vh.itemView)
-            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
-                val child = vh.itemView.findViewById<View>(id)
-                if (isViewVisible(child) && child?.isFocusable == true) {
-                    add(child)
-                }
-            }
-        }
-
-    private fun handleConversationMessageHorizontalDpad(
-        keyCode: Int,
-        vh: RecyclerView.ViewHolder,
-    ): Boolean {
-        val targets = messageInlineFocusTargets(vh)
-        val focused = currentFocus ?: window.decorView.findFocus()
-        val currentIndex = targets.indexOf(focused)
-        val target =
-            if (currentIndex == -1) {
-                vh.itemView
-            } else {
-                val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                targets[(currentIndex + delta).coerceIn(0, targets.lastIndex)]
-            }
-        if (!target.requestFocus()) {
-            target.requestFocusFromTouch()
-        }
-        return true
-    }
-
-    private fun handleConversationMessageListDpad(
-        keyCode: Int,
-        vh: RecyclerView.ViewHolder,
-        count: Int,
-    ): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            return handleConversationMessageHorizontalDpad(keyCode, vh)
-        }
-        val rv = rvMessages ?: return false
-        val pos = vh.adapterPosition
-        val portTop = rv.paddingTop
-        val portBottom = rv.height - rv.paddingBottom
-        val portHeight = (portBottom - portTop).coerceAtLeast(1)
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (vh.itemView.top < portTop) {
-                val delta = maxOf(vh.itemView.top - portTop, -(portHeight * 2 / 3))
-                rv.scrollBy(0, delta)
-                return true
-            }
-            if (pos > 0) {
-                if (pos - 1 <= 3) {
-                    requestOlderMessagesFromTop()
-                }
-                focusMessageAt(pos - 1, fromDirection = -1)
-                return true
-            }
-            requestOlderMessagesFromTop()
-            when {
-                isViewVisible(layoutPinnedBanner) -> {
-                    focusedMessageId = null
-                    layoutPinnedBanner?.requestFocus()
-                }
-                focusActiveCallOverlayIfVisible() -> {
-                    focusedMessageId = null
-                }
-                else -> vh.itemView.requestFocus()
-            }
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (vh.itemView.bottom > portBottom) {
-                val delta = minOf(vh.itemView.bottom - portBottom, portHeight * 2 / 3)
-                rv.scrollBy(0, delta)
-                return true
-            }
-            if (pos in 0 until (count - 1)) {
-                focusMessageAt(pos + 1, fromDirection = 1)
-                return true
-            }
-            return focusConversationZoneBelowMessages()
-        }
-
-        return false
-    }
+    private fun handleConversationDpadKey(keyCode: Int): Boolean = conversationDpadFlow.handleConversationDpadKey(keyCode)
 
     private fun handleCallOverlayDpad(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (!isActiveCallOverlayFocused() || event.action != KeyEvent.ACTION_DOWN) return false
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                focusCurrentScreenTopTarget()
-                syncCurrentScreenSoftkeys()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> true
-            else -> false
-        }
-    }
+    ): Boolean = focusNavigationFlow.handleCallOverlayDpad(keyCode, event)
 
     private fun handleTopControlUpToCallOverlay(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
-        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
-        val shouldFocusOverlay =
-            when (currentScreen) {
-                Screen.PROFILE -> focused == profileFocusControls.firstOrNull { it.visibility == View.VISIBLE }
-                Screen.SETTINGS -> {
-                    val nextUp = focused.focusSearch(View.FOCUS_UP)
-                    focused == settingsFocusControls.firstOrNull { it.visibility == View.VISIBLE } ||
-                        nextUp == null ||
-                        nextUp.id == R.id.layout_active_call_overlay
-                }
-                else -> false
-            }
-        return shouldFocusOverlay && focusActiveCallOverlayIfVisible()
-    }
+    ): Boolean = focusNavigationFlow.handleTopControlUpToCallOverlay(keyCode, event)
 
     private fun focusSelectedTabView() {
-        chatListTabFilter.findSelectedTabView()?.requestFocus()
+        focusNavigationFlow.focusSelectedTabView()
     }
 
     private fun focusChatAt(position: Int) {
-        val rv = rvChats ?: return
-        val total = chatListAdapter?.itemCount ?: 0
-        if (position !in 0 until total) return
-        focusedChatId = chatListAdapter?.getItemAt(position)?.id
-        val existingVh = rv.findViewHolderForAdapterPosition(position)
-        if (existingVh != null) {
-            val portTop = rv.paddingTop
-            val portBottom = rv.height - rv.paddingBottom
-            if (existingVh.itemView.top < portTop) {
-                rv.scrollBy(0, existingVh.itemView.top - portTop)
-            } else if (existingVh.itemView.bottom > portBottom) {
-                rv.scrollBy(0, existingVh.itemView.bottom - portBottom)
-            }
-            existingVh.itemView.requestFocus()
-        } else {
-            rv.scrollToPosition(position)
-            rv.post {
-                val vh = rv.findViewHolderForAdapterPosition(position)
-                if (vh != null) {
-                    vh.itemView.requestFocus()
-                } else {
-                    rv.scrollToPosition(position)
-                    rv.post {
-                        rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
-                    }
-                }
-            }
-        }
+        focusNavigationFlow.focusChatAt(position)
     }
 
     private fun focusMessageAt(
         position: Int,
         fromDirection: Int = 0,
     ) {
-        val rv = rvMessages ?: return
-        val count = messageAdapter?.itemCount ?: 0
-        if (position !in 0 until count) return
-        focusedMessageId = messageAdapter?.getItemAt(position)?.id
-        val portTop = rv.paddingTop
-        val portBottom = rv.height - rv.paddingBottom
-        val portHeight = (portBottom - portTop).coerceAtLeast(1)
-        val existingVh = rv.findViewHolderForAdapterPosition(position)
-        if (existingVh != null) {
-            val viewTop = existingVh.itemView.top
-            val viewBottom = existingVh.itemView.bottom
-            val viewHeight = viewBottom - viewTop
-            if (viewHeight > portHeight) {
-                if (fromDirection < 0) {
-                    if (viewBottom > portBottom || viewTop > portTop) {
-                        rv.scrollBy(0, viewBottom - portBottom)
-                    }
-                } else {
-                    if (viewTop < portTop || viewBottom < portBottom) {
-                        rv.scrollBy(0, viewTop - portTop)
-                    }
-                }
-            } else {
-                if (viewTop < portTop) {
-                    rv.scrollBy(0, viewTop - portTop)
-                } else if (viewBottom > portBottom) {
-                    rv.scrollBy(0, viewBottom - portBottom)
-                }
-            }
-            existingVh.itemView.requestFocus()
-        } else {
-            rv.scrollToPosition(position)
-            rv.post {
-                val vh = rv.findViewHolderForAdapterPosition(position)
-                if (vh != null) {
-                    val viewTop = vh.itemView.top
-                    val viewBottom = vh.itemView.bottom
-                    val viewHeight = viewBottom - viewTop
-                    if (viewHeight > portHeight) {
-                        if (fromDirection < 0) {
-                            rv.scrollBy(0, viewBottom - portBottom)
-                        } else {
-                            rv.scrollBy(0, viewTop - portTop)
-                        }
-                    } else if (viewTop < portTop) {
-                        rv.scrollBy(0, viewTop - portTop)
-                    } else if (viewBottom > portBottom) {
-                        rv.scrollBy(0, viewBottom - portBottom)
-                    }
-                    vh.itemView.requestFocus()
-                } else {
-                    rv.scrollToPosition(position)
-                    rv.post {
-                        rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
-                    }
-                }
-            }
-        }
+        focusNavigationFlow.focusMessageAt(position, fromDirection)
     }
 
     private fun cycleTabs(direction: Int) {
-        val folders = visibleFolders(telegramManager.chatFolders.value)
-        val currentIndex =
-            TabCycle.indexFor(
-                currentChatTypeFilter,
-                isArchivedTabSelected,
-                isFoldersTabSelected,
-                activeFolderId,
-                folders,
-            )
-        val selection =
-            TabCycle.selectionForIndex(
-                TabCycle.nextIndex(currentIndex, direction, folders),
-                folders,
-            )
-        activeFolderId = selection.folderId
-        activeFolderFilter = selection.folderTitle
-        selection.folderId?.let { telegramManager.loadFolderChats(it) }
-        applyChatFilterAndDebounce(
-            selection.filter,
-            archivedMode = selection.archivedMode,
-            foldersMode = selection.foldersMode,
-        )
+        focusNavigationFlow.cycleTabs(direction)
     }
 
     override fun onRequestPermissionsResult(
@@ -6746,47 +6037,6 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CALL_AUDIO_PERM) {
-            val action = inCallScreen.takePendingCallPermission()
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                action?.invoke()
-            } else {
-                showToast("Microphone permission is required for calls", isError = true)
-            }
-        }
-        if (requestCode == REQ_AUDIO_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            activeChat?.let { startVoiceRecordingFlow(it) }
-        }
-        if (requestCode == REQ_VIDEO_NOTE_PERM) {
-            if (VideoNoteRecorder.hasPermissions(this)) {
-                activeChat?.let { startVideoNoteFlow(it) }
-            } else {
-                showToast("Camera and microphone permission are needed for video notes", isError = true)
-            }
-        }
-        if (requestCode == REQ_LOC_PERM && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            activeChat?.let { locationFlow.sendLocationFlow(it) }
-        }
-        if (requestCode == REQ_STORAGE_PERM) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                showToast("Downloads will save to the public Downloads folder")
-            } else {
-                showToast("Storage permission denied — downloads stay in the app folder", isError = true)
-            }
-        }
-        if (requestCode == REQ_NOTIFICATION_PERM && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-            showToast("Notifications are off — allow them in Settings to get message alerts", isError = true)
-        }
-        if (requestCode == REQ_PHONE_PERM && grantResults.isNotEmpty()) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-                telegramManager.authState.value is AuthState.Ready &&
-                telegramManager.syncContactsEnabled
-            ) {
-                telegramManager.syncContacts(force = true)
-            }
-            if (currentScreen == Screen.LOGIN) {
-                showLoginScreen(telegramManager.authState.value)
-            }
-        }
+        permissionResultFlow.onRequestPermissionsResult(requestCode, grantResults)
     }
 }
