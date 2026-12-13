@@ -101,13 +101,27 @@ class McpSettingsDialogTest {
         dialog.show()
 
         val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
+        val tvMode = dialog.findViewById<TextView>(R.id.tv_mcp_input_mode)
         etServer.requestFocus()
 
-        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, event)
-
-        assertTrue("KEYCODE_2 should be consumed when EditText is focused", handled)
+        assertTrue(
+            "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+        )
+        assertTrue(
+            "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
+        )
         assertEquals("A", etServer.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertEquals("[#] abc", tvMode.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
+        assertEquals("", etServer.text.toString())
         dialog.dismiss()
     }
 

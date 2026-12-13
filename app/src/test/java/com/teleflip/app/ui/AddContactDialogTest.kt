@@ -86,19 +86,23 @@ class AddContactDialogTest {
         etFirst.requestFocus()
         assertEquals("[#] Abc", tvMode.text.toString())
 
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etFirst.text.toString())
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("b", etFirst.text.toString())
 
         // Toggle mode with #
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertEquals("[#] abc", tvMode.text.toString())
 
         // Phone field defaults to NUMERIC mode
         etPhone.requestFocus()
         assertEquals("[#] 123", tvMode.text.toString())
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_5, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
         assertEquals("5", etPhone.text.toString())
 
         dialog.dismiss()
@@ -111,18 +115,20 @@ class AddContactDialogTest {
 
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etFirst.text.toString())
 
         // Left softkey clears focused field and commits pending input
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
         assertEquals("", etFirst.text.toString())
         assertFalse(dialog.hasPendingKeypadInput())
 
         // Right softkey commits and dismisses dialog
-        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3)))
         assertTrue(dialog.hasPendingKeypadInput())
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
         assertFalse(dialog.hasPendingKeypadInput())
         assertFalse(dialog.isShowing)
     }
@@ -182,11 +188,12 @@ class AddContactDialogTest {
         etPhone.setText(" +15551234567 ")
         etLast.setText("  Smith ")
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.hasPendingKeypadInput())
 
         // Submit via center softkey while a multi-tap char is still pending
-        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
 
         assertFalse(dialog.hasPendingKeypadInput())
         assertFalse(dialog.isShowing)

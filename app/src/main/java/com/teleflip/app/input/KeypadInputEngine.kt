@@ -1,5 +1,6 @@
 package com.teleflip.app.input
 
+import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -378,6 +379,28 @@ class KeypadInputEngine(
         modeIndicator?.text = "[#] ${currentMode.label}"
         if (isModeSwitchingEnabled) {
             modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "teleflip_prefs"
+        private const val KEY_KEYPAD_TIMEOUT_MS = "keypad_timeout_ms"
+        const val DEFAULT_TIMEOUT_MS = 500L
+        private val VALID_TIMEOUTS_MS = setOf(300L, DEFAULT_TIMEOUT_MS, 900L)
+
+        fun readTimeoutMs(context: Context): Long {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw =
+                try {
+                    prefs.getLong(KEY_KEYPAD_TIMEOUT_MS, DEFAULT_TIMEOUT_MS)
+                } catch (_: Exception) {
+                    try {
+                        prefs.getInt(KEY_KEYPAD_TIMEOUT_MS, DEFAULT_TIMEOUT_MS.toInt()).toLong()
+                    } catch (_: Exception) {
+                        DEFAULT_TIMEOUT_MS
+                    }
+                }
+            return if (raw in VALID_TIMEOUTS_MS) raw else DEFAULT_TIMEOUT_MS
         }
     }
 }

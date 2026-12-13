@@ -12,10 +12,24 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.calls.CallLabels
+import com.teleflip.app.security.PasscodeManager
 import java.util.Collections
+
+data class IncomingMessageNotification(
+    val chatId: Long,
+    val chatTitle: String,
+    val senderKey: String,
+    val senderName: String,
+    val messageText: String,
+    val timestampMs: Long = System.currentTimeMillis(),
+    val isSoundMuted: Boolean = false,
+    val customSoundUri: String? = null,
+)
 
 object NotificationHelper {
     const val CHANNEL_MESSAGES = "teleflip_messages"
@@ -25,9 +39,13 @@ object NotificationHelper {
     const val CHANNEL_CHAT_PREFIX = "teleflip_chat_"
     const val EXTRA_OPEN_CHAT_ID = "extra_open_chat_id"
     const val EXTRA_OPEN_CALLS_MISSED = "extra_open_calls_missed"
-    private const val MISSED_CALL_NOTIFICATION_ID_BASE = 950000
+    const val GROUP_KEY_MESSAGES = "com.teleflip.app.GROUP_MESSAGES"
+    const val SUMMARY_NOTIFICATION_ID = 4202
+    const val CALL_NOTIFICATION_ID_OFFSET = 900000
+    const val KEY_TEXT_REPLY = "key_text_reply"
 
-    private val postedMissedCallIds: MutableSet<Int> = Collections.synchronizedSet(mutableSetOf())
+    @VisibleForTesting
+    internal val messageBuffer = NotificationMessageBuffer()
 
     @Volatile
     private var channelsCreated = false
@@ -35,6 +53,11 @@ object NotificationHelper {
     @VisibleForTesting
     fun resetChannelsCreatedForTests() {
         channelsCreated = false
+    }
+
+    @VisibleForTesting
+    fun clearMessageBufferForTests() {
+        messageBuffer.clearAll()
     }
 
     fun ensureChannels(context: Context) {
@@ -119,70 +142,115 @@ object NotificationHelper {
         isSoundMuted: Boolean = false,
         customSoundUri: String? = null,
     ) {
+        showIncomingMessageNotification(
+            context = context,
+            notification =
+                IncomingMessageNotification(
+                    chatId = chatId,
+                    chatTitle = chatTitle,
+                    senderKey = senderName.ifBlank { chatId.toString() },
+                    senderName = senderName,
+                    messageText = messageText,
+                    timestampMs = System.currentTimeMillis(),
+                    isSoundMuted = isSoundMuted,
+                    customSoundUri = customSoundUri,
+                ),
+        )
+    }
+
+    fun showIncomingMessageNotification(
+        context: Context,
+        notification: IncomingMessageNotification,
+    ) {
         try {
             ensureChannels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-            val openIntent =
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(EXTRA_OPEN_CHAT_ID, chatId)
-                }
-            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val pendingIntent = PendingIntent.getActivity(context, chatId.toInt(), openIntent, pendingFlags)
+            val bufferedMessages =
+                messageBuffer.append(
+                    chatId = notification.chatId,
+                    chatTitle = notification.chatTitle,
+                    message =
+                        BufferedNotificationMessage(
+                            senderKey = notification.senderKey.ifBlank { notification.senderName.ifBlank { notification.chatId.toString() } },
+                            senderName = notification.senderName,
+                            text = notification.messageText,
+                            timestampMs = notification.timestampMs,
+                            isSelf = false,
+                        ),
+                )
 
             val channelId =
-                if (isSoundMuted) {
-                    CHANNEL_MESSAGES_SILENT
-                } else if (!customSoundUri.isNullOrBlank()) {
-                    val perChatChannelId = "${CHANNEL_CHAT_PREFIX}$chatId"
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val uri = Uri.parse(customSoundUri)
-                        val audioAttrs =
-                            AudioAttributes.Builder()
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                                .build()
-                        val chatChannel =
-                            NotificationChannel(
-                                perChatChannelId,
-                                "$chatTitle Notifications",
-                                NotificationManager.IMPORTANCE_HIGH,
-                            ).apply {
-                                description = "Custom notifications for $chatTitle"
-                                setSound(uri, audioAttrs)
-                                enableVibration(true)
-                                enableLights(true)
-                            }
-                        nm.createNotificationChannel(chatChannel)
-                    }
-                    perChatChannelId
-                } else {
-                    CHANNEL_MESSAGES
-                }
+                resolveMessageChannel(
+                    nm = nm,
+                    chatId = notification.chatId,
+                    chatTitle = notification.chatTitle,
+                    isSoundMuted = notification.isSoundMuted,
+                    customSoundUri = notification.customSoundUri,
+                )
 
-            val contentTitle = if (senderName.isNotBlank() && senderName != chatTitle) "$chatTitle ($senderName)" else chatTitle
             val builder =
-                NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle(contentTitle)
-                    .setContentText(messageText)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setDefaults(NotificationCompat.DEFAULT_ALL)
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
+                buildMessageNotificationBuilder(
+                    context = context,
+                    channelId = channelId,
+                    notification = notification,
+                    messages = bufferedMessages,
+                    onlyAlertOnce = false,
+                )
 
-            if (isSoundMuted) {
-                builder.setSound(null)
-                builder.setDefaults(0)
-            } else if (!customSoundUri.isNullOrBlank()) {
-                builder.setSound(Uri.parse(customSoundUri))
-            }
+            nm.notify(notification.chatId.hashCode(), builder.build())
+            updateGroupSummary(context, nm)
+            acquireWakeLock(context, WAKE_LOCK_MESSAGE_MS)
+        } catch (ignored: Throwable) {
+            // Safe no-op in headless unit tests where NotificationManager is mocked
+        }
+    }
 
+    fun appendRepliedMessage(
+        context: Context,
+        chatId: Long,
+        chatTitle: String,
+        replyText: String,
+        timestampMs: Long = System.currentTimeMillis(),
+    ) {
+        try {
+            ensureChannels(context)
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val resolvedTitle = chatTitle.ifBlank { messageBuffer.getChatTitle(chatId).orEmpty().ifBlank { "Telegram" } }
+            val bufferedMessages =
+                messageBuffer.append(
+                    chatId = chatId,
+                    chatTitle = resolvedTitle,
+                    message =
+                        BufferedNotificationMessage(
+                            senderKey = SELF_PERSON_KEY,
+                            senderName = SELF_PERSON_NAME,
+                            text = replyText,
+                            timestampMs = timestampMs,
+                            isSelf = true,
+                        ),
+                )
+            val notification =
+                IncomingMessageNotification(
+                    chatId = chatId,
+                    chatTitle = resolvedTitle,
+                    senderKey = SELF_PERSON_KEY,
+                    senderName = SELF_PERSON_NAME,
+                    messageText = replyText,
+                    timestampMs = timestampMs,
+                    isSoundMuted = true,
+                )
+            val builder =
+                buildMessageNotificationBuilder(
+                    context = context,
+                    channelId = CHANNEL_MESSAGES_SILENT,
+                    notification = notification,
+                    messages = bufferedMessages,
+                    onlyAlertOnce = true,
+                )
             nm.notify(chatId.hashCode(), builder.build())
-            acquireWakeLock(context, 3000L)
-        } catch (_: Throwable) {
+            updateGroupSummary(context, nm)
+        } catch (ignored: Throwable) {
             // Safe no-op in headless unit tests where NotificationManager is mocked
         }
     }
@@ -191,10 +259,26 @@ object NotificationHelper {
         context: Context,
         chatId: Long,
     ) {
+        messageBuffer.clearChat(chatId)
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             nm.cancel(chatId.hashCode())
-        } catch (_: Throwable) {
+            updateGroupSummary(context, nm)
+        } catch (ignored: Throwable) {
+            // Safe no-op in headless unit tests where NotificationManager is mocked
+        }
+    }
+
+    fun onMessageNotificationDismissed(
+        context: Context,
+        chatId: Long,
+    ) {
+        messageBuffer.clearChat(chatId)
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            updateGroupSummary(context, nm)
+        } catch (ignored: Throwable) {
+            // Safe no-op in headless unit tests where NotificationManager is mocked
         }
     }
 
@@ -214,6 +298,20 @@ object NotificationHelper {
                 }
             val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = PendingIntent.getActivity(context, callId, openIntent, pendingFlags)
+            val answerPendingIntent =
+                buildCallActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_ACCEPT_CALL,
+                    callId = callId,
+                    requestSalt = REQUEST_SALT_CALL_ACCEPT,
+                )
+            val declinePendingIntent =
+                buildCallActionPendingIntent(
+                    context = context,
+                    action = NotificationActionReceiver.ACTION_DECLINE_CALL,
+                    callId = callId,
+                    requestSalt = REQUEST_SALT_CALL_DECLINE,
+                )
 
             val notification =
                 NotificationCompat.Builder(context, CHANNEL_CALLS)
@@ -225,77 +323,380 @@ object NotificationHelper {
                     .setDefaults(NotificationCompat.DEFAULT_ALL)
                     .setAutoCancel(true)
                     .setContentIntent(pendingIntent)
+                    .addAction(0, "Answer", answerPendingIntent)
+                    .addAction(0, "Decline", declinePendingIntent)
                     .build()
 
-            nm.notify(900000 + callId, notification)
-            acquireWakeLock(context, 10000L)
-        } catch (_: Throwable) {
+            nm.notify(CALL_NOTIFICATION_ID_OFFSET + callId, notification)
+            acquireWakeLock(context, WAKE_LOCK_CALL_MS)
+        } catch (ignored: Throwable) {
+            // Safe no-op in headless unit tests where NotificationManager is mocked
         }
     }
 
-    fun showMissedCallNotification(
+    fun cancelCallNotification(
         context: Context,
         callId: Int,
-        callerName: String,
-        isVideo: Boolean = false,
     ) {
         try {
-            ensureChannels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-
-            val notificationId = MISSED_CALL_NOTIFICATION_ID_BASE + callId
-            val openIntent =
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(EXTRA_OPEN_CALLS_MISSED, true)
-                }
-            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val pendingIntent = PendingIntent.getActivity(context, notificationId, openIntent, pendingFlags)
-
-            val notification =
-                NotificationCompat.Builder(context, CHANNEL_MESSAGES)
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle(CallLabels.missedCallNotificationTitle(isVideo))
-                    .setContentText(CallLabels.missedCallNotificationText(callerName, isVideo))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_CALL)
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
-                    .build()
-
-            postedMissedCallIds.add(notificationId)
-            nm.notify(notificationId, notification)
-            acquireWakeLock(context, 3000L)
-        } catch (_: Throwable) {
+            nm.cancel(CALL_NOTIFICATION_ID_OFFSET + callId)
+        } catch (ignored: Throwable) {
+            // Safe no-op in headless unit tests where NotificationManager is mocked
         }
     }
+}
 
-    fun cancelMissedCallNotifications(context: Context) {
-        try {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val idsToCancel =
-                synchronized(postedMissedCallIds) {
-                    val snapshot = postedMissedCallIds.toList()
-                    postedMissedCallIds.clear()
-                    snapshot
-                }
-            for (id in idsToCancel) {
-                nm.cancel(id)
+private const val MISSED_CALL_NOTIFICATION_ID_BASE = 950000
+private val postedMissedCallIds: MutableSet<Int> = Collections.synchronizedSet(mutableSetOf())
+
+fun NotificationHelper.showMissedCallNotification(
+    context: Context,
+    callId: Int,
+    callerName: String,
+    isVideo: Boolean = false,
+) {
+    try {
+        ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val notificationId = MISSED_CALL_NOTIFICATION_ID_BASE + callId
+        val openIntent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, true)
             }
-        } catch (_: Throwable) {
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = PendingIntent.getActivity(context, notificationId, openIntent, pendingFlags)
+
+        val notification =
+            NotificationCompat.Builder(context, NotificationHelper.CHANNEL_MESSAGES)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(CallLabels.missedCallNotificationTitle(isVideo))
+                .setContentText(CallLabels.missedCallNotificationText(callerName, isVideo))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+
+        postedMissedCallIds.add(notificationId)
+        nm.notify(notificationId, notification)
+        acquireWakeLock(context, WAKE_LOCK_MESSAGE_MS)
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
+fun NotificationHelper.cancelMissedCallNotifications(context: Context) {
+    try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val idsToCancel =
+            synchronized(postedMissedCallIds) {
+                val snapshot = postedMissedCallIds.toList()
+                postedMissedCallIds.clear()
+                snapshot
+            }
+        for (id in idsToCancel) {
+            nm.cancel(id)
         }
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
+private const val SELF_PERSON_KEY = "self"
+private const val SELF_PERSON_NAME = "You"
+private const val REQUEST_SALT_REPLY = 1
+private const val REQUEST_SALT_MARK_READ = 2
+private const val REQUEST_SALT_DISMISS = 3
+private const val REQUEST_SALT_CALL_ACCEPT = 11
+private const val REQUEST_SALT_CALL_DECLINE = 12
+private const val SUMMARY_OPEN_REQUEST_CODE = 4202
+private const val WAKE_LOCK_MESSAGE_MS = 3000L
+private const val WAKE_LOCK_CALL_MS = 10000L
+
+private fun resolveMessageChannel(
+    nm: NotificationManager,
+    chatId: Long,
+    chatTitle: String,
+    isSoundMuted: Boolean,
+    customSoundUri: String?,
+): String {
+    if (isSoundMuted) {
+        return NotificationHelper.CHANNEL_MESSAGES_SILENT
+    }
+    if (!customSoundUri.isNullOrBlank()) {
+        val perChatChannelId = "${NotificationHelper.CHANNEL_CHAT_PREFIX}$chatId"
+        val uri = Uri.parse(customSoundUri)
+        val audioAttrs =
+            AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .build()
+        val chatChannel =
+            NotificationChannel(
+                perChatChannelId,
+                "$chatTitle Notifications",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Custom notifications for $chatTitle"
+                setSound(uri, audioAttrs)
+                enableVibration(true)
+                enableLights(true)
+            }
+        nm.createNotificationChannel(chatChannel)
+        return perChatChannelId
+    }
+    return NotificationHelper.CHANNEL_MESSAGES
+}
+
+private fun buildMessageNotificationBuilder(
+    context: Context,
+    channelId: String,
+    notification: IncomingMessageNotification,
+    messages: List<BufferedNotificationMessage>,
+    onlyAlertOnce: Boolean,
+): NotificationCompat.Builder {
+    val openIntent =
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, notification.chatId)
+        }
+    val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    val pendingIntent = PendingIntent.getActivity(context, notification.chatId.toInt(), openIntent, pendingFlags)
+    val contentTitle =
+        if (notification.senderName.isNotBlank() && notification.senderName != notification.chatTitle) {
+            "${notification.chatTitle} (${notification.senderName})"
+        } else {
+            notification.chatTitle
+        }
+    val style = buildMessagingStyle(notification.chatId, notification.chatTitle, messages)
+
+    val builder =
+        NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(contentTitle)
+            .setContentText(notification.messageText)
+            .setWhen(notification.timestampMs)
+            .setStyle(style)
+            .setGroup(NotificationHelper.GROUP_KEY_MESSAGES)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
+            .setContentIntent(pendingIntent)
+            .setDeleteIntent(buildDismissPendingIntent(context, notification.chatId))
+
+    if (notification.isSoundMuted) {
+        builder.setSound(null)
+        builder.setDefaults(0)
+    } else if (!notification.customSoundUri.isNullOrBlank()) {
+        builder.setSound(Uri.parse(notification.customSoundUri))
     }
 
-    private fun acquireWakeLock(
-        context: Context,
-        timeoutMs: Long,
-    ) {
-        try {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "teleflip:notification_wake")
-            wl?.setReferenceCounted(false)
-            wl?.acquire(timeoutMs)
-        } catch (_: Throwable) {
+    if (!isPasscodeLocked(context)) {
+        attachMessageActions(context, builder, notification.chatId, notification.chatTitle)
+    }
+
+    return builder
+}
+
+private fun buildMessagingStyle(
+    chatId: Long,
+    chatTitle: String,
+    messages: List<BufferedNotificationMessage>,
+): NotificationCompat.MessagingStyle {
+    val selfPerson =
+        Person.Builder()
+            .setKey(SELF_PERSON_KEY)
+            .setName(SELF_PERSON_NAME)
+            .build()
+    val style = NotificationCompat.MessagingStyle(selfPerson)
+    if (chatTitle.isNotBlank()) {
+        style.setConversationTitle(chatTitle)
+    }
+    val isGroupConversation =
+        messages.any { !it.isSelf && it.senderName.isNotBlank() && it.senderName != chatTitle }
+    style.setGroupConversation(isGroupConversation)
+
+    for (entry in messages) {
+        val person =
+            if (entry.isSelf) {
+                selfPerson
+            } else {
+                Person.Builder()
+                    .setKey(entry.senderKey.ifBlank { entry.senderName.ifBlank { chatId.toString() } })
+                    .setName(entry.senderName.ifBlank { chatTitle.ifBlank { "Telegram" } })
+                    .build()
+            }
+        style.addMessage(entry.text, entry.timestampMs, person)
+    }
+    return style
+}
+
+private fun attachMessageActions(
+    context: Context,
+    builder: NotificationCompat.Builder,
+    chatId: Long,
+    chatTitle: String,
+) {
+    val replyIntent =
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_REPLY
+            putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, chatId)
+            putExtra(NotificationActionReceiver.EXTRA_CHAT_TITLE, chatTitle)
         }
+    val replyPendingFlags =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+    val replyPendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            chatRequestCode(chatId, REQUEST_SALT_REPLY),
+            replyIntent,
+            replyPendingFlags,
+        )
+    val remoteInput =
+        RemoteInput.Builder(NotificationHelper.KEY_TEXT_REPLY)
+            .setLabel("Reply")
+            .build()
+    val replyAction =
+        NotificationCompat.Action.Builder(0, "Reply", replyPendingIntent)
+            .addRemoteInput(remoteInput)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
+
+    val markReadIntent =
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_MARK_READ
+            putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, chatId)
+        }
+    val markReadPendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            chatRequestCode(chatId, REQUEST_SALT_MARK_READ),
+            markReadIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    val markReadAction =
+        NotificationCompat.Action.Builder(0, "Mark as read", markReadPendingIntent)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
+
+    builder.addAction(replyAction)
+    builder.addAction(markReadAction)
+}
+
+private fun buildDismissPendingIntent(
+    context: Context,
+    chatId: Long,
+): PendingIntent {
+    val dismissIntent =
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_DISMISS_MESSAGE
+            putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, chatId)
+        }
+    return PendingIntent.getBroadcast(
+        context,
+        chatRequestCode(chatId, REQUEST_SALT_DISMISS),
+        dismissIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
+
+private fun updateGroupSummary(
+    context: Context,
+    nm: NotificationManager,
+) {
+    val summaries = NotificationHelper.messageBuffer.activeSummaries()
+    if (summaries.size < 2) {
+        nm.cancel(NotificationHelper.SUMMARY_NOTIFICATION_ID)
+        return
+    }
+
+    val totalMessages = summaries.sumOf { it.messageCount }
+    val summaryText = "$totalMessages new messages from ${summaries.size} chats"
+    val inboxStyle =
+        NotificationCompat.InboxStyle()
+            .setBigContentTitle("TeleFlip")
+            .setSummaryText(summaryText)
+    for (chatSummary in summaries) {
+        val lineSender = chatSummary.chatTitle.ifBlank { chatSummary.latestMessage.senderName }
+        inboxStyle.addLine("$lineSender: ${chatSummary.latestMessage.text}")
+    }
+
+    val openIntent =
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+    val openPendingIntent =
+        PendingIntent.getActivity(
+            context,
+            SUMMARY_OPEN_REQUEST_CODE,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    val summaryNotification =
+        NotificationCompat.Builder(context, NotificationHelper.CHANNEL_MESSAGES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("TeleFlip")
+            .setContentText(summaryText)
+            .setStyle(inboxStyle)
+            .setGroup(NotificationHelper.GROUP_KEY_MESSAGES)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setContentIntent(openPendingIntent)
+            .build()
+
+    nm.notify(NotificationHelper.SUMMARY_NOTIFICATION_ID, summaryNotification)
+}
+
+private fun buildCallActionPendingIntent(
+    context: Context,
+    action: String,
+    callId: Int,
+    requestSalt: Int,
+): PendingIntent {
+    val intent =
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(NotificationActionReceiver.EXTRA_CALL_ID, callId)
+        }
+    return PendingIntent.getBroadcast(
+        context,
+        callId * 31 + requestSalt,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
+
+private fun chatRequestCode(
+    chatId: Long,
+    salt: Int,
+): Int = chatId.hashCode() * 31 + salt
+
+private fun isPasscodeLocked(context: Context): Boolean = runCatching { PasscodeManager.isLocked(context) }.getOrDefault(false)
+
+private fun acquireWakeLock(
+    context: Context,
+    timeoutMs: Long,
+) {
+    try {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "teleflip:notification_wake")
+        wl?.setReferenceCounted(false)
+        wl?.acquire(timeoutMs)
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where PowerManager is unavailable
     }
 }

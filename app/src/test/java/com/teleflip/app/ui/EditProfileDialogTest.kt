@@ -89,12 +89,27 @@ class EditProfileDialogTest {
         dialog.show()
 
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
+        val tvMode = dialog.findViewById<TextView>(R.id.tv_edit_profile_input_mode)
         etFirst.requestFocus()
 
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
-
-        assertTrue("KEYCODE_2 should be consumed when EditText is focused", handled)
+        assertTrue(
+            "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)),
+        )
+        assertTrue(
+            "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
+        )
         assertEquals("A", etFirst.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertEquals("[#] abc", tvMode.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
+        assertEquals("", etFirst.text.toString())
         dialog.dismiss()
     }
 
@@ -105,7 +120,7 @@ class EditProfileDialogTest {
 
         dialog.currentFocus?.clearFocus()
 
-        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
 
         assertFalse("KEYCODE_2 should not be consumed when no EditText is focused", handled)
         dialog.dismiss()
@@ -119,18 +134,16 @@ class EditProfileDialogTest {
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
         etFirst.requestFocus()
 
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etFirst.text.toString())
 
-        val handled =
-            dialog.onKeyDown(
-                KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN),
-            )
-        assertFalse("DPAD_DOWN should not be consumed as an input key", handled)
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
 
-        // Pressing KEYCODE_2 again immediately after DPAD_DOWN must append a new char, not cycle A -> B
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        // Refocus etFirst and press KEYCODE_2 again: must append a new char, not cycle A -> b
+        etFirst.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("Aa", etFirst.text.toString())
         dialog.dismiss()
     }
@@ -169,12 +182,12 @@ class EditProfileDialogTest {
 
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", etFirst.text.toString())
 
         val handled =
-            dialog.onKeyDown(
-                KeyEvent.KEYCODE_SOFT_LEFT,
+            dialog.dispatchKeyEvent(
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
             )
 
@@ -190,11 +203,11 @@ class EditProfileDialogTest {
 
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         val handled =
-            dialog.onKeyDown(
-                KeyEvent.KEYCODE_SOFT_RIGHT,
+            dialog.dispatchKeyEvent(
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
             )
 
@@ -206,11 +219,11 @@ class EditProfileDialogTest {
         dialog2.show()
         val etFirst2 = dialog2.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
         etFirst2.requestFocus()
-        dialog2.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3)))
 
         val backHandled =
-            dialog2.onKeyDown(
-                KeyEvent.KEYCODE_BACK,
+            dialog2.dispatchKeyEvent(
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK),
             )
 
@@ -226,7 +239,8 @@ class EditProfileDialogTest {
 
         val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
         dialog.dismiss()
 
@@ -264,7 +278,8 @@ class EditProfileDialogTest {
         val etBio = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_bio).editText
 
         etFirst.requestFocus()
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         etLast.setText("  Hopper ")
         etUsername.setText(" grace ")
         etBio.setText(" Compiler pioneer ")

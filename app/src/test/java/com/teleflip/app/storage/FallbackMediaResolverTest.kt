@@ -108,6 +108,20 @@ class FallbackMediaResolverTest {
     }
 
     @Test
+    fun testFileTransferLocksAreStripedNotPerName() {
+        // Heap slice 7: locks come from a fixed stripe table, so
+        // resolving thousands of distinct names retains no
+        // per-name lock objects; same name still maps to itself.
+        val distinct =
+            (1..2000).map { FileTransferLocks.getLock("photo_$it.jpg") }.toSet()
+        assertTrue(distinct.size <= 64)
+        assertSame(
+            FileTransferLocks.getLock("photo_1.jpg"),
+            FileTransferLocks.getLock("photo_1.jpg"),
+        )
+    }
+
+    @Test
     fun testResolveNonExistentFileReturnsTargetOrOriginalPath() {
         val nonExistentPath = "/storage/emulated/0/Android/data/com.teleflip.app/files/Telegram/photos/missing.jpg"
         val resolved = FallbackMediaResolver.resolvePath(context, nonExistentPath)

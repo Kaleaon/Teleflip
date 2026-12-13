@@ -8,6 +8,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import java.io.File
@@ -178,7 +179,7 @@ data class CachedMessage(
     val replyToPreview: String,
     val isEdited: Boolean,
     val isPinned: Boolean,
-    val reactions: List<String>,
+    val reactions: List<MessageReactionSummary>,
     val forwardedFrom: String,
     val pollQuestion: String,
     val pollOptions: List<PollOption>,
@@ -203,6 +204,7 @@ data class CachedMessage(
     val effectIsPremium: Boolean = false,
     val venueTitle: String = "",
     val venueAddress: String = "",
+    val canGetAddedReactions: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -226,6 +228,7 @@ data class CachedMessage(
             isEdited = isEdited,
             isPinned = isPinned,
             reactions = reactions,
+            canGetAddedReactions = canGetAddedReactions,
             forwardedFrom = forwardedFrom,
             pollQuestion = pollQuestion,
             pollOptions = pollOptions,
@@ -299,6 +302,7 @@ data class CachedMessage(
                 effectIsPremium = model.effectIsPremium,
                 venueTitle = model.venueTitle,
                 venueAddress = model.venueAddress,
+                canGetAddedReactions = model.canGetAddedReactions,
             )
     }
 }
@@ -438,6 +442,28 @@ private class JsonObjectWriter {
                 .append(',')
             sb.append(jsonQuote("isChosen")).append(':').append(option.isChosen)
             sb.append('}')
+        }
+        sb.append(']')
+    }
+
+    fun reactionsField(
+        name: String,
+        reactions: List<MessageReactionSummary>,
+    ) {
+        separator()
+        sb.append(jsonQuote(name)).append(":[")
+        reactions.forEachIndexed { index, reaction ->
+            if (index > 0) sb.append(',')
+            sb.append('{')
+            sb.append(jsonQuote("key")).append(':').append(jsonQuote(reaction.key)).append(',')
+            sb.append(jsonQuote("totalCount")).append(':').append(reaction.totalCount).append(',')
+            sb.append(jsonQuote("isChosen")).append(':').append(reaction.isChosen).append(',')
+            sb.append(jsonQuote("recentSenderIds")).append(":[")
+            reaction.recentSenderIds.forEachIndexed { sIdx, senderId ->
+                if (sIdx > 0) sb.append(',')
+                sb.append(senderId)
+            }
+            sb.append("]}")
         }
         sb.append(']')
     }
@@ -641,6 +667,49 @@ private fun fieldLongList(
     name: String,
 ): List<Long> = (fields[name] as? List<*>)?.mapNotNull { (it as? Number)?.toLong() } ?: emptyList()
 
+private fun fieldReactions(
+    fields: Map<String, Any?>,
+    name: String,
+): List<MessageReactionSummary> {
+    val raw = fields[name] as? List<*> ?: return emptyList()
+    return raw.mapNotNull { item ->
+        when (item) {
+            is Map<*, *> -> {
+                val key = (item["key"] as? String).orEmpty()
+                if (key.isBlank()) {
+                    null
+                } else {
+                    val count = ((item["totalCount"] as? Number)?.toInt() ?: 1).coerceAtLeast(1)
+                    val chosen = item["isChosen"] as? Boolean ?: false
+                    val senders =
+                        (item["recentSenderIds"] as? List<*>)
+                            ?.mapNotNull { (it as? Number)?.toLong() }
+                            ?: emptyList()
+                    MessageReactionSummary(
+                        key = key,
+                        totalCount = count,
+                        isChosen = chosen,
+                        recentSenderIds = senders,
+                    )
+                }
+            }
+            is String -> {
+                if (item.isBlank()) {
+                    null
+                } else {
+                    MessageReactionSummary(
+                        key = item,
+                        totalCount = 1,
+                        isChosen = false,
+                        recentSenderIds = emptyList(),
+                    )
+                }
+            }
+            else -> null
+        }
+    }
+}
+
 private fun fieldPollOptions(
     fields: Map<String, Any?>,
     name: String,
@@ -742,7 +811,8 @@ object ChatCacheCodec {
         w.stringField("replyToPreview", message.replyToPreview)
         w.booleanField("isEdited", message.isEdited)
         w.booleanField("isPinned", message.isPinned)
-        w.stringListField("reactions", message.reactions)
+        w.reactionsField("reactions", message.reactions)
+        w.booleanField("canGetAddedReactions", message.canGetAddedReactions)
         w.stringField("forwardedFrom", message.forwardedFrom)
         w.stringField("pollQuestion", message.pollQuestion)
         w.pollOptionsField("pollOptions", message.pollOptions)
@@ -804,7 +874,8 @@ object ChatCacheCodec {
             replyToPreview = fieldString(fields, "replyToPreview", ""),
             isEdited = fieldBoolean(fields, "isEdited", false),
             isPinned = fieldBoolean(fields, "isPinned", false),
-            reactions = fieldStringList(fields, "reactions"),
+            reactions = fieldReactions(fields, "reactions"),
+            canGetAddedReactions = fieldBoolean(fields, "canGetAddedReactions", false),
             forwardedFrom = fieldString(fields, "forwardedFrom", ""),
             pollQuestion = fieldString(fields, "pollQuestion", ""),
             pollOptions = fieldPollOptions(fields, "pollOptions"),

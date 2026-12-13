@@ -8,8 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.io.OutputStreamWriter
+import java.io.Writer
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,6 +50,7 @@ object ChatExportManager {
     private const val FOLDER_VIDEOS = "videos"
     private const val FOLDER_AUDIO = "audio"
     private const val FOLDER_FILES = "files"
+    private const val JSON_FLUSH_INTERVAL = 200
 
     fun sanitizeFilename(name: String): String {
         val sanitized = name.replace(Regex("[\\\\/:*?\"<>|]+"), "_").trim().trim('_')
@@ -181,7 +181,7 @@ object ChatExportManager {
                 onProgress?.invoke(
                     ChatExportProgress(
                         stage = ExportStage.GENERATING_FILES,
-                        messagesProcessed = messages.size,
+                        messagesProcessed = 0,
                         totalMessages = messages.size,
                         mediaDownloaded = mediaDownloadedCount,
                         totalMedia = totalMediaCount,
@@ -193,7 +193,20 @@ object ChatExportManager {
                 if (options.includeText) {
                     generateHtmlFile(exportDir, chatTitle, messages, exportedRelativePaths)
                     generateTxtFile(exportDir, chatTitle, messages, exportedRelativePaths)
-                    generateJsonFile(exportDir, chatId, chatTitle, messages, exportedRelativePaths)
+                    generateJsonFile(exportDir, chatId, chatTitle, messages, exportedRelativePaths) { flushedCount ->
+                        if (!isActive) throw CancellationException("Export cancelled by user")
+                        onProgress?.invoke(
+                            ChatExportProgress(
+                                stage = ExportStage.GENERATING_FILES,
+                                messagesProcessed = flushedCount,
+                                totalMessages = messages.size,
+                                mediaDownloaded = mediaDownloadedCount,
+                                totalMedia = totalMediaCount,
+                                statusText = "Writing JSON chat log: $flushedCount/${messages.size}",
+                                exportDir = exportDir,
+                            ),
+                        )
+                    }
                 }
 
                 onProgress?.invoke(
@@ -235,183 +248,183 @@ object ChatExportManager {
         mediaPaths: Map<Long, String>,
     ) {
         val htmlFile = File(exportDir, "messages.html")
-        val writer = OutputStreamWriter(FileOutputStream(htmlFile), StandardCharsets.UTF_8)
         val exportDate = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
-        writer.write(
-            """
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>TeleFlip Export - ${escapeHtml(chatTitle)}</title>
-                <style>
-                    body {
-                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                        background: #0f141c;
-                        color: #e0e4eb;
-                        margin: 0;
-                        padding: 16px;
-                    }
-                    .container {
-                        max-width: 680px;
-                        margin: 0 auto;
-                    }
-                    .header {
-                        text-align: center;
-                        background: #17212b;
-                        padding: 16px;
-                        border-radius: 12px;
-                        margin-bottom: 20px;
-                        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-                    }
-                    .header h1 {
-                        margin: 0 0 6px 0;
-                        font-size: 20px;
-                        color: #ffffff;
-                    }
-                    .header p {
-                        margin: 0;
-                        font-size: 13px;
-                        color: #82868e;
-                    }
-                    .message-feed {
-                        display: flex;
-                        flex-direction: column;
-                        gap: 12px;
-                    }
-                    .message-row {
-                        display: flex;
-                        width: 100%;
-                    }
-                    .message-row.outbound {
-                        justify-content: flex-end;
-                    }
-                    .message-row.inbound {
-                        justify-content: flex-start;
-                    }
-                    .message-box {
-                        max-width: 78%;
-                        padding: 10px 14px;
-                        border-radius: 14px;
-                        font-size: 14px;
-                        line-height: 1.45;
-                        word-break: break-word;
-                        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-                    }
-                    .message-row.outbound .message-box {
-                        background: #2b5278;
-                        color: #ffffff;
-                        border-bottom-right-radius: 4px;
-                    }
-                    .message-row.inbound .message-box {
-                        background: #182533;
-                        color: #e4ecf2;
-                        border-bottom-left-radius: 4px;
-                    }
-                    .sender {
-                        font-size: 12px;
-                        font-weight: bold;
-                        color: #5288c1;
-                        margin-bottom: 4px;
-                    }
-                    .time {
-                        font-size: 10px;
-                        color: #8da4be;
-                        text-align: right;
-                        margin-top: 6px;
-                    }
-                    .media-img {
-                        max-width: 100%;
-                        border-radius: 8px;
-                        margin-top: 6px;
-                        display: block;
-                    }
-                    .media-video {
-                        max-width: 100%;
-                        border-radius: 8px;
-                        margin-top: 6px;
-                        display: block;
-                    }
-                    .media-audio {
-                        width: 100%;
-                        margin-top: 6px;
-                    }
-                    .media-file {
-                        display: inline-block;
-                        padding: 6px 12px;
-                        background: rgba(0, 0, 0, 0.25);
-                        border-radius: 6px;
-                        text-decoration: none;
-                        color: #64b5f6;
-                        margin-top: 6px;
-                        font-weight: 500;
-                    }
-                </style>
-            </head>
-            <body>
-            <div class="container">
-                <div class="header">
-                    <h1>${escapeHtml(chatTitle)}</h1>
-                    <p>Exported from TeleFlip • $exportDate • ${messages.size} Messages</p>
-                </div>
-                <div class="message-feed">
-            """.trimIndent() + "\n",
-        )
+        htmlFile.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
+            writer.write(
+                """
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>TeleFlip Export - ${escapeHtml(chatTitle)}</title>
+                    <style>
+                        body {
+                            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                            background: #0f141c;
+                            color: #e0e4eb;
+                            margin: 0;
+                            padding: 16px;
+                        }
+                        .container {
+                            max-width: 680px;
+                            margin: 0 auto;
+                        }
+                        .header {
+                            text-align: center;
+                            background: #17212b;
+                            padding: 16px;
+                            border-radius: 12px;
+                            margin-bottom: 20px;
+                            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                        }
+                        .header h1 {
+                            margin: 0 0 6px 0;
+                            font-size: 20px;
+                            color: #ffffff;
+                        }
+                        .header p {
+                            margin: 0;
+                            font-size: 13px;
+                            color: #82868e;
+                        }
+                        .message-feed {
+                            display: flex;
+                            flex-direction: column;
+                            gap: 12px;
+                        }
+                        .message-row {
+                            display: flex;
+                            width: 100%;
+                        }
+                        .message-row.outbound {
+                            justify-content: flex-end;
+                        }
+                        .message-row.inbound {
+                            justify-content: flex-start;
+                        }
+                        .message-box {
+                            max-width: 78%;
+                            padding: 10px 14px;
+                            border-radius: 14px;
+                            font-size: 14px;
+                            line-height: 1.45;
+                            word-break: break-word;
+                            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+                        }
+                        .message-row.outbound .message-box {
+                            background: #2b5278;
+                            color: #ffffff;
+                            border-bottom-right-radius: 4px;
+                        }
+                        .message-row.inbound .message-box {
+                            background: #182533;
+                            color: #e4ecf2;
+                            border-bottom-left-radius: 4px;
+                        }
+                        .sender {
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #5288c1;
+                            margin-bottom: 4px;
+                        }
+                        .time {
+                            font-size: 10px;
+                            color: #8da4be;
+                            text-align: right;
+                            margin-top: 6px;
+                        }
+                        .media-img {
+                            max-width: 100%;
+                            border-radius: 8px;
+                            margin-top: 6px;
+                            display: block;
+                        }
+                        .media-video {
+                            max-width: 100%;
+                            border-radius: 8px;
+                            margin-top: 6px;
+                            display: block;
+                        }
+                        .media-audio {
+                            width: 100%;
+                            margin-top: 6px;
+                        }
+                        .media-file {
+                            display: inline-block;
+                            padding: 6px 12px;
+                            background: rgba(0, 0, 0, 0.25);
+                            border-radius: 6px;
+                            text-decoration: none;
+                            color: #64b5f6;
+                            margin-top: 6px;
+                            font-weight: 500;
+                        }
+                    </style>
+                </head>
+                <body>
+                <div class="container">
+                    <div class="header">
+                        <h1>${escapeHtml(chatTitle)}</h1>
+                        <p>Exported from TeleFlip • $exportDate • ${messages.size} Messages</p>
+                    </div>
+                    <div class="message-feed">
+                """.trimIndent() + "\n",
+            )
 
-        for (msg in messages) {
-            val isOutbound = msg.isOutbound
-            val rowClass = if (isOutbound) "outbound" else "inbound"
-            val relativeMedia = mediaPaths[msg.id]
+            for (msg in messages) {
+                val isOutbound = msg.isOutbound
+                val rowClass = if (isOutbound) "outbound" else "inbound"
+                val relativeMedia = mediaPaths[msg.id]
 
-            writer.write("""        <div class="message-row $rowClass">""" + "\n")
-            writer.write("""            <div class="message-box">""" + "\n")
-            if (!isOutbound) {
-                writer.write("""                <div class="sender">${escapeHtml(msg.senderName)}</div>""" + "\n")
-            }
-
-            if (msg.text.isNotBlank()) {
-                writer.write("""                <div class="text">${escapeHtml(msg.text)}</div>""" + "\n")
-            }
-
-            if (!relativeMedia.isNullOrBlank()) {
-                when (msg.mediaType) {
-                    MediaType.PHOTO -> {
-                        writer.write("""                <a href="$relativeMedia" target="_blank"><img class="media-img" src="$relativeMedia" alt="Photo" /></a>""" + "\n")
-                    }
-                    MediaType.ANIMATION -> {
-                        writer.write("""                <img class="media-img" src="$relativeMedia" alt="GIF" />""" + "\n")
-                    }
-                    MediaType.VIDEO -> {
-                        writer.write("""                <video class="media-video" controls src="$relativeMedia"></video>""" + "\n")
-                    }
-                    MediaType.VOICE, MediaType.AUDIO -> {
-                        writer.write("""                <audio class="media-audio" controls src="$relativeMedia"></audio>""" + "\n")
-                    }
-                    MediaType.DOCUMENT -> {
-                        val fileName = relativeMedia.substringAfterLast('/')
-                        writer.write("""                <a class="media-file" href="$relativeMedia" download>📄 ${escapeHtml(fileName)}</a>""" + "\n")
-                    }
-                    else -> {}
+                writer.write("""        <div class="message-row $rowClass">""" + "\n")
+                writer.write("""            <div class="message-box">""" + "\n")
+                if (!isOutbound) {
+                    writer.write("""                <div class="sender">${escapeHtml(msg.senderName)}</div>""" + "\n")
                 }
+
+                if (msg.text.isNotBlank()) {
+                    writer.write("""                <div class="text">${escapeHtml(msg.text)}</div>""" + "\n")
+                }
+
+                if (!relativeMedia.isNullOrBlank()) {
+                    when (msg.mediaType) {
+                        MediaType.PHOTO -> {
+                            writer.write("""                <a href="$relativeMedia" target="_blank"><img class="media-img" src="$relativeMedia" alt="Photo" /></a>""" + "\n")
+                        }
+                        MediaType.ANIMATION -> {
+                            writer.write("""                <img class="media-img" src="$relativeMedia" alt="GIF" />""" + "\n")
+                        }
+                        MediaType.VIDEO -> {
+                            writer.write("""                <video class="media-video" controls src="$relativeMedia"></video>""" + "\n")
+                        }
+                        MediaType.VOICE, MediaType.AUDIO -> {
+                            writer.write("""                <audio class="media-audio" controls src="$relativeMedia"></audio>""" + "\n")
+                        }
+                        MediaType.DOCUMENT -> {
+                            val fileName = relativeMedia.substringAfterLast('/')
+                            writer.write("""                <a class="media-file" href="$relativeMedia" download>📄 ${escapeHtml(fileName)}</a>""" + "\n")
+                        }
+                        else -> {}
+                    }
+                }
+
+                writer.write("""                <div class="time">${escapeHtml(msg.time)}</div>""" + "\n")
+                writer.write("""            </div>""" + "\n")
+                writer.write("""        </div>""" + "\n")
             }
 
-            writer.write("""                <div class="time">${escapeHtml(msg.time)}</div>""" + "\n")
-            writer.write("""            </div>""" + "\n")
-            writer.write("""        </div>""" + "\n")
-        }
-
-        writer.write(
-            """
+            writer.write(
+                """
+                    </div>
                 </div>
-            </div>
-            </body>
-            </html>
-            """.trimIndent(),
-        )
-        writer.flush()
-        writer.close()
+                </body>
+                </html>
+                """.trimIndent(),
+            )
+            writer.flush()
+        }
     }
 
     private fun generateTxtFile(
@@ -421,30 +434,30 @@ object ChatExportManager {
         mediaPaths: Map<Long, String>,
     ) {
         val txtFile = File(exportDir, "messages.txt")
-        val writer = OutputStreamWriter(FileOutputStream(txtFile), StandardCharsets.UTF_8)
         val exportDate = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
-        writer.write("======================================================================\n")
-        writer.write("TeleFlip Chat Export: $chatTitle\n")
-        writer.write("Export Date: $exportDate\n")
-        writer.write("Total Messages: ${messages.size}\n")
-        writer.write("======================================================================\n\n")
+        txtFile.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
+            writer.write("======================================================================\n")
+            writer.write("TeleFlip Chat Export: $chatTitle\n")
+            writer.write("Export Date: $exportDate\n")
+            writer.write("Total Messages: ${messages.size}\n")
+            writer.write("======================================================================\n\n")
 
-        for (msg in messages) {
-            val sender = if (msg.isOutbound) "You" else msg.senderName
-            writer.write("[${msg.time}] $sender:\n")
-            if (msg.text.isNotBlank()) {
-                writer.write("${msg.text}\n")
+            for (msg in messages) {
+                val sender = if (msg.isOutbound) "You" else msg.senderName
+                writer.write("[${msg.time}] $sender:\n")
+                if (msg.text.isNotBlank()) {
+                    writer.write("${msg.text}\n")
+                }
+                val mediaPath = mediaPaths[msg.id]
+                if (!mediaPath.isNullOrBlank()) {
+                    writer.write("[Attached ${msg.mediaType}: $mediaPath]\n")
+                }
+                writer.write("\n")
             }
-            val mediaPath = mediaPaths[msg.id]
-            if (!mediaPath.isNullOrBlank()) {
-                writer.write("[Attached ${msg.mediaType}: $mediaPath]\n")
-            }
-            writer.write("\n")
+
+            writer.flush()
         }
-
-        writer.flush()
-        writer.close()
     }
 
     private fun generateJsonFile(
@@ -453,6 +466,7 @@ object ChatExportManager {
         chatTitle: String,
         messages: List<MessageModel>,
         mediaPaths: Map<Long, String>,
+        onFlushProgress: ((Int) -> Unit)? = null,
     ) {
         val jsonFile = File(exportDir, "messages.json")
         val exportDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
@@ -462,7 +476,7 @@ object ChatExportManager {
             writer.write("  \"chatId\": ")
             writer.write(chatId.toString())
             writer.write(",\n  \"title\": \"")
-            writer.write(escapeJson(chatTitle))
+            writeJsonEscaped(writer, chatTitle)
             writer.write("\",\n  \"exportDate\": \"")
             writer.write(exportDate)
             writer.write("\",\n  \"messageCount\": ")
@@ -475,20 +489,20 @@ object ChatExportManager {
                 writer.write(",\n      \"chatId\": ")
                 writer.write(msg.chatId.toString())
                 writer.write(",\n      \"senderName\": \"")
-                writer.write(escapeJson(msg.senderName))
+                writeJsonEscaped(writer, msg.senderName)
                 writer.write("\",\n      \"isOutbound\": ")
                 writer.write(msg.isOutbound.toString())
                 writer.write(",\n      \"time\": \"")
-                writer.write(escapeJson(msg.time))
+                writeJsonEscaped(writer, msg.time)
                 writer.write("\",\n      \"text\": \"")
-                writer.write(escapeJson(msg.text))
+                writeJsonEscaped(writer, msg.text)
                 writer.write("\",\n      \"mediaType\": \"")
                 writer.write(msg.mediaType.name)
                 writer.write("\"")
                 val media = mediaPaths[msg.id]
                 if (media != null) {
                     writer.write(",\n      \"localRelativePath\": \"")
-                    writer.write(escapeJson(media))
+                    writeJsonEscaped(writer, media)
                     writer.write("\"\n")
                 } else {
                     writer.write("\n")
@@ -498,21 +512,42 @@ object ChatExportManager {
                     writer.write(",")
                 }
                 writer.write("\n")
+
+                val written = index + 1
+                if (written % JSON_FLUSH_INTERVAL == 0 && written < messages.size) {
+                    writer.flush()
+                    onFlushProgress?.invoke(written)
+                }
             }
 
             writer.write("  ]\n}\n")
             writer.flush()
+            onFlushProgress?.invoke(messages.size)
         }
     }
 
-    private fun escapeJson(text: String): String {
-        return text
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\b", "\\b")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
+    private fun writeJsonEscaped(
+        writer: Writer,
+        text: String,
+    ) {
+        for (i in 0 until text.length) {
+            when (val ch = text[i]) {
+                '\\' -> writer.write("\\\\")
+                '"' -> writer.write("\\\"")
+                '\b' -> writer.write("\\b")
+                '\u000C' -> writer.write("\\f")
+                '\n' -> writer.write("\\n")
+                '\r' -> writer.write("\\r")
+                '\t' -> writer.write("\\t")
+                else -> {
+                    if (ch.code < 0x20) {
+                        writer.write(String.format(Locale.US, "\\u%04x", ch.code))
+                    } else {
+                        writer.write(ch.code)
+                    }
+                }
+            }
+        }
     }
 
     private fun escapeHtml(text: String): String {

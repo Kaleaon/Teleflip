@@ -46,6 +46,13 @@ class ChatFolderTabs(
         return (dp * activity.resources.displayMetrics.density).toInt()
     }
 
+    private fun isFolderCurrentlySelected(folder: ChatFolderModel): Boolean =
+        host.isFoldersTabSelected() &&
+            (
+                host.activeFolderId() == folder.id ||
+                    host.activeFolderFilter().equals(folder.title, ignoreCase = true)
+            )
+
     fun renderChatFolderTabs(
         rootView: View,
         folders: List<ChatFolderModel>,
@@ -75,6 +82,7 @@ class ChatFolderTabs(
                 TextView(activity).apply {
                     id = View.generateViewId()
                     tag = "dynamic_folder_tab"
+                    setTag(R.id.tab_folders, folder.id)
                     text = "📁 ${folder.title}"
                     setTextColor(ContextCompat.getColor(context, R.color.text_primary))
                     textSize = 13f
@@ -85,15 +93,14 @@ class ChatFolderTabs(
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    isSelected =
-                        host.isFoldersTabSelected() &&
-                        (
-                            host.activeFolderId() == folder.id ||
-                                host.activeFolderFilter().equals(folder.title, ignoreCase = true)
-                        )
+                    isSelected = isFolderCurrentlySelected(folder)
 
                     setOnClickListener {
-                        host.selectFolder(folder.id, folder.title)
+                        if (isFolderCurrentlySelected(folder)) {
+                            host.showFolderFilterMenu()
+                        } else {
+                            host.selectFolder(folder.id, folder.title)
+                        }
                     }
 
                     // No OnFocusChangeListener here either (1.0.8 bug (i)):

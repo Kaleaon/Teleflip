@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -126,6 +127,39 @@ class ImageBrowserDialogTest {
         rowView(dialog, 50).performClick()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals(55, rv.adapter?.itemCount)
+    }
+
+    @Test
+    fun pickModeSendsChosenPictureAndDismisses() {
+        // Joe, Dec 12 2026: send-photo must show pictures, not just
+        // names — pick mode reuses these thumbnail rows and Center
+        // hands the chosen entry to the sender.
+        var picked: ImageEntry? = null
+        var opened = false
+        val dialog =
+            ImageBrowserDialog(
+                context,
+                onOpenImage = { _, _, _ -> opened = true },
+                initialEntries = entries(3),
+                onPickImage = { picked = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val title = dialog.findViewById<TextView>(R.id.tv_menu_title)
+        assertEquals("📷 Send Photo", title?.text?.toString())
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)!!
+        rv.measure(
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+        )
+        rv.layout(0, 0, 480, 800)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        rowView(dialog, 1).requestFocus()
+        val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue("Center key must be consumed by the dialog", handled)
+        assertEquals("pic2.jpg", picked?.name)
+        assertFalse("pick mode must not open the viewer", opened)
+        assertFalse("pick mode dismisses after choosing", dialog.isShowing)
     }
 
     @Test

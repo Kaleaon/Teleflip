@@ -1,11 +1,19 @@
 package com.teleflip.app.notifications
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.security.PasscodeManager
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -17,6 +25,8 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -25,6 +35,16 @@ class NotificationHelperTest {
     @Before
     fun setUp() {
         NotificationHelper.resetChannelsCreatedForTests()
+        NotificationHelper.clearMessageBufferForTests()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PasscodeManager.disablePasscode(context)
+    }
+
+    @After
+    fun tearDown() {
+        NotificationHelper.clearMessageBufferForTests()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PasscodeManager.disablePasscode(context)
     }
 
     @Test
@@ -120,7 +140,7 @@ class NotificationHelperTest {
     fun testShowAndCancelMissedCallNotifications() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val shadowNm = org.robolectric.Shadows.shadowOf(notificationManager)
+        val shadowNm = shadowOf(notificationManager)
 
         NotificationHelper.showMissedCallNotification(context, callId = 42, callerName = "Alice", isVideo = false)
         NotificationHelper.showMissedCallNotification(context, callId = 43, callerName = "Bob", isVideo = true)
@@ -129,16 +149,241 @@ class NotificationHelperTest {
         assertEquals(2, posted.size)
         val first = shadowNm.getNotification(950042)
         assertNotNull(first)
-        assertEquals("📞 Missed Telegram Call", first.extras.getString(android.app.Notification.EXTRA_TITLE))
-        assertEquals("Missed call from Alice", first.extras.getString(android.app.Notification.EXTRA_TEXT))
-        val firstIntent = org.robolectric.Shadows.shadowOf(first.contentIntent).savedIntent
+        assertEquals("📞 Missed Telegram Call", first.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Missed call from Alice", first.extras.getString(Notification.EXTRA_TEXT))
+        val firstIntent = shadowOf(first.contentIntent).savedIntent
         assertTrue(firstIntent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_CALLS_MISSED, false))
 
         val second = shadowNm.getNotification(950043)
         assertNotNull(second)
-        assertEquals("📹 Missed Video Call (audio only)", second.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("📹 Missed Video Call (audio only)", second.extras.getString(Notification.EXTRA_TITLE))
 
         NotificationHelper.cancelMissedCallNotifications(context)
         assertEquals(0, shadowNm.allNotifications.size)
+    }
+
+    @Test
+    fun testThreeMessagesForOneChatStackInOrderWithMessagingStyle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatId = 1001L
+
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Team Chat",
+                senderKey = "user:1",
+                senderName = "Alice",
+                messageText = "First message",
+                timestampMs = 1_000L,
+            ),
+        )
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Team Chat",
+                senderKey = "user:2",
+                senderName = "Bob",
+                messageText = "Second message",
+                timestampMs = 2_000L,
+            ),
+        )
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Team Chat",
+                senderKey = "user:1",
+                senderName = "Alice",
+                messageText = "Third message",
+                timestampMs = 3_000L,
+            ),
+        )
+
+        val shadowNm = shadowOf(nm)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val posted = shadowNm.getNotification(chatId.hashCode())
+        assertNotNull(posted)
+
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted!!)
+        assertNotNull(style)
+        assertEquals("Team Chat", style!!.conversationTitle.toString())
+        assertTrue(style.isGroupConversation)
+        assertEquals(3, style.messages.size)
+        assertEquals(
+            listOf("First message", "Second message", "Third message"),
+            style.messages.map { it.text.toString() },
+        )
+        assertEquals(
+            listOf("Alice", "Bob", "Alice"),
+            style.messages.map { it.person?.name?.toString() },
+        )
+        assertEquals(
+            listOf("user:1", "user:2", "user:1"),
+            style.messages.map { it.person?.key },
+        )
+        assertEquals(listOf(1_000L, 2_000L, 3_000L), style.messages.map { it.timestamp })
+    }
+
+    @Test
+    fun testTwoChatsShareGroupKeyAndPostDedicatedGroupSummary() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatA = 2001L
+        val chatB = 2002L
+
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Hello A")
+        assertNull(shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+
+        NotificationHelper.showIncomingMessageNotification(context, chatB, "Bob", "Bob", "Hello B")
+
+        val shadowNm = shadowOf(nm)
+        val notifA = shadowNm.getNotification(chatA.hashCode())
+        val notifB = shadowNm.getNotification(chatB.hashCode())
+        val summary = shadowNm.getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID)
+
+        assertNotNull(notifA)
+        assertNotNull(notifB)
+        assertNotNull(summary)
+        assertTrue(NotificationHelper.SUMMARY_NOTIFICATION_ID != 4201)
+        assertEquals(NotificationHelper.GROUP_KEY_MESSAGES, notifA!!.group)
+        assertEquals(NotificationHelper.GROUP_KEY_MESSAGES, notifB!!.group)
+        assertEquals(NotificationHelper.GROUP_KEY_MESSAGES, summary!!.group)
+        assertTrue((summary.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S])
+    fun testMessageNotificationIncludesMutableReplyAndImmutableMarkReadActionsOnApi31Plus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatId = 3001L
+
+        NotificationHelper.showIncomingMessageNotification(context, chatId, "Alice", "Alice", "Hi there")
+
+        val posted = shadowOf(nm).getNotification(chatId.hashCode())
+        assertNotNull(posted)
+        assertNotNull(posted!!.deleteIntent)
+
+        val actions = posted.actions
+        assertNotNull(actions)
+        assertEquals(2, actions.size)
+
+        val replyAction = actions[0]
+        assertEquals("Reply", replyAction.title.toString())
+        assertNotNull(replyAction.remoteInputs)
+        assertEquals(1, replyAction.remoteInputs.size)
+        assertEquals(NotificationHelper.KEY_TEXT_REPLY, replyAction.remoteInputs[0].resultKey)
+        val replyShadowPi = shadowOf(replyAction.actionIntent)
+        assertTrue((replyShadowPi.flags and PendingIntent.FLAG_MUTABLE) != 0)
+        assertEquals(NotificationActionReceiver.ACTION_REPLY, replyShadowPi.savedIntent.action)
+        assertEquals(chatId, replyShadowPi.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_CHAT_ID, 0L))
+
+        val markReadAction = actions[1]
+        assertEquals("Mark as read", markReadAction.title.toString())
+        val markReadShadowPi = shadowOf(markReadAction.actionIntent)
+        assertTrue((markReadShadowPi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
+        assertEquals(NotificationActionReceiver.ACTION_MARK_READ, markReadShadowPi.savedIntent.action)
+        assertEquals(chatId, markReadShadowPi.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_CHAT_ID, 0L))
+    }
+
+    @Test
+    fun testMessageNotificationOmitsQuickActionsWhenPasscodeLocked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        assertTrue(PasscodeManager.isLocked(context))
+
+        val chatId = 3002L
+        NotificationHelper.showIncomingMessageNotification(context, chatId, "Alice", "Alice", "Locked message")
+
+        val posted = shadowOf(nm).getNotification(chatId.hashCode())
+        assertNotNull(posted)
+        assertTrue(posted!!.actions == null || posted.actions.isEmpty())
+        assertNotNull(posted.deleteIntent)
+    }
+
+    @Test
+    fun testCancelMessageNotificationClearsBufferAndCancelsSummary() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatA = 4001L
+        val chatB = 4002L
+
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Old 1")
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Old 2")
+        NotificationHelper.showIncomingMessageNotification(context, chatB, "Bob", "Bob", "Hey")
+        assertNotNull(shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+
+        NotificationHelper.cancelMessageNotification(context, chatA)
+
+        assertNull(shadowOf(nm).getNotification(chatA.hashCode()))
+        assertNull(shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+        assertTrue(NotificationHelper.messageBuffer.getMessages(chatA).isEmpty())
+
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Fresh message")
+        val reposted = shadowOf(nm).getNotification(chatA.hashCode())
+        assertNotNull(reposted)
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(reposted!!)
+        assertEquals(listOf("Fresh message"), style!!.messages.map { it.text.toString() })
+    }
+
+    @Test
+    fun testMessageNotificationPreservesSoundChannelSelection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        NotificationHelper.showIncomingMessageNotification(context, 4101L, "Default", "Default", "Hi")
+        NotificationHelper.showIncomingMessageNotification(
+            context = context,
+            chatId = 4102L,
+            chatTitle = "Silent",
+            senderName = "Silent",
+            messageText = "Shh",
+            isSoundMuted = true,
+        )
+        NotificationHelper.showIncomingMessageNotification(
+            context = context,
+            chatId = 4103L,
+            chatTitle = "Custom",
+            senderName = "Custom",
+            messageText = "Ding",
+            customSoundUri = "content://settings/system/notification_sound",
+        )
+
+        val shadowNm = shadowOf(nm)
+        assertEquals(NotificationHelper.CHANNEL_MESSAGES, shadowNm.getNotification(4101L.hashCode())!!.channelId)
+        assertEquals(NotificationHelper.CHANNEL_MESSAGES_SILENT, shadowNm.getNotification(4102L.hashCode())!!.channelId)
+        assertEquals("${NotificationHelper.CHANNEL_CHAT_PREFIX}4103", shadowNm.getNotification(4103L.hashCode())!!.channelId)
+    }
+
+    @Test
+    fun testIncomingCallNotificationIncludesAnswerAndDeclineActions() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val callId = 42
+
+        NotificationHelper.showIncomingCallNotification(context, callId, "Alice", isVideo = false)
+
+        val posted = shadowOf(nm).getNotification(900000 + callId)
+        assertNotNull(posted)
+        assertNotNull(posted!!.contentIntent)
+        val actions = posted.actions
+        assertNotNull(actions)
+        assertEquals(2, actions.size)
+
+        assertEquals("Answer", actions[0].title.toString())
+        val answerIntent = shadowOf(actions[0].actionIntent).savedIntent
+        assertEquals(NotificationActionReceiver.ACTION_ACCEPT_CALL, answerIntent.action)
+        assertEquals(callId, answerIntent.getIntExtra(NotificationActionReceiver.EXTRA_CALL_ID, 0))
+
+        assertEquals("Decline", actions[1].title.toString())
+        val declineIntent = shadowOf(actions[1].actionIntent).savedIntent
+        assertEquals(NotificationActionReceiver.ACTION_DECLINE_CALL, declineIntent.action)
+        assertEquals(callId, declineIntent.getIntExtra(NotificationActionReceiver.EXTRA_CALL_ID, 0))
+        assertFalse((shadowOf(actions[0].actionIntent).flags and PendingIntent.FLAG_MUTABLE) != 0)
     }
 }
