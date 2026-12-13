@@ -31,14 +31,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
-import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -79,6 +77,7 @@ import com.teleflip.app.ui.AttachComposeHost
 import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
+import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.ChatDeletionPolicy
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
@@ -140,7 +139,6 @@ import com.teleflip.app.ui.ForwardSaveDialogs
 import com.teleflip.app.ui.ForwardSaveHost
 import com.teleflip.app.ui.GroupAdminDialogs
 import com.teleflip.app.ui.GroupAdminHost
-import com.teleflip.app.ui.ImageBrowserDialog
 import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
@@ -163,7 +161,6 @@ import com.teleflip.app.ui.LoginFocusSoftkeys
 import com.teleflip.app.ui.LoginStatusFlow
 import com.teleflip.app.ui.McpMessageAssistDialogs
 import com.teleflip.app.ui.McpSettingsDialog
-import com.teleflip.app.ui.McpTestDialog
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MenuOption
@@ -749,6 +746,19 @@ class MainActivity : AppCompatActivity() {
                     openConversation = { chat -> openConversation(chat) },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
                 ),
+        )
+    }
+
+    // CODE-01 slice 54: browser / image-browser / MCP-test
+    // launchers, extracted into ui/BrowserImageMcpLaunchers
+    // (providers force nothing early; stubs delegate).
+    private val browserImageMcpLaunchers by lazy {
+        BrowserImageMcpLaunchers(
+            activity = this,
+            openMediaViewer = { msg, playlist, position ->
+                openMediaViewer(msg, playlist, position)
+            },
+            keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
         )
     }
 
@@ -4847,56 +4857,16 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
     // SCREEN 4: SETTINGS & CONFIGURATION
     // =========================================================================
+    // CODE-01 slice 54: browser / image-browser / MCP-test
+    // launchers live in ui/BrowserImageMcpLaunchers; stubs delegate.
     private fun openBrowser(
         url: String? = null,
         miniApp: Boolean = false,
-    ) {
-        val intent = Intent(this, BrowserActivity::class.java)
-        if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
-        if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
-        startActivity(intent)
-    }
+    ): Unit = browserImageMcpLaunchers.openBrowser(url, miniApp)
 
-    /**
-     * Image browser (phase108 spec §2a/§2b): the dialog lists SD-card
-     * pictures; opening one builds a synthetic [MessageModel] so the
-     * media viewer can show it — `.gif` maps to ANIMATION so it routes
-     * through the animated path, the rest are PHOTO. `mediaFileId = 0`
-     * is the guard: the viewer's `!= 0` checks never fire a download
-     * request for a gallery file, and Save copies the file to the
-     * phone's Pictures folder. The whole sorted list rides along as
-     * the viewer's playlist, so `7`/`9` step through it (step 4).
-     */
-    private fun showImageBrowser() {
-        ImageBrowserDialog(
-            context = this,
-            onOpenImage = { _, entries, position ->
-                val playlist = entries.map { galleryMessage(it) }
-                openMediaViewer(playlist[position], playlist, position)
-            },
-        ).show()
-    }
+    private fun showImageBrowser(): Unit = browserImageMcpLaunchers.showImageBrowser()
 
-    /** Synthetic viewer model for one gallery file (phase108 spec §2b). */
-    private fun galleryMessage(entry: ImageBrowserHelper.ImageEntry): MessageModel =
-        MessageModel(
-            id = -1L,
-            chatId = 0L,
-            senderName = "",
-            text = entry.name,
-            time = "",
-            isOutbound = false,
-            mediaType = ImageBrowserHelper.mediaTypeForFile(entry.name),
-            mediaFilePath = entry.path,
-            mediaFileId = 0,
-        )
-
-    private fun showMcpTestDialog() {
-        val config = McpStorage.getConfig(this)
-        McpTestDialog(this, lifecycleScope, config) {
-            McpSettingsDialog(this, telegramManager.keypadTimeoutMs).show()
-        }.show()
-    }
+    private fun showMcpTestDialog(): Unit = browserImageMcpLaunchers.showMcpTestDialog()
 
     private fun showSettingsScreen() {
         navigateTo(Screen.SETTINGS) {
