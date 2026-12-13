@@ -1535,10 +1535,6 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.showPollVoteMenu(msg)
                     }
 
-                    override fun showChatListScreen() {
-                        this@MainActivity.showChatListScreen()
-                    }
-
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
