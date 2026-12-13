@@ -307,4 +307,76 @@ class InvoiceUiAndMenusTest {
         shadowOf(activity.mainLooper).idle()
         receiptDialog.dismiss()
     }
+
+    @Test
+    fun botStarSubscriptionInvoiceShowsRecurringConfirmationAndSubmitsViaKeypad() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        val requests = mutableListOf<TdApi.Function<*>>()
+        doAnswer { invocation ->
+            val request = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            requests.add(request)
+            when (request) {
+                is TdApi.GetPaymentForm ->
+                    handler.onResult(
+                        TdApi.PaymentForm(
+                            901L,
+                            TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(30 * 86_400, 100L)),
+                            42L,
+                            TdApi.ProductInfo("VIP Bot", TdApi.FormattedText("Monthly alerts", emptyArray()), null),
+                        ),
+                    )
+                is TdApi.SendPaymentForm -> handler.onResult(TdApi.PaymentResult(true, ""))
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val menus =
+            TelegramFeatureMenus(
+                activity = activity,
+                manager = manager,
+                notify = { msg, err -> notifications.add(msg to err) },
+                openChat = {},
+                openMessage = { _, _ -> },
+                shareLocation = {},
+                openBrowserUrl = {},
+            )
+
+        val subInvoiceMsg =
+            MessageModel(
+                id = 40L,
+                chatId = 10L,
+                senderName = "VipBot",
+                text = "VIP Bot",
+                time = "12:00",
+                isOutbound = false,
+                mediaType = MediaType.INVOICE,
+                invoiceTitle = "VIP Bot",
+                invoiceCurrency = "XTR",
+                invoiceTotalAmount = 100L,
+            )
+
+        menus.payments.openInvoice(subInvoiceMsg)
+        ShadowLooper.idleMainLooper()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(confirmDialog)
+        val titleText = confirmDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString().orEmpty()
+        assertTrue(titleText.contains("Subscribe to VIP Bot?"))
+        assertTrue(titleText.contains("100 Stars / month"))
+        assertTrue(titleText.contains("Renews automatically"))
+
+        confirmDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        ShadowLooper.idleMainLooper()
+
+        val sent = requests.filterIsInstance<TdApi.SendPaymentForm>()
+        assertEquals(1, sent.size)
+        assertEquals(901L, sent.single().paymentFormId)
+        assertTrue(notifications.any { !it.second && it.first.contains("Subscribed to VIP Bot") && it.first.contains("100 Stars / month") })
+    }
 }
