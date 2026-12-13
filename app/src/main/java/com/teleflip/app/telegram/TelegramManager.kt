@@ -3093,6 +3093,11 @@ class TelegramManager(
         onProgress: ((loadedCount: Int) -> Unit)? = null,
     ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, onProgress)
 
+    suspend fun forEachCloudMessageBatch(
+        chatId: Long,
+        onBatch: suspend (batch: List<TdApi.Message>, totalLoaded: Int) -> Unit,
+    ): Int = historyFlow.forEachCloudMessageBatch(chatId, onBatch)
+
     suspend fun importChatHistoryFromCloud(
         chatId: Long,
         autoDownloadMedia: Boolean = true,
