@@ -2762,94 +2762,24 @@ class TelegramManager(
         targetQueryOrName: String,
         userId: Long = 0L,
         onResult: (ChatModel?, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val resolvedId =
-                    if (userId != 0L) {
-                        userId
-                    } else {
-                        val chat = sendQuery(TdApi.SearchPublicChat(targetQueryOrName.trim().removePrefix("@"))) as TdApi.Chat
-                        (chat.type as? TdApi.ChatTypePrivate)?.userId ?: error("Select a Telegram user")
-                    }
-                val chat = sendQuery(TdApi.CreateNewSecretChat(resolvedId)) as TdApi.Chat
-                val model = cacheCreatedChat(chat)
-                withContext(Dispatchers.Main) { onResult(model, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(null, e.message ?: "Could not start secret chat") }
-            }
-        }
-    }
+    ) = secretChatFlow.startSecretChat(targetQueryOrName, userId, onResult)
 
     fun setSelfDestructTimer(
         chatId: Long,
         seconds: Int,
         onResult: ((Boolean, String?, Int) -> Unit)? = null,
-    ) {
-        scope.launch {
-            try {
-                val validSeconds = seconds.coerceAtLeast(0)
-                val targetChat = _chats.value.find { it.id == chatId }
-                if (targetChat != null && (targetChat.chatType == ChatType.GROUP || targetChat.chatType == ChatType.CHANNEL)) {
-                    val me = sendQuery(TdApi.GetMe()) as? TdApi.User
-                    if (me != null) {
-                        val member = sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id))) as? TdApi.ChatMember
-                        val status = member?.status
-                        val isAdminOrCreator = status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator
-                        if (!isAdminOrCreator) {
-                            val errStr = "Only administrators can change auto-delete timer in groups or channels"
-                            reportOperationError(errStr)
-                            withContext(Dispatchers.Main) { onResult?.invoke(false, errStr, 0) }
-                            return@launch
-                        }
-                    }
-                }
-                sendQuery(TdApi.SetChatMessageAutoDeleteTime(chatId, validSeconds))
-                handleChatMessageAutoDeleteTimeUpdated(chatId, validSeconds)
-                withContext(Dispatchers.Main) { onResult?.invoke(true, null, validSeconds) }
-            } catch (e: Exception) {
-                val errMsg = e.message ?: "Could not update message timer"
-                reportOperationError(errMsg)
-                withContext(Dispatchers.Main) { onResult?.invoke(false, errMsg, 0) }
-            }
-        }
-    }
+    ) = secretChatFlow.setSelfDestructTimer(chatId, seconds, onResult)
 
     fun setSelfDestructTimer(
         chatId: Long,
         seconds: Int,
         onResult: ((Int) -> Unit)?,
-    ) {
-        setSelfDestructTimer(chatId, seconds) { success, _, appliedSec ->
-            if (success) {
-                onResult?.invoke(appliedSec)
-            }
-        }
-    }
+    ) = secretChatFlow.setSelfDestructTimer(chatId, seconds, onResult)
 
     fun handleChatMessageAutoDeleteTimeUpdated(
         chatId: Long,
         autoDeleteTime: Int,
-    ) {
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let {
-                pendingChats[chatId] = it.copy(selfDestructTimerSec = autoDeleteTime)
-            }
-        }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(selfDestructTimerSec = autoDeleteTime)
-            }
-        }
-        _chats.update { chats ->
-            chats.map { if (it.id == chatId) it.copy(selfDestructTimerSec = autoDeleteTime) else it }
-        }
-    }
+    ) = secretChatFlow.handleChatMessageAutoDeleteTimeUpdated(chatId, autoDeleteTime)
 
     /** Slice 5b: plain refusal for a closed active topic, or null. */
     private fun forumTopicSendRefusal(chatId: Long): String? = forumTopicsFlow.forumTopicSendRefusal(chatId)
@@ -8338,6 +8268,19 @@ class TelegramManager(
             parseFormattedText = { caption -> parseFormattedText(caption) },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val secretChatFlow by lazy {
+        SecretChatFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            chats = _chats,
+            pendingChats = pendingChats,
+            chatMap = chatMap,
+            sendQuery = { query -> sendQuery(query) },
+            cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
