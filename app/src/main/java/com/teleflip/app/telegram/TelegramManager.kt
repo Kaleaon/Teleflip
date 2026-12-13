@@ -28,7 +28,6 @@ import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
-import com.teleflip.app.model.ChatStatisticsPolicy
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatType
@@ -57,7 +56,6 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
-import com.teleflip.app.model.PremiumStarsPolicy
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
@@ -4577,37 +4575,7 @@ class TelegramManager(
     fun loadChatStatistics(
         chatId: Long,
         onResult: (List<String>, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                statisticsRefusal(chatId)?.let { error(it) }
-                val stats =
-                    sendQuery(TdApi.GetChatStatistics(chatId, false))
-                        as TdApi.ChatStatistics
-                val lines =
-                    when (stats) {
-                        is TdApi.ChatStatisticsSupergroup ->
-                            ChatStatisticsPolicy.supergroupLines(
-                                supergroupStatsOf(stats),
-                            )
-                        is TdApi.ChatStatisticsChannel ->
-                            ChatStatisticsPolicy.channelLines(
-                                channelStatsOf(stats),
-                            )
-                        else -> error("No statistics for this chat")
-                    }
-                withContext(Dispatchers.Main) { onResult(lines, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(emptyList(), e.message)
-                }
-            }
-        }
-    }
+    ) = statisticsPremiumFlow.loadChatStatistics(chatId, onResult)
 
     /**
      * C13/D3: a chat's boost level, boost count and prepaid
@@ -4622,67 +4590,7 @@ class TelegramManager(
             List<GiveawayBoostPolicy.Prepaid>,
             String?,
         ) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(emptyList(), emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val status =
-                    sendQuery(TdApi.GetChatBoostStatus(chatId))
-                        as TdApi.ChatBoostStatus
-                val prepaid =
-                    status.prepaidGiveaways.orEmpty().map {
-                        GiveawayBoostPolicy.Prepaid(
-                            id = it.id,
-                            winnerCount = it.winnerCount,
-                            monthCount =
-                                (
-                                    it.prize as?
-                                        TdApi.GiveawayPrizePremium
-                                )
-                                    ?.monthCount ?: 0,
-                            starCount =
-                                (
-                                    it.prize as?
-                                        TdApi.GiveawayPrizeStars
-                                )
-                                    ?.starCount ?: 0,
-                            boostCount = it.boostCount,
-                        )
-                    }
-                val lines =
-                    GiveawayBoostPolicy.boostStatusLines(
-                        GiveawayBoostPolicy.BoostStatus(
-                            level = status.level,
-                            boostCount = status.boostCount,
-                            currentLevelBoostCount =
-                                status.currentLevelBoostCount,
-                            nextLevelBoostCount =
-                                status.nextLevelBoostCount,
-                            giftCodeBoostCount =
-                                status.giftCodeBoostCount,
-                            appliedSlotCount =
-                                status.appliedSlotIds?.size ?: 0,
-                            premiumMemberCount =
-                                status.premiumMemberCount,
-                            premiumMemberPercentage =
-                                status.premiumMemberPercentage,
-                            boostUrl = status.boostUrl.orEmpty(),
-                            prepaidGiveaways = prepaid,
-                        ),
-                    )
-                withContext(Dispatchers.Main) {
-                    onResult(lines, prepaid, null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(emptyList(), emptyList(), e.message)
-                }
-            }
-        }
-    }
+    ) = statisticsPremiumFlow.loadChatBoostStatus(chatId, onResult)
 
     /**
      * D3: launch a prepaid giveaway already paid for and
@@ -4695,41 +4603,12 @@ class TelegramManager(
         prepaid: GiveawayBoostPolicy.Prepaid,
         winnersSelectionDate: Int,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(false, "TDLib is not initialized")
-            return
-        }
-        if (prepaid.id == 0L) {
-            onResult(false, "That giveaway cannot be launched")
-            return
-        }
-        scope.launch {
-            try {
-                sendQuery(
-                    TdApi.LaunchPrepaidGiveaway(
-                        prepaid.id,
-                        TdApi.GiveawayParameters(
-                            chatId,
-                            longArrayOf(),
-                            winnersSelectionDate,
-                            false,
-                            true,
-                            emptyArray(),
-                            "",
-                        ),
-                        prepaid.winnerCount,
-                        prepaid.starCount,
-                    ),
-                )
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message)
-                }
-            }
-        }
-    }
+    ) = statisticsPremiumFlow.launchPrepaidGiveaway(
+        chatId,
+        prepaid,
+        winnersSelectionDate,
+        onResult,
+    )
 
     /**
      * C11: Premium status, Stars balance with recent
@@ -4738,245 +4617,7 @@ class TelegramManager(
      * loads on its own so one failing call (say, gifts on an
      * account that has none) never blanks the rest.
      */
-    fun loadPremiumStars(onResult: (List<String>, String?) -> Unit) {
-        if (tdClient == null) {
-            onResult(emptyList(), "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val lines = mutableListOf<String>()
-                lines.addAll(premiumSection(me))
-                lines.addAll(starsSection(me.id))
-                lines.addAll(giftsSection(me.id))
-                withContext(Dispatchers.Main) { onResult(lines, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(emptyList(), e.message)
-                }
-            }
-        }
-    }
-
-    private suspend fun premiumSection(me: TdApi.User): List<String> {
-        val state =
-            runCatching {
-                sendQuery(TdApi.GetPremiumState()) as TdApi.PremiumState
-            }.getOrNull()
-        val options =
-            state?.paymentOptions.orEmpty().map { option ->
-                PremiumStarsPolicy.PaymentOption(
-                    monthCount = option.paymentOption?.monthCount ?: 0,
-                    amount = option.paymentOption?.amount ?: 0,
-                    currency = option.paymentOption?.currency.orEmpty(),
-                    discountPercentage =
-                        option.paymentOption?.discountPercentage ?: 0,
-                    isCurrent = option.isCurrent,
-                    isUpgrade = option.isUpgrade,
-                )
-            }
-        return PremiumStarsPolicy.premiumLines(
-            isPremium = me.isPremium,
-            stateText = state?.state?.text.orEmpty(),
-            options = options,
-        )
-    }
-
-    private suspend fun starsSection(myUserId: Long): List<String> {
-        val result =
-            runCatching {
-                sendQuery(
-                    TdApi.GetStarTransactions(
-                        TdApi.MessageSenderUser(myUserId),
-                        "",
-                        null,
-                        "",
-                        20,
-                    ),
-                ) as TdApi.StarTransactions
-            }.getOrNull()
-                ?: return listOf("⭐ Stars balance: could not load")
-        val transactions =
-            result.transactions.orEmpty().map { transaction ->
-                PremiumStarsPolicy.Transaction(
-                    starCount = transaction.starAmount?.starCount ?: 0,
-                    nanostarCount =
-                        transaction.starAmount?.nanostarCount ?: 0,
-                    isRefund = transaction.isRefund,
-                    date = transaction.date,
-                    kind =
-                        transaction.type?.javaClass?.simpleName
-                            ?.removePrefix("StarTransactionType")
-                            .orEmpty(),
-                )
-            }
-        return PremiumStarsPolicy.starsLines(
-            balanceStarCount = result.starAmount?.starCount ?: 0,
-            balanceNanostarCount = result.starAmount?.nanostarCount ?: 0,
-            transactions = transactions,
-            hasMore = !result.nextOffset.isNullOrBlank(),
-        )
-    }
-
-    private suspend fun giftsSection(myUserId: Long): List<String> {
-        val result =
-            runCatching {
-                sendQuery(
-                    TdApi.GetReceivedGifts(
-                        "",
-                        TdApi.MessageSenderUser(myUserId),
-                        0,
-                        false,
-                        false,
-                        false,
-                        false,
-                        false,
-                        false,
-                        false,
-                        false,
-                        false,
-                        "",
-                        20,
-                    ),
-                ) as TdApi.ReceivedGifts
-            }.getOrNull()
-                ?: return listOf("🎁 Gifts received: could not load")
-        val gifts =
-            result.gifts.orEmpty().map { gift ->
-                val regular = gift.gift as? TdApi.SentGiftRegular
-                PremiumStarsPolicy.Gift(
-                    senderName = giftSenderName(gift.senderId),
-                    starCount = regular?.gift?.starCount ?: 0,
-                    isUpgraded = gift.gift is TdApi.SentGiftUpgraded,
-                    uniqueNumber = gift.uniqueGiftNumber,
-                    isSaved = gift.isSaved,
-                    isPinned = gift.isPinned,
-                    date = gift.date,
-                )
-            }
-        return PremiumStarsPolicy.giftsLines(result.totalCount, gifts)
-    }
-
-    private suspend fun giftSenderName(senderId: TdApi.MessageSender?): String =
-        when (senderId) {
-            is TdApi.MessageSenderUser ->
-                runCatching { userNameOf(senderId.userId) }
-                    .getOrDefault("")
-            is TdApi.MessageSenderChat ->
-                runCatching {
-                    (sendQuery(TdApi.GetChat(senderId.chatId)) as TdApi.Chat)
-                        .title.orEmpty()
-                }.getOrDefault("")
-            else -> ""
-        }
-
-    /** C6 gate: supergroup/channel administrator or creator only. */
-    private suspend fun statisticsRefusal(chatId: Long): String? {
-        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-        val self =
-            sendQuery(
-                TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-            ) as TdApi.ChatMember
-        val status =
-            when (self.status) {
-                is TdApi.ChatMemberStatusCreator ->
-                    GroupInfoEditPolicy.SelfStatus.CREATOR
-                is TdApi.ChatMemberStatusAdministrator ->
-                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                is TdApi.ChatMemberStatusMember ->
-                    GroupInfoEditPolicy.SelfStatus.MEMBER
-                else -> GroupInfoEditPolicy.SelfStatus.OTHER
-            }
-        return ChatStatisticsPolicy.refusalReason(
-            selfStatus = status,
-            isSupergroup = chat.type is TdApi.ChatTypeSupergroup,
-        )
-    }
-
-    private fun valueOf(value: TdApi.StatisticalValue?) =
-        ChatStatisticsPolicy.Value(
-            value = value?.value ?: 0.0,
-            previousValue = value?.previousValue ?: 0.0,
-            growthRatePercentage = value?.growthRatePercentage ?: 0.0,
-        )
-
-    private suspend fun userNameOf(userId: Long): String {
-        val user =
-            userCache[userId]
-                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
-                    .also { userCache[userId] = it }
-        return "${user.firstName} ${user.lastName}".trim()
-            .ifBlank {
-                user.usernames?.activeUsernames?.firstOrNull()
-                    ?.let { "@$it" }.orEmpty()
-            }
-    }
-
-    private suspend fun supergroupStatsOf(stats: TdApi.ChatStatisticsSupergroup): ChatStatisticsPolicy.SupergroupStats {
-        return ChatStatisticsPolicy.SupergroupStats(
-            periodStart = stats.period?.startDate ?: 0,
-            periodEnd = stats.period?.endDate ?: 0,
-            memberCount = valueOf(stats.memberCount),
-            messageCount = valueOf(stats.messageCount),
-            viewerCount = valueOf(stats.viewerCount),
-            senderCount = valueOf(stats.senderCount),
-            topSenders =
-                stats.topSenders.orEmpty().map { sender ->
-                    ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(sender.userId),
-                        count = sender.sentMessageCount,
-                        detail = "avg ${sender.averageCharacterCount} chars",
-                    )
-                },
-            topAdministrators =
-                stats.topAdministrators.orEmpty().map { admin ->
-                    ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(admin.userId),
-                        detail =
-                            "${admin.deletedMessageCount} deleted, " +
-                                "${admin.bannedUserCount} banned, " +
-                                "${admin.restrictedUserCount} restricted",
-                    )
-                },
-            topInviters =
-                stats.topInviters.orEmpty().map { inviter ->
-                    ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(inviter.userId),
-                        count = inviter.addedMemberCount,
-                    )
-                },
-        )
-    }
-
-    private fun channelStatsOf(stats: TdApi.ChatStatisticsChannel): ChatStatisticsPolicy.ChannelStats {
-        return ChatStatisticsPolicy.ChannelStats(
-            periodStart = stats.period?.startDate ?: 0,
-            periodEnd = stats.period?.endDate ?: 0,
-            memberCount = valueOf(stats.memberCount),
-            meanMessageViewCount = valueOf(stats.meanMessageViewCount),
-            meanMessageShareCount = valueOf(stats.meanMessageShareCount),
-            meanMessageReactionCount =
-                valueOf(stats.meanMessageReactionCount),
-            meanStoryViewCount = valueOf(stats.meanStoryViewCount),
-            meanStoryShareCount = valueOf(stats.meanStoryShareCount),
-            meanStoryReactionCount = valueOf(stats.meanStoryReactionCount),
-            enabledNotificationsPercentage =
-                stats.enabledNotificationsPercentage,
-            recentInteractions =
-                stats.recentInteractions.orEmpty().map { interaction ->
-                    ChatStatisticsPolicy.interactionLine(
-                        isStory =
-                            interaction.objectType
-                                is TdApi.ChatStatisticsObjectTypeStory,
-                        viewCount = interaction.viewCount,
-                        forwardCount = interaction.forwardCount,
-                        reactionCount = interaction.reactionCount,
-                    )
-                },
-        )
-    }
+    fun loadPremiumStars(onResult: (List<String>, String?) -> Unit) = statisticsPremiumFlow.loadPremiumStars(onResult)
 
     /**
      * C5: one step of Telegram's report flow for this chat.
@@ -12237,6 +11878,15 @@ class TelegramManager(
 
     private val inviteJoinFlow by lazy {
         InviteJoinFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            userCache = userCache,
+        )
+    }
+
+    private val statisticsPremiumFlow by lazy {
+        StatisticsPremiumFlow(
             scope = scope,
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
