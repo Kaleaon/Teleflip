@@ -88,6 +88,7 @@ class LifecycleFlow(
     private val shutdown: LifecycleShutdown,
 ) {
     fun onStart() {
+        recordMarkerState(CleanShutdownMarker.STATE_FOREGROUND)
         PasscodeManager.onAppForegrounded(activity)
         if (PasscodeManager.isLocked(activity) && state.currentScreen() != Screen.PASSCODE_LOCK) {
             val targetScreen = state.currentScreen()
@@ -133,6 +134,7 @@ class LifecycleFlow(
     }
 
     fun onResume() {
+        recordMarkerState(CleanShutdownMarker.STATE_FOREGROUND)
         // Messages that arrived while backgrounded produce no fresh
         // collector emission on return, so re-mark what is now visibly
         // open. markVisibleConversationRead re-checks the gate: nothing
@@ -188,6 +190,11 @@ class LifecycleFlow(
     }
 
     fun onStop() {
+        // Record background BEFORE teardown: if the OS reclaims
+        // the process while backgrounded, the next launch's
+        // SystemExit report must say so instead of reading as a
+        // foreground crash (Dec 13, 2026 1.1.7 triage).
+        recordMarkerState(CleanShutdownMarker.STATE_BACKGROUND)
         teardown.cancelActiveVoiceOperations()
         PasscodeManager.onAppBackgrounded()
         // The conversation is no longer on screen: close the TDLib chat
@@ -236,9 +243,33 @@ class LifecycleFlow(
             } catch (ignored: Throwable) {
                 // Diagnostics only; teardown continues regardless.
             }
+        } else {
+            // The process outlives the activity (background
+            // service / ongoing call) or this is a config-change
+            // destroy: the marker stays, stamped so a later
+            // background death is not read as foreground.
+            recordMarkerState(CleanShutdownMarker.STATE_ACTIVITY_DESTROYED)
         }
         if (!state.telegramManager().backgroundPushEnabled && !state.telegramManager().hasOngoingCall) {
             state.telegramManager().stop()
+        }
+    }
+
+    /**
+     * Records a lifecycle state in the clean-shutdown marker so an
+     * unclean exit report can tell foreground death from
+     * background reclaim. Diagnostics only: guarded, and a removed
+     * (clean-exit) marker is never recreated by this.
+     */
+    private fun recordMarkerState(markerState: String) {
+        try {
+            CleanShutdownMarker.recordState(
+                activity.filesDir,
+                markerState,
+                state.currentScreen().name,
+            )
+        } catch (ignored: Throwable) {
+            // Diagnostics only; lifecycle continues regardless.
         }
     }
 }

@@ -199,8 +199,9 @@ object AdbReporter {
                 } else {
                     emptyList()
                 }
-            if (CleanShutdownMarker.check(context.filesDir, covering)) {
-                enqueueSystemExitReport(CleanShutdownMarker.MARKER_MESSAGE, null)
+            val finding = CleanShutdownMarker.inspect(context.filesDir, covering)
+            if (finding != null && finding.reportOwed) {
+                enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
             }
             CleanShutdownMarker.write(context.filesDir)
         } catch (_: Throwable) {

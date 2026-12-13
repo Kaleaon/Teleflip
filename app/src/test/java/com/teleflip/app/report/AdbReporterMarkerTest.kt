@@ -132,6 +132,63 @@ class AdbReporterMarkerTest {
     }
 
     @Test
+    fun testRecordedBackgroundStateSurfacesInFindingAndMessage() {
+        val startedAt = 1_700_000_000_000L
+        val backgroundAt = startedAt + 3_600_000L
+        assertTrue(CleanShutdownMarker.write(filesDir, startedAt))
+        assertTrue(
+            CleanShutdownMarker.recordState(
+                filesDir,
+                CleanShutdownMarker.STATE_BACKGROUND,
+                "CHAT_LIST",
+                backgroundAt,
+            ),
+        )
+        // Recording state must not move the run-start mtime the
+        // suppression window keys off.
+        assertEquals(startedAt, CleanShutdownMarker.file(filesDir).lastModified())
+
+        val finding = CleanShutdownMarker.inspect(filesDir, emptyList())
+        assertTrue(finding != null && finding.reportOwed)
+        assertEquals(CleanShutdownMarker.STATE_BACKGROUND, finding!!.lastState)
+        assertEquals(backgroundAt, finding.lastStateAtMs)
+        assertEquals("CHAT_LIST", finding.lastScreen)
+        assertEquals(startedAt, finding.startedAtMs)
+        val message = CleanShutdownMarker.messageFor(finding)
+        assertTrue(message.startsWith(CleanShutdownMarker.MARKER_MESSAGE))
+        assertTrue(message.contains("last state background"))
+        assertTrue(message.contains("epochMs=$backgroundAt"))
+        assertFalse(CleanShutdownMarker.file(filesDir).exists())
+    }
+
+    @Test
+    fun testRecordStateNeverRecreatesRemovedMarker() {
+        assertTrue(CleanShutdownMarker.write(filesDir))
+        assertTrue(CleanShutdownMarker.remove(filesDir))
+        assertFalse(
+            CleanShutdownMarker.recordState(filesDir, CleanShutdownMarker.STATE_BACKGROUND),
+        )
+        assertFalse(
+            "a late lifecycle callback must not resurrect a clean exit",
+            CleanShutdownMarker.file(filesDir).exists(),
+        )
+    }
+
+    @Test
+    fun testLegacyEmptyMarkerReadsAsUnknownState() {
+        // Markers written by pre-state builds are empty files.
+        assertTrue(CleanShutdownMarker.file(filesDir).createNewFile())
+        val finding = CleanShutdownMarker.inspect(filesDir, emptyList())
+        assertTrue(finding != null && finding.reportOwed)
+        assertEquals(CleanShutdownMarker.STATE_UNKNOWN, finding!!.lastState)
+        assertEquals(0L, finding.lastStateAtMs)
+        assertTrue(
+            CleanShutdownMarker.messageFor(finding)
+                .contains("last state unknown (no timestamp recorded)"),
+        )
+    }
+
+    @Test
     fun testInspectionDisabledAfterReset() {
         assertFalse(
             "after resetForTest the inspection entry point must stay off even with a queue attached",

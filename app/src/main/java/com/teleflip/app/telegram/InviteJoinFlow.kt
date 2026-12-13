@@ -274,4 +274,5 @@ class InviteJoinFlow(
                 chat.type is TdApi.ChatTypeBasicGroup ||
                     chat.type is TdApi.ChatTypeSupergroup,
         )
-    }}
+    }
+}
