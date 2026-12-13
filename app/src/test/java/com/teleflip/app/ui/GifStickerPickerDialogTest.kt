@@ -81,7 +81,7 @@ class GifStickerPickerDialogTest {
     }
 
     @Test
-    fun testSoftkeysCyclePacksForwardAndBackward() {
+    fun testLskAndPoundCyclePacksWithWrapAround() {
         val dialog =
             GifStickerPickerDialog(
                 context = context,
@@ -94,49 +94,60 @@ class GifStickerPickerDialogTest {
 
         assertEquals(0, dialog.currentPackIndex)
 
-        // Top right softkey (Next pack)
-        dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, key(KeyEvent.KEYCODE_SOFT_RIGHT))
+        // LSK advances forward
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
         assertEquals(1, dialog.currentPackIndex)
 
-        // Top left softkey (Previous pack)
-        dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, key(KeyEvent.KEYCODE_SOFT_LEFT))
+        // # goes backward
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_POUND))
         assertEquals(0, dialog.currentPackIndex)
 
-        // Top left softkey at beginning wraps to last pack
-        dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, key(KeyEvent.KEYCODE_SOFT_LEFT))
+        // # at beginning wraps to last pack
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_POUND))
         assertEquals(dialog.packCount - 1, dialog.currentPackIndex)
 
-        // Top right softkey at last pack wraps to first pack
-        dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, key(KeyEvent.KEYCODE_SOFT_RIGHT))
+        // LSK at last pack wraps to first pack
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
         assertEquals(0, dialog.currentPackIndex)
 
         dialog.dismiss()
     }
 
     @Test
-    fun testBackClosesDialogAndRightSoftkeyDoesNotClose() {
-        val dialog =
+    fun testRightSoftkeyAndBackDismissPicker() {
+        val dialogForRsk =
             GifStickerPickerDialog(
                 context = context,
                 chat = testChat,
                 telegramManager = telegramManager,
                 initialIsGif = true,
             )
-        dialog.show()
+        dialogForRsk.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(dialog.isShowing)
+        assertTrue(dialogForRsk.isShowing)
 
-        // Press Top Right Softkey -> should advance pack and remain OPEN
-        dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_RIGHT, key(KeyEvent.KEYCODE_SOFT_RIGHT))
-        assertTrue("Right softkey must advance pack without dismissing dialog", dialog.isShowing)
+        dialogForRsk.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_RIGHT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Right softkey must dismiss picker dialog", dialogForRsk.isShowing)
 
-        // Press Back -> should close dialog
-        dialog.onKeyDown(KeyEvent.KEYCODE_BACK, key(KeyEvent.KEYCODE_BACK))
-        assertFalse("Back button must dismiss dialog", dialog.isShowing)
+        val dialogForBack =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialogForBack.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(dialogForBack.isShowing)
+
+        dialogForBack.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Back button must dismiss picker dialog", dialogForBack.isShowing)
     }
 
     @Test
-    fun testCenterKeySendsFocusedItem() {
+    fun testCenterKeyOpensGifPreviewAndSendsFromPreview() {
         telegramManager.saveGif(
             fileId = 1234,
             duration = 4,
@@ -156,20 +167,179 @@ class GifStickerPickerDialogTest {
         dialog.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        // Center / Enter to select & send. Center on a GIF first opens the
-        // full-screen preview (showGifPreview); Center in the preview sends it.
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, key(KeyEvent.KEYCODE_DPAD_CENTER))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         val preview = ShadowDialog.getLatestDialog()
-        assertNotNull("Center key should have opened the GIF preview", preview)
-        preview!!
-            .dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue("Center key should open GifPreviewDialog", preview is GifPreviewDialog)
+        assertTrue("Preview dialog should be showing", preview!!.isShowing)
+        assertTrue("Picker should remain open while preview is showing", dialog.isShowing)
+        assertEquals(null, sentGif)
+
+        preview.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        assertNotNull("Center key should have sent an item", sentGif)
+        assertNotNull("Center key in preview should send the GIF", sentGif)
         assertEquals(1234, sentGif?.fileId)
-        assertFalse("Dialog should be dismissed after sending", dialog.isShowing)
+        assertFalse("Preview should be dismissed after sending", preview.isShowing)
+        assertFalse("Picker should be dismissed after sending", dialog.isShowing)
+    }
+
+    @Test
+    fun testCallKeyOpensGifPreviewAndRskOrBackDismissesOnlyPreview() {
+        telegramManager.saveGif(
+            fileId = 4321,
+            duration = 2,
+            caption = "Wave GIF",
+            filePath = "/tmp/wave.mp4",
+        )
+
+        var sentGif: SavedGifItem? = null
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+                onSendGif = { sentGif = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // Call key opens preview; RSK dismisses only preview
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_CALL))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val previewRsk = ShadowDialog.getLatestDialog()
+        assertTrue("Call key should open GifPreviewDialog", previewRsk is GifPreviewDialog)
+        previewRsk!!.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_RIGHT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("RSK must dismiss preview", previewRsk.isShowing)
+        assertTrue("Picker must stay open after preview RSK", dialog.isShowing)
+        assertEquals(null, sentGif)
+
+        // Reopen with Center; Back dismisses only preview
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val previewBack = ShadowDialog.getLatestDialog()
+        assertTrue("Center key should reopen GifPreviewDialog", previewBack is GifPreviewDialog)
+        previewBack!!.dispatchKeyEvent(key(KeyEvent.KEYCODE_BACK))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Back must dismiss preview", previewBack.isShowing)
+        assertTrue("Picker must stay open after preview Back", dialog.isShowing)
+        assertEquals(null, sentGif)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testReactionGifWithoutFilePathSendsImmediatelyWithoutPreview() {
+        var sentGif: SavedGifItem? = null
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+                onSendGif = { sentGif = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // Advance from Saved GIFs to Reaction GIFs (items have null filePath)
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Reaction GIFs", dialog.currentPack?.title)
+        assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotNull("Reaction GIF without filePath should send immediately", sentGif)
+        assertFalse("Picker should be dismissed immediately", dialog.isShowing)
+        assertFalse("GifPreviewDialog must not open for reaction GIFs", ShadowDialog.getLatestDialog() is GifPreviewDialog)
+    }
+
+    @Test
+    fun testSoftkeyLabelsAndHintMatchRouting() {
+        telegramManager.saveGif(
+            fileId = 2468,
+            duration = 3,
+            caption = "Local GIF",
+            filePath = "/tmp/local.mp4",
+        )
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Next", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text)
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text)
+        assertEquals("Back", dialog.findViewById<TextView>(R.id.tv_softkey_right)?.text)
+        val hintText = dialog.findViewById<TextView>(R.id.tv_picker_hint)?.text?.toString().orEmpty()
+        assertTrue("Hint should mention * Search", hintText.contains("* Search"))
+        assertTrue("Hint should mention # Prev", hintText.contains("# Prev"))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testNestedPreviewTracksDialogFocusFlowCount() {
+        val controller = org.robolectric.Robolectric.buildActivity(com.teleflip.app.MainActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            telegramManager.saveGif(
+                fileId = 9001,
+                duration = 2,
+                caption = "Focus GIF",
+                filePath = "/tmp/focus.mp4",
+            )
+            var sentGif: SavedGifItem? = null
+            val picker =
+                GifStickerPickerDialog(
+                    context = activity,
+                    chat = testChat,
+                    telegramManager = telegramManager,
+                    initialIsGif = true,
+                    onSendGif = { sentGif = it },
+                )
+            picker.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, activity.activeDialogCount)
+
+            picker.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val preview = ShadowDialog.getLatestDialog() as? GifPreviewDialog
+            assertNotNull("Preview dialog should open", preview)
+            assertEquals(2, activity.activeDialogCount)
+
+            // Dismissing preview keeps picker open with activeDialogCount == 1
+            preview!!.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_RIGHT))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(picker.isShowing)
+            assertEquals(1, activity.activeDialogCount)
+
+            // Reopening preview and sending closes both dialogs -> activeDialogCount == 0
+            picker.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val preview2 = ShadowDialog.getLatestDialog() as? GifPreviewDialog
+            assertNotNull(preview2)
+            assertEquals(2, activity.activeDialogCount)
+
+            preview2!!.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(sentGif)
+            assertFalse(preview2.isShowing)
+            assertFalse(picker.isShowing)
+            assertEquals(0, activity.activeDialogCount)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     @Test
@@ -193,13 +363,16 @@ class GifStickerPickerDialogTest {
         dialog.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        // Center / Enter to select & send
-        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text)
+
+        // Center / Enter to select & send immediately without preview
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertNotNull("Center key should have sent a sticker", sentSticker)
         assertEquals(5678, sentSticker?.fileId)
         assertFalse("Dialog should be dismissed after sending", dialog.isShowing)
+        assertFalse("Stickers must not open GifPreviewDialog", ShadowDialog.getLatestDialog() is GifPreviewDialog)
     }
 
     @Test
