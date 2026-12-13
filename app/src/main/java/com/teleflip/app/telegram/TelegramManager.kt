@@ -3383,6 +3383,14 @@ class TelegramManager(
         messageId: Long,
         optionIndex: Int,
     ) {
+        votePoll(chatId, messageId, intArrayOf(optionIndex))
+    }
+
+    fun votePoll(
+        chatId: Long,
+        messageId: Long,
+        optionIds: IntArray,
+    ) {
         val client = tdClient
         if (client == null) {
             reportOperationError("TDLib is not initialized")
@@ -3393,13 +3401,43 @@ class TelegramManager(
                 TdApi.SetPollAnswer().apply {
                     this.chatId = chatId
                     this.messageId = messageId
-                    this.optionIds = intArrayOf(optionIndex)
+                    this.optionIds = optionIds
                 }
             client.send(req) { result ->
                 if (result is TdApi.Error) reportOperationError(result.message)
             }
         } catch (e: Exception) {
             Log.w(tag, "votePoll TDLib call failed: ${e.message}")
+        }
+    }
+
+    fun retractPollVote(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        votePoll(chatId, messageId, intArrayOf())
+    }
+
+    suspend fun getPollVoters(
+        chatId: Long,
+        messageId: Long,
+        optionId: Int,
+        offset: Int = 0,
+        limit: Int = 50,
+    ): Result<List<String>> {
+        return try {
+            val response = sendQuery(TdApi.GetPollVoters(chatId, messageId, optionId, offset, limit))
+            if (response is TdApi.PollVoters) {
+                val names = response.voters.orEmpty().map { voter -> resolveSenderName(voter.voterId) }
+                Result.success(names)
+            } else {
+                Result.failure(IllegalStateException("Unexpected poll voters response"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "getPollVoters TDLib call failed: ${e.message}")
+            Result.failure(e)
         }
     }
 
