@@ -1,0 +1,222 @@
+package com.teleflip.app.telegram
+
+import android.content.SharedPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * File downloads (priority request, pause/resume/cancel, the
+ * pending-download record that survives process death, and
+ * resume-on-ready), extracted verbatim from TelegramManager
+ * (CODE-01 slice 89). TelegramManager keeps delegating stubs;
+ * the TDLib client lookup, prefs, the shared download-progress
+ * flow, paused/waiter/size/avatar state, query sender, local
+ * path lookup, file-update handler, progress remover, and
+ * operation-error reporter arrive as seams so behaviour is
+ * unchanged.
+ */
+@Suppress("LongParameterList")
+class DownloadFlow(
+    private val tdClient: () -> Client?,
+    private val prefs: SharedPreferences,
+    private val downloadProgress: MutableStateFlow<Map<Int, DownloadProgress>>,
+    private val pausedDownloadIds: MutableSet<Int>,
+    private val fileDownloadWaiters: MutableMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
+    private val downloadProgressSizes: MutableMap<Int, Long>,
+    private val avatarDownloadsInFlight: MutableSet<Int>,
+    private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    private val localFilePath: (TdApi.File) -> String?,
+    private val handleFileUpdate: (TdApi.File) -> Unit,
+    private val removeDownloadProgress: (Int) -> Unit,
+    private val reportOperationError: (String) -> Unit,
+) {
+    private val prefPendingDownloadsKey = "pending_download_file_ids"
+    private val maxPendingDownloads = 200
+
+    fun downloadFilePriority(fileId: Int) {
+        if (fileId <= 0) return
+        requestFileDownload(fileId)
+    }
+
+    /**
+     * Pause or resume one download (B8 download manager). Pausing
+     * keeps the partial file and the pending-download record, so
+     * resume continues where it stopped; the progress row stays
+     * visible, marked paused. No-op without a TDLib client.
+     */
+    fun setDownloadPaused(
+        fileId: Int,
+        paused: Boolean,
+    ) {
+        if (fileId <= 0) return
+        val client = tdClient() ?: return
+        if (!paused) {
+            // Resume re-issues the download as well as unpausing:
+            // requestFileDownload clears the paused mark, sends
+            // ToggleDownloadIsPaused(false), then DownloadFile, so
+            // the transfer restarts even if TDLib wants a fresh
+            // request after a pause.
+            downloadProgress.update { current ->
+                val entry = current[fileId] ?: return@update current
+                current + (fileId to entry.copy(isPaused = false))
+            }
+            requestFileDownload(fileId)
+            return
+        }
+        pausedDownloadIds.add(fileId)
+        downloadProgress.update { current ->
+            val entry = current[fileId] ?: return@update current
+            current + (fileId to entry.copy(isPaused = true))
+        }
+        try {
+            client.send(TdApi.ToggleDownloadIsPaused(fileId, true)) { result ->
+                if (result is TdApi.Error) {
+                    pausedDownloadIds.remove(fileId)
+                    downloadProgress.update { current ->
+                        val entry = current[fileId] ?: return@update current
+                        current + (fileId to entry.copy(isPaused = false))
+                    }
+                    reportOperationError("Could not pause download: ${result.message}")
+                }
+            }
+        } catch (e: Exception) {
+            reportOperationError(e.message ?: "Could not pause download")
+        }
+    }
+
+    /**
+     * Cancel one download (B8 download manager): TDLib stops it,
+     * the pending record is cleared so it is not resumed on the
+     * next start, and anyone waiting on the file is released.
+     */
+    fun cancelDownload(fileId: Int) {
+        if (fileId <= 0) return
+        pausedDownloadIds.remove(fileId)
+        clearPendingDownload(fileId)
+        downloadProgressSizes.remove(fileId)
+        removeDownloadProgress(fileId)
+        fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+        val client = tdClient() ?: return
+        try {
+            client.send(TdApi.CancelDownloadFile(fileId, false)) { result ->
+                if (result is TdApi.Error) {
+                    reportOperationError("Could not cancel download: ${result.message}")
+                }
+            }
+        } catch (e: Exception) {
+            reportOperationError(e.message ?: "Could not cancel download")
+        }
+    }
+
+    /** Cancel every download the manager is tracking (B8). */
+    fun cancelAllDownloads() {
+        val ids = downloadProgress.value.keys + pausedDownloadIds
+        ids.forEach { cancelDownload(it) }
+    }
+
+    private fun readPendingDownloadIds(): Set<Int> {
+        val raw = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return emptySet()
+        return raw.mapNotNull { it.toIntOrNull() }.toSet()
+    }
+
+    private fun recordPendingDownload(fileId: Int) {
+        if (fileId <= 0) return
+        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.add(fileId.toString())
+        val trimmed =
+            if (current.size > maxPendingDownloads) {
+                val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
+                (live + fileId.toString()).take(maxPendingDownloads).toSet()
+            } else {
+                current
+            }
+        prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+    }
+
+    fun clearPendingDownload(fileId: Int) {
+        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
+        if (!current.contains(fileId.toString())) return
+        val updated = current.toMutableSet().apply { remove(fileId.toString()) }
+        prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+    }
+
+    /**
+     * Re-issues downloads that were in flight when the process died or TDLib closed.
+     * TDLib keeps the partial file under its filesDirectory and resumes from it on a
+     * re-issued DownloadFile, so this needs re-issue, not offset math. Runs once per
+     * AuthorizationStateReady — never on reconnect — and skips ids that are already
+     * complete or gone server-side.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun resumePendingDownloads() {
+        val pending = readPendingDownloadIds()
+        if (pending.isEmpty()) return
+        for (fileId in pending) {
+            if (fileId <= 0) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            val current =
+                try {
+                    sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
+                } catch (e: Exception) {
+                    null
+                }
+            if (current == null) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            if (localFilePath(current) != null) {
+                clearPendingDownload(fileId)
+                continue
+            }
+            requestFileDownload(fileId, 1)
+        }
+    }
+
+    fun requestFileDownload(
+        fileId: Int,
+        priority: Int = 32,
+        recordPending: Boolean = true,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            reportOperationError("Cannot download media: TDLib is not initialized")
+            fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+            return
+        }
+        if (recordPending) recordPendingDownload(fileId)
+        if (pausedDownloadIds.remove(fileId)) {
+            try {
+                client.send(TdApi.ToggleDownloadIsPaused(fileId, false)) { }
+            } catch (_: Exception) {
+                // The DownloadFile below still re-issues the request.
+            }
+        }
+        try {
+            client.send(TdApi.DownloadFile(fileId, priority, 0, 0, false)) { result ->
+                when (result) {
+                    is TdApi.File -> handleFileUpdate(result)
+                    is TdApi.Error -> {
+                        avatarDownloadsInFlight.remove(fileId)
+                        clearPendingDownload(fileId)
+                        downloadProgressSizes.remove(fileId)
+                        removeDownloadProgress(fileId)
+                        fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+                        reportOperationError("Media download failed: ${result.message}")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            clearPendingDownload(fileId)
+            downloadProgressSizes.remove(fileId)
+            removeDownloadProgress(fileId)
+            fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+            reportOperationError(e.message ?: "Media download failed")
+        }
+    }
+}
