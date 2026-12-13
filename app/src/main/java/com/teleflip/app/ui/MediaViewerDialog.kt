@@ -105,6 +105,8 @@ class MediaViewerDialog(
     private var btnFastForward: Button? = null
     private var btnSpeed: Button? = null
     private var btnSave: Button? = null
+    private var layoutFooterActions: View? = null
+    private var footerButtons: List<Button> = emptyList()
 
     /**
      * D-pad focus over the on-screen buttons; built in onCreate
@@ -191,7 +193,8 @@ class MediaViewerDialog(
         pbProgress = findViewById(R.id.pb_viewer_progress)
         tvTime = findViewById(R.id.tv_viewer_time)
 
-        val footerButtons =
+        layoutFooterActions = findViewById(R.id.layout_viewer_footer_actions)
+        footerButtons =
             listOf(
                 Triple(R.id.btn_zoom_in, "Zoom in") { cycleZoomIn() },
                 Triple(R.id.btn_zoom_out, "Zoom out") { zoomOut() },
@@ -667,8 +670,7 @@ class MediaViewerDialog(
     }
 
     private fun setupControlBarButtons() {
-        val isVideoMode = message.mediaType == MediaType.VIDEO || message.mediaType == MediaType.ANIMATION
-        if (isVideoMode) {
+        if (isVideoMedia) {
             btnZoomIn?.visibility = View.GONE
             btnZoomOut?.visibility = View.GONE
             btnReset?.visibility = View.GONE
@@ -678,6 +680,8 @@ class MediaViewerDialog(
             btnFastForward?.visibility = View.VISIBLE
             btnSpeed?.visibility = View.VISIBLE
             btnSave?.visibility = View.VISIBLE
+            layoutFooterActions?.visibility = View.GONE
+            footerButtons.forEach { it.visibility = View.GONE }
             updateVideoControlsState()
         } else {
             btnZoomIn?.visibility = View.VISIBLE
@@ -689,6 +693,8 @@ class MediaViewerDialog(
             btnFastForward?.visibility = View.GONE
             btnSpeed?.visibility = View.GONE
             btnSave?.visibility = View.VISIBLE
+            layoutFooterActions?.visibility = View.VISIBLE
+            footerButtons.forEach { it.visibility = View.VISIBLE }
             updatePhotoControlsState()
         }
     }
@@ -869,15 +875,15 @@ class MediaViewerDialog(
     }
 
     /**
-     * BaseDialog's dispatch hands Center/Call to the softkey
-     * manager before any view sees it, which is half of why the
-     * viewer's buttons could never be pressed. In button mode
-     * Center presses the highlighted button instead.
+     * Route button-mode keys (`*`, Center, Call, and D-pad arrows)
+     * through [buttonFocus] before [BaseDialog] softkey dispatch or
+     * the footer [android.widget.HorizontalScrollView] can consume
+     * them and leave the Center softkey label stale.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN &&
             ::buttonFocus.isInitialized &&
-            buttonFocus.handleCenterKey(event.keyCode)
+            buttonFocus.handleButtonModeKey(event.keyCode)
         ) {
             return true
         }
