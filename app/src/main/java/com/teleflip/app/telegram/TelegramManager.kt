@@ -26,6 +26,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemeOption
@@ -1817,8 +1818,9 @@ class TelegramManager(
     fun toggleChatPin(
         chatId: Long,
         currentPinned: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
-    ) = pinFlow.toggleChatPin(chatId, currentPinned, onResult)
+    ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -5035,6 +5037,17 @@ class TelegramManager(
                 }
                 scheduleChatListFlush()
             }
+            is TdApi.ChatListArchive -> {
+                synchronized(chatMap) {
+                    val old = chatMap[chatId]
+                    if (old != null && position.order > 0L) {
+                        chatMap[chatId] = old.copy(isArchived = true, order = position.order, isPinned = position.isPinned)
+                    } else if (old != null && old.isArchived && position.order == 0L) {
+                        chatMap[chatId] = old.copy(isArchived = false)
+                    }
+                }
+                scheduleChatListFlush()
+            }
             is TdApi.ChatListFolder -> {
                 val folderId = list.chatFolderId
                 synchronized(chatMap) {
@@ -7313,6 +7326,7 @@ class TelegramManager(
             tdClient = { tdClient },
             chatMap = chatMap,
             chats = _chats,
+            chatFolders = _chatFolders,
             messages = _messages,
             sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },

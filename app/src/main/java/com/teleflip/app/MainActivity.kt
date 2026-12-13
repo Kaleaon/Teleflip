@@ -28,6 +28,7 @@ import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupMember
@@ -2160,6 +2161,8 @@ class MainActivity : AppCompatActivity() {
                             }
 
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
+
+                            override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                 ),
@@ -2742,6 +2745,8 @@ class MainActivity : AppCompatActivity() {
                     override fun openLinks(msg: MessageModel) {
                         featureMenus.links(msg)
                     }
+
+                    override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
                 },
         )
     }
