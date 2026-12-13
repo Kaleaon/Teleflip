@@ -21,6 +21,7 @@ data class BufferedChatSummary(
  */
 class NotificationMessageBuffer(
     private val maxMessagesPerChat: Int = MAX_MESSAGES_PER_CHAT,
+    private val maxChats: Int = MAX_CHATS,
 ) {
     private class ChatEntry(
         var chatTitle: String,
@@ -39,6 +40,16 @@ class NotificationMessageBuffer(
             val entry = entries.getOrPut(chatId) { ChatEntry(chatTitle) }
             if (chatTitle.isNotBlank()) {
                 entry.chatTitle = chatTitle
+            }
+            // Heap slice 8: chats were unbounded — every chat that
+            // ever notified kept an entry (title + up to 10 message
+            // texts) until opened or clearAll. Evict least-recently
+            // appended chats past the cap; the just-appended chat is
+            // most-recent and never the one dropped.
+            entries.remove(chatId)
+            entries[chatId] = entry
+            while (entries.size > maxChats) {
+                entries.remove(entries.keys.first())
             }
             entry.messages.addLast(message)
             while (entry.messages.size > maxMessagesPerChat) {
@@ -99,5 +110,6 @@ class NotificationMessageBuffer(
 
     companion object {
         const val MAX_MESSAGES_PER_CHAT = 10
+        const val MAX_CHATS = 64
     }
 }

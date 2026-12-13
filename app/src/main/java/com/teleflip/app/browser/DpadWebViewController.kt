@@ -9,6 +9,9 @@ enum class BrowserMode {
 
     /** D-pad steps deterministically through the page's links. */
     LINK_JUMP,
+
+    /** D-pad passes through to native WebView link focus (JS-off light mode). */
+    NATIVE_FOCUS,
 }
 
 /** Direction of a spatial link step in link-jump mode. */
@@ -52,7 +55,7 @@ class DpadWebViewController {
     fun onPageLoaded(count: Int) {
         linkCount = count.coerceAtLeast(0)
         currentIndex = if (linkCount > 0) 0 else -1
-        if (linkCount == 0) {
+        if (linkCount == 0 && mode == BrowserMode.LINK_JUMP) {
             mode = BrowserMode.SCROLL
         }
     }
@@ -78,6 +81,20 @@ class DpadWebViewController {
         mode =
             if (mode == BrowserMode.SCROLL) {
                 if (linkCount == 0) BrowserMode.SCROLL else BrowserMode.LINK_JUMP
+            } else {
+                BrowserMode.SCROLL
+            }
+        return mode
+    }
+
+    /**
+     * Toggles between scroll and native-focus mode for JS-off light mode,
+     * where the JS link indexer is disabled and [linkCount] is 0.
+     */
+    fun toggleNativeFocusMode(): BrowserMode {
+        mode =
+            if (mode == BrowserMode.SCROLL) {
+                BrowserMode.NATIVE_FOCUS
             } else {
                 BrowserMode.SCROLL
             }

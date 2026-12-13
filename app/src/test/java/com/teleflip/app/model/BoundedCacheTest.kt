@@ -73,6 +73,26 @@ class BoundedCacheTest {
         assertEquals(2, cache.size())
     }
 
+    @Test
+    fun `replaceAll rewrites values without changing LRU order`() {
+        val cache = BoundedCache<Long, String>(2)
+        cache[1L] = "a"
+        cache[2L] = "b"
+        cache.replaceAll { key, value -> if (key == 1L) "a2" else value }
+        assertEquals("a2", cache[1L])
+        assertEquals("b", cache[2L])
+        // Reading 1 above made it most-recent; insert past the cap
+        // in a fresh cache to prove replaceAll alone keeps order.
+        val ordered = BoundedCache<Long, String>(2)
+        ordered[1L] = "a"
+        ordered[2L] = "b"
+        ordered.replaceAll { _, value -> value + "!" }
+        ordered[3L] = "c"
+        assertNull(ordered[1L])
+        assertEquals("b!", ordered[2L])
+        assertEquals("c", ordered[3L])
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `non-positive cap is rejected`() {
         BoundedCache<Long, String>(0)

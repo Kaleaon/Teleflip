@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VideoNoteRecording
 import com.teleflip.app.media.VideoNoteSpec
+import org.drinkless.tdlib.TdApi
 
 /**
  * Round video note record/send dialog (parity queue A3, step 3).
@@ -29,12 +30,14 @@ class VideoNoteRecordDialog(
     private val chatTitle: String,
     private val onSend: (VideoNoteRecording) -> Unit,
     private val onStatus: (String, Boolean) -> Unit,
+    private val onChatAction: (TdApi.ChatAction) -> Unit = {},
 ) : BaseDialog(context) {
     private val recorder = VideoNoteRecorder(context)
     private lateinit var statusLabel: TextView
     private lateinit var timerLabel: TextView
     private var surfaceHolder: SurfaceHolder? = null
     private var finished = false
+    private var recordingActionActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +111,15 @@ class VideoNoteRecordDialog(
 
     override fun dismiss() {
         if (recorder.isRecording()) recorder.cancelRecording()
+        cancelRecordingActionIfNeeded()
         super.dismiss()
+    }
+
+    private fun cancelRecordingActionIfNeeded() {
+        if (recordingActionActive) {
+            recordingActionActive = false
+            onChatAction(TdApi.ChatActionCancel())
+        }
     }
 
     private fun onCenterPressed() {
@@ -129,7 +140,12 @@ class VideoNoteRecordDialog(
         val started =
             recorder.startRecording(
                 preview = surface,
-                onTick = { elapsedMs -> timerLabel.text = timerText(elapsedMs) },
+                onTick = { elapsedMs ->
+                    timerLabel.text = timerText(elapsedMs)
+                    if (recordingActionActive) {
+                        onChatAction(TdApi.ChatActionRecordingVideoNote())
+                    }
+                },
                 onAutoStop = { recording -> finishWith(recording) },
             )
         if (!started) {
@@ -138,6 +154,8 @@ class VideoNoteRecordDialog(
             dismiss()
             return
         }
+        recordingActionActive = true
+        onChatAction(TdApi.ChatActionRecordingVideoNote())
         statusLabel.text = "Recording… Center: stop & send • RSK: cancel"
         statusLabel.announceForAccessibility("Video note recording started")
     }
@@ -145,6 +163,7 @@ class VideoNoteRecordDialog(
     private fun finishWith(recording: VideoNoteRecording?) {
         if (finished) return
         finished = true
+        cancelRecordingActionIfNeeded()
         dismiss()
         if (recording != null && recording.file.exists()) {
             onSend(recording)
@@ -157,6 +176,7 @@ class VideoNoteRecordDialog(
         if (finished) return
         finished = true
         if (recorder.isRecording()) recorder.cancelRecording()
+        cancelRecordingActionIfNeeded()
         dismiss()
         onStatus("Video note discarded", false)
     }

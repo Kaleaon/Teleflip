@@ -133,6 +133,8 @@ import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.InCallStateHost
+import com.teleflip.app.ui.InlineBotDrawerController
+import com.teleflip.app.ui.InlineBotDrawerHost
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
@@ -259,12 +261,7 @@ class MainActivity : AppCompatActivity() {
         TelegramFeatureMenus(
             this,
             telegramManager,
-            { text, error ->
-                showToast(
-                    text,
-                    error,
-                )
-            },
+            { text, error -> showToast(text, error) },
             { chat -> openConversation(chat) },
             { chat, messageId -> openConversation(chat, messageId) },
             { chatId ->
@@ -275,6 +272,53 @@ class MainActivity : AppCompatActivity() {
             { url -> openBrowser(url) },
             { url -> openBrowser(url, miniApp = true) },
             starsTopUpRecovery,
+        ).apply {
+            onSwitchInline = { targetChat, prefill ->
+                if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
+                    openConversation(targetChat)
+                }
+                inlineBotDrawerController.prefillAndQuery(prefill)
+            }
+        }
+    }
+
+    private val inlineBotDrawerController by lazy {
+        InlineBotDrawerController(
+            activity = this,
+            telegramManager = telegramManager,
+            softkeyManager = { softkeyManager },
+            scope = { lifecycleScope },
+            host =
+                object : InlineBotDrawerHost {
+                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+
+                    override fun activeReplyMessage(): MessageModel? = this@MainActivity.activeReplyMessage
+
+                    override fun activeEditMessage(): MessageModel? = this@MainActivity.activeEditMessage
+
+                    override fun clearReplyOrEditMode() = this@MainActivity.clearReplyOrEditMode()
+
+                    override fun cancelDraftSync() {
+                        draftSyncJob?.cancel()
+                    }
+
+                    override fun updateComposeSoftkeys(chat: ChatModel) = this@MainActivity.updateComposeSoftkeys(chat)
+
+                    override fun openChat(chat: ChatModel) = this@MainActivity.openConversation(chat)
+
+                    override fun focusAboveDrawer(): Boolean =
+                        focusConversationZoneAboveCompose(
+                            count = messageAdapter?.itemCount ?: 0,
+                            includeReplyEditBar = true,
+                            includeJumpToBottom = true,
+                            includeInlineDrawer = false,
+                        )
+
+                    override fun showToast(
+                        msg: String,
+                        isError: Boolean,
+                    ) = this@MainActivity.showToast(msg, isError)
+                },
         )
     }
 
@@ -297,6 +341,8 @@ class MainActivity : AppCompatActivity() {
                     override fun showToast(msg: String) = this@MainActivity.showToast(msg)
 
                     override fun refreshVisibleChats() = this@MainActivity.refreshVisibleChats()
+
+                    override fun refreshVisibleFolders() = this@MainActivity.refreshVisibleFolders()
 
                     override fun refreshVisibleConversationMessages(chatId: Long) = this@MainActivity.refreshVisibleConversationMessages(chatId)
                 },
@@ -347,6 +393,7 @@ class MainActivity : AppCompatActivity() {
             this,
             { telegramManager },
             { chatId -> pendingUndoController.isChatHidden(chatId) },
+            { folderId -> pendingUndoController.isFolderHidden(folderId) },
         )
     }
 
@@ -565,7 +612,7 @@ class MainActivity : AppCompatActivity() {
                     override fun renderChatFolderTabs(rootView: View) {
                         this@MainActivity.renderChatFolderTabs(
                             rootView,
-                            telegramManager.chatFolders.value,
+                            visibleFolders(telegramManager.chatFolders.value),
                         )
                     }
 
@@ -1395,6 +1442,13 @@ class MainActivity : AppCompatActivity() {
                     override fun stopTts() = readAloudDialogs.stopTts()
 
                     override fun cancelPcmIfRecording(): Boolean = dictationFlow.cancelPcmIfRecording()
+
+                    override fun onVoiceRecordingAction(
+                        chat: ChatModel,
+                        action: org.drinkless.tdlib.TdApi.ChatAction,
+                    ) {
+                        telegramManager.sendChatAction(chat.id, action, chat.activeTopicId)
+                    }
                 },
         )
     }
@@ -2367,6 +2421,10 @@ class MainActivity : AppCompatActivity() {
                         activeChat?.let { cancelVoiceRecordingUI(it) }
                         return
                     }
+                    if (currentScreen == Screen.CONVERSATION && inlineBotDrawerController.isVisible()) {
+                        inlineBotDrawerController.dismiss(preserveText = true)
+                        return
+                    }
                     if (currentScreen == Screen.CONVERSATION && (activeReplyMessage != null || activeEditMessage != null)) {
                         clearReplyOrEditMode()
                         return
@@ -2781,12 +2839,13 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             telegramManager.chatFolders.collectLatest { folders ->
                 if (currentScreen == Screen.CHAT_LIST) {
+                    val visible = visibleFolders(folders)
                     val view = mainContainer.getChildAt(0)
                     if (view != null) {
-                        renderChatFolderTabs(view, folders)
+                        renderChatFolderTabs(view, visible)
                     }
                     if (isFoldersTabSelected && activeFolderId != null) {
-                        val activeFolder = folders.find { it.id == activeFolderId }
+                        val activeFolder = visible.find { it.id == activeFolderId }
                         if (activeFolder != null) {
                             activeFolderFilter = activeFolder.title
                             applyChatFilterAndDebounce(null, foldersMode = true)
@@ -2797,6 +2856,17 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else if (isFoldersTabSelected) {
                         applyChatFilterAndDebounce(null, foldersMode = true)
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            telegramManager.folderUnreadCounts.collectLatest { unreadCounts ->
+                if (currentScreen == Screen.CHAT_LIST) {
+                    val view = mainContainer.getChildAt(0)
+                    if (view != null) {
+                        chatFolderTabs.updateFolderUnreadBadges(view, unreadCounts)
                     }
                 }
             }
@@ -3098,6 +3168,7 @@ class MainActivity : AppCompatActivity() {
     // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
         chatListRenderFlow.renderChatListScreen()
+        inlineBotDrawerController.unbind()
         starsTopUpRecovery.maybePromptRetry(null)
     }
 
@@ -3119,11 +3190,50 @@ class MainActivity : AppCompatActivity() {
         chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
     }
 
+    private fun visibleFolders(folders: List<com.teleflip.app.model.ChatFolderModel>): List<com.teleflip.app.model.ChatFolderModel> {
+        return folders.filterNot { pendingUndoController.isFolderHidden(it.id) }
+    }
+
     private fun renderChatFolderTabs(
         rootView: View,
         folders: List<com.teleflip.app.model.ChatFolderModel>,
     ) {
-        chatFolderTabs.renderChatFolderTabs(rootView, folders)
+        chatFolderTabs.renderChatFolderTabs(rootView, folders, telegramManager.folderUnreadCounts.value)
+    }
+
+    private fun refreshVisibleFolders() {
+        if (currentScreen != Screen.CHAT_LIST) return
+        val visible = visibleFolders(telegramManager.chatFolders.value)
+        val view = mainContainer.getChildAt(0)
+        if (view != null) {
+            renderChatFolderTabs(view, visible)
+        }
+        if (isFoldersTabSelected && activeFolderId != null) {
+            val activeFolder = visible.find { it.id == activeFolderId }
+            if (activeFolder != null) {
+                activeFolderFilter = activeFolder.title
+                applyChatFilterAndDebounce(null, foldersMode = true)
+            } else {
+                activeFolderId = null
+                activeFolderFilter = null
+                applyChatFilterAndDebounce(null)
+            }
+        } else if (isFoldersTabSelected) {
+            applyChatFilterAndDebounce(null, foldersMode = true)
+        }
+    }
+
+    private fun scheduleFolderDeletionWithUndo(
+        folderId: Int,
+        folderTitle: String,
+    ) {
+        pendingUndoController.schedule(
+            PendingUndoAction.DeleteFolder(
+                folderId = folderId,
+                folderTitle = folderTitle,
+            ),
+        )
+        refreshVisibleFolders()
     }
 
     private fun setupTabs(rootView: View) {
@@ -3146,6 +3256,11 @@ class MainActivity : AppCompatActivity() {
             startInCreateMode = startInCreateMode,
             initialIncludedChatId = initialIncludedChatId,
             onFoldersChanged = onChanged,
+            onRequestDeleteFolder = { folderId, folderTitle ->
+                scheduleFolderDeletionWithUndo(folderId, folderTitle)
+                onChanged?.invoke()
+            },
+            isFolderHidden = { folderId -> pendingUndoController.isFolderHidden(folderId) },
         ).show()
     }
 
@@ -3310,18 +3425,7 @@ class MainActivity : AppCompatActivity() {
         tvConvStarBadge?.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
         val subtitle = view.findViewById<TextView>(R.id.tv_conv_subtitle)
         tvConvSubtitle = subtitle
-        subtitle.text =
-            when {
-                chat.isSecretChat -> {
-                    val ttl = if (chat.selfDestructTimerSec > 0) " • ⏱️ ${chat.selfDestructTimerSec}s TTL" else ""
-                    "🔒 Secret Chat (E2E)$ttl"
-                }
-                chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
-                chat.chatType == ChatType.CHANNEL -> "Channel"
-                chat.chatType == ChatType.GROUP -> "Group"
-                chat.chatType == ChatType.BOT -> "Bot"
-                else -> conversationStatusText(chat)
-            }
+        subtitle.text = conversationPresenceReadFlow.conversationHeaderSubtitle(chat)
         startConversationStatusUpdates(chat)
 
         val ivConvAvatar = view.findViewById<ImageView>(R.id.iv_conv_avatar)
@@ -3431,6 +3535,10 @@ class MainActivity : AppCompatActivity() {
                 onReactionsClick = { rxnMsg ->
                     showReactionPickerDialog(rxnMsg)
                 },
+                onInlineControlFocused = { focusedMsg, controlId ->
+                    focusedMessageId = focusedMsg.id
+                    updateSoftkeysForInlineControl(focusedMsg, controlId)
+                },
             )
         rvMessages?.adapter = messageAdapter
 
@@ -3512,6 +3620,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         etComposeInput = view.findViewById(R.id.et_message_input)
+        inlineBotDrawerController.bind(view, etComposeInput)
         val tvMode = view.findViewById<TextView>(R.id.tv_input_mode)
         btnSendMessage = view.findViewById(R.id.btn_send)
 
@@ -3551,11 +3660,14 @@ class MainActivity : AppCompatActivity() {
                     count: Int,
                 ) {
                     if (!s.isNullOrEmpty()) {
-                        telegramManager.sendTypingAction(chat.id)
+                        telegramManager.sendTypingAction(chat.id, chat.activeTopicId)
+                    } else if (before > 0) {
+                        telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
                     }
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
+                    inlineBotDrawerController.onComposeTextChanged(s?.toString().orEmpty())
                     draftSyncJob?.cancel()
                     draftSyncJob =
                         lifecycleScope.launch {
@@ -5927,7 +6039,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
 
-    private fun conversationRightSoftkeyLabel(): String = if (isReplyOrEditModeActive()) "Cancel" else "Back"
+    private fun conversationRightSoftkeyLabel(): String =
+        when {
+            inlineBotDrawerController.isVisible() -> "Close"
+            isReplyOrEditModeActive() -> "Cancel"
+            else -> "Back"
+        }
 
     private fun handleConversationRightSoftkey() {
         onBackPressedDispatcher.onBackPressed()
@@ -5945,14 +6062,56 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun updateSoftkeysForInlineControl(
+        msg: MessageModel,
+        controlId: Int,
+    ) {
+        if (voiceRecorder.isRecording()) return
+        val (centerLabel, onCenter) =
+            when (controlId) {
+                R.id.tv_reply_quote ->
+                    "Jump" to {
+                        jumpToQuotedMessage(msg.replyToMessageId)
+                        Unit
+                    }
+                R.id.btn_transcribe ->
+                    "Transcribe" to {
+                        handleTranscribeVoiceMessage(msg)
+                    }
+                R.id.tv_reactions ->
+                    "React" to {
+                        showReactionPickerDialog(msg)
+                    }
+                else -> return
+            }
+        softkeyManager.update(
+            left = "Options",
+            center = centerLabel,
+            right = conversationRightSoftkeyLabel(),
+            onLeft = { showMessageOptionsMenu(msg) },
+            onCenter = onCenter,
+            onRight = { handleConversationRightSoftkey() },
+        )
+    }
+
     private fun isCenterClickableView(view: View): Boolean =
         when {
             view is Button || view is Spinner -> true
             isConversationBannerView(view) -> true
+            isMessageInlineControlView(view) -> true
             else -> chatListTabFilter.isTabView(view)
         }
 
     private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+
+    private fun isMessageInlineControlView(view: View): Boolean =
+        when (view.id) {
+            R.id.tv_reply_quote,
+            R.id.btn_transcribe,
+            R.id.tv_reactions,
+            -> true
+            else -> false
+        }
 
     private fun isConversationControlFocused(view: View? = currentFocus): Boolean =
         when (view?.id) {
@@ -5962,7 +6121,7 @@ class MainActivity : AppCompatActivity() {
             R.id.btn_cancel_reply_edit,
             R.id.btn_send,
             -> true
-            else -> false
+            else -> inlineBotDrawerController.isViewInsideDrawer(view)
         }
 
     private fun bindConversationControlFocusListeners(chat: ChatModel) {
@@ -6101,6 +6260,7 @@ class MainActivity : AppCompatActivity() {
                 layoutReplyEditBar?.requestFocus()
                 true
             }
+            inlineBotDrawerController.focusFromAbove() -> true
             else -> {
                 etComposeInput?.requestFocus()
                 true
@@ -6112,8 +6272,13 @@ class MainActivity : AppCompatActivity() {
         count: Int,
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
+        includeInlineDrawer: Boolean = false,
     ): Boolean {
         return when {
+            includeInlineDrawer && inlineBotDrawerController.focusFromCompose() -> {
+                focusedMessageId = null
+                true
+            }
             includeReplyEditBar && isViewVisible(layoutReplyEditBar) -> {
                 focusedMessageId = null
                 layoutReplyEditBar?.requestFocus()
@@ -6151,6 +6316,7 @@ class MainActivity : AppCompatActivity() {
             focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
             focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
             focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
+            inlineBotDrawerController.handleDpadKey(keyCode, focused) -> true
             vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
             else -> false
         }
@@ -6216,7 +6382,9 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                etComposeInput?.requestFocus()
+                if (!inlineBotDrawerController.focusFromAbove()) {
+                    etComposeInput?.requestFocus()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -6247,7 +6415,9 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                etComposeInput?.requestFocus()
+                if (!inlineBotDrawerController.focusFromAbove()) {
+                    etComposeInput?.requestFocus()
+                }
                 true
             }
             else -> false
@@ -6285,6 +6455,7 @@ class MainActivity : AppCompatActivity() {
                         count = count,
                         includeReplyEditBar = true,
                         includeJumpToBottom = true,
+                        includeInlineDrawer = true,
                     )
                 } else {
                     false
@@ -6317,6 +6488,7 @@ class MainActivity : AppCompatActivity() {
                     count = count,
                     includeReplyEditBar = true,
                     includeJumpToBottom = true,
+                    includeInlineDrawer = true,
                 )
                 true
             }
@@ -6325,11 +6497,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
+        buildList {
+            add(vh.itemView)
+            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
+                val child = vh.itemView.findViewById<View>(id)
+                if (isViewVisible(child) && child?.isFocusable == true) {
+                    add(child)
+                }
+            }
+        }
+
+    private fun handleConversationMessageHorizontalDpad(
+        keyCode: Int,
+        vh: RecyclerView.ViewHolder,
+    ): Boolean {
+        val targets = messageInlineFocusTargets(vh)
+        val focused = currentFocus ?: window.decorView.findFocus()
+        val currentIndex = targets.indexOf(focused)
+        val target =
+            if (currentIndex == -1) {
+                vh.itemView
+            } else {
+                val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                targets[(currentIndex + delta).coerceIn(0, targets.lastIndex)]
+            }
+        if (!target.requestFocus()) {
+            target.requestFocusFromTouch()
+        }
+        return true
+    }
+
     private fun handleConversationMessageListDpad(
         keyCode: Int,
         vh: RecyclerView.ViewHolder,
         count: Int,
     ): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return handleConversationMessageHorizontalDpad(keyCode, vh)
+        }
         val rv = rvMessages ?: return false
         val pos = vh.adapterPosition
         val portTop = rv.paddingTop
@@ -6518,7 +6724,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cycleTabs(direction: Int) {
-        val folders = telegramManager.chatFolders.value
+        val folders = visibleFolders(telegramManager.chatFolders.value)
         val currentIndex =
             TabCycle.indexFor(
                 currentChatTypeFilter,

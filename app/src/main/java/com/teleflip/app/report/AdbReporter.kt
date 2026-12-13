@@ -653,6 +653,9 @@ object AdbReporter {
 
     private const val BLOCK_SIZE = 4096
 
+    /** Upper bound on bytes read for a tail slice so a newline-less corrupt log cannot OOM. */
+    private const val MAX_TAIL_READ_BYTES = 2L * 1024 * 1024
+
     /** Log lines attached to a queued report (same as the default tail). */
     private const val REPORT_LOG_TAIL_LINES = 30
 
@@ -682,6 +685,8 @@ object AdbReporter {
             }
         } catch (e: Exception) {
             listOf("Error reading log: ${e.message}")
+        } catch (_: OutOfMemoryError) {
+            listOf("Error reading log: out of memory")
         }
     }
 
@@ -696,8 +701,11 @@ object AdbReporter {
             }
 
             raf.seek(fileLength - 1)
-            val lastByte = raf.readByte()
-            val targetNewlines = if (lastByte == '\n'.code.toByte()) maxLines + 1 else maxLines
+            val lastByte = raf.read()
+            if (lastByte == -1) {
+                return emptyList()
+            }
+            val targetNewlines = if (lastByte == '\n'.code) maxLines + 1 else maxLines
 
             var newlinesFound = 0
             var targetNewlinePos = -1L
@@ -729,21 +737,36 @@ object AdbReporter {
             }
 
             val startOffset = if (targetNewlinePos >= 0) targetNewlinePos + 1 else 0L
-            val bytesToRead = (fileLength - startOffset).toInt()
-            if (bytesToRead <= 0) {
+            val endOffset = minOf(fileLength, raf.length())
+            val rawBytesToRead = endOffset - startOffset
+            if (rawBytesToRead <= 0L) {
                 return emptyList()
             }
 
+            val capped = rawBytesToRead > MAX_TAIL_READ_BYTES
+            val effectiveStart = if (capped) endOffset - MAX_TAIL_READ_BYTES else startOffset
+            val bytesToRead = (endOffset - effectiveStart).toInt()
+
             val tailBytes = ByteArray(bytesToRead)
-            raf.seek(startOffset)
+            raf.seek(effectiveStart)
             var readTotal = 0
             while (readTotal < bytesToRead) {
                 val r = raf.read(tailBytes, readTotal, bytesToRead - readTotal)
                 if (r <= 0) break
                 readTotal += r
             }
+            if (readTotal <= 0) {
+                return emptyList()
+            }
 
-            val text = String(tailBytes, 0, readTotal, Charsets.UTF_8)
+            var decodeOffset = 0
+            if (capped) {
+                while (decodeOffset < readTotal && (tailBytes[decodeOffset].toInt() and 0xC0) == 0x80) {
+                    decodeOffset++
+                }
+            }
+
+            val text = String(tailBytes, decodeOffset, readTotal - decodeOffset, Charsets.UTF_8)
             val lines = text.reader().readLines()
             return if (lines.size > maxLines) lines.takeLast(maxLines) else lines
         }

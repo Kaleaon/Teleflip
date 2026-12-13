@@ -66,25 +66,70 @@ class ConversationPresenceReadFlow(
     }
 
     /**
-     * Keep the conversation header's presence line live while the chat is
-     * open: TDLib reports status changes via updateUserStatus, and a fresh
-     * fetch covers the first open when the peer is not cached yet.
+     * Static or presence-based subtitle when no live peer chat action is active.
+     */
+    fun baseConversationSubtitle(chat: ChatModel): String =
+        when {
+            chat.isSecretChat -> {
+                val ttl = if (chat.selfDestructTimerSec > 0) " • ⏱️ ${chat.selfDestructTimerSec}s TTL" else ""
+                "🔒 Secret Chat (E2E)$ttl"
+            }
+            chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
+            chat.chatType == ChatType.CHANNEL -> "Channel"
+            chat.chatType == ChatType.GROUP -> "Group"
+            chat.chatType == ChatType.BOT -> "Bot"
+            else -> conversationStatusText(chat)
+        }
+
+    /**
+     * Header subtitle for [chat]: active peer chat action (filtered by forum
+     * topic when inside a topic) takes priority over presence or static labels.
+     */
+    fun conversationHeaderSubtitle(chat: ChatModel): String {
+        val topicId = if (chat.isForum) chat.activeTopicId else 0L
+        val activeAction = telegramManager().getActiveChatAction(chat.id, topicId)
+        return activeAction.ifBlank { baseConversationSubtitle(chat) }
+    }
+
+    /**
+     * Keep the conversation header's presence and live chat-action line up to
+     * date while the chat is open: collects [TelegramManager.chatActions] for
+     * all chat types and [TelegramManager.userStatuses] for direct chats.
      */
     fun startConversationStatusUpdates(chat: ChatModel) {
         conversationStatusJob?.cancel()
         conversationStatusJob = null
-        if (chat.chatType != ChatType.DIRECT) return
-        val userId = telegramManager().getDirectChatUserId(chat.id) ?: return
+        val directUserId =
+            if (chat.chatType == ChatType.DIRECT) {
+                telegramManager().getDirectChatUserId(chat.id)
+            } else {
+                null
+            }
         conversationStatusJob =
             scope().launch {
-                telegramManager().userStatuses.collect { statuses ->
-                    val status = statuses[userId] ?: return@collect
-                    if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                        tvConvSubtitle()?.text = userStatusText(status, is24Hour = DateFormat.is24HourFormat(activity))
+                launch {
+                    telegramManager().chatActions.collect {
+                        if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
+                            tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                        }
+                    }
+                }
+                if (directUserId != null) {
+                    launch {
+                        telegramManager().userStatuses.collect { statuses ->
+                            if (statuses[directUserId] != null &&
+                                currentScreen() == Screen.CONVERSATION &&
+                                activeChat()?.id == chat.id
+                            ) {
+                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                            }
+                        }
                     }
                 }
             }
-        telegramManager().refreshUserStatus(userId)
+        if (directUserId != null) {
+            telegramManager().refreshUserStatus(directUserId)
+        }
     }
 
     /** Messages visible in [chat]'s active topic (all of them outside a chosen topic). */

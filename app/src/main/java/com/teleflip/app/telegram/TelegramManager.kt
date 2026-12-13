@@ -36,12 +36,15 @@ import com.teleflip.app.model.ChatWallpaperPolicy
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ContactsImportPolicy
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.InlineBotResultType
+import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -254,6 +257,18 @@ class TelegramManager(
     val emojiChatThemes: StateFlow<List<ChatThemeOption>> = _emojiChatThemes.asStateFlow()
     private val _chatThemes = MutableStateFlow<Map<Long, String>>(emptyMap())
     val chatThemes: StateFlow<Map<Long, String>> = _chatThemes.asStateFlow()
+
+    // Live per-chat peer activity ("typing…", "Alice is recording voice…")
+    // driven by UpdateChatAction with one 6-second expiry Job per chat.
+    private val _chatActions = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val chatActions: StateFlow<Map<Long, String>> = _chatActions.asStateFlow()
+    private val chatActionsLock = Any()
+    private val activeChatActionEntries = HashMap<Long, LinkedHashMap<String, ActivePeerAction>>()
+    private val chatActionExpiryJobs = ConcurrentHashMap<Long, Job>()
+    private val lastSentChatAction = ConcurrentHashMap<Long, Pair<Int, Long>>()
+    internal var chatActionExpiryMs: Long = 6_000L
+    internal var chatActionThrottleMs: Long = 5_000L
+    internal var chatActionClockMs: () -> Long = { System.currentTimeMillis() }
 
     // Heap slice 5 (Dec 12 OOM family): these id maps/sets were
     // unbounded ConcurrentHashMaps retained for the process life.
@@ -537,6 +552,9 @@ class TelegramManager(
     // C10 advanced bot buttons, own holder (TooManyFunctions).
     val botButtons = BotButtonFeatures(::sendFeatureRequest)
 
+    // Generalized inline bot query engine shared by compose drawer and @gif picker.
+    val inlineBots = InlineBotEngine(::sendFeatureRequest, ::requestFileDownload)
+
     private fun sendFeatureRequest(
         request: TdApi.Function<*>,
         done: (TdApi.Object) -> Unit,
@@ -666,6 +684,9 @@ class TelegramManager(
     private val _folderChatIds = MutableStateFlow<Map<Int, List<Long>>>(emptyMap())
     val folderChatIds: StateFlow<Map<Int, List<Long>>> = _folderChatIds.asStateFlow()
 
+    private val _folderUnreadCounts = MutableStateFlow<Map<Int, FolderUnreadCount>>(emptyMap())
+    val folderUnreadCounts: StateFlow<Map<Int, FolderUnreadCount>> = _folderUnreadCounts.asStateFlow()
+
     @androidx.annotation.VisibleForTesting
     internal var mainChatListPosition: Int = 0
 
@@ -728,6 +749,11 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun setFolderChatIdsForTesting(folderChats: Map<Int, List<Long>>) {
         _folderChatIds.value = folderChats
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setFolderUnreadCountsForTesting(counts: Map<Int, FolderUnreadCount>) {
+        _folderUnreadCounts.value = counts
     }
 
     // =========================================================================
@@ -1019,6 +1045,12 @@ class TelegramManager(
 
         /** Poll message -> poll id entries kept resident (heap slice 5). */
         const val POLL_MESSAGE_CACHE_LIMIT = 1024
+
+        /** Custom-emoji stickers kept resident (heap slice 6). */
+        const val CUSTOM_EMOJI_CACHE_LIMIT = 512
+
+        /** Chats whose pinned seed was requested (heap slice 6). */
+        const val PINNED_SEED_CACHE_LIMIT = 2048
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         private val MEDIA_TYPE_BY_CONSTRUCTOR =
             mapOf(
@@ -1098,7 +1130,16 @@ class TelegramManager(
                 "custom_emoji_1005" to StickerItem(fileId = 1005, emoji = "🎉", filePath = null, setName = "Custom Emoji 1005"),
             )
 
-        private val customEmojiCache = java.util.concurrent.ConcurrentHashMap<String, StickerItem>(DEFAULT_CUSTOM_EMOJIS)
+        // Heap slice 6: was an unbounded static ConcurrentHashMap;
+        // every registered custom emoji stayed resident for the
+        // process life. Defaults are re-seeded here and also fall
+        // back via DEFAULT_CUSTOM_EMOJIS on read, so eviction of a
+        // default is harmless; a registered sticker evicted under
+        // pressure simply re-registers on its next use.
+        private val customEmojiCache =
+            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT).apply {
+                DEFAULT_CUSTOM_EMOJIS.forEach { (key, item) -> this[key] = item }
+            }
 
         @Volatile
         private var instance: TelegramManager? = null
@@ -1561,6 +1602,7 @@ class TelegramManager(
         _currentUser.value = null
         _chatFolders.value = emptyList()
         _folderChatIds.value = emptyMap()
+        _folderUnreadCounts.value = emptyMap()
         mainChatListPosition = 0
         folderLoadsInFlight.clear()
         _contacts.value = emptyList()
@@ -1571,6 +1613,8 @@ class TelegramManager(
         _chatWallpapers.value = emptyMap()
         _emojiChatThemes.value = emptyList()
         _chatThemes.value = emptyMap()
+        clearAllChatActions()
+        lastSentChatAction.clear()
         _slowModeStates.value = emptyMap()
         _downloadProgress.value = emptyMap()
         userCache.clear()
@@ -2526,6 +2570,7 @@ class TelegramManager(
                     this.inputMessageContent = photoContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
+            sendChatAction(chatId, TdApi.ChatActionUploadingPhoto(0))
             dispatchMessage(sendReq)
         } catch (e: Exception) {
             Log.e(tag, "Failed to send photo via TDLib: ${e.message}")
@@ -2556,6 +2601,7 @@ class TelegramManager(
                     this.inputMessageContent = docContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
+            sendChatAction(chatId, TdApi.ChatActionUploadingDocument(0))
             dispatchMessage(sendReq)
         } catch (e: Exception) {
             Log.e(tag, "Failed to send document via TDLib: ${e.message}")
@@ -3202,74 +3248,41 @@ class TelegramManager(
         fileUpdateListeners.remove(listener)
     }
 
-    private var cachedGifBotUserId: Long? = null
-
     fun searchInlineGifs(
         query: String,
         chatId: Long = 0,
         onResult: (List<SavedGifItem>) -> Unit,
     ) {
-        val client = tdClient
-        if (client == null) {
+        if (tdClient == null) {
             onResult(emptyList())
             return
         }
-
-        fun executeSearch(botUserId: Long) {
-            client.send(TdApi.GetInlineQueryResults(botUserId, chatId, null, query, "")) { obj ->
-                if (obj is TdApi.InlineQueryResults) {
-                    val qId = obj.inlineQueryId
-                    val items = mutableListOf<SavedGifItem>()
-                    for (res in obj.results) {
-                        if (res is TdApi.InlineQueryResultAnimation) {
-                            val anim = res.animation
-                            var filePath: String? = null
-                            if (anim != null && anim.animation != null) {
-                                val file = anim.animation
-                                if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
-                                    filePath = file.local.path
-                                } else if (!file.local.isDownloadingActive) {
-                                    requestFileDownload(file.id, 1)
-                                }
-                                items.add(
-                                    SavedGifItem(
-                                        fileId = file.id,
-                                        filePath = filePath,
-                                        durationSeconds = anim.duration,
-                                        caption = res.title.ifBlank { anim.fileName.ifBlank { "GIF" } },
-                                        queryId = qId,
-                                        resultId = res.id,
-                                    ),
+        inlineBots.queryInlineBot(
+            username = "gif",
+            chatId = chatId,
+            query = query,
+            offset = "",
+            verifyInlineFlag = false,
+        ) { outcome ->
+            val items =
+                when (outcome) {
+                    is InlineQueryOutcome.Success ->
+                        outcome.page.items
+                            .filter { it.type == InlineBotResultType.ANIMATION && it.animationFileId != 0 }
+                            .take(MediaSearchPolicy.MAX_RESULTS)
+                            .map { res ->
+                                SavedGifItem(
+                                    fileId = res.animationFileId,
+                                    filePath = res.animationFilePath,
+                                    durationSeconds = res.animationDuration,
+                                    caption = res.title,
+                                    queryId = res.queryId,
+                                    resultId = res.id,
                                 )
                             }
-                        }
-                    }
-                    scope.launch(Dispatchers.Main) {
-                        onResult(items.take(MediaSearchPolicy.MAX_RESULTS))
-                    }
-                } else {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(emptyList())
-                    }
+                    else -> emptyList()
                 }
-            }
-        }
-
-        val botId = cachedGifBotUserId
-        if (botId != null) {
-            executeSearch(botId)
-        } else {
-            client.send(TdApi.SearchPublicChat("gif")) { chatObj ->
-                if (chatObj is TdApi.Chat && chatObj.type is TdApi.ChatTypePrivate) {
-                    val uId = (chatObj.type as TdApi.ChatTypePrivate).userId
-                    cachedGifBotUserId = uId
-                    executeSearch(uId)
-                } else {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(emptyList())
-                    }
-                }
-            }
+            scope.launch(Dispatchers.Main) { onResult(items) }
         }
     }
 
@@ -3279,8 +3292,14 @@ class TelegramManager(
         resultId: String,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        onComplete: ((Result<TdApi.Message>) -> Unit)? = null,
     ) {
-        val client = tdClient ?: return
+        val client = tdClient
+        if (client == null) {
+            onComplete?.invoke(Result.failure(IllegalStateException("TDLib is not connected")))
+            return
+        }
         try {
             val req =
                 TdApi.SendInlineQueryResultMessage().apply {
@@ -3289,10 +3308,30 @@ class TelegramManager(
                     this.resultId = resultId
                     this.hideViaBot = false
                     this.options = createSendOptions(disableNotification, schedulingState)
+                    if (replyToMessageId != 0L) {
+                        this.replyTo = TdApi.InputMessageReplyToMessage().apply { this.messageId = replyToMessageId }
+                    }
+                    val topic = chatMap[chatId]?.activeTopicId ?: 0L
+                    if (topic != 0L) {
+                        this.topicId = TdApi.MessageTopicForum(topic.toInt())
+                    }
                 }
-            client.send(req, this)
+            if (onComplete == null) {
+                client.send(req, this)
+            } else {
+                client.send(req) { obj ->
+                    val outcome =
+                        when (obj) {
+                            is TdApi.Message -> Result.success(obj)
+                            is TdApi.Error -> Result.failure(IllegalStateException(obj.message.orEmpty().ifBlank { "Failed to send inline result" }))
+                            else -> Result.failure(IllegalStateException("Unexpected response from Telegram"))
+                        }
+                    scope.launch(Dispatchers.Main) { onComplete(outcome) }
+                }
+            }
         } catch (e: Exception) {
             Log.e(tag, "Failed to send inline query result message via TDLib: ${e.message}")
+            onComplete?.invoke(Result.failure(e))
         }
     }
 
@@ -3353,6 +3392,7 @@ class TelegramManager(
                     this.inputMessageContent = videoContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
+            sendChatAction(chatId, TdApi.ChatActionUploadingVideo(0))
             dispatchMessage(sendReq)
         } catch (e: Exception) {
             Log.e(tag, "Failed to send video via TDLib: ${e.message}")
@@ -3767,6 +3807,7 @@ class TelegramManager(
                 sendQuery(TdApi.DeleteChatFolder(folderId, longArrayOf()))
                 _chatFolders.update { current -> current.filterNot { it.id == folderId } }
                 _folderChatIds.update { current -> current - folderId }
+                _folderUnreadCounts.update { current -> current - folderId }
                 synchronized(chatMap) {
                     chatMap.entries.forEach { (id, chat) ->
                         if (chat.folderPositions.containsKey(folderId)) {
@@ -5826,6 +5867,7 @@ class TelegramManager(
                     this.inputMessageContent = voiceContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
+            sendChatAction(chatId, TdApi.ChatActionUploadingVoiceNote(0))
             dispatchMessage(sendReq)
         } catch (e: Exception) {
             Log.e(tag, "Failed to send voice note via TDLib: ${e.message}")
@@ -5861,6 +5903,7 @@ class TelegramManager(
                     this.inputMessageContent = videoContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
+            sendChatAction(chatId, TdApi.ChatActionUploadingVideoNote(0))
             dispatchMessage(sendReq)
         } catch (e: Exception) {
             Log.e(tag, "Failed to send video note via TDLib: ${e.message}")
@@ -6468,6 +6511,7 @@ class TelegramManager(
         val activeIds = updatedFolders.map { it.id }.toSet()
         _chatFolders.value = updatedFolders
         _folderChatIds.update { current -> current.filterKeys { it in activeIds } }
+        _folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
         updatedFolders.forEach { folder ->
             if (folder.id > 0) {
                 client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
@@ -6499,8 +6543,27 @@ class TelegramManager(
         _chatFolders.value = currentFolders
     }
 
-    /** Chats whose pinned-message seed was already requested this session (once per open). */
-    private val pinnedSeedRequested = mutableSetOf<Long>()
+    private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
+        val folderList = update.chatList as? TdApi.ChatListFolder ?: return
+        val folderId = folderList.chatFolderId
+        if (folderId <= 0) return
+        val count =
+            FolderUnreadCount(
+                totalCount = update.totalCount.coerceAtLeast(0),
+                unreadCount = update.unreadCount.coerceAtLeast(0),
+                unreadUnmutedCount = update.unreadUnmutedCount.coerceAtLeast(0),
+                markedAsUnreadCount = update.markedAsUnreadCount.coerceAtLeast(0),
+                markedAsUnreadUnmutedCount = update.markedAsUnreadUnmutedCount.coerceAtLeast(0),
+            )
+        _folderUnreadCounts.update { current -> current + (folderId to count) }
+    }
+
+    /**
+     * Chats whose pinned-message seed was already requested this
+     * session (once per open). Heap slice 6: LRU-bounded — an
+     * evicted chat just re-seeds once on its next open.
+     */
+    private val pinnedSeedRequested = BoundedCache<Long, Boolean>(PINNED_SEED_CACHE_LIMIT)
 
     fun loadMessages(
         chatId: Long,
@@ -6550,7 +6613,7 @@ class TelegramManager(
      */
     private fun requestPinnedMessageSeed(chatId: Long) {
         val client = tdClient ?: return
-        val firstTime = synchronized(pinnedSeedRequested) { pinnedSeedRequested.add(chatId) }
+        val firstTime = pinnedSeedRequested.add(chatId, true)
         if (!firstTime) return
         val req =
             TdApi.SearchChatMessages().apply {
@@ -7177,6 +7240,7 @@ class TelegramManager(
 
     fun closeChat(chatId: Long) {
         if (openChatId == chatId) openChatId = 0L
+        cancelTypingAction(chatId)
         tdClient?.send(TdApi.CloseChat(chatId), this)
     }
 
@@ -8310,44 +8374,211 @@ class TelegramManager(
     }
 
     // =========================================================================
-    // Telegram API ToS §1.4 Compliance: Typing indicator
-    // Typing status must be sent and displayed correctly
+    // Telegram API ToS §1.4 Compliance: Typing indicator & chat actions
+    // Typing/recording/upload statuses must be sent and displayed correctly
     // =========================================================================
-    private val lastTypingSentAtMs = BoundedCache<Long, Long>(128)
-
-    fun sendTypingAction(chatId: Long) {
-        // Perf round 2: the compose watcher calls this per text
-        // change — several TT9 presses per character. One action
-        // per TypingActionPolicy window keeps the indicator lit
-        // without a TDLib request per keystroke.
-        val nowMs = System.currentTimeMillis()
-        if (!com.teleflip.app.model.TypingActionPolicy.shouldSend(lastTypingSentAtMs[chatId], nowMs)) {
-            return
-        }
-        lastTypingSentAtMs[chatId] = nowMs
+    fun sendChatAction(
+        chatId: Long,
+        action: TdApi.ChatAction,
+        messageThreadId: Long = 0L,
+    ) {
         try {
+            val now = chatActionClockMs()
+            if (action is TdApi.ChatActionCancel) {
+                lastSentChatAction.remove(chatId)
+            } else {
+                val previous = lastSentChatAction[chatId]
+                if (previous != null && previous.first == action.constructor && (now - previous.second) < chatActionThrottleMs) {
+                    return
+                }
+                lastSentChatAction[chatId] = action.constructor to now
+            }
+            val resolvedThreadId = if (messageThreadId != 0L) messageThreadId else (chatMap[chatId]?.activeTopicId ?: 0L)
             val req =
                 TdApi.SendChatAction().apply {
                     this.chatId = chatId
-                    this.action = TdApi.ChatActionTyping()
+                    if (resolvedThreadId != 0L) {
+                        this.topicId = TdApi.MessageTopicForum(resolvedThreadId.toInt())
+                    }
+                    this.action = action
                 }
             tdClient?.send(req, this)
         } catch (e: Exception) {
-            Log.w(tag, "sendTypingAction failed: ${e.message}")
+            Log.w(tag, "sendChatAction failed: ${e.message}")
         }
     }
 
-    fun cancelTypingAction(chatId: Long) {
-        lastTypingSentAtMs.remove(chatId)
-        try {
-            val req =
-                TdApi.SendChatAction().apply {
-                    this.chatId = chatId
-                    this.action = TdApi.ChatActionCancel()
+    fun sendTypingAction(
+        chatId: Long,
+        messageThreadId: Long = 0L,
+    ) {
+        sendChatAction(chatId, TdApi.ChatActionTyping(), messageThreadId)
+    }
+
+    fun cancelTypingAction(
+        chatId: Long,
+        messageThreadId: Long = 0L,
+    ) {
+        sendChatAction(chatId, TdApi.ChatActionCancel(), messageThreadId)
+    }
+
+    fun getActiveChatAction(
+        chatId: Long,
+        messageThreadId: Long = 0L,
+    ): String {
+        val entries =
+            synchronized(chatActionsLock) {
+                activeChatActionEntries[chatId]?.values?.toList().orEmpty()
+            }
+        if (entries.isEmpty()) return ""
+        val filtered = filterActionsForTopic(entries, messageThreadId)
+        val isGroup = chatMap[chatId]?.chatType == ChatType.GROUP
+        return formatActiveChatActions(filtered, isGroup)
+    }
+
+    internal fun handleChatActionUpdate(update: TdApi.UpdateChatAction) {
+        val sender = update.senderId
+        val myUserId = _currentUser.value?.userId
+        if (sender is TdApi.MessageSenderUser && myUserId != null && sender.userId == myUserId) {
+            return
+        }
+        val senderKey = chatActionSenderKey(sender) ?: return
+        val label = formatChatActionLabel(update.action)
+        val newChatLabel: String
+        synchronized(chatActionsLock) {
+            if (label == null) {
+                val perChat = activeChatActionEntries[update.chatId]
+                perChat?.remove(senderKey)
+                if (perChat != null && perChat.isEmpty()) {
+                    activeChatActionEntries.remove(update.chatId)
                 }
-            tdClient?.send(req, this)
-        } catch (e: Exception) {
-            Log.w(tag, "cancelTypingAction failed: ${e.message}")
+            } else {
+                val perChat = activeChatActionEntries.getOrPut(update.chatId) { LinkedHashMap() }
+                val entry =
+                    ActivePeerAction(
+                        senderKey = senderKey,
+                        senderName = resolveChatActionSenderName(sender),
+                        label = label,
+                        messageThreadId = chatActionTopicThreadId(update.topicId),
+                        expiresAtMillis = chatActionClockMs() + chatActionExpiryMs,
+                    )
+                perChat.remove(senderKey)
+                perChat[senderKey] = entry
+            }
+            newChatLabel = recomputeChatActionLocked(update.chatId)
+            scheduleChatActionExpiryLocked(update.chatId)
+        }
+        publishChatActionLabel(update.chatId, newChatLabel)
+    }
+
+    private fun clearChatActionForSender(
+        chatId: Long,
+        sender: TdApi.MessageSender?,
+    ) {
+        val senderKey = chatActionSenderKey(sender) ?: return
+        val newChatLabel: String
+        var changed = false
+        synchronized(chatActionsLock) {
+            val perChat = activeChatActionEntries[chatId] ?: return
+            if (perChat.remove(senderKey) != null) {
+                changed = true
+                if (perChat.isEmpty()) {
+                    activeChatActionEntries.remove(chatId)
+                }
+                newChatLabel = recomputeChatActionLocked(chatId)
+                scheduleChatActionExpiryLocked(chatId)
+            } else {
+                newChatLabel = ""
+            }
+        }
+        if (changed) {
+            publishChatActionLabel(chatId, newChatLabel)
+        }
+    }
+
+    private fun clearAllChatActions() {
+        synchronized(chatActionsLock) {
+            chatActionExpiryJobs.values.forEach { it.cancel() }
+            chatActionExpiryJobs.clear()
+            activeChatActionEntries.clear()
+        }
+        _chatActions.value = emptyMap()
+    }
+
+    private fun resolveChatActionSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = userCache[sender.userId]
+                val name = user?.firstName?.trim().orEmpty()
+                name.ifBlank { user?.lastName?.trim().orEmpty() }
+            }
+            is TdApi.MessageSenderChat -> chatMap[sender.chatId]?.title?.trim().orEmpty()
+            else -> ""
+        }
+
+    private fun recomputeChatActionLocked(chatId: Long): String {
+        val entries = activeChatActionEntries[chatId]?.values.orEmpty()
+        if (entries.isEmpty()) return ""
+        val isGroup = chatMap[chatId]?.chatType == ChatType.GROUP
+        return formatActiveChatActions(entries, isGroup)
+    }
+
+    private fun scheduleChatActionExpiryLocked(chatId: Long) {
+        chatActionExpiryJobs.remove(chatId)?.cancel()
+        val nextExpiry = activeChatActionEntries[chatId]?.values?.minOfOrNull { it.expiresAtMillis } ?: return
+        val delayMs = (nextExpiry - chatActionClockMs()).coerceAtLeast(1L)
+        chatActionExpiryJobs[chatId] =
+            scope.launch {
+                delay(delayMs)
+                pruneExpiredChatActions(chatId)
+            }
+    }
+
+    private fun pruneExpiredChatActions(chatId: Long) {
+        val now = chatActionClockMs()
+        val newChatLabel: String
+        synchronized(chatActionsLock) {
+            val perChat = activeChatActionEntries[chatId] ?: return
+            val iterator = perChat.values.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().expiresAtMillis <= now) {
+                    iterator.remove()
+                }
+            }
+            if (perChat.isEmpty()) {
+                activeChatActionEntries.remove(chatId)
+            }
+            newChatLabel = recomputeChatActionLocked(chatId)
+            scheduleChatActionExpiryLocked(chatId)
+        }
+        publishChatActionLabel(chatId, newChatLabel)
+    }
+
+    private fun publishChatActionLabel(
+        chatId: Long,
+        label: String,
+    ) {
+        val currentMap = _chatActions.value
+        val previous = currentMap[chatId].orEmpty()
+        if (previous != label) {
+            val updated = currentMap.toMutableMap()
+            if (label.isEmpty()) {
+                updated.remove(chatId)
+            } else {
+                updated[chatId] = label
+            }
+            _chatActions.value = updated
+        }
+        var chatListChanged = false
+        synchronized(chatMap) {
+            val existing = chatMap[chatId]
+            if (existing != null && existing.activeChatAction != label) {
+                chatMap[chatId] = existing.copy(activeChatAction = label)
+                chatListChanged = true
+            }
+        }
+        if (chatListChanged) {
+            _chats.value = synchronized(chatMap) { chatMap.values.toList() }
         }
     }
 
@@ -9536,6 +9767,8 @@ class TelegramManager(
             com.teleflip.app.storage.AccountSlots.activeSlot(context),
         )
         _currentUser.value = null
+        clearAllChatActions()
+        lastSentChatAction.clear()
         synchronized(clientLock) {
             reconnectPending = false
         }
@@ -9678,6 +9911,9 @@ class TelegramManager(
                 val updateDraft = obj as TdApi.UpdateChatDraftMessage
                 val draftText = (updateDraft.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
                 handleChatDraftUpdated(updateDraft.chatId, draftText)
+            }
+            TdApi.UpdateChatAction.CONSTRUCTOR -> {
+                handleChatActionUpdate(obj as TdApi.UpdateChatAction)
             }
             TdApi.UpdateChatMessageAutoDeleteTime.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateChatMessageAutoDeleteTime
@@ -9918,6 +10154,9 @@ class TelegramManager(
             TdApi.ChatFolder.CONSTRUCTOR -> {
                 val folder = obj as TdApi.ChatFolder
                 handleChatFolderReceived(folder)
+            }
+            TdApi.UpdateUnreadChatCount.CONSTRUCTOR -> {
+                handleUpdateUnreadChatCount(obj as TdApi.UpdateUnreadChatCount)
             }
             TdApi.Messages.CONSTRUCTOR -> {
                 val msgs = (obj as TdApi.Messages).messages
@@ -10404,6 +10643,7 @@ class TelegramManager(
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
                 canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
                 canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
+                activeChatAction = _chatActions.value[chat.id] ?: existingModel?.activeChatAction ?: "",
             )
 
         synchronized(pendingChats) {
@@ -10995,6 +11235,9 @@ class TelegramManager(
     private fun handleIncomingMessage(msg: TdApi.Message) {
         if (msg.schedulingState != null) return
         if (replacedMessageIds.containsKey(msg.chatId to msg.id)) return
+        if (!msg.isOutgoing) {
+            clearChatActionForSender(msg.chatId, msg.senderId)
+        }
         val alreadyPresent = _messages.value[msg.chatId].orEmpty().any { it.id == msg.id }
         val model = toMessageModel(msg)
         appendMessage(msg.chatId, model)

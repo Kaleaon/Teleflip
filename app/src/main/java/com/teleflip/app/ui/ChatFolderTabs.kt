@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.FolderUnreadCount
 
 /** Host seams back into `MainActivity` for [ChatFolderTabs]. */
 interface ChatFolderTabsHost {
@@ -50,12 +51,16 @@ class ChatFolderTabs(
         host.isFoldersTabSelected() &&
             (
                 host.activeFolderId() == folder.id ||
-                    host.activeFolderFilter().equals(folder.title, ignoreCase = true)
+                    (
+                        host.activeFolderId() == null &&
+                            host.activeFolderFilter().equals(folder.title, ignoreCase = true)
+                    )
             )
 
     fun renderChatFolderTabs(
         rootView: View,
         folders: List<ChatFolderModel>,
+        unreadCounts: Map<Int, FolderUnreadCount> = emptyMap(),
     ) {
         val layoutTabs = rootView.findViewById<LinearLayout>(R.id.layout_tabs) ?: return
         val tabArchived = rootView.findViewById<View>(R.id.tab_archived) ?: return
@@ -63,7 +68,7 @@ class ChatFolderTabs(
 
         for (i in layoutTabs.childCount - 1 downTo 0) {
             val child = layoutTabs.getChildAt(i)
-            if (child.tag == "dynamic_folder_tab") {
+            if (child.tag == DYNAMIC_FOLDER_TAB_TAG) {
                 layoutTabs.removeViewAt(i)
             }
         }
@@ -78,12 +83,15 @@ class ChatFolderTabs(
         }
 
         folders.forEach { folder ->
+            val unread = unreadCounts[folder.id]?.unreadCount ?: 0
             val tabView =
                 TextView(activity).apply {
                     id = View.generateViewId()
-                    tag = "dynamic_folder_tab"
-                    setTag(R.id.tab_folders, folder.id)
-                    text = "📁 ${folder.title}"
+                    tag = DYNAMIC_FOLDER_TAB_TAG
+                    setTag(R.id.tag_folder_tab_id, folder.id)
+                    setTag(R.id.tag_folder_tab_title, folder.title)
+                    text = formatFolderTabLabel(folder.title, unread)
+                    contentDescription = formatFolderTabContentDescription(folder.title, unread)
                     setTextColor(ContextCompat.getColor(context, R.color.text_primary))
                     textSize = 13f
                     gravity = android.view.Gravity.CENTER
@@ -120,6 +128,59 @@ class ChatFolderTabs(
         }
 
         relinkTabFocusChain(layoutTabs)
+    }
+
+    /**
+     * Updates dynamic folder tab unread badges and accessibility labels in place
+     * without removing or recreating tab views, preserving D-pad focus.
+     */
+    fun updateFolderUnreadBadges(
+        rootView: View,
+        unreadCounts: Map<Int, FolderUnreadCount>,
+    ) {
+        val layoutTabs = rootView.findViewById<LinearLayout>(R.id.layout_tabs) ?: return
+        for (i in 0 until layoutTabs.childCount) {
+            val child = layoutTabs.getChildAt(i)
+            if (child.tag == DYNAMIC_FOLDER_TAB_TAG && child is TextView) {
+                val folderId = child.getTag(R.id.tag_folder_tab_id) as? Int ?: continue
+                val folderTitle = child.getTag(R.id.tag_folder_tab_title) as? String ?: continue
+                val unread = unreadCounts[folderId]?.unreadCount ?: 0
+                val newLabel = formatFolderTabLabel(folderTitle, unread)
+                val newDesc = formatFolderTabContentDescription(folderTitle, unread)
+                if (child.text.toString() != newLabel) {
+                    child.text = newLabel
+                }
+                if (child.contentDescription?.toString() != newDesc) {
+                    child.contentDescription = newDesc
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val DYNAMIC_FOLDER_TAB_TAG = "dynamic_folder_tab"
+        const val MAX_DISPLAY_UNREAD = 99
+
+        fun formatFolderTabLabel(
+            title: String,
+            unreadCount: Int,
+        ): String =
+            when {
+                unreadCount <= 0 -> "📁 $title"
+                unreadCount > MAX_DISPLAY_UNREAD -> "📁 $title ($MAX_DISPLAY_UNREAD+)"
+                else -> "📁 $title ($unreadCount)"
+            }
+
+        fun formatFolderTabContentDescription(
+            title: String,
+            unreadCount: Int,
+        ): String =
+            when {
+                unreadCount <= 0 -> "$title folder"
+                unreadCount == 1 -> "$title folder, 1 unread chat"
+                unreadCount > MAX_DISPLAY_UNREAD -> "$title folder, $MAX_DISPLAY_UNREAD+ unread chats"
+                else -> "$title folder, $unreadCount unread chats"
+            }
     }
 
     private fun relinkTabFocusChain(layoutTabs: LinearLayout) {

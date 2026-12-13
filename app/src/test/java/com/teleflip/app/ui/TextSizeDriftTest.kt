@@ -109,6 +109,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_chat_folders.xml",
             "app/src/main/res/layout/dialog_destructive_action.xml",
             "app/src/main/res/layout/view_undo_banner.xml",
+            "app/src/main/res/layout/item_inline_bot_result.xml",
             "app/src/main/res/layout/view_calls.xml",
             "app/src/main/res/layout/view_call_log_item.xml",
         )

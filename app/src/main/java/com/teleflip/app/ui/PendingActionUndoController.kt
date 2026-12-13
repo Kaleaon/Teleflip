@@ -10,12 +10,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 sealed class PendingUndoAction {
-    abstract val chatId: Long
-    abstract val chatTitle: String
-
     data class DeleteChat(
-        override val chatId: Long,
-        override val chatTitle: String,
+        val chatId: Long,
+        val chatTitle: String,
         val chatType: ChatType,
         val isSecretChat: Boolean,
         val secretChatId: Int,
@@ -24,15 +21,20 @@ sealed class PendingUndoAction {
     ) : PendingUndoAction()
 
     data class ClearHistory(
-        override val chatId: Long,
-        override val chatTitle: String,
+        val chatId: Long,
+        val chatTitle: String,
         val revoke: Boolean,
     ) : PendingUndoAction()
 
     data class ArchiveChat(
-        override val chatId: Long,
-        override val chatTitle: String,
+        val chatId: Long,
+        val chatTitle: String,
         val wasPinned: Boolean = false,
+    ) : PendingUndoAction()
+
+    data class DeleteFolder(
+        val folderId: Int,
+        val folderTitle: String,
     ) : PendingUndoAction()
 }
 
@@ -54,6 +56,7 @@ data class PendingUndoState(
                 }
                 is PendingUndoAction.ClearHistory -> "Clearing ${action.chatTitle} history in ${remainingSeconds}s"
                 is PendingUndoAction.ArchiveChat -> "Archived ${action.chatTitle} (${remainingSeconds}s)"
+                is PendingUndoAction.DeleteFolder -> "Deleting folder ${action.folderTitle} in ${remainingSeconds}s"
             }
 
     val undoSoftkeyLabel: String
@@ -83,6 +86,11 @@ class PendingActionUndoController(
     fun isHistoryHidden(chatId: Long): Boolean {
         val action = _state.value?.action
         return action is PendingUndoAction.ClearHistory && action.chatId == chatId
+    }
+
+    fun isFolderHidden(folderId: Int): Boolean {
+        val action = _state.value?.action
+        return action is PendingUndoAction.DeleteFolder && action.folderId == folderId
     }
 
     fun hasPendingAction(): Boolean = _state.value != null

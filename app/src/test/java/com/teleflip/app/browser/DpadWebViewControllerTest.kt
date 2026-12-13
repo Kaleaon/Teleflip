@@ -83,6 +83,36 @@ class DpadWebViewControllerTest {
         assertEquals(-1, controller.currentIndex)
     }
 
+    @Test
+    fun testToggleNativeFocusModeTogglesWithoutLinks() {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(0)
+        assertEquals(BrowserMode.NATIVE_FOCUS, controller.toggleNativeFocusMode())
+        assertEquals(BrowserMode.NATIVE_FOCUS, controller.mode)
+        assertEquals(BrowserMode.SCROLL, controller.toggleNativeFocusMode())
+        assertEquals(BrowserMode.SCROLL, controller.mode)
+    }
+
+    @Test
+    fun testOnPageLoadedZeroPreservesNativeFocusMode() {
+        val controller = DpadWebViewController()
+        controller.toggleNativeFocusMode()
+        assertEquals(BrowserMode.NATIVE_FOCUS, controller.mode)
+        controller.onPageLoaded(0)
+        assertEquals(BrowserMode.NATIVE_FOCUS, controller.mode)
+        assertEquals(-1, controller.currentIndex)
+    }
+
+    @Test
+    fun testForceScrollModeResetsNativeFocusMode() {
+        val controller = DpadWebViewController()
+        controller.toggleNativeFocusMode()
+        assertEquals(BrowserMode.NATIVE_FOCUS, controller.mode)
+        controller.forceScrollMode()
+        assertEquals(BrowserMode.SCROLL, controller.mode)
+        assertEquals(-1, controller.currentIndex)
+    }
+
     private fun gridRects(): List<LinkRect> {
         // 3x3 grid, DOM order row-major, 10x10 links on a 20px pitch.
         return listOf(
