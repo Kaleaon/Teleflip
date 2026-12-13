@@ -1,0 +1,276 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Authentication submissions (phone number, QR, code, password,
+ * recovery, registration) plus the in-flight guard and its
+ * 15-second timeout safeguard, extracted verbatim from
+ * TelegramManager (CODE-01 slice 101). TelegramManager keeps
+ * delegating stubs and properties; the coroutine scope, context,
+ * TDLib client provider, auth/connection state flows, result
+ * handler, proxy-failover hook, and log tag arrive as seams so
+ * behaviour is unchanged. The in-flight flag, timeout job, and
+ * last phone number live here now.
+ */
+class AuthFlow(
+    private val scope: CoroutineScope,
+    private val context: Context,
+    private val tdClient: () -> Client?,
+    private val authState: MutableStateFlow<AuthState>,
+    private val connectionState: StateFlow<String>,
+    private val resultHandler: Client.ResultHandler,
+    private val runAutoProxyFailover: () -> Unit,
+    private val tag: String,
+) {
+    private val _isAuthQueryInProgress = MutableStateFlow(false)
+    val isAuthQueryInProgressFlow: StateFlow<Boolean> = _isAuthQueryInProgress.asStateFlow()
+
+    var isAuthQueryInProgress: Boolean
+        get() = _isAuthQueryInProgress.value
+        set(value) {
+            _isAuthQueryInProgress.value = value
+        }
+
+    private var authTimeoutJob: Job? = null
+
+    private fun startAuthTimeoutSafeguard() {
+        authTimeoutJob?.cancel()
+        authTimeoutJob =
+            scope.launch {
+                delay(15_000L)
+                if (isAuthQueryInProgress) {
+                    com.teleflip.app.report.AdbReporter.reportError(tag, "Auth query timed out after 15 seconds")
+                    isAuthQueryInProgress = false
+                    val timeoutMsg = "Request timed out after 15 seconds. Please try again."
+                    when (val curr = authState.value) {
+                        is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = timeoutMsg)
+                        else -> authState.value = AuthState.Error(timeoutMsg)
+                    }
+                    runAutoProxyFailover()
+                }
+            }
+    }
+
+    fun clearAuthTimeoutSafeguard() {
+        authTimeoutJob?.cancel()
+        authTimeoutJob = null
+    }
+
+    private fun isClientActive(): Boolean {
+        return tdClient != null && connectionState.value != "Init error"
+    }
+
+    private fun handleClientUnavailable() {
+        com.teleflip.app.report.AdbReporter.reportError(tag, "Authorization submission attempted while TDLib client is unavailable")
+        val msg = "Telegram client unavailable. Please check connection or tap Retry Connection."
+        when (val curr = authState.value) {
+            is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = msg)
+            is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = msg)
+            else -> authState.value = AuthState.WaitPhoneNumber(errorMessage = msg)
+        }
+        runAutoProxyFailover()
+    }
+
+    var lastPhoneNumber: String = ""
+
+    fun sendPhoneNumber(
+        phone: String,
+        defaultCallingCode: String? = null,
+    ) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "sendPhoneNumber ignored: authorization query already in flight")
+            return
+        }
+        val knownCodes =
+            com.teleflip.app.ui.CountryCatalog
+                .loadFromAssets(context)
+                .map { it.callingCode }
+                .toSet()
+        val normalizedResult =
+            com.teleflip.app.input.PhoneNumberNormalizer.normalize(
+                rawInput = phone,
+                defaultCallingCode = defaultCallingCode,
+                knownCallingCodes = knownCodes,
+            )
+        val normalized =
+            when (normalizedResult) {
+                is com.teleflip.app.input.PhoneNormalizationResult.Valid -> normalizedResult.e164
+                is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
+                    authState.value = AuthState.WaitPhoneNumber(errorMessage = normalizedResult.reason)
+                    return
+                }
+            }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        lastPhoneNumber = normalized
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting phone number ending in ${normalized.takeLast(2)}")
+        val settings =
+            TdApi.PhoneNumberAuthenticationSettings().apply {
+                allowFlashCall = false
+                allowMissedCall = false
+                isCurrentPhoneNumber = true
+                allowSmsRetrieverApi = false
+            }
+        tdClient()?.send(TdApi.SetAuthenticationPhoneNumber(normalized, settings), resultHandler)
+    }
+
+    fun requestQrCodeLogin() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "requestQrCodeLogin ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting QR code authentication")
+        tdClient()?.send(TdApi.RequestQrCodeAuthentication(longArrayOf()), resultHandler)
+    }
+
+    fun showPhoneNumberLogin() {
+        val currentState = authState.value
+        if (isAuthQueryInProgress && currentState is AuthState.WaitCode) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "showPhoneNumberLogin ignored: authorization query already in flight")
+            return
+        }
+        val phoneToEdit =
+            when (currentState) {
+                is AuthState.WaitCode -> currentState.phoneNumber.ifBlank { lastPhoneNumber }
+                else -> lastPhoneNumber
+            }
+        authState.value = AuthState.WaitPhoneNumber(initialPhoneNumber = phoneToEdit)
+    }
+
+    fun checkCode(code: String) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "checkCode ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        tdClient()?.send(TdApi.CheckAuthenticationCode(code), resultHandler)
+    }
+
+    fun resendAuthenticationCode() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "resendAuthenticationCode ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Requesting authentication code resend")
+        tdClient()?.send(TdApi.ResendAuthenticationCode(TdApi.ResendCodeReasonUserRequest()), resultHandler)
+    }
+
+    fun checkPassword(password: String) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "checkPassword ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        tdClient()?.send(TdApi.CheckAuthenticationPassword(password), resultHandler)
+    }
+
+    fun requestPasswordRecovery() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "requestPasswordRecovery ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        tdClient()?.send(TdApi.RequestAuthenticationPasswordRecovery(), resultHandler)
+    }
+
+    fun recoverPassword(code: String) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "recoverPassword ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        tdClient()?.send(TdApi.RecoverAuthenticationPassword(code, "", ""), resultHandler)
+    }
+
+    fun resetAccount() {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "resetAccount ignored: authorization query already in flight")
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        isAuthQueryInProgress = true
+        tdClient()?.send(TdApi.DeleteAccount("Account reset requested from login view", ""), resultHandler)
+    }
+
+    fun registerUser(
+        firstName: String,
+        lastName: String = "",
+        disableNotification: Boolean = false,
+    ) {
+        if (isAuthQueryInProgress) {
+            com.teleflip.app.report.AdbReporter.reportInfo(tag, "registerUser ignored: authorization query already in flight")
+            return
+        }
+        val validation = com.teleflip.app.model.RegistrationPolicy.validate(firstName, lastName)
+        if (validation is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Invalid) {
+            val curr = authState.value
+            if (curr is AuthState.WaitRegistration) {
+                authState.value = curr.copy(errorMessage = validation.message)
+            }
+            return
+        }
+        if (!isClientActive()) {
+            handleClientUnavailable()
+            return
+        }
+        val valid = validation as com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid
+        isAuthQueryInProgress = true
+        startAuthTimeoutSafeguard()
+        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Submitting user registration")
+        tdClient()?.send(TdApi.RegisterUser(valid.firstName, valid.lastName, disableNotification), resultHandler)
+    }
+}
