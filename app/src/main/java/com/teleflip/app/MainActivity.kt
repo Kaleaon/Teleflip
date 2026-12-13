@@ -124,6 +124,10 @@ import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FocusNavigationActions
+import com.teleflip.app.ui.FocusNavigationFlow
+import com.teleflip.app.ui.FocusNavigationState
+import com.teleflip.app.ui.FocusNavigationViews
 import com.teleflip.app.ui.FocusedMessageSoftkeyHost
 import com.teleflip.app.ui.FocusedMessageSoftkeyMenus
 import com.teleflip.app.ui.FocusedMessageSoftkeyViews
@@ -205,7 +209,6 @@ import com.teleflip.app.ui.StorageSettingsDialogs
 import com.teleflip.app.ui.StoriesDialogs
 import com.teleflip.app.ui.StoriesHost
 import com.teleflip.app.ui.SymbolsDialog
-import com.teleflip.app.ui.TabCycle
 import com.teleflip.app.ui.TelegramFeatureMenus
 import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
@@ -640,6 +643,52 @@ class MainActivity : AppCompatActivity() {
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                ),
+        )
+    }
+
+    // CODE-01 slice 52: call-overlay D-pad + list/tab focus
+    // navigation, extracted into ui/FocusNavigationFlow
+    // (providers force nothing early; stubs keep call sites).
+    private val focusNavigationFlow by lazy {
+        FocusNavigationFlow(
+            views =
+                FocusNavigationViews(
+                    rvChats = { rvChats },
+                    chatListAdapter = { chatListAdapter },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                    profileFocusControls = { profileFocusControls },
+                    settingsFocusControls = { settingsFocusControls },
+                    selectedTabView = { chatListTabFilter.findSelectedTabView() },
+                    decorFindFocus = { window?.decorView?.findFocus() },
+                    currentFocus = { currentFocus },
+                ),
+            state =
+                FocusNavigationState(
+                    currentScreen = { currentScreen },
+                    setFocusedChatId = { focusedChatId = it },
+                    setFocusedMessageId = { focusedMessageId = it },
+                    currentChatTypeFilter = { currentChatTypeFilter },
+                    isArchivedTabSelected = { isArchivedTabSelected },
+                    isFoldersTabSelected = { isFoldersTabSelected },
+                    activeFolderId = { activeFolderId },
+                    setActiveFolder = { folderId, folderTitle ->
+                        activeFolderId = folderId
+                        activeFolderFilter = folderTitle
+                    },
+                    visibleChatFolders = { visibleFolders(telegramManager.chatFolders.value) },
+                ),
+            actions =
+                FocusNavigationActions(
+                    isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
+                    syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
+                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    loadFolderChats = { folderId -> telegramManager.loadFolderChats(folderId) },
+                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
+                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+                    },
                 ),
         )
     }
@@ -6094,164 +6143,30 @@ class MainActivity : AppCompatActivity() {
     private fun handleCallOverlayDpad(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (!isActiveCallOverlayFocused() || event.action != KeyEvent.ACTION_DOWN) return false
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                focusCurrentScreenTopTarget()
-                syncCurrentScreenSoftkeys()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> true
-            else -> false
-        }
-    }
+    ): Boolean = focusNavigationFlow.handleCallOverlayDpad(keyCode, event)
 
     private fun handleTopControlUpToCallOverlay(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
-        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
-        val shouldFocusOverlay =
-            when (currentScreen) {
-                Screen.PROFILE -> focused == profileFocusControls.firstOrNull { it.visibility == View.VISIBLE }
-                Screen.SETTINGS -> {
-                    val nextUp = focused.focusSearch(View.FOCUS_UP)
-                    focused == settingsFocusControls.firstOrNull { it.visibility == View.VISIBLE } ||
-                        nextUp == null ||
-                        nextUp.id == R.id.layout_active_call_overlay
-                }
-                else -> false
-            }
-        return shouldFocusOverlay && focusActiveCallOverlayIfVisible()
-    }
+    ): Boolean = focusNavigationFlow.handleTopControlUpToCallOverlay(keyCode, event)
 
     private fun focusSelectedTabView() {
-        chatListTabFilter.findSelectedTabView()?.requestFocus()
+        focusNavigationFlow.focusSelectedTabView()
     }
 
     private fun focusChatAt(position: Int) {
-        val rv = rvChats ?: return
-        val total = chatListAdapter?.itemCount ?: 0
-        if (position !in 0 until total) return
-        focusedChatId = chatListAdapter?.getItemAt(position)?.id
-        val existingVh = rv.findViewHolderForAdapterPosition(position)
-        if (existingVh != null) {
-            val portTop = rv.paddingTop
-            val portBottom = rv.height - rv.paddingBottom
-            if (existingVh.itemView.top < portTop) {
-                rv.scrollBy(0, existingVh.itemView.top - portTop)
-            } else if (existingVh.itemView.bottom > portBottom) {
-                rv.scrollBy(0, existingVh.itemView.bottom - portBottom)
-            }
-            existingVh.itemView.requestFocus()
-        } else {
-            rv.scrollToPosition(position)
-            rv.post {
-                val vh = rv.findViewHolderForAdapterPosition(position)
-                if (vh != null) {
-                    vh.itemView.requestFocus()
-                } else {
-                    rv.scrollToPosition(position)
-                    rv.post {
-                        rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
-                    }
-                }
-            }
-        }
+        focusNavigationFlow.focusChatAt(position)
     }
 
     private fun focusMessageAt(
         position: Int,
         fromDirection: Int = 0,
     ) {
-        val rv = rvMessages ?: return
-        val count = messageAdapter?.itemCount ?: 0
-        if (position !in 0 until count) return
-        focusedMessageId = messageAdapter?.getItemAt(position)?.id
-        val portTop = rv.paddingTop
-        val portBottom = rv.height - rv.paddingBottom
-        val portHeight = (portBottom - portTop).coerceAtLeast(1)
-        val existingVh = rv.findViewHolderForAdapterPosition(position)
-        if (existingVh != null) {
-            val viewTop = existingVh.itemView.top
-            val viewBottom = existingVh.itemView.bottom
-            val viewHeight = viewBottom - viewTop
-            if (viewHeight > portHeight) {
-                if (fromDirection < 0) {
-                    if (viewBottom > portBottom || viewTop > portTop) {
-                        rv.scrollBy(0, viewBottom - portBottom)
-                    }
-                } else {
-                    if (viewTop < portTop || viewBottom < portBottom) {
-                        rv.scrollBy(0, viewTop - portTop)
-                    }
-                }
-            } else {
-                if (viewTop < portTop) {
-                    rv.scrollBy(0, viewTop - portTop)
-                } else if (viewBottom > portBottom) {
-                    rv.scrollBy(0, viewBottom - portBottom)
-                }
-            }
-            existingVh.itemView.requestFocus()
-        } else {
-            rv.scrollToPosition(position)
-            rv.post {
-                val vh = rv.findViewHolderForAdapterPosition(position)
-                if (vh != null) {
-                    val viewTop = vh.itemView.top
-                    val viewBottom = vh.itemView.bottom
-                    val viewHeight = viewBottom - viewTop
-                    if (viewHeight > portHeight) {
-                        if (fromDirection < 0) {
-                            rv.scrollBy(0, viewBottom - portBottom)
-                        } else {
-                            rv.scrollBy(0, viewTop - portTop)
-                        }
-                    } else if (viewTop < portTop) {
-                        rv.scrollBy(0, viewTop - portTop)
-                    } else if (viewBottom > portBottom) {
-                        rv.scrollBy(0, viewBottom - portBottom)
-                    }
-                    vh.itemView.requestFocus()
-                } else {
-                    rv.scrollToPosition(position)
-                    rv.post {
-                        rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
-                    }
-                }
-            }
-        }
+        focusNavigationFlow.focusMessageAt(position, fromDirection)
     }
 
     private fun cycleTabs(direction: Int) {
-        val folders = visibleFolders(telegramManager.chatFolders.value)
-        val currentIndex =
-            TabCycle.indexFor(
-                currentChatTypeFilter,
-                isArchivedTabSelected,
-                isFoldersTabSelected,
-                activeFolderId,
-                folders,
-            )
-        val selection =
-            TabCycle.selectionForIndex(
-                TabCycle.nextIndex(currentIndex, direction, folders),
-                folders,
-            )
-        activeFolderId = selection.folderId
-        activeFolderFilter = selection.folderTitle
-        selection.folderId?.let { telegramManager.loadFolderChats(it) }
-        applyChatFilterAndDebounce(
-            selection.filter,
-            archivedMode = selection.archivedMode,
-            foldersMode = selection.foldersMode,
-        )
+        focusNavigationFlow.cycleTabs(direction)
     }
 
     override fun onRequestPermissionsResult(
