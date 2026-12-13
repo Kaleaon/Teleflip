@@ -23,5 +23,9 @@ suspend fun speakText(
     if (McpTtsHelper.isTooLong(text)) {
         return TtsOutcome.Failure(McpFailure.ToolError("Message too long to read aloud"))
     }
-    return client.speakText(text)
+    return try {
+        client.speakText(text)
+    } catch (ignored: OutOfMemoryError) {
+        TtsOutcome.Failure(McpFailure.ToolError("Not enough memory to read aloud"))
+    }
 }

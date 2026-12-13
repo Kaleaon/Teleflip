@@ -4,7 +4,6 @@ import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.TranscribeOutcome
 import java.io.File
-import java.io.IOException
 
 /** Largest clip the client will upload (32 kbps ≈ 4 KB/s, so ~20 minutes). */
 const val MAX_AUDIO_BYTES: Long = 5L * 1024L * 1024L
@@ -18,10 +17,10 @@ fun isTooLarge(file: File): Boolean = file.length() > MAX_AUDIO_BYTES
 /**
  * Send one recorded file to the `transcribe_audio` tool.
  *
- * Thin wrapper: the size guard and the file read live here; the transport,
- * handshake and result parsing live in [McpClient]. Never throws — a
- * missing, unreadable or oversized file comes back as a [McpFailure.ToolError]
- * carrying the plain-language line the dialog shows.
+ * Thin wrapper: the size guard lives here; the streaming file read,
+ * transport, handshake and result parsing live in [McpClient]. Never throws —
+ * a missing, unreadable, oversized, or out-of-memory failure comes back as
+ * a [McpFailure.ToolError] carrying the plain-language line the dialog shows.
  */
 suspend fun transcribeAudioFile(
     client: McpClient,
@@ -34,11 +33,9 @@ suspend fun transcribeAudioFile(
     if (isTooLarge(file)) {
         return TranscribeOutcome.Failure(McpFailure.ToolError("Recording too long to send"))
     }
-    val bytes =
-        try {
-            file.readBytes()
-        } catch (ignored: IOException) {
-            return TranscribeOutcome.Failure(McpFailure.ToolError("Could not read the recording"))
-        }
-    return client.transcribeAudio(bytes, MIME_TYPE_M4A, language)
+    return try {
+        client.transcribeAudioFile(file, MIME_TYPE_M4A, language)
+    } catch (ignored: OutOfMemoryError) {
+        TranscribeOutcome.Failure(McpFailure.ToolError("Not enough memory to send the recording"))
+    }
 }

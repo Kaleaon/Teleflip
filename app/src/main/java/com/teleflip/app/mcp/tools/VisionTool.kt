@@ -29,12 +29,16 @@ suspend fun describeImageFile(
     if (!file.exists()) {
         return VisionOutcome.Failure(McpFailure.ToolError("Photo not found — it may still be downloading"))
     }
-    val prepared = prepare(file)
-    if (prepared == null) {
-        return VisionOutcome.Failure(McpFailure.ToolError("Could not read this photo"))
+    return try {
+        val prepared = prepare(file)
+        if (prepared == null) {
+            VisionOutcome.Failure(McpFailure.ToolError("Could not read this photo"))
+        } else if (prepared.size > MAX_IMAGE_BYTES) {
+            VisionOutcome.Failure(McpFailure.ToolError("Photo too large to send"))
+        } else {
+            client.describeImage(prepared, MIME_TYPE_JPEG)
+        }
+    } catch (ignored: OutOfMemoryError) {
+        VisionOutcome.Failure(McpFailure.ToolError("Not enough memory to send this photo"))
     }
-    if (prepared.size > MAX_IMAGE_BYTES) {
-        return VisionOutcome.Failure(McpFailure.ToolError("Photo too large to send"))
-    }
-    return client.describeImage(prepared, MIME_TYPE_JPEG)
 }
