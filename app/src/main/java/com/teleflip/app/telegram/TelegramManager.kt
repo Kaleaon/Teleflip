@@ -4691,121 +4691,7 @@ class TelegramManager(
     fun loadGroupInfo(
         chatId: Long,
         onResult: (GroupInfoEditPolicy.Info?, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val info = groupInfoState(chatId)
-                withContext(Dispatchers.Main) { onResult(info, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(null, e.message ?: "Could not load group info")
-                }
-            }
-        }
-    }
-
-    private suspend fun groupInfoState(chatId: Long): GroupInfoEditPolicy.Info {
-        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-        val description =
-            when (val type = chat.type) {
-                is TdApi.ChatTypeBasicGroup -> {
-                    val full =
-                        sendQuery(TdApi.GetBasicGroupFullInfo(type.basicGroupId))
-                            as? TdApi.BasicGroupFullInfo
-                    full?.description.orEmpty()
-                }
-                is TdApi.ChatTypeSupergroup -> {
-                    val full =
-                        sendQuery(TdApi.GetSupergroupFullInfo(type.supergroupId))
-                            as? TdApi.SupergroupFullInfo
-                    full?.description.orEmpty()
-                }
-                else -> error("Only groups and channels have editable info")
-            }
-        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-        val self =
-            sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)))
-                as TdApi.ChatMember
-        val status =
-            when (self.status) {
-                is TdApi.ChatMemberStatusCreator -> GroupInfoEditPolicy.SelfStatus.CREATOR
-                is TdApi.ChatMemberStatusAdministrator ->
-                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
-                else -> GroupInfoEditPolicy.SelfStatus.OTHER
-            }
-        val adminRights =
-            (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
-        val isChannel =
-            (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
-        return GroupInfoEditPolicy.Info(
-            title = chat.title.orEmpty(),
-            description = description,
-            canEdit =
-                GroupInfoEditPolicy.canEdit(
-                    status = status,
-                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
-                    memberCanChangeInfo = chat.permissions?.canChangeInfo == true,
-                ),
-            hasPhoto = chat.photo != null,
-            canManagePermissions =
-                GroupInfoEditPolicy.canManagePermissions(
-                    status = status,
-                    adminCanRestrictMembers = adminRights?.canRestrictMembers == true,
-                    isChannel = isChannel,
-                ),
-            permissions = chat.permissions?.let { memberPermissionsOf(it) },
-        )
-    }
-
-    // Flag order matches GroupInfoEditPolicy.PermissionKey order.
-    private fun memberPermissionsOf(permissions: TdApi.ChatPermissions): GroupInfoEditPolicy.MemberPermissions =
-        GroupInfoEditPolicy.MemberPermissions(
-            listOf(
-                permissions.canSendBasicMessages,
-                permissions.canSendAudios,
-                permissions.canSendDocuments,
-                permissions.canSendPhotos,
-                permissions.canSendVideos,
-                permissions.canSendVideoNotes,
-                permissions.canSendVoiceNotes,
-                permissions.canSendPolls,
-                permissions.canSendOtherMessages,
-                permissions.canAddLinkPreviews,
-                permissions.canReactToMessages,
-                permissions.canEditTag,
-                permissions.canChangeInfo,
-                permissions.canInviteUsers,
-                permissions.canPinMessages,
-                permissions.canCreateTopics,
-            ),
-        )
-
-    private fun tdPermissionsOf(permissions: GroupInfoEditPolicy.MemberPermissions): TdApi.ChatPermissions {
-        fun allowed(key: GroupInfoEditPolicy.PermissionKey) = permissions.isAllowed(key)
-        return TdApi.ChatPermissions().apply {
-            canSendBasicMessages = allowed(GroupInfoEditPolicy.PermissionKey.SEND_MESSAGES)
-            canSendAudios = allowed(GroupInfoEditPolicy.PermissionKey.SEND_AUDIOS)
-            canSendDocuments = allowed(GroupInfoEditPolicy.PermissionKey.SEND_DOCUMENTS)
-            canSendPhotos = allowed(GroupInfoEditPolicy.PermissionKey.SEND_PHOTOS)
-            canSendVideos = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VIDEOS)
-            canSendVideoNotes = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VIDEO_NOTES)
-            canSendVoiceNotes = allowed(GroupInfoEditPolicy.PermissionKey.SEND_VOICE_NOTES)
-            canSendPolls = allowed(GroupInfoEditPolicy.PermissionKey.SEND_POLLS)
-            canSendOtherMessages = allowed(GroupInfoEditPolicy.PermissionKey.SEND_OTHER)
-            canAddLinkPreviews = allowed(GroupInfoEditPolicy.PermissionKey.ADD_LINK_PREVIEWS)
-            canReactToMessages = allowed(GroupInfoEditPolicy.PermissionKey.REACT)
-            canEditTag = allowed(GroupInfoEditPolicy.PermissionKey.EDIT_TAG)
-            canChangeInfo = allowed(GroupInfoEditPolicy.PermissionKey.CHANGE_INFO)
-            canInviteUsers = allowed(GroupInfoEditPolicy.PermissionKey.INVITE_USERS)
-            canPinMessages = allowed(GroupInfoEditPolicy.PermissionKey.PIN_MESSAGES)
-            canCreateTopics = allowed(GroupInfoEditPolicy.PermissionKey.CREATE_TOPICS)
-        }
-    }
+    ) = groupInfoEditFlow.loadGroupInfo(chatId, onResult)
 
     /**
      * C1 slice 3: flip one member permission. The current set is
@@ -4819,87 +4705,19 @@ class TelegramManager(
         key: GroupInfoEditPolicy.PermissionKey,
         allowed: Boolean,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val info = groupInfoState(chatId)
-                if (!info.canManagePermissions) {
-                    error("You need the Restrict members permission to change these")
-                }
-                val current = info.permissions ?: error("Member permissions are unavailable")
-                sendQuery(
-                    TdApi.SetChatPermissions(
-                        chatId,
-                        tdPermissionsOf(current.withPermission(key, allowed)),
-                    ),
-                )
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not change member permissions")
-                }
-            }
-        }
-    }
+    ) = groupInfoEditFlow.updateGroupPermission(chatId, key, allowed, onResult)
 
     fun updateGroupTitle(
         chatId: Long,
         rawTitle: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val title = GroupInfoEditPolicy.cleanTitle(rawTitle)
-        if (title == null) {
-            onResult(false, "Title must be 1-${GroupInfoEditPolicy.MAX_TITLE_LENGTH} characters")
-            return
-        }
-        scope.launch {
-            try {
-                if (!groupInfoState(chatId).canEdit) {
-                    error("You need the Change info permission to edit this chat")
-                }
-                sendQuery(TdApi.SetChatTitle(chatId, title))
-                applyChatTitle(chatId, title)
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not change the title")
-                }
-            }
-        }
-    }
+    ) = groupInfoEditFlow.updateGroupTitle(chatId, rawTitle, onResult)
 
     fun updateGroupDescription(
         chatId: Long,
         rawDescription: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val description = GroupInfoEditPolicy.cleanDescription(rawDescription)
-        if (description == null) {
-            onResult(
-                false,
-                "Description must be at most " +
-                    "${GroupInfoEditPolicy.MAX_DESCRIPTION_LENGTH} characters",
-            )
-            return
-        }
-        scope.launch {
-            try {
-                if (!groupInfoState(chatId).canEdit) {
-                    error("You need the Change info permission to edit this chat")
-                }
-                sendQuery(TdApi.SetChatDescription(chatId, description))
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not change the description")
-                }
-            }
-        }
-    }
+    ) = groupInfoEditFlow.updateGroupDescription(chatId, rawDescription, onResult)
 
     /**
      * C1 slice 2: set the group/channel photo from a local file
@@ -4911,51 +4729,13 @@ class TelegramManager(
         chatId: Long,
         filePath: String,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val file = java.io.File(filePath)
-        if (!file.isFile || file.length() == 0L) {
-            onResult(false, "That photo file could not be read")
-            return
-        }
-        scope.launch {
-            try {
-                if (!groupInfoState(chatId).canEdit) {
-                    error("You need the Change info permission to edit this chat")
-                }
-                sendQuery(
-                    TdApi.SetChatPhoto(
-                        chatId,
-                        TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(filePath)),
-                    ),
-                )
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not change the photo")
-                }
-            }
-        }
-    }
+    ) = groupInfoEditFlow.updateGroupPhoto(chatId, filePath, onResult)
 
     /** C1 slice 2: remove the group/channel photo (null photo deletes it). */
     fun removeGroupPhoto(
         chatId: Long,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        scope.launch {
-            try {
-                if (!groupInfoState(chatId).canEdit) {
-                    error("You need the Change info permission to edit this chat")
-                }
-                sendQuery(TdApi.SetChatPhoto(chatId, null))
-                withContext(Dispatchers.Main) { onResult(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.message ?: "Could not remove the photo")
-                }
-            }
-        }
-    }
+    ) = groupInfoEditFlow.removeGroupPhoto(chatId, onResult)
 
     private fun applyChatTitle(
         chatId: Long,
@@ -11891,6 +11671,15 @@ class TelegramManager(
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
             userCache = userCache,
+        )
+    }
+
+    private val groupInfoEditFlow by lazy {
+        GroupInfoEditFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            applyChatTitle = { chatId, title -> applyChatTitle(chatId, title) },
         )
     }
 
