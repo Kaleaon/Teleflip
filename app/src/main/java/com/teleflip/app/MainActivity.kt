@@ -131,6 +131,8 @@ import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.InCallStateHost
+import com.teleflip.app.ui.InlineBotDrawerController
+import com.teleflip.app.ui.InlineBotDrawerHost
 import com.teleflip.app.ui.InviteJoinDialogs
 import com.teleflip.app.ui.KeypadReferenceDialog
 import com.teleflip.app.ui.LabeledInputView
@@ -256,12 +258,7 @@ class MainActivity : AppCompatActivity() {
         TelegramFeatureMenus(
             this,
             telegramManager,
-            { text, error ->
-                showToast(
-                    text,
-                    error,
-                )
-            },
+            { text, error -> showToast(text, error) },
             { chat -> openConversation(chat) },
             { chat, messageId -> openConversation(chat, messageId) },
             { chatId ->
@@ -272,6 +269,53 @@ class MainActivity : AppCompatActivity() {
             { url -> openBrowser(url) },
             { url -> openBrowser(url, miniApp = true) },
             starsTopUpRecovery,
+        ).apply {
+            onSwitchInline = { targetChat, prefill ->
+                if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
+                    openConversation(targetChat)
+                }
+                inlineBotDrawerController.prefillAndQuery(prefill)
+            }
+        }
+    }
+
+    private val inlineBotDrawerController by lazy {
+        InlineBotDrawerController(
+            activity = this,
+            telegramManager = telegramManager,
+            softkeyManager = { softkeyManager },
+            scope = { lifecycleScope },
+            host =
+                object : InlineBotDrawerHost {
+                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+
+                    override fun activeReplyMessage(): MessageModel? = this@MainActivity.activeReplyMessage
+
+                    override fun activeEditMessage(): MessageModel? = this@MainActivity.activeEditMessage
+
+                    override fun clearReplyOrEditMode() = this@MainActivity.clearReplyOrEditMode()
+
+                    override fun cancelDraftSync() {
+                        draftSyncJob?.cancel()
+                    }
+
+                    override fun updateComposeSoftkeys(chat: ChatModel) = this@MainActivity.updateComposeSoftkeys(chat)
+
+                    override fun openChat(chat: ChatModel) = this@MainActivity.openConversation(chat)
+
+                    override fun focusAboveDrawer(): Boolean =
+                        focusConversationZoneAboveCompose(
+                            count = messageAdapter?.itemCount ?: 0,
+                            includeReplyEditBar = true,
+                            includeJumpToBottom = true,
+                            includeInlineDrawer = false,
+                        )
+
+                    override fun showToast(
+                        msg: String,
+                        isError: Boolean,
+                    ) = this@MainActivity.showToast(msg, isError)
+                },
         )
     }
 
@@ -2321,6 +2365,10 @@ class MainActivity : AppCompatActivity() {
                         activeChat?.let { cancelVoiceRecordingUI(it) }
                         return
                     }
+                    if (currentScreen == Screen.CONVERSATION && inlineBotDrawerController.isVisible()) {
+                        inlineBotDrawerController.dismiss(preserveText = true)
+                        return
+                    }
                     if (currentScreen == Screen.CONVERSATION && (activeReplyMessage != null || activeEditMessage != null)) {
                         clearReplyOrEditMode()
                         return
@@ -3020,6 +3068,7 @@ class MainActivity : AppCompatActivity() {
     // ui/ChatListRenderFlow; stub keeps call sites unchanged.
     private fun renderChatListScreen() {
         chatListRenderFlow.renderChatListScreen()
+        inlineBotDrawerController.unbind()
         starsTopUpRecovery.maybePromptRetry(null)
     }
 
@@ -3438,6 +3487,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         etComposeInput = view.findViewById(R.id.et_message_input)
+        inlineBotDrawerController.bind(view, etComposeInput)
         val tvMode = view.findViewById<TextView>(R.id.tv_input_mode)
         btnSendMessage = view.findViewById(R.id.btn_send)
 
@@ -3482,6 +3532,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
+                    inlineBotDrawerController.onComposeTextChanged(s?.toString().orEmpty())
                     draftSyncJob?.cancel()
                     draftSyncJob =
                         lifecycleScope.launch {
@@ -5838,7 +5889,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun isReplyOrEditModeActive(): Boolean = activeReplyMessage != null || activeEditMessage != null
 
-    private fun conversationRightSoftkeyLabel(): String = if (isReplyOrEditModeActive()) "Cancel" else "Back"
+    private fun conversationRightSoftkeyLabel(): String =
+        when {
+            inlineBotDrawerController.isVisible() -> "Close"
+            isReplyOrEditModeActive() -> "Cancel"
+            else -> "Back"
+        }
 
     private fun handleConversationRightSoftkey() {
         onBackPressedDispatcher.onBackPressed()
@@ -5915,7 +5971,7 @@ class MainActivity : AppCompatActivity() {
             R.id.btn_cancel_reply_edit,
             R.id.btn_send,
             -> true
-            else -> false
+            else -> inlineBotDrawerController.isViewInsideDrawer(view)
         }
 
     private fun bindConversationControlFocusListeners(chat: ChatModel) {
@@ -6054,6 +6110,7 @@ class MainActivity : AppCompatActivity() {
                 layoutReplyEditBar?.requestFocus()
                 true
             }
+            inlineBotDrawerController.focusFromAbove() -> true
             else -> {
                 etComposeInput?.requestFocus()
                 true
@@ -6065,8 +6122,13 @@ class MainActivity : AppCompatActivity() {
         count: Int,
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
+        includeInlineDrawer: Boolean = false,
     ): Boolean {
         return when {
+            includeInlineDrawer && inlineBotDrawerController.focusFromCompose() -> {
+                focusedMessageId = null
+                true
+            }
             includeReplyEditBar && isViewVisible(layoutReplyEditBar) -> {
                 focusedMessageId = null
                 layoutReplyEditBar?.requestFocus()
@@ -6104,6 +6166,7 @@ class MainActivity : AppCompatActivity() {
             focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
             focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
             focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
+            inlineBotDrawerController.handleDpadKey(keyCode, focused) -> true
             vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
             else -> false
         }
@@ -6169,7 +6232,9 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                etComposeInput?.requestFocus()
+                if (!inlineBotDrawerController.focusFromAbove()) {
+                    etComposeInput?.requestFocus()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -6200,7 +6265,9 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                etComposeInput?.requestFocus()
+                if (!inlineBotDrawerController.focusFromAbove()) {
+                    etComposeInput?.requestFocus()
+                }
                 true
             }
             else -> false
@@ -6238,6 +6305,7 @@ class MainActivity : AppCompatActivity() {
                         count = count,
                         includeReplyEditBar = true,
                         includeJumpToBottom = true,
+                        includeInlineDrawer = true,
                     )
                 } else {
                     false
@@ -6270,6 +6338,7 @@ class MainActivity : AppCompatActivity() {
                     count = count,
                     includeReplyEditBar = true,
                     includeJumpToBottom = true,
+                    includeInlineDrawer = true,
                 )
                 true
             }

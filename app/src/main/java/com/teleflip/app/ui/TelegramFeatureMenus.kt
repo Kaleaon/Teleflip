@@ -33,11 +33,17 @@ class TelegramFeatureMenus(
 ) {
     private val api get() = manager.features
 
+    var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
+
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
 
     // Advanced bot buttons (C10): login URL + request pickers, own holder.
-    val botButtons by lazy { BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) }
+    val botButtons by lazy {
+        BotButtonMenus(activity, manager, ::menu, ::confirm, notify, ::browse) { chat, prefill ->
+            onSwitchInline(chat, prefill)
+        }
+    }
 
     // Bot invoices & Stars checkout: confirmation menus, unsupported checkout summaries, receipts.
     val payments by lazy { InvoicePaymentMenus(activity, manager, ::menu, notify, starsTopUpRecovery) }
@@ -406,6 +412,7 @@ class TelegramFeatureMenus(
                                 is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
                                 is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
                                 is TdApi.InlineKeyboardButtonTypeBuy -> payments.openInvoice(message)
+                                is TdApi.InlineKeyboardButtonTypeSwitchInline -> botButtons.switchInline(button, type)
                                 else ->
                                     when (val keyboardType = button.keyboardType) {
                                         is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)

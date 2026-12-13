@@ -39,6 +39,8 @@ import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.InlineBotResultType
+import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -522,6 +524,9 @@ class TelegramManager(
 
     // C10 advanced bot buttons, own holder (TooManyFunctions).
     val botButtons = BotButtonFeatures(::sendFeatureRequest)
+
+    // Generalized inline bot query engine shared by compose drawer and @gif picker.
+    val inlineBots = InlineBotEngine(::sendFeatureRequest, ::requestFileDownload)
 
     private fun sendFeatureRequest(
         request: TdApi.Function<*>,
@@ -3188,74 +3193,41 @@ class TelegramManager(
         fileUpdateListeners.remove(listener)
     }
 
-    private var cachedGifBotUserId: Long? = null
-
     fun searchInlineGifs(
         query: String,
         chatId: Long = 0,
         onResult: (List<SavedGifItem>) -> Unit,
     ) {
-        val client = tdClient
-        if (client == null) {
+        if (tdClient == null) {
             onResult(emptyList())
             return
         }
-
-        fun executeSearch(botUserId: Long) {
-            client.send(TdApi.GetInlineQueryResults(botUserId, chatId, null, query, "")) { obj ->
-                if (obj is TdApi.InlineQueryResults) {
-                    val qId = obj.inlineQueryId
-                    val items = mutableListOf<SavedGifItem>()
-                    for (res in obj.results) {
-                        if (res is TdApi.InlineQueryResultAnimation) {
-                            val anim = res.animation
-                            var filePath: String? = null
-                            if (anim != null && anim.animation != null) {
-                                val file = anim.animation
-                                if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
-                                    filePath = file.local.path
-                                } else if (!file.local.isDownloadingActive) {
-                                    requestFileDownload(file.id, 1)
-                                }
-                                items.add(
-                                    SavedGifItem(
-                                        fileId = file.id,
-                                        filePath = filePath,
-                                        durationSeconds = anim.duration,
-                                        caption = res.title.ifBlank { anim.fileName.ifBlank { "GIF" } },
-                                        queryId = qId,
-                                        resultId = res.id,
-                                    ),
+        inlineBots.queryInlineBot(
+            username = "gif",
+            chatId = chatId,
+            query = query,
+            offset = "",
+            verifyInlineFlag = false,
+        ) { outcome ->
+            val items =
+                when (outcome) {
+                    is InlineQueryOutcome.Success ->
+                        outcome.page.items
+                            .filter { it.type == InlineBotResultType.ANIMATION && it.animationFileId != 0 }
+                            .take(MediaSearchPolicy.MAX_RESULTS)
+                            .map { res ->
+                                SavedGifItem(
+                                    fileId = res.animationFileId,
+                                    filePath = res.animationFilePath,
+                                    durationSeconds = res.animationDuration,
+                                    caption = res.title,
+                                    queryId = res.queryId,
+                                    resultId = res.id,
                                 )
                             }
-                        }
-                    }
-                    scope.launch(Dispatchers.Main) {
-                        onResult(items.take(MediaSearchPolicy.MAX_RESULTS))
-                    }
-                } else {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(emptyList())
-                    }
+                    else -> emptyList()
                 }
-            }
-        }
-
-        val botId = cachedGifBotUserId
-        if (botId != null) {
-            executeSearch(botId)
-        } else {
-            client.send(TdApi.SearchPublicChat("gif")) { chatObj ->
-                if (chatObj is TdApi.Chat && chatObj.type is TdApi.ChatTypePrivate) {
-                    val uId = (chatObj.type as TdApi.ChatTypePrivate).userId
-                    cachedGifBotUserId = uId
-                    executeSearch(uId)
-                } else {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(emptyList())
-                    }
-                }
-            }
+            scope.launch(Dispatchers.Main) { onResult(items) }
         }
     }
 
@@ -3265,8 +3237,14 @@ class TelegramManager(
         resultId: String,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        onComplete: ((Result<TdApi.Message>) -> Unit)? = null,
     ) {
-        val client = tdClient ?: return
+        val client = tdClient
+        if (client == null) {
+            onComplete?.invoke(Result.failure(IllegalStateException("TDLib is not connected")))
+            return
+        }
         try {
             val req =
                 TdApi.SendInlineQueryResultMessage().apply {
@@ -3275,10 +3253,30 @@ class TelegramManager(
                     this.resultId = resultId
                     this.hideViaBot = false
                     this.options = createSendOptions(disableNotification, schedulingState)
+                    if (replyToMessageId != 0L) {
+                        this.replyTo = TdApi.InputMessageReplyToMessage().apply { this.messageId = replyToMessageId }
+                    }
+                    val topic = chatMap[chatId]?.activeTopicId ?: 0L
+                    if (topic != 0L) {
+                        this.topicId = TdApi.MessageTopicForum(topic.toInt())
+                    }
                 }
-            client.send(req, this)
+            if (onComplete == null) {
+                client.send(req, this)
+            } else {
+                client.send(req) { obj ->
+                    val outcome =
+                        when (obj) {
+                            is TdApi.Message -> Result.success(obj)
+                            is TdApi.Error -> Result.failure(IllegalStateException(obj.message.orEmpty().ifBlank { "Failed to send inline result" }))
+                            else -> Result.failure(IllegalStateException("Unexpected response from Telegram"))
+                        }
+                    scope.launch(Dispatchers.Main) { onComplete(outcome) }
+                }
+            }
         } catch (e: Exception) {
             Log.e(tag, "Failed to send inline query result message via TDLib: ${e.message}")
+            onComplete?.invoke(Result.failure(e))
         }
     }
 

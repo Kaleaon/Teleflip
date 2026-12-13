@@ -1,0 +1,107 @@
+package com.teleflip.app.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InlineBotPolicyTest {
+    @Test
+    fun `parseComposePrefix requires valid username followed by space`() {
+        assertNull(InlineBotPolicy.parseComposePrefix("hello world"))
+        assertNull(InlineBotPolicy.parseComposePrefix("@gif"))
+        assertNull(InlineBotPolicy.parseComposePrefix("@a query"))
+        assertNull(InlineBotPolicy.parseComposePrefix("@123 query"))
+        assertNull(InlineBotPolicy.parseComposePrefix("mention @gif cat"))
+
+        assertEquals(
+            ParsedInlineQuery(username = "gif", query = ""),
+            InlineBotPolicy.parseComposePrefix("@gif "),
+        )
+        assertEquals(
+            ParsedInlineQuery(username = "wiki", query = "kotlin coroutines"),
+            InlineBotPolicy.parseComposePrefix("@wiki kotlin coroutines"),
+        )
+    }
+
+    @Test
+    fun `normalizeUsername and formatSwitchInlineDraft normalize prefixes`() {
+        assertEquals("wikibot", InlineBotPolicy.normalizeUsername(" @WikiBot "))
+        assertEquals("@vid ", InlineBotPolicy.formatSwitchInlineDraft("@vid", ""))
+        assertEquals("@vid cats", InlineBotPolicy.formatSwitchInlineDraft("vid", "  cats"))
+    }
+
+    @Test
+    fun `switchInlineTargetMatches respects chat types and excludes secret chats`() {
+        assertTrue(
+            InlineBotPolicy.switchInlineTargetMatches(
+                allowUserChats = true,
+                allowBotChats = false,
+                allowGroupChats = false,
+                allowChannelChats = false,
+                chatType = ChatType.DIRECT,
+                isSecretChat = false,
+            ),
+        )
+        assertFalse(
+            InlineBotPolicy.switchInlineTargetMatches(
+                allowUserChats = true,
+                allowBotChats = true,
+                allowGroupChats = true,
+                allowChannelChats = true,
+                chatType = ChatType.DIRECT,
+                isSecretChat = true,
+            ),
+        )
+        assertTrue(
+            InlineBotPolicy.switchInlineTargetMatches(
+                allowUserChats = false,
+                allowBotChats = true,
+                allowGroupChats = false,
+                allowChannelChats = false,
+                chatType = ChatType.BOT,
+                isSecretChat = false,
+            ),
+        )
+        assertTrue(
+            InlineBotPolicy.switchInlineTargetMatches(
+                allowUserChats = false,
+                allowBotChats = false,
+                allowGroupChats = true,
+                allowChannelChats = false,
+                chatType = ChatType.GROUP,
+                isSecretChat = false,
+            ),
+        )
+        assertTrue(
+            InlineBotPolicy.switchInlineTargetMatches(
+                allowUserChats = false,
+                allowBotChats = false,
+                allowGroupChats = false,
+                allowChannelChats = true,
+                chatType = ChatType.CHANNEL,
+                isSecretChat = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `drawerMaxHeightPx caps height for 240x320 and 320x533 flip phone screens`() {
+        val smallScreenHeight = InlineBotPolicy.drawerMaxHeightPx(screenHeightPx = 320, density = 1f)
+        assertTrue("Expected >= 72px on 240x320, got $smallScreenHeight", smallScreenHeight >= 72)
+        assertTrue("Expected <= 100px on 240x320, got $smallScreenHeight", smallScreenHeight <= 100)
+
+        val largeScreenHeight = InlineBotPolicy.drawerMaxHeightPx(screenHeightPx = 800, density = 1.5f)
+        assertTrue("Expected <= 222px (148dp) on 320x533, got $largeScreenHeight", largeScreenHeight <= 222)
+        assertTrue("Expected >= 108px (72dp) on 320x533, got $largeScreenHeight", largeScreenHeight >= 108)
+    }
+
+    @Test
+    fun `formatDuration formats positive seconds only`() {
+        assertEquals("", InlineBotPolicy.formatDuration(0))
+        assertEquals("", InlineBotPolicy.formatDuration(-5))
+        assertEquals("0:09", InlineBotPolicy.formatDuration(9))
+        assertEquals("2:05", InlineBotPolicy.formatDuration(125))
+    }
+}
