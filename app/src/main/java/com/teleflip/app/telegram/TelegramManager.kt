@@ -2188,110 +2188,7 @@ class TelegramManager(
         chatId: Long,
         currentPinned: Boolean,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        val newValue = !currentPinned
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(isPinned = newValue)
-            }
-            val sortedList = sortChatList(chatMap.values.toList())
-            chatMap.clear()
-            sortedList.forEach { chatMap[it.id] = it }
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(newValue)
-            return
-        }
-
-        val request =
-            TdApi.ToggleChatIsPinned().apply {
-                this.chatList = TdApi.ChatListMain()
-                this.chatId = chatId
-                this.isPinned = newValue
-            }
-        client.send(request) { result ->
-            if (result is TdApi.Error) {
-                reportOperationError(result.message)
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) {
-                        chatMap[chatId] = existing.copy(isPinned = currentPinned)
-                    }
-                    val sortedList = sortChatList(chatMap.values.toList())
-                    chatMap.clear()
-                    sortedList.forEach { chatMap[it.id] = it }
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-            }
-            scope.launch(Dispatchers.Main) { onResult?.invoke(if (result is TdApi.Ok) newValue else currentPinned) }
-        }
-    }
-
-    private fun updateLocalPinnedState(
-        chatId: Long,
-        messageId: Long,
-        newPinned: Boolean,
-    ) {
-        _messages.update { current ->
-            val chatMsgs =
-                (current[chatId] ?: emptyList()).map { msg ->
-                    if (msg.id == messageId) {
-                        msg.copy(isPinned = newPinned)
-                    } else {
-                        msg
-                    }
-                }
-            current + (chatId to chatMsgs)
-        }
-
-        synchronized(chatMap) {
-            val existing = chatMap[chatId] ?: _chats.value.find { it.id == chatId }
-            if (existing != null) {
-                val currentPinnedIds = existing.getEffectivePinnedMessageIds()
-                val newPinnedIds =
-                    if (newPinned) {
-                        if (currentPinnedIds.contains(messageId)) currentPinnedIds else currentPinnedIds + messageId
-                    } else {
-                        currentPinnedIds.filter { it != messageId }
-                    }
-                val newPinnedSingleId = newPinnedIds.lastOrNull() ?: 0L
-                chatMap[chatId] =
-                    existing.copy(
-                        pinnedMessageId = newPinnedSingleId,
-                        pinnedMessageIds = newPinnedIds,
-                    )
-            }
-        }
-        _chats.value =
-            synchronized(chatMap) {
-                if (chatMap.isNotEmpty()) {
-                    chatMap.values.toList()
-                } else {
-                    _chats.value.map { chat ->
-                        if (chat.id == chatId) {
-                            val currentPinnedIds = chat.getEffectivePinnedMessageIds()
-                            val newPinnedIds =
-                                if (newPinned) {
-                                    if (currentPinnedIds.contains(messageId)) currentPinnedIds else currentPinnedIds + messageId
-                                } else {
-                                    currentPinnedIds.filter { it != messageId }
-                                }
-                            val newPinnedSingleId = newPinnedIds.lastOrNull() ?: 0L
-                            chat.copy(
-                                pinnedMessageId = newPinnedSingleId,
-                                pinnedMessageIds = newPinnedIds,
-                            )
-                        } else {
-                            chat
-                        }
-                    }
-                }
-            }
-    }
+    ) = pinFlow.toggleChatPin(chatId, currentPinned, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -2299,46 +2196,13 @@ class TelegramManager(
         currentPinned: Boolean,
         disableNotification: Boolean = false,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        val newPinned = !currentPinned
-        updateLocalPinnedState(chatId, messageId, newPinned)
-
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("TDLib is not initialized")
-            onResult?.invoke(newPinned)
-            return
-        }
-        val request =
-            if (newPinned) {
-                TdApi.PinChatMessage().apply {
-                    this.chatId = chatId
-                    this.messageId = messageId
-                    this.disableNotification = disableNotification
-                }
-            } else {
-                TdApi.UnpinChatMessage(chatId, messageId)
-            }
-        client.send(request) { result ->
-            if (result is TdApi.Ok) {
-                updateLocalPinnedState(chatId, messageId, newPinned)
-            } else if (result is TdApi.Error) {
-                reportOperationError(result.message)
-                // The server refused the pin change: roll the optimistic
-                // local state back, so the UI never shows a pin the
-                // server does not have (same rule toggleChatPin
-                // already applies to chat pins).
-                updateLocalPinnedState(chatId, messageId, currentPinned)
-            }
-            if (onResult != null) {
-                try {
-                    scope.launch(Dispatchers.Main) { onResult.invoke(if (result is TdApi.Ok) newPinned else currentPinned) }
-                } catch (e: Throwable) {
-                    onResult.invoke(if (result is TdApi.Ok) newPinned else currentPinned)
-                }
-            }
-        }
-    }
+    ) = pinFlow.togglePinMessage(
+        chatId,
+        messageId,
+        currentPinned,
+        disableNotification,
+        onResult,
+    )
 
     fun markChatAsRead(chatId: Long) {
         val chatMsgs = _messages.value[chatId] ?: emptyList()
@@ -8205,6 +8069,18 @@ class TelegramManager(
             parseFormattedText = { caption -> parseFormattedText(caption) },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             resultHandler = this,
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
+    private val pinFlow by lazy {
+        PinFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            chatMap = chatMap,
+            chats = _chats,
+            messages = _messages,
+            sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
