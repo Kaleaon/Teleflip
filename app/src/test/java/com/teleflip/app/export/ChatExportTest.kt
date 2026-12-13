@@ -402,4 +402,192 @@ class ChatExportTest {
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() is CancellationException)
         }
+
+    @Test
+    fun testExportChatHistory_prefetchesDistinctSendersConcurrentlyAndCachesAcrossBatches(): Unit =
+        runBlocking {
+            val mockManager = mock(TelegramManager::class.java)
+
+            // Batch 1: 100 messages across 3 distinct senders (users 10, 20 and chat 30)
+            val batch1 =
+                (0 until 100).map { i ->
+                    TdApi.Message().apply {
+                        id = 2000L - i
+                        date = 1700000000 + i
+                        senderId =
+                            when (i % 3) {
+                                0 -> TdApi.MessageSenderUser(10L)
+                                1 -> TdApi.MessageSenderUser(20L)
+                                else -> TdApi.MessageSenderChat(30L)
+                            }
+                        content = TdApi.MessageText(TdApi.FormattedText("Batch1 #$i", emptyArray()), null, null)
+                    }
+                }
+
+            // Batch 2: reuses user 10 (already resolved) and adds new user 40
+            val batch2Msg1 =
+                TdApi.Message().apply {
+                    id = 1800L
+                    date = 1700000200
+                    senderId = TdApi.MessageSenderUser(10L)
+                    content = TdApi.MessageText(TdApi.FormattedText("Batch2 reused", emptyArray()), null, null)
+                }
+            val batch2Msg2 =
+                TdApi.Message().apply {
+                    id = 1799L
+                    date = 1700000201
+                    senderId = TdApi.MessageSenderUser(40L)
+                    content = TdApi.MessageText(TdApi.FormattedText("Batch2 new", emptyArray()), null, null)
+                }
+
+            `when`(mockManager.getChatHistoryBatch(555L, 0L, 100)).thenReturn(batch1)
+            `when`(mockManager.getChatHistoryBatch(555L, batch1.last().id, 100)).thenReturn(listOf(batch2Msg1, batch2Msg2))
+
+            // All 3 distinct senders in batch 1 must enter resolveSenderName concurrently to release the latch.
+            val batch1ConcurrentLatch = CountDownLatch(3)
+            val resolveCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+            `when`(mockManager.resolveSenderName(org.mockito.ArgumentMatchers.any())).thenAnswer { invocation ->
+                val sender = invocation.arguments[0] as? TdApi.MessageSender
+                when (sender) {
+                    is TdApi.MessageSenderUser -> {
+                        resolveCounts.computeIfAbsent("user:${sender.userId}") { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+                        if (sender.userId == 10L || sender.userId == 20L) {
+                            batch1ConcurrentLatch.countDown()
+                            check(batch1ConcurrentLatch.await(5, TimeUnit.SECONDS)) {
+                                "Expected distinct uncached senders in batch 1 to be resolved concurrently"
+                            }
+                        }
+                        "UserName_${sender.userId}"
+                    }
+                    is TdApi.MessageSenderChat -> {
+                        resolveCounts.computeIfAbsent("chat:${sender.chatId}") { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+                        batch1ConcurrentLatch.countDown()
+                        check(batch1ConcurrentLatch.await(5, TimeUnit.SECONDS)) {
+                            "Expected distinct uncached senders in batch 1 to be resolved concurrently"
+                        }
+                        "ChatName_${sender.chatId}"
+                    }
+                    else -> "Unknown"
+                }
+            }
+
+            val completionDeferred = CompletableDeferred<Result<List<ExportedFile>>>()
+            val testScope = CoroutineScope(Dispatchers.IO)
+            val job =
+                ChatExportEngine.exportChatHistory(
+                    context = context,
+                    scope = testScope,
+                    telegramManager = mockManager,
+                    chatId = 555L,
+                    chatTitle = "Concurrent Group Chat",
+                    format = ExportFormat.JSON,
+                    mainDispatcher = Dispatchers.Unconfined,
+                    onProgress = {},
+                    onComplete = { res -> completionDeferred.complete(res) },
+                )
+
+            job.join()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val result = completionDeferred.await()
+            assertTrue("Export should succeed: ${result.exceptionOrNull()}", result.isSuccess)
+
+            // Each distinct sender should have been resolved exactly once across both batches.
+            assertEquals(1, resolveCounts["user:10"]?.get())
+            assertEquals(1, resolveCounts["user:20"]?.get())
+            assertEquals(1, resolveCounts["chat:30"]?.get())
+            assertEquals(1, resolveCounts["user:40"]?.get())
+
+            val file = result.getOrNull()!!.single().file!!
+            val jsonObj = JSONObject(file.readText())
+            assertEquals(102, jsonObj.getInt("message_count"))
+            val exportedText = file.readText()
+            assertTrue(exportedText.contains("UserName_10"))
+            assertTrue(exportedText.contains("UserName_20"))
+            assertTrue(exportedText.contains("ChatName_30"))
+            assertTrue(exportedText.contains("UserName_40"))
+
+            file.delete()
+        }
+
+    @Test
+    fun testExportChatHistory_fallsBackGracefullyWhenSenderResolutionFails(): Unit =
+        runBlocking {
+            val mockManager = mock(TelegramManager::class.java)
+
+            val okMsg =
+                TdApi.Message().apply {
+                    id = 300L
+                    date = 1700000000
+                    senderId = TdApi.MessageSenderUser(101L)
+                    content = TdApi.MessageText(TdApi.FormattedText("From Alice", emptyArray()), null, null)
+                }
+            val failingUserMsg =
+                TdApi.Message().apply {
+                    id = 299L
+                    date = 1700000010
+                    senderId = TdApi.MessageSenderUser(202L)
+                    content = TdApi.MessageText(TdApi.FormattedText("From Missing User", emptyArray()), null, null)
+                }
+            val failingChatMsg =
+                TdApi.Message().apply {
+                    id = 298L
+                    date = 1700000020
+                    senderId = TdApi.MessageSenderChat(303L)
+                    content = TdApi.MessageText(TdApi.FormattedText("From Missing Chat", emptyArray()), null, null)
+                }
+            val nullSenderMsg =
+                TdApi.Message().apply {
+                    id = 297L
+                    date = 1700000030
+                    senderId = null
+                    content = TdApi.MessageText(TdApi.FormattedText("From Null Sender", emptyArray()), null, null)
+                }
+
+            `when`(mockManager.getChatHistoryBatch(666L, 0L, 100)).thenReturn(
+                listOf(okMsg, failingUserMsg, failingChatMsg, nullSenderMsg),
+            )
+            `when`(mockManager.resolveSenderName(org.mockito.ArgumentMatchers.any())).thenAnswer { invocation ->
+                when (val sender = invocation.arguments[0] as? TdApi.MessageSender) {
+                    is TdApi.MessageSenderUser ->
+                        if (sender.userId == 101L) {
+                            "Alice"
+                        } else {
+                            throw RuntimeException("TDLib user fetch failed")
+                        }
+                    is TdApi.MessageSenderChat -> throw RuntimeException("TDLib chat fetch failed")
+                    else -> "Unknown"
+                }
+            }
+
+            val completionDeferred = CompletableDeferred<Result<List<ExportedFile>>>()
+            val testScope = CoroutineScope(Dispatchers.IO)
+            val job =
+                ChatExportEngine.exportChatHistory(
+                    context = context,
+                    scope = testScope,
+                    telegramManager = mockManager,
+                    chatId = 666L,
+                    chatTitle = "Fallback Test Chat",
+                    format = ExportFormat.JSON,
+                    mainDispatcher = Dispatchers.Unconfined,
+                    onProgress = {},
+                    onComplete = { res -> completionDeferred.complete(res) },
+                )
+
+            job.join()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val result = completionDeferred.await()
+            assertTrue("Export should succeed even when some senders fail to resolve", result.isSuccess)
+
+            val file = result.getOrNull()!!.single().file!!
+            val messages = JSONObject(file.readText()).getJSONArray("messages")
+            assertEquals(4, messages.length())
+            assertEquals("Alice", messages.getJSONObject(0).getString("sender_name"))
+            assertEquals("User 202", messages.getJSONObject(1).getString("sender_name"))
+            assertEquals("Chat 303", messages.getJSONObject(2).getString("sender_name"))
+            assertEquals("Unknown", messages.getJSONObject(3).getString("sender_name"))
+
+            file.delete()
+        }
 }
