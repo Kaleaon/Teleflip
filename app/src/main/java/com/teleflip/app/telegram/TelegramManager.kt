@@ -34,7 +34,6 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.FolderUnreadCount
-import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
@@ -3419,215 +3418,22 @@ class TelegramManager(
     }
 
     /** Slice 5b: plain refusal for a closed active topic, or null. */
-    private fun forumTopicSendRefusal(chatId: Long): String? {
-        val topicId = chatMap[chatId]?.activeTopicId ?: 0L
-        if (topicId == 0L) return null
-        val topic = forumTopicsCache[chatId]?.firstOrNull { it.topicId == topicId }
-        return ForumTopicGatePolicy.closedSendRefusal(topic, forumManageRightsCache[chatId])
-    }
+    private fun forumTopicSendRefusal(chatId: Long): String? = forumTopicsFlow.forumTopicSendRefusal(chatId)
 
-    /** Slice 5b: learn whether the user may manage topics here. */
-    private fun refreshForumManageRights(chatId: Long) {
-        scope.launch {
-            try {
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val self =
-                    sendQuery(
-                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-                    ) as TdApi.ChatMember
-                forumManageRightsCache[chatId] =
-                    when (val status = self.status) {
-                        is TdApi.ChatMemberStatusCreator -> true
-                        is TdApi.ChatMemberStatusAdministrator ->
-                            status.rights.canManageTopics
-                        else -> false
-                    }
-            } catch (e: Exception) {
-                // Rights stay unknown; unknown never blocks.
-                Log.w(tag, "forum rights lookup failed: ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * Slice 5b: hide or show the General topic
-     * (ToggleGeneralForumTopicIsHidden), optimistic in the
-     * cached list with revert on error, like the pin toggle.
-     */
     fun setGeneralTopicHidden(
         chatId: Long,
         hidden: Boolean,
         onResult: (Boolean, String?) -> Unit,
-    ) {
-        val existing = forumTopicsCache[chatId].orEmpty()
-        forumTopicsCache[chatId] =
-            existing.map {
-                if (ForumTopicGatePolicy.isGeneral(it)) it.copy(isHidden = hidden) else it
-            }
-        val client = tdClient
-        if (client == null) {
-            forumTopicsCache[chatId] = existing
-            onResult(!hidden, "TDLib is not initialized")
-            return
-        }
-        try {
-            val req =
-                TdApi.ToggleGeneralForumTopicIsHidden().apply {
-                    this.chatId = chatId
-                    this.isHidden = hidden
-                }
-            client.send(req) { obj ->
-                if (obj is TdApi.Ok) {
-                    scope.launch(Dispatchers.Main) { onResult(hidden, null) }
-                } else {
-                    forumTopicsCache[chatId] = existing
-                    val errMsg =
-                        (obj as? TdApi.Error)?.message
-                            ?: "Could not change General topic visibility"
-                    scope.launch(Dispatchers.Main) { onResult(!hidden, errMsg) }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "setGeneralTopicHidden failed: ${e.message}")
-            forumTopicsCache[chatId] = existing
-            onResult(!hidden, e.message)
-        }
-    }
+    ) = forumTopicsFlow.setGeneralTopicHidden(chatId, hidden, onResult)
 
     fun loadForumTopics(
         chatId: Long,
         onResult: (List<ForumTopicModel>) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("Cannot load forum topics: TDLib is not initialized")
-            onResult(forumTopicsCache[chatId].orEmpty())
-            return
-        }
-        refreshForumManageRights(chatId)
-        // Page past the first 100 topics: a busy forum can hold
-        // more, and the old single request silently hid the
-        // rest. Capped at 10 pages so a pathological total
-        // cannot keep the D-pad menu waiting forever.
+    ) = forumTopicsFlow.loadForumTopics(chatId, onResult)
 
-        fun loadPage(
-            offsetDate: Int,
-            offsetMessageId: Long,
-            offsetForumTopicId: Int,
-            loaded: List<ForumTopicModel>,
-            pagesLeft: Int,
-        ) {
-            client.send(
-                TdApi.GetForumTopics().apply {
-                    this.chatId = chatId
-                    query = ""
-                    this.offsetDate = offsetDate
-                    this.offsetMessageId = offsetMessageId
-                    this.offsetForumTopicId = offsetForumTopicId
-                    limit = 100
-                },
-            ) { result ->
-                val page = result as? TdApi.ForumTopics
-                if (page == null) {
-                    if (result is TdApi.Error) reportOperationError(result.message)
-                    val fallback = loaded.ifEmpty { forumTopicsCache[chatId].orEmpty() }
-                    scope.launch(Dispatchers.Main) { onResult(fallback) }
-                    return@send
-                }
-                val merged =
-                    ForumTopicNavPolicy.mergeTopicPage(
-                        loaded,
-                        page.topics.map { topic ->
-                            ForumTopicModel(
-                                topicId = topic.info.forumTopicId.toLong(),
-                                name = topic.info.name,
-                                unreadCount = topic.unreadCount,
-                                iconEmoji = "💬",
-                                isClosed = topic.info.isClosed,
-                                isPinned = topic.isPinned,
-                                isGeneral = topic.info.isGeneral,
-                                isHidden = topic.info.isHidden,
-                            )
-                        },
-                    )
-                val more =
-                    pagesLeft > 1 &&
-                        ForumTopicNavPolicy.hasNextTopicPage(
-                            totalCount = page.totalCount,
-                            loadedCount = merged.size,
-                            nextOffsetForumTopicId = page.nextOffsetForumTopicId,
-                        )
-                if (more) {
-                    loadPage(
-                        offsetDate = page.nextOffsetDate,
-                        offsetMessageId = page.nextOffsetMessageId,
-                        offsetForumTopicId = page.nextOffsetForumTopicId,
-                        loaded = merged,
-                        pagesLeft = pagesLeft - 1,
-                    )
-                } else {
-                    val topics = ForumTopicNavPolicy.sortTopics(merged)
-                    forumTopicsCache[chatId] = topics
-                    scope.launch(Dispatchers.Main) { onResult(topics) }
-                }
-            }
-        }
-        loadPage(
-            offsetDate = 0,
-            offsetMessageId = 0L,
-            offsetForumTopicId = 0,
-            loaded = emptyList(),
-            pagesLeft = 10,
-        )
-    }
+    private fun applyForumTopicInfo(info: TdApi.ForumTopicInfo) = forumTopicsFlow.applyForumTopicInfo(info)
 
-    /**
-     * Live UpdateForumTopicInfo: rename / close / hide / a topic
-     * created elsewhere reaches the cached list without a
-     * reload, and a renamed active topic updates its label.
-     * Chats whose topics were never loaded are skipped — the
-     * next loadForumTopics fetches current state anyway.
-     */
-    private fun applyForumTopicInfo(info: TdApi.ForumTopicInfo) {
-        val cached = forumTopicsCache[info.chatId] ?: return
-        forumTopicsCache[info.chatId] =
-            ForumTopicNavPolicy.applyTopicInfo(
-                topics = cached,
-                topicId = info.forumTopicId.toLong(),
-                name = info.name,
-                isClosed = info.isClosed,
-                isHidden = info.isHidden,
-            )
-        if (!info.isHidden) {
-            renameActiveForumTopic(info.chatId, info.forumTopicId.toLong(), info.name)
-        }
-    }
-
-    private fun renameActiveForumTopic(
-        chatId: Long,
-        topicId: Long,
-        name: String,
-    ) {
-        fun ChatModel.renamed() = if (activeTopicId == topicId) copy(activeTopicName = name) else this
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.renamed() }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.renamed() }
-        }
-        _chats.value = _chats.value.map { if (it.id == chatId) it.renamed() else it }
-    }
-
-    /** Live UpdateForumTopic pin change into the cached list. */
-    private fun applyForumTopicPin(update: TdApi.UpdateForumTopic) {
-        val cached = forumTopicsCache[update.chatId] ?: return
-        forumTopicsCache[update.chatId] =
-            ForumTopicNavPolicy.applyTopicPin(
-                topics = cached,
-                topicId = update.forumTopicId.toLong(),
-                isPinned = update.isPinned,
-            )
-    }
+    private fun applyForumTopicPin(update: TdApi.UpdateForumTopic) = forumTopicsFlow.applyForumTopicPin(update)
 
     fun createForumTopic(
         chatId: Long,
@@ -3635,121 +3441,27 @@ class TelegramManager(
         iconEmoji: String = "💬",
         iconColour: Int = 0x6FB9F0,
         onResult: (ForumTopicModel?, String?) -> Unit,
-    ) {
-        if (tdClient == null) {
-            onResult(null, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val info =
-                    sendQuery(
-                        TdApi.CreateForumTopic().apply {
-                            this.chatId = chatId
-                            this.name = name.trim()
-                            this.icon = TdApi.ForumTopicIcon(iconColour, 0L)
-                        },
-                    ) as TdApi.ForumTopicInfo
-                val topic = ForumTopicModel(info.forumTopicId.toLong(), info.name, 0, iconEmoji)
-                forumTopicsCache[chatId] = forumTopicsCache[chatId].orEmpty() + topic
-                selectForumTopic(chatId, topic.topicId, topic.name)
-                withContext(Dispatchers.Main) { onResult(topic, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(null, e.message ?: "Could not create topic") }
-            }
-        }
-    }
+    ) = forumTopicsFlow.createForumTopic(chatId, name, iconEmoji, iconColour, onResult)
 
     fun toggleForumTopicPin(
         chatId: Long,
         topicId: Long,
         currentPinned: Boolean,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        val newPinned = !currentPinned
-        val existing = forumTopicsCache[chatId].orEmpty()
-        val updated =
-            existing.map {
-                if (it.topicId == topicId) it.copy(isPinned = newPinned) else it
-            }.sortedByDescending { it.isPinned }
-        forumTopicsCache[chatId] = updated
-
-        val client = tdClient
-        if (client == null) {
-            forumTopicsCache[chatId] = existing
-            onResult?.invoke(currentPinned, "TDLib is not initialized")
-            return
-        }
-
-        try {
-            val req =
-                TdApi.ToggleForumTopicIsPinned().apply {
-                    this.chatId = chatId
-                    this.forumTopicId = topicId.toInt()
-                    this.isPinned = newPinned
-                }
-            client.send(req) { obj ->
-                if (obj is TdApi.Ok) {
-                    scope.launch(Dispatchers.Main) {
-                        onResult?.invoke(newPinned, null)
-                    }
-                } else {
-                    val errMsg = (obj as? TdApi.Error)?.message ?: "Failed to toggle topic pin"
-                    val reverted =
-                        existing.map {
-                            if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                        }.sortedByDescending { it.isPinned }
-                    forumTopicsCache[chatId] = reverted
-                    scope.launch(Dispatchers.Main) {
-                        onResult?.invoke(currentPinned, errMsg)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "toggleForumTopicPin failed: ${e.message}")
-            val reverted =
-                existing.map {
-                    if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                }.sortedByDescending { it.isPinned }
-            forumTopicsCache[chatId] = reverted
-            onResult?.invoke(currentPinned, e.message)
-        }
-    }
+    ) = forumTopicsFlow.toggleForumTopicPin(chatId, topicId, currentPinned, onResult)
 
     fun toggleForumTopicPin(
         chatId: Long,
         topicId: Long,
         currentPinned: Boolean,
         onResult: (Boolean) -> Unit,
-    ) {
-        toggleForumTopicPin(chatId, topicId, currentPinned) { isPinned, _ ->
-            onResult(isPinned)
-        }
-    }
+    ) = forumTopicsFlow.toggleForumTopicPin(chatId, topicId, currentPinned, onResult)
 
     fun selectForumTopic(
         chatId: Long,
         topicId: Long,
         topicName: String,
-    ) {
-        // chatMap is what the send path reads for the active
-        // topic; updating only _chats left sends landing outside
-        // the chosen topic.
-        fun ChatModel.withTopic() =
-            copy(
-                isForum = true,
-                activeTopicId = topicId,
-                activeTopicName = if (topicId == 0L) "" else topicName,
-            )
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.withTopic() }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.withTopic() }
-        }
-        _chats.value =
-            _chats.value.map { if (it.id == chatId) it.withTopic() else it }
-    }
+    ) = forumTopicsFlow.selectForumTopic(chatId, topicId, topicName)
 
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
@@ -9357,6 +9069,28 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             hasClient = { tdClient != null },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
+        )
+    }
+
+    private val forumTopicsFlow by lazy {
+        ForumTopicsFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            reportOperationError = { message -> reportOperationError(message) },
+            topicsCache = forumTopicsCache,
+            manageRightsCache = forumManageRightsCache,
+            activeTopicId = { chatId -> chatMap[chatId]?.activeTopicId ?: 0L },
+            updateChat = { chatId, transform ->
+                synchronized(pendingChats) {
+                    pendingChats[chatId]?.let { pendingChats[chatId] = transform(it) }
+                }
+                synchronized(chatMap) {
+                    chatMap[chatId]?.let { chatMap[chatId] = transform(it) }
+                }
+                _chats.value =
+                    _chats.value.map { if (it.id == chatId) transform(it) else it }
+            },
         )
     }
 

@@ -129,12 +129,17 @@ class MediaViewerButtonFocus(
     /**
      * Buttons are not focusable in touch mode, so a plain
      * requestFocus() is refused while the window is in touch
-     * mode (Robolectric, and any touch-first device); the
-     * from-touch request lands the highlight regardless, the
-     * same fallback CallsScreen uses (CI #1126).
+     * mode (Robolectric, and any touch-first device), and
+     * requestFocusFromTouch() cannot clear touch mode before
+     * the window attaches — Dialog.onStart runs before attach,
+     * so the initial highlight never landed (CI #1126/#1127).
+     * Making the button focusable in touch mode first lets the
+     * request stick pre-attach and in touch mode alike; on the
+     * keypad phone there is no touch to steal it back.
      */
     private fun focus(button: Button) {
-        button.requestFocus() || button.requestFocusFromTouch()
+        button.isFocusableInTouchMode = true
+        button.requestFocus()
     }
 
     private fun visibleRows(): List<List<Button>> =
