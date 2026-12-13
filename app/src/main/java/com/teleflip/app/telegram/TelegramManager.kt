@@ -1065,6 +1065,7 @@ class TelegramManager(
                 TdApi.MessageInvoice.CONSTRUCTOR to MediaType.INVOICE,
                 TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
                 TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+                TdApi.MessagePremiumGiftCode.CONSTRUCTOR to MediaType.PREMIUM_GIFT_CODE,
             )
         const val PREMIUM_BOT_USERNAME = "PremiumBot"
 

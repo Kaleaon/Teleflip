@@ -695,7 +695,7 @@ class MessageAdapter(
                             isFirstRecurring = message.paymentReceiptIsFirstRecurring,
                         )
                 }
-                MediaType.NONE, MediaType.CONTACT -> {
+                MediaType.NONE, MediaType.CONTACT, MediaType.PREMIUM_GIFT_CODE -> {
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.GONE

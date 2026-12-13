@@ -182,4 +182,37 @@ class TelegramFeatureRequestsTest {
         val sent = request as TdApi.ReuseStarSubscription
         assertEquals("sub_99", sent.subscriptionId)
     }
+
+    @Test fun checkPremiumGiftCodeSendsTrimmedCodeAndRejectsBlank() {
+        api.checkPremiumGiftCode("   ") { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        response =
+            TdApi.PremiumGiftCodeInfo(
+                null,
+                1_700_000_000,
+                true,
+                0L,
+                3,
+                0,
+                0L,
+                0,
+            )
+        api.checkPremiumGiftCode("  GIFT_ABC123  ") { result ->
+            assertTrue(result.isSuccess)
+            assertEquals(3, result.getOrNull()?.monthCount)
+        }
+        val sent = request as TdApi.CheckPremiumGiftCode
+        assertEquals("GIFT_ABC123", sent.code)
+    }
+
+    @Test fun applyPremiumGiftCodeSendsTrimmedCodeAndRejectsBlank() {
+        api.applyPremiumGiftCode("") { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        response = TdApi.Ok()
+        api.applyPremiumGiftCode("  GIFT_ABC123  ") { assertTrue(it.isSuccess) }
+        val sent = request as TdApi.ApplyPremiumGiftCode
+        assertEquals("GIFT_ABC123", sent.code)
+    }
 }

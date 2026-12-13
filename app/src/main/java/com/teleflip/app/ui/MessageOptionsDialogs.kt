@@ -229,6 +229,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (msg.mediaType == MediaType.PREMIUM_GIFT_CODE) {
+            options.add(
+                MenuOption(options.size + 1, "🎁 Inspect / Redeem Gift Code") {
+                    featureMenus.giftCodes.openFromMessage(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
@@ -268,7 +275,7 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT)) {
+        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT, MediaType.PREMIUM_GIFT_CODE)) {
             options.add(
                 MenuOption(options.size + 1, "💾 Save Media to Device") {
                     forwardSaveDialogs.saveMessageToDevice(msg)
