@@ -1,5 +1,6 @@
 package com.teleflip.app.ui
 
+import android.content.Context
 import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -7,6 +8,7 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.McpStorage
+import com.teleflip.app.storage.StorageManager
 
 /**
  * Launchers for the in-app browser (incl. mini-apps), the SD-card
@@ -25,10 +27,26 @@ class BrowserImageMcpLaunchers(
         url: String? = null,
         miniApp: Boolean = false,
     ) {
-        val intent = Intent(activity, BrowserActivity::class.java)
-        if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
-        if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
-        activity.startActivity(intent)
+        activity.startActivity(buildBrowserIntent(activity, url, miniApp))
+    }
+
+    companion object {
+        fun buildBrowserIntent(
+            context: Context,
+            url: String? = null,
+            miniApp: Boolean = false,
+        ): Intent {
+            val intent = Intent(context, BrowserActivity::class.java)
+            if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
+            if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+            intent.putExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID, ThemeApplier.currentPaletteId(context))
+            intent.putExtra(BrowserActivity.EXTRA_FONT_SIZE_OPTION_ID, FontSizeApplier.currentOptionId(context))
+            intent.putExtra(
+                BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH,
+                StorageManager.getDownloadDirectory(context).absolutePath,
+            )
+            return intent
+        }
     }
 
     /**
