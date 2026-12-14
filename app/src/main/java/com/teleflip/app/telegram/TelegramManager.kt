@@ -639,50 +639,14 @@ class TelegramManager(
 
         fun isInsufficientStarsError(errorMessage: String?): Boolean = com.teleflip.app.model.StarsPaymentErrorMatcher.isInsufficientStarsError(errorMessage)
 
+        // Stars payment-error classification lives in
+        // PaymentsFlow's companion (CODE-01 slice 132); this stub
+        // keeps the original signature and defaults.
         fun classifyStarsPaymentError(
             result: TdApi.Object?,
             requiredStars: Long = 0L,
             messageFormatter: ((rawError: String?, verificationUrl: String?) -> String)? = null,
-        ): StarsPurchaseResult.Failure {
-            val defaultMessage = "Payment was not completed. Check your Stars balance and try again."
-            return when (result) {
-                is TdApi.Error -> {
-                    val rawMessage = result.message.orEmpty()
-                    val kind =
-                        if (isInsufficientStarsError(rawMessage)) {
-                            StarsPaymentErrorKind.INSUFFICIENT_STARS
-                        } else {
-                            StarsPaymentErrorKind.GENERIC
-                        }
-                    StarsPurchaseResult.Failure(
-                        kind = kind,
-                        message = messageFormatter?.invoke(rawMessage, null) ?: rawMessage.ifBlank { defaultMessage },
-                        requiredStars = requiredStars,
-                        code = result.code,
-                    )
-                }
-                is TdApi.PaymentResult -> {
-                    val verificationUrl = result.verificationUrl.orEmpty()
-                    val kind =
-                        if (verificationUrl.isNotBlank()) {
-                            StarsPaymentErrorKind.VERIFICATION_REQUIRED
-                        } else {
-                            StarsPaymentErrorKind.GENERIC
-                        }
-                    StarsPurchaseResult.Failure(
-                        kind = kind,
-                        message = messageFormatter?.invoke(null, verificationUrl) ?: defaultMessage,
-                        requiredStars = requiredStars,
-                    )
-                }
-                else ->
-                    StarsPurchaseResult.Failure(
-                        kind = StarsPaymentErrorKind.GENERIC,
-                        message = messageFormatter?.invoke(null, null) ?: defaultMessage,
-                        requiredStars = requiredStars,
-                    )
-            }
-        }
+        ): StarsPurchaseResult.Failure = PaymentsFlow.classifyStarsPaymentError(result, requiredStars, messageFormatter)
 
         private val DEFAULT_CUSTOM_EMOJIS =
             mapOf(

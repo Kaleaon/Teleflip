@@ -111,7 +111,7 @@ class PaymentsFlow(
                 unlockPaidMedia(quote.chatId, quote.messageId)
                 callback(StarsPurchaseResult.Success)
             } else {
-                val failure = TelegramManager.classifyStarsPaymentError(result, quote.stars)
+                val failure = classifyStarsPaymentError(result, quote.stars)
                 if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
                     elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
                 ) {
@@ -276,7 +276,7 @@ class PaymentsFlow(
                 refreshInvoiceMessage(quote.chatId, quote.messageId)
                 callback(StarsPurchaseResult.Success)
             } else {
-                val failure = TelegramManager.classifyStarsPaymentError(result, quote.stars, InvoicePaymentPolicy::paymentFailureMessage)
+                val failure = classifyStarsPaymentError(result, quote.stars, InvoicePaymentPolicy::paymentFailureMessage)
                 if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
                     elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
                 ) {
@@ -523,7 +523,7 @@ class PaymentsFlow(
                 callback(StarsPurchaseResult.Success)
             } else {
                 val failure =
-                    TelegramManager.classifyStarsPaymentError(result, quote.stars) { rawError, _ ->
+                    classifyStarsPaymentError(result, quote.stars) { rawError, _ ->
                         com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(rawError)
                     }
                 if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
@@ -551,6 +551,53 @@ class PaymentsFlow(
             val available = content != null && !extractIsPaidMediaLocked(content)
             if (content != null) handleMessageContentUpdated(chatId, messageId, content)
             callback?.invoke(available)
+        }
+    }
+
+    companion object {
+        fun classifyStarsPaymentError(
+            result: TdApi.Object?,
+            requiredStars: Long = 0L,
+            messageFormatter: ((rawError: String?, verificationUrl: String?) -> String)? = null,
+        ): StarsPurchaseResult.Failure {
+            val defaultMessage = "Payment was not completed. Check your Stars balance and try again."
+            return when (result) {
+                is TdApi.Error -> {
+                    val rawMessage = result.message.orEmpty()
+                    val kind =
+                        if (com.teleflip.app.model.StarsPaymentErrorMatcher.isInsufficientStarsError(rawMessage)) {
+                            StarsPaymentErrorKind.INSUFFICIENT_STARS
+                        } else {
+                            StarsPaymentErrorKind.GENERIC
+                        }
+                    StarsPurchaseResult.Failure(
+                        kind = kind,
+                        message = messageFormatter?.invoke(rawMessage, null) ?: rawMessage.ifBlank { defaultMessage },
+                        requiredStars = requiredStars,
+                        code = result.code,
+                    )
+                }
+                is TdApi.PaymentResult -> {
+                    val verificationUrl = result.verificationUrl.orEmpty()
+                    val kind =
+                        if (verificationUrl.isNotBlank()) {
+                            StarsPaymentErrorKind.VERIFICATION_REQUIRED
+                        } else {
+                            StarsPaymentErrorKind.GENERIC
+                        }
+                    StarsPurchaseResult.Failure(
+                        kind = kind,
+                        message = messageFormatter?.invoke(null, verificationUrl) ?: defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+                }
+                else ->
+                    StarsPurchaseResult.Failure(
+                        kind = StarsPaymentErrorKind.GENERIC,
+                        message = messageFormatter?.invoke(null, null) ?: defaultMessage,
+                        requiredStars = requiredStars,
+                    )
+            }
         }
     }
 }
