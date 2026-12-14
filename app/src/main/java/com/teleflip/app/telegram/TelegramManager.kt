@@ -82,7 +82,6 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 sealed class AuthState {
     object Initial : AuthState()
@@ -870,161 +869,17 @@ class TelegramManager(
     @Volatile
     private var quiesceLatch: CountDownLatch? = null
 
-    fun start() {
-        synchronized(clientLock) {
-            if (tdClient != null || isStartingClient) {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib Client already active or starting; skipping start()")
-                return
-            }
-            if (isClosingClient) {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib Client is closing; queuing reconnect on close")
-                reconnectPending = true
-                return
-            }
-            isStartingClient = true
-        }
-        // Cache restore runs BESIDE client creation, not before
-        // it (Joe-reported 1.1.6 startup, Dec 12 2026): parsing
-        // the whole cache first delayed TDLib connect by however
-        // long the SD-card JSON took, on every cold start.
-        // restoreChatCache re-checks for live data before
-        // applying, so the race is safe.
-        scope.launch(Dispatchers.IO) {
-            try {
-                restoreChatCache()
-                startChatCacheSnapshotCollectors()
-            } catch (e: Exception) {
-                com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache restore failed: ${e.message}")
-            } catch (_: OutOfMemoryError) {
-                // Restore is a convenience; never let it kill start.
-            }
-        }
-        scope.launch(Dispatchers.IO) {
-            try {
-                _connectionState.value = "Connecting..."
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Creating TDLib Client...")
-                // Crash-report port (P-04, spec §5.3): the client
-                // creation is a trail point — a connect crash then
-                // shows whether the client was ever created.
-                com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "creating TDLib client")
-                val client = Client.create(this@TelegramManager, null, null)
-                synchronized(clientLock) {
-                    isStartingClient = false
-                    if (client == null) {
-                        _connectionState.value = "Init error"
-                        com.teleflip.app.report.AdbReporter.reportError(tag, "Client.create returned null")
-                    } else {
-                        tdClient = client
-                        applySavedProxy()
-                    }
-                }
-            } catch (e: Throwable) {
-                synchronized(clientLock) {
-                    isStartingClient = false
-                }
-                com.teleflip.app.report.AdbReporter.reportError(tag, "Client creation error: ${e.message}", e)
-                _connectionState.value = "Init error"
-            }
-        }
-    }
+    // Client lifecycle lives in ClientLifecycleFlow
+    // (CODE-01 slice 125); stubs keep the original signatures.
+    fun start() = clientLifecycleFlow.start()
 
-    fun stop() {
-        clearCallSession()
-        clearAuthTimeoutSafeguard()
-        isAuthQueryInProgress = false
-        scope.launch(Dispatchers.IO) {
-            try {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Closing TDLib client instance...")
-                tdClient?.send(TdApi.Close(), this@TelegramManager)
-            } catch (e: Throwable) {
-                Log.w(tag, "Error during native client teardown: ${e.message}")
-            }
-            tdClient = null
-            _connectionState.value = "Offline"
-        }
-    }
+    fun stop() = clientLifecycleFlow.stop()
 
-    /**
-     * Stop TDLib writing its database directory so a session backup
-     * (parity A1) can copy it, blocking the calling thread until
-     * AuthorizationStateClosed confirms the client is released or
-     * [timeoutMs] passes. True means the database directory is
-     * quiesced (or no client was running); false means the backup
-     * must not proceed — client still starting, another quiesce in
-     * flight, or the close did not land in time. Never call on the
-     * main thread. The caller restarts TDLib afterwards with
-     * [restartAfterSessionBackup], whatever the outcome; if a timed
-     * -out close lands later, that restart is queued behind it by
-     * [start]'s reconnect-pending path.
-     */
-    fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean {
-        val client: Client?
-        val latch = CountDownLatch(1)
-        synchronized(clientLock) {
-            if (quiesceLatch != null || isStartingClient) return false
-            client = tdClient
-            if (client == null && !isClosingClient) return true
-            quiesceLatch = latch
-            isClosingClient = true
-            reconnectPending = false
-        }
-        if (client != null) {
-            try {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Closing TDLib client for session backup...")
-                client.send(TdApi.Close(), this@TelegramManager)
-            } catch (e: Throwable) {
-                Log.w(tag, "Error closing TDLib for session backup: ${e.message}")
-                synchronized(clientLock) {
-                    if (quiesceLatch === latch) quiesceLatch = null
-                }
-                return false
-            }
-        }
-        return try {
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        } finally {
-            synchronized(clientLock) {
-                if (quiesceLatch === latch) quiesceLatch = null
-            }
-        }
-    }
+    fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean = clientLifecycleFlow.quiesceForSessionBackupBlocking(timeoutMs)
 
-    /** Restart TDLib after a session backup/restore quiesce. */
-    fun restartAfterSessionBackup() {
-        start()
-    }
+    fun restartAfterSessionBackup() = clientLifecycleFlow.restartAfterSessionBackup()
 
-    fun retryConnection() {
-        clearAuthTimeoutSafeguard()
-        isAuthQueryInProgress = false
-        val activeClient: Client?
-        synchronized(clientLock) {
-            activeClient = tdClient
-            if (activeClient == null && !isStartingClient) {
-                reconnectPending = false
-                start()
-                return
-            }
-            isClosingClient = true
-            reconnectPending = true
-        }
-        scope.launch(Dispatchers.IO) {
-            try {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Closing TDLib client for clean reconnection...")
-                activeClient?.send(TdApi.Close(), this@TelegramManager)
-            } catch (e: Throwable) {
-                Log.w(tag, "Error during native client teardown: ${e.message}")
-                synchronized(clientLock) {
-                    isClosingClient = false
-                    tdClient = null
-                }
-                start()
-            }
-        }
-    }
+    fun retryConnection() = clientLifecycleFlow.retryConnection()
 
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -1121,6 +976,31 @@ class TelegramManager(
         pollMessageIds.clear()
         synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
         chatCacheFlow.resetSavedState()
+    }
+
+    private val clientLifecycleFlow: ClientLifecycleFlow by lazy {
+        ClientLifecycleFlow(
+            scope = scope,
+            tag = tag,
+            clientLock = clientLock,
+            tdClient = { tdClient },
+            setTdClient = { client -> tdClient = client },
+            isStartingClient = { isStartingClient },
+            setStartingClient = { value -> isStartingClient = value },
+            isClosingClient = { isClosingClient },
+            setClosingClient = { value -> isClosingClient = value },
+            setReconnectPending = { value -> reconnectPending = value },
+            quiesceLatch = { quiesceLatch },
+            setQuiesceLatch = { latch -> quiesceLatch = latch },
+            connectionState = _connectionState,
+            resultHandler = this,
+            restoreChatCache = { restoreChatCache() },
+            startChatCacheSnapshotCollectors = { startChatCacheSnapshotCollectors() },
+            applySavedProxy = { applySavedProxy() },
+            clearCallSession = { clearCallSession() },
+            clearAuthTimeoutSafeguard = { clearAuthTimeoutSafeguard() },
+            setAuthQueryInProgress = { inProgress -> isAuthQueryInProgress = inProgress },
+        )
     }
 
     private val authStateFlow: AuthStateFlow by lazy {
