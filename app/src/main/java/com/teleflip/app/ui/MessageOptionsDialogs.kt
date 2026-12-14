@@ -30,6 +30,8 @@ interface MessageComposeHost {
     fun startEditing(msg: MessageModel)
 
     fun currentChat(): ChatModel?
+
+    fun openConversation(chat: ChatModel)
 }
 
 /** MCP-assist host seams for [MessageOptionsDialogs]. */
@@ -61,6 +63,10 @@ interface MessageMediaHost {
         msg: MessageModel,
         speed: Float,
     )
+
+    fun isMediaSpoilerRevealed(messageId: Long): Boolean
+
+    fun revealMediaSpoiler(msg: MessageModel)
 }
 
 /** The three host seams, grouped (detekt interface thresholds). */
@@ -114,6 +120,24 @@ class MessageOptionsDialogs(
                 hosts.compose.startReply(msg)
             },
         )
+        // Joe, Dec 13 2026: from a group/channel message, jump
+        // straight into a DM with its sender.
+        if (!msg.isOutbound &&
+            msg.senderUserId != 0L &&
+            hosts.compose.currentChat()?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)
+        ) {
+            options.add(
+                MenuOption(options.size + 1, "💬 Message ${msg.senderName}") {
+                    telegramManager.openDirectChat(msg.senderUserId) { directChat, error ->
+                        if (directChat != null) {
+                            hosts.compose.openConversation(directChat)
+                        } else {
+                            notify(error ?: "Could not open a chat with ${msg.senderName}", true)
+                        }
+                    }
+                },
+            )
+        }
         if (msg.replyToMessageId != 0L) {
             options.add(
                 MenuOption(options.size + 1, "⤴ Jump to Quoted Message") {
@@ -147,13 +171,16 @@ class MessageOptionsDialogs(
                 }
             },
         )
-        options.add(
-            MenuOption(options.size + 1, "Copy Text") {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", msg.text))
-                notify("Copied to clipboard", false)
-            },
-        )
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(options.size + 1, "Copy Text") {
+                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val copyText = msg.text.ifBlank { msg.mediaCaption }
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", copyText))
+                    notify("Copied to clipboard", false)
+                },
+            )
+        }
         if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_read_aloud)) {
@@ -177,10 +204,20 @@ class MessageOptionsDialogs(
             },
         )
 
+        val isMediaSpoilerHidden =
+            msg.hasSpoiler &&
+                msg.mediaType in setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION) &&
+                !hosts.media.isMediaSpoilerRevealed(msg.id)
         val viewableMedia =
             msg.mediaType in
                 setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER)
-        if (viewableMedia) {
+        if (isMediaSpoilerHidden) {
+            options.add(
+                MenuOption(options.size + 1, "Reveal spoiler media") {
+                    hosts.media.revealMediaSpoiler(msg)
+                },
+            )
+        } else if (viewableMedia) {
             options.add(
                 MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
                     hosts.media.openMediaViewer(msg)
@@ -364,6 +401,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (canShowReadInfo(msg)) {
+            options.add(
+                MenuOption(options.size + 1, "Seen by / Read Info") {
+                    featureMenus.readInfo.show(msg)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "Copy message link") {
                 featureMenus.link(msg)
@@ -390,16 +434,12 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        val captionableTypes =
-            setOf(
-                MediaType.PHOTO,
-                MediaType.VIDEO,
-                MediaType.ANIMATION,
-                MediaType.AUDIO,
-                MediaType.VOICE,
-                MediaType.DOCUMENT,
-            )
-        if (msg.isOutbound && msg.mediaType in captionableTypes) {
+        // Voice only: photo/video/animation/audio/document already
+        // get "✏️ Edit Caption" above via isCaptionableMedia, so
+        // listing them here showed two Edit-caption rows. Voice is
+        // not in isCaptionableMedia, so this row is its only path
+        // (featureMenus.caption also checks canBeEdited first).
+        if (msg.isOutbound && msg.mediaType == MediaType.VOICE) {
             options.add(
                 MenuOption(
                     options.size + 1,
@@ -453,5 +493,11 @@ class MessageOptionsDialogs(
                 },
             )
         OptionsMenuDialog(activity, "Pin Message", options).show()
+    }
+
+    private fun canShowReadInfo(msg: MessageModel): Boolean {
+        val chatType = hosts.compose.currentChat()?.chatType
+        val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
+        return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
     }
 }

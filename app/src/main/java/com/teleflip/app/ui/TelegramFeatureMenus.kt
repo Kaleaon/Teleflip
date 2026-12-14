@@ -54,6 +54,9 @@ class TelegramFeatureMenus(
     // Telegram Premium gift codes: on-demand preview, copy link, and confirmed redemption.
     val giftCodes by lazy { GiftCodeDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify) }
 
+    // Seen by / Read Info: on-demand group viewers and private chat read dates.
+    val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
+
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,

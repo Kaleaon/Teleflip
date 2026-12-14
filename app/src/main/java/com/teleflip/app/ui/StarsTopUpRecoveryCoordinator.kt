@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.StarSubscriptionPolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -53,15 +54,30 @@ class StarsTopUpRecoveryCoordinator(
             val title: String,
             val onRetry: (TelegramManager.InvoiceQuote.Stars) -> Unit,
         ) : RecoveryTarget() {
+            private val isSubscription: Boolean get() = quote.subscriptionPeriodSeconds > 0
+            private val recurringPriceText: String
+                get() = StarSubscriptionPolicy.formatPricing(quote.stars, quote.subscriptionPeriodSeconds)
+
             override val requiredStars: Long get() = quote.stars
-            override val actionDescription: String get() = "pay for $title"
-            override val retryTitle: String get() = "Retry Invoice Payment"
+            override val actionDescription: String
+                get() = if (isSubscription) "subscribe to $title" else "pay for $title"
+            override val retryTitle: String
+                get() = if (isSubscription) "Retry Bot Subscription" else "Retry Invoice Payment"
             override val retryMessage: String
-                get() {
-                    val unit = starUnit(quote.stars)
-                    return "Pay ${quote.stars} Telegram $unit for $title?"
-                }
-            override val retryButtonLabel: String get() = "Pay ${quote.stars} ${starUnit(quote.stars)}"
+                get() =
+                    if (isSubscription) {
+                        "Pay $recurringPriceText to subscribe to $title?"
+                    } else {
+                        val unit = starUnit(quote.stars)
+                        "Pay ${quote.stars} Telegram $unit for $title?"
+                    }
+            override val retryButtonLabel: String
+                get() =
+                    if (isSubscription) {
+                        "Pay $recurringPriceText"
+                    } else {
+                        "Pay ${quote.stars} ${starUnit(quote.stars)}"
+                    }
             override val targetMessageId: Long get() = quote.messageId
         }
 

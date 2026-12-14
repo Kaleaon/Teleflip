@@ -118,4 +118,21 @@ class ChatDeletionPolicyTest {
         assertTrue("Prompt message must state chats stay in chat list", spec.message.contains("stay in your chat list"))
         assertTrue("Prompt message must note 5-second undo window", spec.message.contains("5 seconds to undo"))
     }
+
+    @Test
+    fun buildLogoutSpecReturnsSingleScopeWarningAboutSecretChats() {
+        val spec = ChatDeletionPolicy.buildLogoutSpec()
+
+        assertEquals("Log Out?", spec.title)
+        assertEquals("Log Out", spec.confirmLabel)
+        assertEquals("Cancel", spec.cancelLabel)
+        assertEquals(1, spec.scopes.size)
+        assertEquals(0, spec.defaultScopeIndex)
+        assertFalse(spec.scopes[0].revoke)
+        assertTrue("Prompt message must warn about local Secret Chats", spec.message.contains("Secret Chats"))
+        assertTrue(
+            "Scope description must warn about permanently deleting local Secret Chats",
+            spec.scopes[0].description.contains("Secret Chats"),
+        )
+    }
 }

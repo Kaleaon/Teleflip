@@ -80,11 +80,14 @@ sealed interface UpdateState {
      * verify gate ran on it — a cancelled download is never offered
      * for install and never reported as an error.
      */
-    data object Cancelled : UpdateState
+    data class Cancelled(
+        val info: UpdateInfo? = null,
+    ) : UpdateState
 
     /** Plain-language reason, safe to show Joe. Never a stack trace. */
     data class Error(
         val reason: String,
+        val info: UpdateInfo? = null,
     ) : UpdateState
 }
 
@@ -205,20 +208,20 @@ class UpdateManager(
     ): UpdateState {
         val result = downloadWithRetries(info, targetFile, isCancelled, onState)
         if (result is UpdateDownloadResult.Cancelled) {
-            return UpdateState.Cancelled
+            return UpdateState.Cancelled(info)
         }
         // Cancelled after the last byte landed but before verify: do
         // not spend the gates on a file Joe has already walked away
         // from — the partial stays, resume picks it up next time.
         if (isCancelled()) {
-            return UpdateState.Cancelled
+            return UpdateState.Cancelled(info)
         }
         val failed = result as? UpdateDownloadResult.Failed
         if (failed != null) {
-            return UpdateState.Error(failed.reason)
+            return UpdateState.Error(failed.reason, info)
         }
         if (result is UpdateDownloadResult.Incomplete) {
-            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR)
+            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR, info)
         }
         onState(UpdateState.Verifying)
         // A short file must never reach the SHA-256 gate: the gate
@@ -227,14 +230,14 @@ class UpdateManager(
         // reports this as Incomplete when it knows the expected size;
         // this check is the net for a seam that did not.
         if (info.sizeBytes != null && targetFile.length() != info.sizeBytes) {
-            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR)
+            return UpdateState.Error(INCOMPLETE_DOWNLOAD_ERROR, info)
         }
         if (!shaVerifier(targetFile, info.sha256)) {
             UpdateDownloader.deleteDownload(targetFile)
             return UpdateState.Error("The downloaded update did not match its checksum, so it was deleted")
         }
         if (isCancelled()) {
-            return UpdateState.Cancelled
+            return UpdateState.Cancelled(info)
         }
         if (!signerChecker.signaturesMatch(targetFile)) {
             UpdateDownloader.deleteDownload(targetFile)
@@ -319,7 +322,7 @@ class UpdateManager(
          * resumes it instead of starting over.
          */
         const val INCOMPLETE_DOWNLOAD_ERROR =
-            "The update download did not finish — try Download again and it will pick up where it stopped"
+            "The update download did not finish — tap Retry and it will pick up where it stopped"
 
         /** Where a downloaded update APK lives (FileProvider can share it). */
         fun targetFile(filesDir: File): File = File(filesDir, "update/$UPDATE_FILE_NAME")

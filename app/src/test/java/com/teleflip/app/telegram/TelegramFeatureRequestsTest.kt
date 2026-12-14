@@ -215,4 +215,63 @@ class TelegramFeatureRequestsTest {
         val sent = request as TdApi.ApplyPremiumGiftCode
         assertEquals("GIFT_ABC123", sent.code)
     }
+
+    @Test fun messageViewersSendsRequestAndMapsViewers() {
+        response =
+            TdApi.MessageViewers(
+                arrayOf(
+                    TdApi.MessageViewer(101L, 1_700_000_100),
+                    TdApi.MessageViewer(202L, 1_700_000_200),
+                ),
+            )
+        api.messageViewers(55L, 77L) { result ->
+            assertTrue(result.isSuccess)
+            val viewers = result.getOrThrow()
+            assertEquals(2, viewers.size)
+            assertEquals(101L, viewers[0].userId)
+            assertEquals(1_700_000_100, viewers[0].viewDate)
+            assertEquals(202L, viewers[1].userId)
+        }
+        val sent = request as TdApi.GetMessageViewers
+        assertEquals(55L, sent.chatId)
+        assertEquals(77L, sent.messageId)
+    }
+
+    @Test fun messageViewersPropagatesErrorAndUnexpectedResponse() {
+        response = TdApi.Error(400, "MESSAGE_TOO_OLD")
+        api.messageViewers(55L, 77L) { result ->
+            assertTrue(result.isFailure)
+            assertEquals("MESSAGE_TOO_OLD", result.exceptionOrNull()?.message)
+        }
+
+        response = TdApi.Ok()
+        api.messageViewers(55L, 77L) { result ->
+            assertTrue(result.isFailure)
+        }
+    }
+
+    @Test fun messageReadDateSendsRequestAndReturnsReadState() {
+        response = TdApi.MessageReadDateRead(1_700_000_500)
+        api.messageReadDate(88L, 99L) { result ->
+            assertTrue(result.isSuccess)
+            val state = result.getOrThrow() as TdApi.MessageReadDateRead
+            assertEquals(1_700_000_500, state.readDate)
+        }
+        val sent = request as TdApi.GetMessageReadDate
+        assertEquals(88L, sent.chatId)
+        assertEquals(99L, sent.messageId)
+    }
+
+    @Test fun messageReadDatePropagatesErrorAndUnexpectedResponse() {
+        response = TdApi.Error(403, "CHAT_ACTION_FORBIDDEN")
+        api.messageReadDate(88L, 99L) { result ->
+            assertTrue(result.isFailure)
+            assertEquals("CHAT_ACTION_FORBIDDEN", result.exceptionOrNull()?.message)
+        }
+
+        response = TdApi.Ok()
+        api.messageReadDate(88L, 99L) { result ->
+            assertTrue(result.isFailure)
+        }
+    }
 }

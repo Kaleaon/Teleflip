@@ -3,7 +3,9 @@ package com.teleflip.app.ui
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -261,5 +263,158 @@ class PromptDialogTest {
             "Found raw AlertDialog references in main sources:\n${offenders.joinToString("\n")}",
             offenders.isEmpty(),
         )
+    }
+
+    @Test
+    fun multiButtonOverflowingPromptScrollsBodyWithDpadUpAndDownAndReturnsFocusAtBottom() {
+        var negativeClicked = false
+        val longMessage = (1..25).joinToString("\n") { "Story caption line $it with extra detail for scrolling." }
+        val dialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Story Caption",
+                    message = longMessage,
+                    positive = PromptAction("Next"),
+                    negative = PromptAction("Close") { negativeClicked = true },
+                ),
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollBody = dialog.findViewById<ScrollView>(R.id.scroll_prompt_body)
+        val tvMessage = dialog.findViewById<TextView>(R.id.tv_prompt_message)
+        val btnPositive = dialog.findViewById<Button>(R.id.btn_prompt_positive)
+        val btnNegative = dialog.findViewById<Button>(R.id.btn_prompt_negative)
+
+        assertNotNull(scrollBody)
+        assertTrue(scrollBody.isFocusable)
+        assertTrue(scrollBody.isFocusableInTouchMode)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollBody.descendantFocusability)
+        assertNotNull(scrollBody.background)
+        assertFalse(tvMessage.isFocusable)
+
+        scrollBody.layout(0, 0, 240, 180)
+        tvMessage.layout(0, 0, 240, 600)
+        assertTrue("Initial focus should start on top positive button", btnPositive.isFocused)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from top button should focus overflowing body", scrollBody.isFocused)
+        assertEquals(0, scrollBody.scrollY)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        val scrolledDownY = scrollBody.scrollY
+        assertTrue("Expected scroll_prompt_body to scroll down", scrolledDownY > 0)
+        assertTrue("Focus should remain on scroll_prompt_body while scrolling", scrollBody.isFocused)
+
+        scrollBody.scrollTo(0, 220)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected scroll_prompt_body to scroll up", scrollBody.scrollY < 220)
+        assertTrue(scrollBody.isFocused)
+
+        val maxScroll = tvMessage.height - (scrollBody.height - scrollBody.paddingTop - scrollBody.paddingBottom)
+        scrollBody.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should return focus to top button", btnPositive.isFocused)
+
+        btnNegative.performClick()
+        assertTrue(negativeClicked)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun shortMultiButtonPromptKeepsClosedButtonRingDestructiveFocusAndHorizontalStepping() {
+        val shortDialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Confirm",
+                    message = "Short prompt.",
+                    positive = PromptAction("Yes"),
+                    negative = PromptAction("No"),
+                ),
+            )
+        shortDialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val shortScroll = shortDialog.findViewById<ScrollView>(R.id.scroll_prompt_body)
+        val shortMessage = shortDialog.findViewById<TextView>(R.id.tv_prompt_message)
+        val shortPositive = shortDialog.findViewById<Button>(R.id.btn_prompt_positive)
+        val shortNegative = shortDialog.findViewById<Button>(R.id.btn_prompt_negative)
+        shortScroll.layout(0, 0, 240, 200)
+        shortMessage.layout(0, 0, 240, 80)
+
+        assertEquals(shortNegative.id, shortPositive.nextFocusUpId)
+        assertEquals(shortNegative.id, shortPositive.nextFocusDownId)
+        assertEquals(shortPositive.id, shortNegative.nextFocusUpId)
+        assertEquals(shortPositive.id, shortNegative.nextFocusDownId)
+        assertTrue(shortPositive.isFocused)
+
+        shortDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertFalse("Short prompt body should not take focus on D-pad Up", shortScroll.isFocused)
+        shortDialog.dismiss()
+
+        val destructiveDialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Delete Chat?",
+                    message = "Long warning.\n".repeat(20),
+                    positive = PromptAction("Delete"),
+                    negative = PromptAction("Cancel"),
+                    destructive = true,
+                ),
+            )
+        destructiveDialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val destructiveScroll = destructiveDialog.findViewById<ScrollView>(R.id.scroll_prompt_body)
+        val destructiveMessage = destructiveDialog.findViewById<TextView>(R.id.tv_prompt_message)
+        val destructiveNegative = destructiveDialog.findViewById<Button>(R.id.btn_prompt_negative)
+        destructiveScroll.layout(0, 0, 240, 180)
+        destructiveMessage.layout(0, 0, 240, 500)
+        assertTrue("Destructive prompt must still focus Cancel first", destructiveNegative.isFocused)
+        destructiveDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertFalse("D-pad Up from bottom Cancel button should not jump straight to body", destructiveScroll.isFocused)
+        destructiveDialog.dismiss()
+
+        var steppedLeft = 0
+        var steppedRight = 0
+        val steppingDialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Story 2/3",
+                    message = "Caption line\n".repeat(25),
+                    positive = PromptAction("Next"),
+                    neutral = PromptAction("Previous"),
+                    negative = PromptAction("Back"),
+                    onStepLeft = {
+                        steppedLeft++
+                        false
+                    },
+                    onStepRight = {
+                        steppedRight++
+                        false
+                    },
+                ),
+            )
+        steppingDialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val steppingScroll = steppingDialog.findViewById<ScrollView>(R.id.scroll_prompt_body)
+        val steppingMessage = steppingDialog.findViewById<TextView>(R.id.tv_prompt_message)
+        steppingScroll.layout(0, 0, 240, 180)
+        steppingMessage.layout(0, 0, 240, 600)
+
+        assertTrue(steppingDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(steppingScroll.isFocused)
+        assertTrue(steppingDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(steppingDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(1, steppedLeft)
+        assertEquals(1, steppedRight)
+        steppingDialog.dismiss()
     }
 }

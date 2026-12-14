@@ -5,6 +5,7 @@ package com.teleflip.app.update
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -187,6 +188,7 @@ class UpdateManagerTest {
         val state = manager(json = "{not json").checkForUpdates()
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("update list was unreadable"))
+        assertNull(error.info)
     }
 
     @Test
@@ -194,6 +196,7 @@ class UpdateManagerTest {
         val state = manager(fetcherThrows = true).checkForUpdates()
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("no connection"))
+        assertNull(error.info)
     }
 
     @Test
@@ -218,6 +221,7 @@ class UpdateManagerTest {
         val state = manager(gates = GateResults(shaOk = false)).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("checksum"))
+        assertNull(error.info)
         assertFalse(target.exists())
     }
 
@@ -228,6 +232,7 @@ class UpdateManagerTest {
         val state = manager(gates = GateResults(signerOk = false)).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("not signed by TeleFlip"))
+        assertNull(error.info)
         assertFalse(target.exists())
     }
 
@@ -240,6 +245,7 @@ class UpdateManagerTest {
                 .downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("network error"))
+        assertEquals(info, error.info)
         assertTrue(target.exists())
         assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
     }
@@ -303,6 +309,7 @@ class UpdateManagerTest {
             ).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("flaky connection"))
+        assertEquals(info, error.info)
         assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS, calls.get())
         assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS - 1, sleeps.get())
         // The partial is kept: the next tap resumes it instead of
@@ -327,6 +334,8 @@ class UpdateManagerTest {
             ).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("did not finish"))
+        assertTrue(error.reason.contains("Retry"))
+        assertEquals(info, error.info)
         assertEquals(UpdateManager.MAX_DOWNLOAD_ATTEMPTS, calls.get())
         assertTrue(target.exists())
         assertTrue(PARTIAL_BYTES.contentEquals(target.readBytes()))
@@ -346,7 +355,7 @@ class UpdateManagerTest {
                     UpdateDownloadResult.Cancelled
                 },
             ).downloadUpdate(info, target)
-        assertEquals(UpdateState.Cancelled, state)
+        assertEquals(UpdateState.Cancelled(info), state)
         assertEquals(1, calls.get())
         assertTrue(target.exists())
     }
@@ -366,6 +375,8 @@ class UpdateManagerTest {
             ).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("did not finish"))
+        assertTrue(error.reason.contains("Retry"))
+        assertEquals(info, error.info)
         assertTrue(target.exists())
         assertTrue(APK_BYTES.contentEquals(target.readBytes()))
         assertEquals(0, probe.shaCalls.get())
@@ -385,6 +396,7 @@ class UpdateManagerTest {
             ).downloadUpdate(info, target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("checksum"))
+        assertNull(error.info)
         assertFalse(target.exists())
         assertEquals(1, probe.shaCalls.get())
     }
@@ -399,7 +411,7 @@ class UpdateManagerTest {
                 downloader = fakeDownloaderCancelled(),
                 probe = probe,
             ).downloadUpdate(info, target)
-        assertEquals(UpdateState.Cancelled, state)
+        assertEquals(UpdateState.Cancelled(info), state)
         // The partial file is kept for Range resume, and neither gate
         // ran on it — a cancelled download is never verified.
         assertTrue(target.exists())
@@ -417,7 +429,7 @@ class UpdateManagerTest {
         val state =
             manager(probe = probe)
                 .downloadUpdate(info, target, isCancelled = { cancel.get() })
-        assertEquals(UpdateState.Cancelled, state)
+        assertEquals(UpdateState.Cancelled(info), state)
         // The full file stays (resume finds it complete); the gates
         // never ran because Joe had already walked away.
         assertTrue(target.exists())
@@ -436,7 +448,7 @@ class UpdateManagerTest {
         val state =
             manager(probe = probe)
                 .downloadUpdate(info, target, isCancelled = { cancel.get() })
-        assertEquals(UpdateState.Cancelled, state)
+        assertEquals(UpdateState.Cancelled(info), state)
         // SHA passed, so the file is complete and is NOT deleted; the
         // signer gate never ran.
         assertTrue(target.exists())
@@ -457,6 +469,7 @@ class UpdateManagerTest {
         val state = manager(gates = GateResults(installerOk = false)).installUpdate(target)
         val error = state as UpdateState.Error
         assertTrue(error.reason.contains("Could not open the installer"))
+        assertNull(error.info)
     }
 
     @Test
