@@ -71,9 +71,9 @@
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun updateUserCache(user: TdApi.User)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun addOrUpdateChat(chat: TdApi.Chat)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractFormatting(content: TdApi.MessageContent?): List&lt;MessageFormatting&gt;</ID>
+    <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractFormatting(content: TdApi.MessageContent?): List&lt;MessageFormatting&gt;</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractMessageText(content: TdApi.MessageContent?): String</ID>
+    <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractMessageText(content: TdApi.MessageContent?): String</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun handleAuthState(state: TdApi.AuthorizationState)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun handleFileUpdate(file: TdApi.File)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun toMessageModel(msg: TdApi.Message): MessageModel</ID>

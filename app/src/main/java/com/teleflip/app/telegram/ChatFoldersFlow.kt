@@ -19,8 +19,11 @@ import org.drinkless.tdlib.TdApi
  * delegating stubs; the coroutine scope, TDLib client lookup,
  * query sender, operation-error reporter, the shared folder /
  * chat StateFlows, chat map, in-flight set, main-list position
- * lookup, folder-received handler, and chat-batch dispatcher
- * arrive as seams so behaviour is unchanged.
+ * lookup/setter and chat-batch dispatcher arrive as seams so
+ * behaviour is unchanged. Slice 104 moved the folder-update
+ * cluster (loadChatFolders, handleUpdateChatFolders,
+ * handleChatFolderReceived, handleUpdateUnreadChatCount) here
+ * too; the folder-received seam became an internal call.
  */
 @Suppress("LongParameterList")
 class ChatFoldersFlow(
@@ -35,7 +38,7 @@ class ChatFoldersFlow(
     private val chatMap: MutableMap<Long, ChatModel>,
     private val folderLoadsInFlight: MutableSet<Int>,
     private val mainChatListPosition: () -> Int,
-    private val handleChatFolderReceived: (TdApi.ChatFolder, Int?) -> Unit,
+    private val setMainChatListPosition: (Int) -> Unit,
     private val dispatchChatBatches: (LongArray, Boolean) -> Unit,
 ) {
     fun assignChatToFolder(
@@ -271,5 +274,98 @@ class ChatFoldersFlow(
                 }
             }
         }
+    }
+
+    fun loadChatFolders() {
+        val client = tdClient() ?: return
+        chatFolders.value.forEach { folder ->
+            if (folder.id > 0) {
+                client.send(TdApi.GetChatFolder(folder.id)) { obj ->
+                    if (obj is TdApi.ChatFolder) {
+                        handleChatFolderReceived(obj, folder.id)
+                    }
+                }
+                loadFolderChats(folder.id)
+            }
+        }
+    }
+
+    fun handleUpdateChatFolders(
+        chatFolderInfos: Array<TdApi.ChatFolderInfo>?,
+        mainChatListPos: Int = mainChatListPosition(),
+    ) {
+        if (chatFolderInfos == null) return
+        setMainChatListPosition(mainChatListPos)
+        val existingById = chatFolders.value.associateBy { it.id }
+        val updatedFolders = mutableListOf<ChatFolderModel>()
+        val client = tdClient()
+        chatFolderInfos.forEach { info ->
+            val folderName = info.name?.text?.text?.trim().orEmpty()
+            if (folderName.isNotBlank()) {
+                val existing = existingById[info.id]
+                val merged =
+                    existing?.copy(
+                        title = folderName,
+                        colorId = info.colorId,
+                        iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
+                        isShareable = info.isShareable,
+                    ) ?: ChatFolderModel(
+                        id = info.id,
+                        title = folderName,
+                        colorId = info.colorId,
+                        iconName = info.icon?.name.orEmpty(),
+                        isShareable = info.isShareable,
+                    )
+                updatedFolders.add(merged)
+            }
+        }
+        val activeIds = updatedFolders.map { it.id }.toSet()
+        chatFolders.value = updatedFolders
+        folderChatIds.update { current -> current.filterKeys { it in activeIds } }
+        folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
+        updatedFolders.forEach { folder ->
+            if (folder.id > 0) {
+                client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
+                    if (obj is TdApi.ChatFolder) {
+                        handleChatFolderReceived(obj, folder.id)
+                    }
+                }
+                loadFolderChats(folder.id)
+            }
+        }
+    }
+
+    fun handleChatFolderReceived(
+        folder: TdApi.ChatFolder,
+        folderId: Int? = null,
+    ) {
+        val title = folder.name?.text?.text?.trim().orEmpty()
+        val currentFolders = chatFolders.value.toMutableList()
+        val idx =
+            when {
+                folderId != null -> currentFolders.indexOfFirst { it.id == folderId }
+                title.isNotBlank() -> currentFolders.indexOfFirst { it.title.equals(title, ignoreCase = true) }
+                else -> -1
+            }
+        if (idx < 0) return
+        val existing = currentFolders[idx]
+        val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
+        currentFolders[idx] = parsed
+        chatFolders.value = currentFolders
+    }
+
+    fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
+        val folderList = update.chatList as? TdApi.ChatListFolder ?: return
+        val folderId = folderList.chatFolderId
+        if (folderId <= 0) return
+        val count =
+            FolderUnreadCount(
+                totalCount = update.totalCount.coerceAtLeast(0),
+                unreadCount = update.unreadCount.coerceAtLeast(0),
+                unreadUnmutedCount = update.unreadUnmutedCount.coerceAtLeast(0),
+                markedAsUnreadCount = update.markedAsUnreadCount.coerceAtLeast(0),
+                markedAsUnreadUnmutedCount = update.markedAsUnreadUnmutedCount.coerceAtLeast(0),
+            )
+        folderUnreadCounts.update { current -> current + (folderId to count) }
     }
 }
