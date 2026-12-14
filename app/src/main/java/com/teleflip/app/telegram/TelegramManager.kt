@@ -881,101 +881,66 @@ class TelegramManager(
 
     fun retryConnection() = clientLifecycleFlow.retryConnection()
 
-    /**
-     * Switch the active account slot (parity B12 slice 2). The
-     * registry is set first, the old account's in-memory state is
-     * cleared so nothing of it renders (or snapshots into the
-     * primary chat cache) under the new account, then TDLib is
-     * closed and restarted — the auth handler resolves the new
-     * slot's database/files/key on the fresh client, and a free
-     * slot lands in the normal login flow. A free slot is marked
-     * occupied as soon as login starts, so abandoning the login
-     * and coming back resumes on that slot instead of offering it
-     * as untouched.
-     */
+    // Account-slot switching + account-scoped reset live in
+    // AccountSwitchFlow (CODE-01 slice 127); stubs keep the
+    // original signatures (clearAccountScopedState is
+    // reflection-invoked by TelegramManagerCacheBoundsTest).
     fun switchAccountSlot(
         slot: Int,
         onComplete: (Boolean, String) -> Unit,
-    ) {
-        val active = com.teleflip.app.storage.AccountSlots.activeSlot(context)
-        val occupied = com.teleflip.app.storage.AccountSlots.occupiedSlots(context)
-        when (com.teleflip.app.model.AccountSlotPolicy.switchDecision(active, slot, occupied)) {
-            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.SAME_SLOT -> {
-                onComplete(false, "Already on ${com.teleflip.app.storage.AccountSlots.label(context, slot)}")
-                return
-            }
-            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.INVALID -> {
-                onComplete(false, "That account slot does not exist")
-                return
-            }
-            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.SWITCH,
-            com.teleflip.app.model.AccountSlotPolicy.SwitchDecision.ADD_ACCOUNT,
-            -> Unit
-        }
-        if (!com.teleflip.app.storage.AccountSlots.setActiveSlot(context, slot)) {
-            onComplete(false, "That account slot does not exist")
-            return
-        }
-        com.teleflip.app.storage.AccountSlots.markOccupied(context, slot)
-        clearCallSession()
-        clearAccountScopedState()
-        _authState.value = AuthState.Initial
-        retryConnection()
-        val label = com.teleflip.app.storage.AccountSlots.label(context, slot)
-        onComplete(true, "Switching to $label...")
-    }
+    ) = accountSwitchFlow.switchAccountSlot(slot, onComplete)
 
-    /**
-     * Drop everything that belongs to the account being left:
-     * chats, messages, folders, contacts, stories and the
-     * per-chat/per-user caches. Without this the previous
-     * account's chat list would render under the new account
-     * until sync replaced it — and the chat-cache snapshot
-     * collectors would persist it as the new account's.
-     */
-    private fun clearAccountScopedState() {
-        synchronized(chatMap) { chatMap.clear() }
-        synchronized(pendingChats) { pendingChats.clear() }
-        chatBatchFlow.clearDeadChatIds()
-        _chats.value = emptyList()
-        _messages.value = emptyMap()
-        _currentUser.value = null
-        _chatFolders.value = emptyList()
-        _folderChatIds.value = emptyMap()
-        _folderUnreadCounts.value = emptyMap()
-        mainChatListPosition = 0
-        folderLoadsInFlight.clear()
-        presenceFlow.clearContactsAndUserStatuses()
-        storiesFlow.clearStoryPosters()
-        _activeLiveShares.value = emptyList()
-        wallpaperThemeFlow.clearChatWallpapers()
-        _emojiChatThemes.value = emptyList()
-        wallpaperThemeFlow.clearChatThemes()
-        clearAllChatActions()
-        presenceFlow.clearSlowModeStates()
-        _downloadProgress.value = emptyMap()
-        userCache.clear()
-        userPhoneCache.clear()
-        subscriberCache.clear()
-        forumTopicsCache.clear()
-        forumManageRightsCache.clear()
-        messageEffectCache.clear()
-        messageEffectPending.clear()
-        _availableMessageEffectIds.value = emptyList()
-        currentUserIsPremium = false
-        groupMembersCache.clear()
-        chatNotificationSettingsCache.clear()
-        supergroupToChatIdMap.clear()
-        forumCheckedSupergroups.clear()
-        downloadedFilePaths.clear()
-        customEmojiCache.clear()
-        messageAppendFlow.clearRequestedReplyPreviews()
-        messageLoadFlow.clearPinnedSeedRequested()
-        lastReadOutboxIds.clear()
-        replacedMessageIds.clear()
-        pollMessageIds.clear()
-        synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
-        chatCacheFlow.resetSavedState()
+    private fun clearAccountScopedState() = accountSwitchFlow.clearAccountScopedState()
+
+    private val accountSwitchFlow: AccountSwitchFlow by lazy {
+        AccountSwitchFlow(
+            context = context,
+            authState = _authState,
+            chats = _chats,
+            messages = _messages,
+            currentUser = _currentUser,
+            chatFolders = _chatFolders,
+            folderChatIds = _folderChatIds,
+            folderUnreadCounts = _folderUnreadCounts,
+            activeLiveShares = _activeLiveShares,
+            emojiChatThemes = _emojiChatThemes,
+            downloadProgress = _downloadProgress,
+            availableMessageEffectIds = _availableMessageEffectIds,
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            folderLoadsInFlight = folderLoadsInFlight,
+            userCache = userCache,
+            userPhoneCache = userPhoneCache,
+            subscriberCache = subscriberCache,
+            forumTopicsCache = forumTopicsCache,
+            forumManageRightsCache = forumManageRightsCache,
+            messageEffectCache = messageEffectCache,
+            messageEffectPending = messageEffectPending,
+            groupMembersCache = groupMembersCache,
+            chatNotificationSettingsCache = chatNotificationSettingsCache,
+            supergroupToChatIdMap = supergroupToChatIdMap,
+            forumCheckedSupergroups = forumCheckedSupergroups,
+            downloadedFilePaths = downloadedFilePaths,
+            customEmojiCache = customEmojiCache,
+            lastReadOutboxIds = lastReadOutboxIds,
+            replacedMessageIds = replacedMessageIds,
+            pollMessageIds = pollMessageIds,
+            recentMessageChatOrder = recentMessageChatOrder,
+            setMainChatListPosition = { position -> mainChatListPosition = position },
+            setCurrentUserIsPremium = { premium -> currentUserIsPremium = premium },
+            clearCallSession = { clearCallSession() },
+            retryConnection = { retryConnection() },
+            clearDeadChatIds = { chatBatchFlow.clearDeadChatIds() },
+            clearContactsAndUserStatuses = { presenceFlow.clearContactsAndUserStatuses() },
+            clearStoryPosters = { storiesFlow.clearStoryPosters() },
+            clearChatWallpapers = { wallpaperThemeFlow.clearChatWallpapers() },
+            clearChatThemes = { wallpaperThemeFlow.clearChatThemes() },
+            clearAllChatActions = { clearAllChatActions() },
+            clearSlowModeStates = { presenceFlow.clearSlowModeStates() },
+            clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
+            clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
+            resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
+        )
     }
 
     private val stateMappingFlow: StateMappingFlow by lazy {
