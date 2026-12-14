@@ -15,8 +15,10 @@ import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.McpVoiceInputHelper
+import com.teleflip.app.mcp.SttResult
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.media.DeviceStt
+import com.teleflip.app.media.GoogleStt
 import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
@@ -90,6 +92,8 @@ class DictationFlow(
     private val sttLock = Any()
     private var deviceStt: DeviceStt? = null
     private var idleReleaseJob: Job? = null
+    private var googleStt: GoogleStt? = null
+    private var dictationChat: ChatModel? = null
 
     internal var idleReleaseDelayMs: Long = DEFAULT_IDLE_RELEASE_MS
     internal var releaseDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -104,6 +108,8 @@ class DictationFlow(
         dictationJob = null
         dictationConfig = null
         dictationEngine = null
+        dictationChat = null
+        googleStt?.cancel()
     }
 
     /** Cancel the on-device PCM recorder; true if it was recording. */
@@ -118,6 +124,8 @@ class DictationFlow(
      * thread (idle timeout, activity stop/destroy, or memory trim).
      */
     fun shutdownDeviceStt() {
+        googleStt?.shutdown()
+        googleStt = null
         val stt =
             synchronized(sttLock) {
                 idleReleaseJob?.cancel()
@@ -185,10 +193,17 @@ class DictationFlow(
                     .filter { java.io.File(modelDir, it).isFile }
                     .toSet(),
             )
+        // Dec 14, 2026: the phone's built-in recognizer (Google speech
+        // service where the handset ships one) sits between the MCP
+        // server and the Vosk model — no download, no server needed.
+        // Bare Go builds without a recognition service report false
+        // here and fall through exactly as before.
+        val googleAvailable = GoogleStt.isAvailable(activity)
         val unavailable =
             DictationEnginePolicy.unavailableMessage(
                 mcpConfigured = McpConfig.isConfigured(config),
                 onDeviceModelReady = modelReady,
+                googleRecognizerAvailable = googleAvailable,
             )
         if (unavailable != null) {
             notify(unavailable, true)
@@ -199,7 +214,12 @@ class DictationFlow(
             DictationEnginePolicy.decide(
                 mcpConfigured = McpConfig.isConfigured(config),
                 onDeviceModelReady = modelReady,
+                googleRecognizerAvailable = googleAvailable,
             )
+        if (engine == DictationEnginePolicy.Engine.GOOGLE_BUILTIN) {
+            startGoogleDictation(chat)
+            return
+        }
 
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
         views.layoutVoiceRecording()?.requestFocus()
@@ -255,6 +275,13 @@ class DictationFlow(
     fun stopAndTranscribe(chat: ChatModel) {
         cancelIdleReleaseTimer()
         val engine = dictationEngine ?: return
+        if (engine == DictationEnginePolicy.Engine.GOOGLE_BUILTIN) {
+            // The recognizer delivers its result asynchronously; the
+            // recording screen stays up until finishGoogleDictation.
+            views.tvRecordStatus()?.text = "Transcribing…"
+            googleStt?.stop()
+            return
+        }
         val config = dictationConfig
         dictationEngine = null
         dictationConfig = null
@@ -329,6 +356,82 @@ class DictationFlow(
                 notify(host.mcpFailureLine(outcome.failure), true)
             }
         }
+    }
+
+    /**
+     * Built-in recognizer dictation: same recording screen and
+     * softkeys as the clip engines, but the platform service listens
+     * live — partial results show on the status line, Center stops
+     * and inserts, Cancel/Discard abandon. Never auto-sends.
+     */
+    private fun startGoogleDictation(chat: ChatModel) {
+        views.layoutCompose()?.visibility = View.GONE
+        views.layoutVoiceRecording()?.visibility = View.VISIBLE
+        views.tvRecordTimer()?.text = "00:00"
+        views.tvRecordStatus()?.text = "Listening… (Press OK when done)"
+        val recognizer = googleStt ?: GoogleStt(activity).also { googleStt = it }
+        val started =
+            recognizer.start(
+                onPartial = { partial ->
+                    views.tvRecordStatus()?.text = "Listening… $partial"
+                },
+                onResult = { transcript ->
+                    finishGoogleDictation(transcript, null)
+                },
+                onError = { message ->
+                    finishGoogleDictation(null, message)
+                },
+            )
+        if (!started) {
+            views.layoutVoiceRecording()?.visibility = View.GONE
+            views.layoutCompose()?.visibility = View.VISIBLE
+            host.restoreConversationSoftkeys(chat)
+            notify(
+                "Built-in dictation could not start on this phone — " +
+                    "a speech server or the on-device voice model still works",
+                true,
+            )
+            return
+        }
+        dictationEngine = DictationEnginePolicy.Engine.GOOGLE_BUILTIN
+        dictationConfig = null
+        dictationChat = chat
+        views.layoutVoiceRecording()?.announceForAccessibility("Listening for dictation started")
+        softkeyManager().update(
+            left = "Cancel",
+            center = "Stop & Transcribe",
+            right = "Discard",
+            onLeft = { cancelDictationUI(chat) },
+            onCenter = { stopAndTranscribe(chat) },
+            onRight = { cancelDictationUI(chat) },
+        )
+    }
+
+    private fun finishGoogleDictation(
+        transcript: String?,
+        error: String?,
+    ) {
+        val chat = dictationChat
+        dictationEngine = null
+        dictationConfig = null
+        dictationChat = null
+        views.layoutVoiceRecording()?.visibility = View.GONE
+        views.layoutCompose()?.visibility = View.VISIBLE
+        if (chat != null) host.restoreConversationSoftkeys(chat)
+        if (error != null) {
+            notify(error, true)
+            return
+        }
+        insertDictationOutcome(
+            TranscribeOutcome.Success(
+                SttResult(
+                    transcript = transcript.orEmpty(),
+                    language = null,
+                    isError = false,
+                    errorText = null,
+                ),
+            ),
+        )
     }
 
     private fun cancelDictationUI(chat: ChatModel) {

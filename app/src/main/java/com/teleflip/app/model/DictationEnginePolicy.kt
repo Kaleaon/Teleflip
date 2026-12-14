@@ -12,14 +12,18 @@ package com.teleflip.app.model
  * recognizer plug in behind [decide] without touching the dictation
  * flow again.
  *
- * Order: a configured MCP server wins (better accuracy, no storage
- * cost); on-device is the fallback that makes dictation work with no
- * server at all; neither ready means dictation explains itself and
+ * Order: a configured MCP server wins (Joe's own speech server,
+ * better accuracy, no storage cost); the phone's built-in recognizer
+ * (Google speech service where present, Dec 14, 2026) is next — it
+ * needs no model download and no server, so dictation works out of
+ * the box on handsets that ship one; on-device Vosk is the fully
+ * offline fallback; none ready means dictation explains itself and
  * opens settings, exactly as before this policy existed.
  */
 object DictationEnginePolicy {
     enum class Engine {
         MCP_SERVER,
+        GOOGLE_BUILTIN,
         ON_DEVICE,
         NONE,
     }
@@ -59,9 +63,11 @@ object DictationEnginePolicy {
         mcpConfigured: Boolean,
         onDeviceModelReady: Boolean,
         recognizerAvailable: Boolean = RECOGNIZER_AVAILABLE,
+        googleRecognizerAvailable: Boolean = false,
     ): Engine =
         when {
             mcpConfigured -> Engine.MCP_SERVER
+            googleRecognizerAvailable -> Engine.GOOGLE_BUILTIN
             onDeviceModelReady && recognizerAvailable -> Engine.ON_DEVICE
             else -> Engine.NONE
         }
@@ -71,14 +77,15 @@ object DictationEnginePolicy {
         mcpConfigured: Boolean,
         onDeviceModelReady: Boolean,
         recognizerAvailable: Boolean = RECOGNIZER_AVAILABLE,
+        googleRecognizerAvailable: Boolean = false,
     ): String? =
-        when (decide(mcpConfigured, onDeviceModelReady, recognizerAvailable)) {
-            Engine.MCP_SERVER, Engine.ON_DEVICE -> null
+        when (decide(mcpConfigured, onDeviceModelReady, recognizerAvailable, googleRecognizerAvailable)) {
+            Engine.MCP_SERVER, Engine.GOOGLE_BUILTIN, Engine.ON_DEVICE -> null
             Engine.NONE ->
                 if (onDeviceModelReady && !recognizerAvailable) {
                     "On-device dictation is not ready yet"
                 } else {
-                    "Dictation needs a speech server or the on-device voice model ($MODEL_SIZE_LABEL)"
+                    "Dictation needs a speech server, a built-in recognizer, or the on-device voice model ($MODEL_SIZE_LABEL)"
                 }
         }
 }

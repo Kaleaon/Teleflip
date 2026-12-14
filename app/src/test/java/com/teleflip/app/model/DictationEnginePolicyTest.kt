@@ -76,6 +76,56 @@ class DictationEnginePolicyTest {
     }
 
     @Test
+    fun builtInRecognizerIsTheNoServerNoModelEngine() {
+        // Dec 14, 2026: phone's built-in (Google) recognizer needs no
+        // model download and no server.
+        assertEquals(
+            DictationEnginePolicy.Engine.GOOGLE_BUILTIN,
+            DictationEnginePolicy.decide(
+                mcpConfigured = false,
+                onDeviceModelReady = false,
+                googleRecognizerAvailable = true,
+            ),
+        )
+        assertNull(
+            DictationEnginePolicy.unavailableMessage(
+                mcpConfigured = false,
+                onDeviceModelReady = false,
+                googleRecognizerAvailable = true,
+            ),
+        )
+    }
+
+    @Test
+    fun serverStillWinsOverBuiltInAndBuiltInWinsOverModel() {
+        assertEquals(
+            DictationEnginePolicy.Engine.MCP_SERVER,
+            DictationEnginePolicy.decide(
+                mcpConfigured = true,
+                onDeviceModelReady = true,
+                googleRecognizerAvailable = true,
+            ),
+        )
+        assertEquals(
+            DictationEnginePolicy.Engine.GOOGLE_BUILTIN,
+            DictationEnginePolicy.decide(
+                mcpConfigured = false,
+                onDeviceModelReady = true,
+                googleRecognizerAvailable = true,
+            ),
+        )
+        // No built-in service (bare Go handset): Vosk exactly as before.
+        assertEquals(
+            DictationEnginePolicy.Engine.ON_DEVICE,
+            DictationEnginePolicy.decide(
+                mcpConfigured = false,
+                onDeviceModelReady = true,
+                googleRecognizerAvailable = false,
+            ),
+        )
+    }
+
+    @Test
     fun modelReadyNeedsEveryMarker() {
         assertTrue(DictationEnginePolicy.modelReady(DictationEnginePolicy.MODEL_MARKERS.toSet()))
         assertFalse(DictationEnginePolicy.modelReady(emptySet()))
