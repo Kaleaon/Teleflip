@@ -14,11 +14,11 @@ import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.SummarizeOutcome
 import com.teleflip.app.mcp.TranscribeOutcome
 import com.teleflip.app.mcp.TranslationOutcome
-import com.teleflip.app.mcp.TtsOutcome
+import com.teleflip.app.mcp.TtsFileOutcome
 import com.teleflip.app.mcp.VisionOutcome
 import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.isTooLarge
-import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.mcp.tools.speakTextToFile
 import com.teleflip.app.mcp.tools.summarizeMessageText
 import com.teleflip.app.mcp.tools.transcribeAudioFile
 import com.teleflip.app.mcp.tools.translateMessageText
@@ -258,22 +258,20 @@ class McpTestDialog(
         ttsJob?.cancel()
         ttsJob =
             scope.launch {
-                val outcome = withContext(Dispatchers.IO) { speakText(client, TTS_TEST_SENTENCE) }
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        val dir = StorageManager.getCacheSubdirectory(context, "tts")
+                        val file = File(dir, "tts-test.wav")
+                        speakTextToFile(client, TTS_TEST_SENTENCE, file)
+                    }
                 renderTtsOutcome(outcome)
             }
     }
 
-    private fun renderTtsOutcome(outcome: TtsOutcome) {
+    private fun renderTtsOutcome(outcome: TtsFileOutcome) {
         when (outcome) {
-            is TtsOutcome.Success -> {
-                val dir = StorageManager.getCacheSubdirectory(context, "tts")
-                val file = File(dir, "tts-test.wav")
-                try {
-                    file.writeBytes(outcome.result.audioBytes)
-                } catch (ignored: IOException) {
-                    tvStatus?.text = "Unable to play speech"
-                    return
-                }
+            is TtsFileOutcome.Success -> {
+                val file = outcome.result.file
                 ttsFile = file
                 val player = VoicePlayer(context)
                 ttsPlayer = player
@@ -298,7 +296,7 @@ class McpTestDialog(
                     tvStatus?.text = context.getString(R.string.mcp_tts_reading)
                 }
             }
-            is TtsOutcome.Failure -> {
+            is TtsFileOutcome.Failure -> {
                 tvStatus?.text =
                     when (val failure = outcome.failure) {
                         McpFailure.NotConfigured -> context.getString(R.string.mcp_not_configured)

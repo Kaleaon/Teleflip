@@ -1,0 +1,667 @@
+package com.teleflip.app.mcp
+
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.Reader
+
+internal fun parseSpeakStream(
+    input: InputStream,
+    audioOut: OutputStream,
+): SpeakStreamResponse {
+    val source = BufferedCharSource(InputStreamReader(input, Charsets.UTF_8))
+    skipWhitespaceChars(source)
+    val first = source.peek()
+    if (first == -1) return SpeakStreamResponse.EmptyReply
+    if (first == '{'.code) {
+        return tryParseSpeakEnvelope(source, audioOut) ?: SpeakStreamResponse.UnreadableReply
+    }
+    return parseSseSpeakStream(source, audioOut)
+}
+
+private fun parseSseSpeakStream(
+    source: BufferedCharSource,
+    audioOut: OutputStream,
+): SpeakStreamResponse {
+    while (source.peek() != -1) {
+        while (source.peek() == ' '.code || source.peek() == '\t'.code) {
+            source.read()
+        }
+        if (source.consumeDataPrefix()) {
+            while (source.peek() == ' '.code || source.peek() == '\t'.code) {
+                source.read()
+            }
+            if (source.peek() == '{'.code) {
+                val lineSource = LineCharSource(source)
+                val parsed = tryParseSpeakEnvelope(lineSource, audioOut)
+                if (parsed != null) return parsed
+                drainCharSource(lineSource)
+            }
+        }
+        source.skipToNextLine()
+    }
+    return SpeakStreamResponse.UnreadableReply
+}
+
+private fun tryParseSpeakEnvelope(
+    source: CharSource,
+    audioOut: OutputStream,
+): SpeakStreamResponse? =
+    try {
+        SpeakEnvelopeParser(source, audioOut).parseEnvelope()
+    } catch (ignored: EnvelopeProtocolException) {
+        null
+    }
+
+private fun drainCharSource(source: CharSource) {
+    while (source.read() != -1) {
+        // Consume remaining characters so the parent parser stays aligned.
+    }
+}
+
+private fun skipWhitespaceChars(source: CharSource) {
+    while (true) {
+        when (source.peek()) {
+            ' '.code, '\t'.code, '\r'.code, '\n'.code -> source.read()
+            else -> return
+        }
+    }
+}
+
+private class EnvelopeProtocolException(
+    message: String,
+) : Exception(message)
+
+private class ToolResultProtocolException(
+    message: String,
+) : Exception(message)
+
+private interface CharSource {
+    fun peek(): Int
+
+    fun read(): Int
+}
+
+private class BufferedCharSource(
+    private val reader: Reader,
+) : CharSource {
+    private val buf = CharArray(STREAM_CHAR_BUFFER_SIZE)
+    private var pos = 0
+    private var len = 0
+    private var eof = false
+
+    override fun peek(): Int {
+        if (pos < len) return buf[pos].code
+        if (eof) return -1
+        return fillAndPeek()
+    }
+
+    override fun read(): Int {
+        val ch = peek()
+        if (ch != -1) pos++
+        return ch
+    }
+
+    fun consumeDataPrefix(): Boolean {
+        for (expected in SSE_DATA_PREFIX) {
+            val ch = peek()
+            if (ch != expected.code) return false
+            read()
+        }
+        return true
+    }
+
+    fun skipToNextLine() {
+        while (true) {
+            val ch = read()
+            if (ch == -1 || ch == '\n'.code) return
+            if (ch == '\r'.code) {
+                if (peek() == '\n'.code) read()
+                return
+            }
+        }
+    }
+
+    private fun fillAndPeek(): Int {
+        pos = 0
+        len = reader.read(buf, 0, buf.size)
+        if (len <= 0) {
+            len = 0
+            eof = true
+            return -1
+        }
+        return buf[0].code
+    }
+}
+
+private class LineCharSource(
+    private val delegate: BufferedCharSource,
+) : CharSource {
+    override fun peek(): Int {
+        val ch = delegate.peek()
+        return if (ch == -1 || ch == '\n'.code || ch == '\r'.code) -1 else ch
+    }
+
+    override fun read(): Int {
+        val ch = peek()
+        if (ch == -1) return -1
+        return delegate.read()
+    }
+}
+
+private class JsonStringUnescapeCharSource(
+    private val delegate: CharSource,
+    private val isInner: Boolean,
+) : CharSource {
+    private var closed = false
+    private var buffered = NO_CHAR
+
+    override fun peek(): Int {
+        if (buffered != NO_CHAR) return buffered
+        if (closed) return -1
+        buffered = readNextDecoded()
+        return buffered
+    }
+
+    override fun read(): Int {
+        val ch = peek()
+        if (ch != -1) buffered = NO_CHAR
+        return ch
+    }
+
+    private fun readNextDecoded(): Int {
+        val ch = delegate.read()
+        if (ch == -1) throwParseError("Unterminated JSON string")
+        if (ch == '"'.code) {
+            closed = true
+            return -1
+        }
+        if (ch < CONTROL_CHAR_LIMIT) throwParseError("Unescaped control character in JSON string")
+        if (ch != '\\'.code) return ch
+        return decodeEscape()
+    }
+
+    private fun decodeEscape(): Int {
+        val esc = delegate.read()
+        if (esc == -1) throwParseError("Unterminated JSON escape")
+        return when (esc.toChar()) {
+            '"' -> '"'.code
+            '\\' -> '\\'.code
+            '/' -> '/'.code
+            'b' -> '\b'.code
+            'f' -> '\u000C'.code
+            'n' -> '\n'.code
+            'r' -> '\r'.code
+            't' -> '\t'.code
+            'u' -> decodeHexEscape()
+            else -> throwParseError("Bad escape in JSON string: \\${esc.toChar()}")
+        }
+    }
+
+    private fun decodeHexEscape(): Int {
+        var value = 0
+        for (i in 0 until HEX_DIGITS) {
+            val ch = delegate.read()
+            val digit = if (ch == -1) -1 else Character.digit(ch, HEX_RADIX)
+            if (digit < 0) throwParseError("Bad unicode escape in JSON string")
+            value = (value shl 4) or digit
+        }
+        return value
+    }
+
+    private fun throwParseError(message: String): Nothing {
+        if (isInner) throw ToolResultProtocolException(message)
+        throw EnvelopeProtocolException(message)
+    }
+}
+
+private class PrefixCapturingCharSource(
+    private val delegate: CharSource,
+    private val maxChars: Int,
+) : CharSource {
+    private val prefix = StringBuilder()
+
+    override fun peek(): Int = delegate.peek()
+
+    override fun read(): Int {
+        val ch = delegate.read()
+        if (ch != -1 && prefix.length < maxChars) {
+            prefix.append(ch.toChar())
+        }
+        return ch
+    }
+
+    fun capturedText(): String = prefix.toString()
+}
+
+private class StreamingBase64Decoder(
+    private val out: OutputStream,
+) {
+    private val outBuf = ByteArray(STREAM_BYTE_BUFFER_SIZE)
+    private var outPos = 0
+    private val quantum = IntArray(BASE64_QUANTUM)
+    private var qPos = 0
+    private var paddingCount = 0
+    private var sawPadding = false
+
+    fun feed(ch: Int) {
+        if (ch == '='.code) {
+            if (qPos < 2 || (sawPadding && qPos == 2)) {
+                throw ToolResultProtocolException(INVALID_BASE64_MESSAGE)
+            }
+            sawPadding = true
+            paddingCount++
+            quantum[qPos++] = 0
+            if (qPos == BASE64_QUANTUM) {
+                emitQuantum(3 - paddingCount)
+                qPos = 0
+            }
+            return
+        }
+        if (sawPadding || ch >= BASE64_TABLE_SIZE) {
+            throw ToolResultProtocolException(INVALID_BASE64_MESSAGE)
+        }
+        val decoded = BASE64_DECODE_TABLE[ch]
+        if (decoded < 0) throw ToolResultProtocolException(INVALID_BASE64_MESSAGE)
+        quantum[qPos++] = decoded
+        if (qPos == BASE64_QUANTUM) {
+            emitQuantum(3)
+            qPos = 0
+        }
+    }
+
+    fun finish() {
+        when (qPos) {
+            0 -> Unit
+            1 -> throw ToolResultProtocolException(INVALID_BASE64_MESSAGE)
+            2 -> emitQuantum(1)
+            3 -> {
+                if (sawPadding) throw ToolResultProtocolException(INVALID_BASE64_MESSAGE)
+                emitQuantum(2)
+            }
+        }
+        if (outPos > 0) {
+            out.write(outBuf, 0, outPos)
+            outPos = 0
+        }
+    }
+
+    private fun emitQuantum(byteCount: Int) {
+        val bits = (quantum[0] shl 18) or (quantum[1] shl 12) or (quantum[2] shl 6) or quantum[3]
+        if (outPos + byteCount > outBuf.size) {
+            out.write(outBuf, 0, outPos)
+            outPos = 0
+        }
+        if (byteCount >= 1) outBuf[outPos++] = (bits shr 16).toByte()
+        if (byteCount >= 2) outBuf[outPos++] = (bits shr 8).toByte()
+        if (byteCount >= 3) outBuf[outPos++] = bits.toByte()
+    }
+}
+
+private class ResultScanState {
+    var isError: Boolean = false
+    var hasContent: Boolean = false
+    var foundTextBlock: Boolean = false
+    var foundTextField: Boolean = false
+    var mimeType: String? = null
+    var durationSeconds: Double? = null
+    var errorText: String? = null
+    var innerError: ToolResultProtocolException? = null
+}
+
+private class SpeakEnvelopeParser(
+    private val source: CharSource,
+    private val audioOut: OutputStream,
+    private val isInner: Boolean = false,
+) {
+    fun parseEnvelope(): SpeakStreamResponse {
+        skipWhitespaceChars(source)
+        if (!consume('{')) throw EnvelopeProtocolException("Server reply is not an object")
+        var hasValidId = false
+        var rpcError: SpeakStreamResponse.RpcError? = null
+        var resultResponse: SpeakStreamResponse? = null
+        forEachObjectEntry { key ->
+            when (key) {
+                "id" -> {
+                    if (source.peek() == 'n'.code) {
+                        skipLiteral("null")
+                    } else {
+                        skipValue(1)
+                        hasValidId = true
+                    }
+                }
+                "error" -> rpcError = parseErrorObject()
+                "result" -> resultResponse = parseResultObject()
+                else -> skipValue(1)
+            }
+        }
+        skipWhitespaceChars(source)
+        if (source.peek() != -1) throw EnvelopeProtocolException("Unexpected data after JSON value")
+        if (!hasValidId) throw EnvelopeProtocolException("Server reply has no id")
+        val finalRpcError = rpcError
+        if (finalRpcError != null) return finalRpcError
+        return resultResponse ?: throw EnvelopeProtocolException("Server reply has neither result nor error")
+    }
+
+    private fun parseErrorObject(): SpeakStreamResponse.RpcError {
+        if (!consume('{')) throw EnvelopeProtocolException("Server error is not an object")
+        var code: Int? = null
+        var message: String? = null
+        forEachObjectEntry { key ->
+            when (key) {
+                "code" -> code = readNumberRaw().toIntOrNull()
+                "message" -> message = readOptionalString(2)
+                else -> skipValue(2)
+            }
+        }
+        val finalCode = code ?: throw EnvelopeProtocolException("Server error has no code")
+        val finalMessage = message ?: throw EnvelopeProtocolException("Server error has no message")
+        return SpeakStreamResponse.RpcError(finalCode, finalMessage)
+    }
+
+    private fun parseResultObject(): SpeakStreamResponse {
+        if (!consume('{')) throw EnvelopeProtocolException("Server result is not an object")
+        val state = ResultScanState()
+        forEachObjectEntry { key ->
+            when (key) {
+                "isError" -> {
+                    if (source.peek() == 't'.code || source.peek() == 'f'.code) {
+                        state.isError = parseBoolean()
+                    } else {
+                        skipValue(2)
+                    }
+                }
+                "content" -> {
+                    if (source.peek() == '['.code) {
+                        state.hasContent = true
+                        parseContentArray(state)
+                    } else {
+                        skipValue(2)
+                    }
+                }
+                else -> skipValue(2)
+            }
+        }
+        return finalizeResultState(state)
+    }
+
+    private fun finalizeResultState(state: ResultScanState): SpeakStreamResponse {
+        if (!state.hasContent) return SpeakStreamResponse.ProtocolError("Tool result has no content")
+        if (!state.foundTextBlock) return SpeakStreamResponse.ProtocolError("Tool result has no text block")
+        if (!state.foundTextField) return SpeakStreamResponse.ProtocolError("Tool result text block has no text")
+        if (state.isError) return SpeakStreamResponse.ToolError(state.errorText)
+        val innerError = state.innerError
+        if (innerError != null) return SpeakStreamResponse.ProtocolError(innerError.message ?: "Bad tool result from server")
+        return SpeakStreamResponse.Audio(state.mimeType, state.durationSeconds)
+    }
+
+    private fun parseContentArray(state: ResultScanState) {
+        consume('[')
+        skipWhitespaceChars(source)
+        if (consume(']')) return
+        while (true) {
+            skipWhitespaceChars(source)
+            if (!state.foundTextBlock && source.peek() == '{'.code) {
+                parseContentBlock(state)
+            } else {
+                skipValue(3)
+            }
+            skipWhitespaceChars(source)
+            if (consume(']')) return
+            if (!consume(',')) throw EnvelopeProtocolException("Expected ',' or ']' in JSON array")
+        }
+    }
+
+    private fun parseContentBlock(state: ResultScanState) {
+        consume('{')
+        var blockType: String? = null
+        var sawTextInBlock = false
+        forEachObjectEntry { key ->
+            when {
+                key == "type" && source.peek() == '"'.code -> blockType = readSmallString()
+                key == "text" && source.peek() == '"'.code && (blockType == null || blockType == "text") -> {
+                    sawTextInBlock = true
+                    readSpeakTextValue(state)
+                }
+                else -> skipValue(4)
+            }
+        }
+        if (blockType == "text") {
+            state.foundTextBlock = true
+            state.foundTextField = sawTextInBlock
+        }
+    }
+
+    private fun readSpeakTextValue(state: ResultScanState) {
+        consume('"')
+        val unescape = JsonStringUnescapeCharSource(source, isInner = false)
+        val capturing = PrefixCapturingCharSource(unescape, MAX_ERROR_TEXT_CHARS)
+        if (state.isError) {
+            drainCharSource(capturing)
+            state.errorText = capturing.capturedText()
+            return
+        }
+        try {
+            val innerParser = SpeakEnvelopeParser(capturing, audioOut, isInner = true)
+            val audio = innerParser.parseInnerSpeakJson()
+            state.mimeType = audio.mimeType
+            state.durationSeconds = audio.durationSeconds
+            drainCharSource(capturing)
+        } catch (e: ToolResultProtocolException) {
+            state.innerError = e
+            drainCharSource(capturing)
+        }
+        state.errorText = capturing.capturedText()
+    }
+
+    fun parseInnerSpeakJson(): SpeakStreamResponse.Audio {
+        skipWhitespaceChars(source)
+        if (!consume('{')) throw ToolResultProtocolException("Speech result is not JSON")
+        var hasAudio = false
+        var mimeType: String? = null
+        var durationSeconds: Double? = null
+        forEachObjectEntry { key ->
+            when (key) {
+                "audio_base64" -> {
+                    if (source.peek() == '"'.code) {
+                        decodeAudioBase64String()
+                        hasAudio = true
+                    } else {
+                        skipValue(1)
+                    }
+                }
+                "mime_type" -> mimeType = readOptionalString(1)
+                "duration_seconds" -> durationSeconds = readOptionalNumber()
+                else -> skipValue(1)
+            }
+        }
+        skipWhitespaceChars(source)
+        if (source.peek() != -1) throw ToolResultProtocolException("Speech result is not JSON")
+        if (!hasAudio) throw ToolResultProtocolException("Speech result has no audio")
+        return SpeakStreamResponse.Audio(mimeType, durationSeconds)
+    }
+
+    private inline fun forEachObjectEntry(onEntry: (String) -> Unit) {
+        skipWhitespaceChars(source)
+        if (consume('}')) return
+        while (true) {
+            skipWhitespaceChars(source)
+            val key = readSmallString()
+            skipWhitespaceChars(source)
+            if (!consume(':')) throwParseError("Expected ':' in JSON object")
+            skipWhitespaceChars(source)
+            onEntry(key)
+            skipWhitespaceChars(source)
+            if (consume('}')) return
+            if (!consume(',')) throwParseError("Expected ',' or '}' in JSON object")
+        }
+    }
+
+    private fun readOptionalString(depth: Int): String? {
+        if (source.peek() != '"'.code) {
+            skipValue(depth)
+            return null
+        }
+        return readSmallString()
+    }
+
+    private fun decodeAudioBase64String() {
+        consume('"')
+        val b64Source = JsonStringUnescapeCharSource(source, isInner = true)
+        val decoder = StreamingBase64Decoder(audioOut)
+        while (true) {
+            val ch = b64Source.read()
+            if (ch == -1) break
+            decoder.feed(ch)
+        }
+        decoder.finish()
+    }
+
+    private fun readOptionalNumber(): Double? {
+        val ch = source.peek()
+        if (ch != '-'.code && ch !in '0'.code..'9'.code) {
+            skipValue(1)
+            return null
+        }
+        return readNumberRaw().toDoubleOrNull()
+    }
+
+    private fun readSmallString(): String {
+        if (!consume('"')) throwParseError("Expected a string in JSON")
+        val unescape = JsonStringUnescapeCharSource(source, isInner = isInner)
+        val sb = StringBuilder()
+        while (true) {
+            val ch = unescape.read()
+            if (ch == -1) break
+            if (sb.length < MAX_SMALL_STRING_CHARS) {
+                sb.append(ch.toChar())
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun readNumberRaw(): String {
+        val sb = StringBuilder()
+        if (source.peek() == '-'.code) sb.append(source.read().toChar())
+        while (true) {
+            val ch = source.peek()
+            if (ch == -1) break
+            val c = ch.toChar()
+            if (c.isDigit() || c in ".eE+-") {
+                sb.append(source.read().toChar())
+            } else {
+                break
+            }
+        }
+        val raw = sb.toString()
+        if (raw.isEmpty() || raw == "-") throwParseError("Bad number in JSON")
+        return raw
+    }
+
+    private fun parseBoolean(): Boolean =
+        if (source.peek() == 't'.code) {
+            skipLiteral("true")
+            true
+        } else {
+            skipLiteral("false")
+            false
+        }
+
+    private fun skipValue(depth: Int) {
+        if (depth > MAX_STREAM_JSON_DEPTH) throwParseError("JSON is nested too deep")
+        val ch = source.peek()
+        if (ch == -1) throwParseError("Unexpected end of JSON")
+        when (ch.toChar()) {
+            '{' -> skipObject(depth)
+            '[' -> skipArray(depth)
+            '"' -> skipString()
+            't' -> skipLiteral("true")
+            'f' -> skipLiteral("false")
+            'n' -> skipLiteral("null")
+            else -> {
+                if (ch == '-'.code || ch in '0'.code..'9'.code) {
+                    readNumberRaw()
+                } else {
+                    throwParseError("Unexpected character in JSON")
+                }
+            }
+        }
+    }
+
+    private fun skipObject(depth: Int) {
+        consume('{')
+        skipWhitespaceChars(source)
+        if (consume('}')) return
+        while (true) {
+            skipWhitespaceChars(source)
+            skipString()
+            skipWhitespaceChars(source)
+            if (!consume(':')) throwParseError("Expected ':' in JSON object")
+            skipWhitespaceChars(source)
+            skipValue(depth + 1)
+            skipWhitespaceChars(source)
+            if (consume('}')) return
+            if (!consume(',')) throwParseError("Expected ',' or '}' in JSON object")
+        }
+    }
+
+    private fun skipArray(depth: Int) {
+        consume('[')
+        skipWhitespaceChars(source)
+        if (consume(']')) return
+        while (true) {
+            skipWhitespaceChars(source)
+            skipValue(depth + 1)
+            skipWhitespaceChars(source)
+            if (consume(']')) return
+            if (!consume(',')) throwParseError("Expected ',' or ']' in JSON array")
+        }
+    }
+
+    private fun skipString() {
+        if (!consume('"')) throwParseError("Expected a key in JSON object")
+        drainCharSource(JsonStringUnescapeCharSource(source, isInner = isInner))
+    }
+
+    private fun skipLiteral(expected: String) {
+        for (c in expected) {
+            if (source.read() != c.code) throwParseError("Bad literal in JSON")
+        }
+    }
+
+    private fun consume(expected: Char): Boolean {
+        if (source.peek() == expected.code) {
+            source.read()
+            return true
+        }
+        return false
+    }
+
+    private fun throwParseError(message: String): Nothing {
+        if (isInner) throw ToolResultProtocolException(message)
+        throw EnvelopeProtocolException(message)
+    }
+}
+
+private const val STREAM_BYTE_BUFFER_SIZE = 16 * 1024
+private const val STREAM_CHAR_BUFFER_SIZE = 8 * 1024
+private const val MAX_STREAM_JSON_DEPTH = 64
+private const val MAX_ERROR_TEXT_CHARS = 4096
+private const val MAX_SMALL_STRING_CHARS = 1024
+private const val CONTROL_CHAR_LIMIT = 0x20
+private const val HEX_DIGITS = 4
+private const val HEX_RADIX = 16
+private const val NO_CHAR = -2
+private const val BASE64_QUANTUM = 4
+private const val BASE64_TABLE_SIZE = 128
+private const val SSE_DATA_PREFIX = "data:"
+private const val INVALID_BASE64_MESSAGE = "Speech result audio is not valid base64"
+
+private val BASE64_DECODE_TABLE: IntArray =
+    IntArray(BASE64_TABLE_SIZE) { -1 }.apply {
+        for (c in 'A'..'Z') this[c.code] = c.code - 'A'.code
+        for (c in 'a'..'z') this[c.code] = c.code - 'a'.code + 26
+        for (c in '0'..'9') this[c.code] = c.code - '0'.code + 52
+        this['+'.code] = 62
+        this['/'.code] = 63
+    }

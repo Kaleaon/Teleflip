@@ -1,10 +1,14 @@
 package com.teleflip.app.mcp
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.Base64
 
 class McpJsonRpcTest {
     @Test
@@ -295,6 +299,92 @@ class McpJsonRpcTest {
     fun testParseDescribeResultRejectsBlankBareText() {
         val result = speakResult("   ", isError = false)
         parseDescribeResult(result)
+    }
+
+    @Test
+    fun testParseSpeakStreamResponsePlainJsonSizesAndEscapedSlash() {
+        val sizes = listOf(0, 1, 2, 3, 4, 15, 16 * 1024 + 5)
+        for (size in sizes) {
+            val raw = ByteArray(size) { (it * 29 + 3).toByte() }
+            val b64 = Base64.getEncoder().encodeToString(raw).replace("/", "\\/")
+            val innerText = McpJsonRpc.jsonEscape("""{"mime_type":"audio/wav","audio_base64":"$b64","duration_seconds":2.75}""")
+            val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$innerText"}],"isError":false}}"""
+            val out = ByteArrayOutputStream()
+            val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out)
+            assertEquals(SpeakStreamResponse.Audio("audio/wav", 2.75), response)
+            assertArrayEquals("Mismatch for size=$size", raw, out.toByteArray())
+        }
+    }
+
+    @Test
+    fun testParseSpeakStreamResponseSseFraming() {
+        val raw = byteArrayOf(0x52, 0x49, 0x46, 0x46, 0x10, 0x20)
+        val b64 = Base64.getEncoder().encodeToString(raw)
+        val innerText = McpJsonRpc.jsonEscape("""{"audio_base64":"$b64","mime_type":"audio/wav","duration_seconds":0.5}""")
+        val sse =
+            ": keepalive\r\n" +
+                "event: message\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n" +
+                "data: [DONE]\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"$innerText\"}]}}\r\n\r\n"
+        val out = ByteArrayOutputStream()
+        val response = parseSpeakStreamResponse(ByteArrayInputStream(sse.toByteArray(Charsets.UTF_8)), out)
+        assertEquals(SpeakStreamResponse.Audio("audio/wav", 0.5), response)
+        assertArrayEquals(raw, out.toByteArray())
+    }
+
+    @Test
+    fun testParseSpeakStreamResponseIsErrorBeforeAndAfterContent() {
+        val beforeBody =
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"voice \"joe\" not found"}]}}"""
+        val afterBody =
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"synthesis failed\nretry"}],"isError":true}}"""
+
+        val outBefore = ByteArrayOutputStream()
+        val respBefore = parseSpeakStreamResponse(ByteArrayInputStream(beforeBody.toByteArray(Charsets.UTF_8)), outBefore)
+        assertEquals(SpeakStreamResponse.ToolError("voice \"joe\" not found"), respBefore)
+        assertEquals(0, outBefore.size())
+
+        val outAfter = ByteArrayOutputStream()
+        val respAfter = parseSpeakStreamResponse(ByteArrayInputStream(afterBody.toByteArray(Charsets.UTF_8)), outAfter)
+        assertEquals(SpeakStreamResponse.ToolError("synthesis failed\nretry"), respAfter)
+        assertEquals(0, outAfter.size())
+    }
+
+    @Test
+    fun testParseSpeakStreamResponseInvalidBase64AndProtocolErrors() {
+        val badCases =
+            listOf(
+                """{"audio_base64":"!!!not-base64!!!"}""",
+                """{"audio_base64":"A"}""",
+                """{"audio_base64":"AA="}""",
+                """{"audio_base64":"UklGRg==A"}""",
+                """{"mime_type":"audio/wav"}""",
+                "not json at all",
+            )
+        for (inner in badCases) {
+            val escaped = McpJsonRpc.jsonEscape(inner)
+            val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$escaped"}],"isError":false}}"""
+            val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream())
+            assertTrue("Expected ProtocolError for $inner, got $response", response is SpeakStreamResponse.ProtocolError)
+        }
+    }
+
+    @Test
+    fun testParseSpeakStreamResponseRpcErrorEmptyAndUnreadable() {
+        val rpcErrBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}"""
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(ByteArrayInputStream(rpcErrBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
+        assertEquals(
+            SpeakStreamResponse.EmptyReply,
+            parseSpeakStreamResponse(ByteArrayInputStream("   \n\t ".toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
+        assertEquals(
+            SpeakStreamResponse.UnreadableReply,
+            parseSpeakStreamResponse(ByteArrayInputStream("not json or sse".toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
     }
 
     private fun speakResult(

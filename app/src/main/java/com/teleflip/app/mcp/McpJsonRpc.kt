@@ -54,6 +54,35 @@ sealed interface McpResponse {
     ) : McpResponse
 }
 
+/**
+ * Outcome of streaming a `speak_text` JSON-RPC response (plain JSON or SSE)
+ * directly into an [OutputStream] without buffering the full reply or decoded
+ * audio in memory.
+ */
+sealed interface SpeakStreamResponse {
+    data class Audio(
+        val mimeType: String?,
+        val durationSeconds: Double?,
+    ) : SpeakStreamResponse
+
+    data class ToolError(
+        val errorText: String?,
+    ) : SpeakStreamResponse
+
+    data class RpcError(
+        val code: Int,
+        val message: String,
+    ) : SpeakStreamResponse
+
+    data class ProtocolError(
+        val message: String,
+    ) : SpeakStreamResponse
+
+    data object EmptyReply : SpeakStreamResponse
+
+    data object UnreadableReply : SpeakStreamResponse
+}
+
 /** Thrown when a server reply is not usable JSON-RPC. Never shown raw. */
 class McpProtocolException(
     message: String,
@@ -284,6 +313,16 @@ fun writeDescribeToolsCall(
 }
 
 private const val STREAM_BUFFER_BYTES = 16 * 1024
+
+/**
+ * Stream a `speak_text` JSON-RPC response (plain JSON or SSE) from [input]
+ * directly into [audioOut] without buffering the full response or decoded audio
+ * in memory.
+ */
+fun parseSpeakStreamResponse(
+    input: InputStream,
+    audioOut: OutputStream,
+): SpeakStreamResponse = parseSpeakStream(input, audioOut)
 
 private fun writeBase64ToolsCall(
     out: OutputStream,
