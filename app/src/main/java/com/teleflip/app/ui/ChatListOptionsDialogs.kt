@@ -29,7 +29,7 @@ interface ChatListNavHost {
 
     fun showMcpTest()
 
-    fun performLogout()
+    fun showLogoutConfirmation()
 }
 
 /** Per-chat action host seams for [ChatListOptionsDialogs]. */
@@ -176,7 +176,7 @@ class ChatListOptionsDialogs(
         )
         options.add(
             MenuOption(options.size + 1, "🚪 Log Out") {
-                hosts.nav.performLogout()
+                hosts.nav.showLogoutConfirmation()
             },
         )
         OptionsMenuDialog(activity, "Chat Options", options).show()

@@ -2155,7 +2155,7 @@ class MainActivity : AppCompatActivity() {
 
                             override fun showMcpTest() = showMcpTestDialog()
 
-                            override fun performLogout() = this@MainActivity.performLogout()
+                            override fun showLogoutConfirmation() = showLogoutConfirmationDialog()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -2507,7 +2507,9 @@ class MainActivity : AppCompatActivity() {
                     showAskQuestionDialog = { showAskQuestionDialog() },
                     showChatListScreen = { showChatListScreen() },
                     showLoginScreen = { showLoginScreen(it) },
-                    performLogout = { performLogout() },
+                    showLogoutConfirmation = { onAfterLogout, onCancel ->
+                        showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
+                    },
                     updateActiveCallOverlay = { updateActiveCallOverlay() },
                 ),
             actionsB =
@@ -3834,6 +3836,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshVisibleChats(): Unit = chatDeleteRefreshFlow.refreshVisibleChats()
 
     private fun refreshVisibleConversationMessages(chatId: Long): Unit = chatDeleteRefreshFlow.refreshVisibleConversationMessages(chatId)
+
+    private fun showLogoutConfirmationDialog(
+        onAfterLogout: () -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ): Unit = chatDeleteRefreshFlow.showLogoutConfirmationDialog(onAfterLogout, onCancel)
 
     private fun performLogout(): Unit = chatDeleteRefreshFlow.performLogout()
 

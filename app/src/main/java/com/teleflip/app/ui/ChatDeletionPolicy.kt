@@ -62,6 +62,25 @@ object ChatDeletionPolicy {
         )
     }
 
+    fun buildLogoutSpec(): DeletionPromptSpec =
+        DeletionPromptSpec(
+            title = "Log Out?",
+            message =
+                "Log out of Telegram on this device? Your cloud chats stay synced on Telegram, " +
+                    "but any local Secret Chats on this device will be permanently deleted.",
+            confirmLabel = "Log Out",
+            cancelLabel = "Cancel",
+            scopes =
+                listOf(
+                    DeletionScopeOption(
+                        label = "Log out of this device",
+                        description = "Signs out this device and permanently deletes local Secret Chats.",
+                        revoke = false,
+                    ),
+                ),
+            defaultScopeIndex = 0,
+        )
+
     private fun buildClearHistorySpec(chat: ChatModel): DeletionPromptSpec {
         val scopes = mutableListOf<DeletionScopeOption>()
         val allowSelf = chat.canBeDeletedOnlyForSelf || !chat.canBeDeletedForAllUsers
