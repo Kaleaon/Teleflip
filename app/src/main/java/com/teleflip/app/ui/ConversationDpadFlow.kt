@@ -95,10 +95,10 @@ class ConversationDpadFlow(
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (isViewVisible(views.layoutReplyEditBar())) {
-                    views.layoutReplyEditBar()?.requestFocus()
-                } else {
-                    views.etComposeInput()?.requestFocus()
+                when {
+                    isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
+                    inlineBotDrawerController().focusFromAbove() -> Unit
+                    else -> views.etComposeInput()?.requestFocus()
                 }
                 true
             }
