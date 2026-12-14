@@ -881,10 +881,7 @@ class MediaViewerDialog(
      * them and leave the Center softkey label stale.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN &&
-            ::buttonFocus.isInitialized &&
-            buttonFocus.handleButtonModeKey(event.keyCode)
-        ) {
+        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(event.keyCode, event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -894,106 +891,49 @@ class MediaViewerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode)) {
-            return true
-        }
+        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode, event)) return true
+        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) return true
 
-        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
+        val isInitialDown = event.repeatCount == 0
+        if (isBackOrRightSoftKey(keyCode)) return runOneShot(isInitialDown, ::dismiss)
+        if (keyCode == KeyEvent.KEYCODE_1) return runOneShot(isInitialDown) { onSaveMedia(message) }
 
-        if (isBackOrRightSoftKey(keyCode)) {
-            dismiss()
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_1) {
-            onSaveMedia(message)
-            return true
-        }
-
-        // `7`/`9` step the playlist; any other key is untouched.
         val stepDelta = playlistStepDelta(keyCode)
-        if (stepDelta != 0 && stepPicture(stepDelta)) {
-            return true
-        }
+        if (stepDelta != 0 && playlist.isNotEmpty()) return runOneShot(isInitialDown) { stepPicture(stepDelta) }
 
-        if (onStepAdjacent != null &&
-            (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        ) {
+        if (onStepAdjacent != null && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
             val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-            if (onStepAdjacent.invoke(delta)) {
-                return true
-            }
+            if (onStepAdjacent.invoke(delta)) return true
         }
 
-        if (isVideoMedia) {
-            when {
-                SoftkeyUtils.isCenterKey(keyCode) -> {
-                    toggleVideoPlayback()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_3 -> {
-                    cyclePlaybackSpeed()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_5 -> {
-                    videoAudioController.toggleVideoMute()
-                    return true
-                }
-                SoftkeyUtils.isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_0 -> {
-                    restartVideo()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                    videoAudioController.adjustVideoVolume(1)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    videoAudioController.adjustVideoVolume(-1)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_4 -> {
-                    seekVideoBy(-5000)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_6 -> {
-                    seekVideoBy(5000)
-                    return true
-                }
+        val mediaHandled =
+            if (isVideoMedia) {
+                handleMediaViewerVideoKey(
+                    keyCode,
+                    isInitialDown,
+                    MediaViewerVideoKeyActions(
+                        togglePlayback = ::toggleVideoPlayback,
+                        cycleSpeed = ::cyclePlaybackSpeed,
+                        toggleMute = videoAudioController::toggleVideoMute,
+                        restart = ::restartVideo,
+                        adjustVolume = videoAudioController::adjustVideoVolume,
+                        seekBy = ::seekVideoBy,
+                    ),
+                )
+            } else {
+                handleMediaViewerPhotoKey(
+                    keyCode,
+                    isInitialDown,
+                    MediaViewerPhotoKeyActions(
+                        zoomIn = ::cycleZoomIn,
+                        zoomOut = ::zoomOut,
+                        reset = ::resetZoomAndPan,
+                        panBy = ::panBy,
+                        panStepPx = panStepPx,
+                    ),
+                )
             }
-        } else {
-            when {
-                SoftkeyUtils.isSoftLeftKey(keyCode) || SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_2 -> {
-                    cycleZoomIn()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_8 -> {
-                    zoomOut()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_5 -> {
-                    resetZoomAndPan()
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                    panBy(0f, panStepPx)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    panBy(0f, -panStepPx)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    panBy(panStepPx, 0f)
-                    return true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    panBy(-panStepPx, 0f)
-                    return true
-                }
-            }
-        }
+        if (mediaHandled) return true
 
         return super.onKeyDown(keyCode, event)
     }

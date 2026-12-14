@@ -259,24 +259,22 @@ class BrowserActivity : AppCompatActivity() {
         val keyCode = event.keyCode
         if (::softkeyManager.isInitialized && softkeyManager.handleKeyEvent(keyCode, event)) return true
 
+        val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
+        val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+
         if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
             if (inputEngine?.handleKeyEvent(keyCode, event) == true) return true
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                        goFromAddressBar()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        focusWebView()
-                        return true
-                    }
-                }
+            if (isAddressBarShortcutKey(keyCode) && isDownOrUp) {
+                if (isInitialDown) handleAddressBarShortcut(keyCode, ::goFromAddressBar, ::focusWebView)
+                return true
             }
             return super.dispatchKeyEvent(event)
         }
 
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && handleBrowserKey(keyCode)) return true
+        if (isBrowserOwnedKey(keyCode, controller.mode) && isDownOrUp) {
+            if (isInitialDown) handleBrowserKey(keyCode)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -972,3 +970,35 @@ class BrowserActivity : AppCompatActivity() {
         private const val CLEAR_HIGHLIGHT_INDEX = -1
     }
 }
+
+private fun isAddressBarShortcutKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+        keyCode == KeyEvent.KEYCODE_ENTER ||
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+
+private fun handleAddressBarShortcut(
+    keyCode: Int,
+    onGo: () -> Unit,
+    onFocusWebView: () -> Unit,
+) {
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> onGo()
+        KeyEvent.KEYCODE_DPAD_DOWN -> onFocusWebView()
+    }
+}
+
+private fun isBrowserOwnedKey(
+    keyCode: Int,
+    mode: BrowserMode,
+): Boolean =
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        -> mode != BrowserMode.NATIVE_FOCUS
+        KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
+        KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
+        KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
+        KeyEvent.KEYCODE_9,
+        -> true
+        else -> false
+    }
