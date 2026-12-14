@@ -2132,36 +2132,11 @@ class TelegramManager(
         onResult: (totalCount: Int, results: List<MessageSearchResult>, nextOffset: String) -> Unit,
     ) = searchFlow.searchMessages(query, offset, limit, attachmentFilter, minDate, maxDate, onResult)
 
-    /**
-     * Jump-to-date (parity queue B7): resolve the message TDLib
-     * places at [dateEpochSec] in [chatId], merge it and a bounded
-     * surrounding history window into the message flow, and report its
-     * id so the conversation can scroll to it. The merge is by id
-     * (handleMessagesList), so the old page slots into the loaded
-     * list sorted; the gap between it and recent history fills in
-     * as Joe scrolls. Null when TDLib is down or no message exists
-     * at that date (empty chat, date before the first message).
-     */
     fun jumpToDate(
         chatId: Long,
         dateEpochSec: Int,
         onResult: (Long?) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult(null)
-            return
-        }
-        client.send(TdApi.GetChatMessageByDate(chatId, dateEpochSec)) { obj ->
-            if (obj is TdApi.Message) {
-                handleMessagesList(arrayOf(obj))
-                loadMessages(chatId, fromMessageId = obj.id, limit = 30, wholeChatHistory = true, offset = -15)
-                scope.launch(Dispatchers.Main) { onResult(obj.id) }
-            } else {
-                scope.launch(Dispatchers.Main) { onResult(null) }
-            }
-        }
-    }
+    ) = sharedMediaFlow.jumpToDate(chatId, dateEpochSec, onResult)
 
     // Chat open/close lifecycle + live-message retention live in
     // ChatLifecycleFlow (CODE-01 slice 112); stubs keep the

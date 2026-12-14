@@ -8,8 +8,9 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
 /**
- * Shared-media browser (parity queue B9) and jump-to-message,
- * extracted verbatim from TelegramManager (CODE-01 slice 79).
+ * Shared-media browser (parity queue B9), jump-to-message,
+ * and jump-to-date (CODE-01 slice 134), extracted verbatim
+ * from TelegramManager (CODE-01 slice 79).
  * TelegramManager keeps delegating stubs for both entry points;
  * the coroutine scope, TDLib client lookup, sender-name and
  * message-text extraction, message-list merging, and history
@@ -131,6 +132,37 @@ class SharedMediaFlow(
     private fun sharedMediaDateLabel(epochSec: Int): String =
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
             .format(java.util.Date(epochSec.toLong() * 1000))
+
+    /**
+     * Jump-to-date (parity queue B7): resolve the message TDLib
+     * places at [dateEpochSec] in [chatId], merge it and a bounded
+     * surrounding history window into the message flow, and report its
+     * id so the conversation can scroll to it. The merge is by id
+     * (handleMessagesList), so the old page slots into the loaded
+     * list sorted; the gap between it and recent history fills in
+     * as Joe scrolls. Null when TDLib is down or no message exists
+     * at that date (empty chat, date before the first message).
+     */
+    fun jumpToDate(
+        chatId: Long,
+        dateEpochSec: Int,
+        onResult: (Long?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(null)
+            return
+        }
+        client.send(TdApi.GetChatMessageByDate(chatId, dateEpochSec)) { obj ->
+            if (obj is TdApi.Message) {
+                handleMessagesList(arrayOf(obj))
+                loadMessages(chatId, obj.id, 30, true, -15)
+                scope.launch(Dispatchers.Main) { onResult(obj.id) }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(null) }
+            }
+        }
+    }
 
     /**
      * Jump the conversation to one known message (shared-media
