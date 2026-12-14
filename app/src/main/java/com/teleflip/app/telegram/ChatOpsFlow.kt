@@ -2,10 +2,13 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.util.Log
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
@@ -21,12 +24,16 @@ import org.drinkless.tdlib.TdApi
  * switchStorageLocation stays in TelegramManager: it carries
  * mutable client-lifecycle state that needs a seam design pass.
  */
+@Suppress("LongParameterList")
 class ChatOpsFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
     private val context: Context,
     private val resultHandler: Client.ResultHandler,
     private val tag: String,
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val chatMap: MutableMap<Long, ChatModel>,
 ) {
     fun addChatMember(
         chatId: Long,
@@ -128,6 +135,21 @@ class ChatOpsFlow(
         val source =
             if (forumTopicId != 0L) TdApi.MessageSourceForumTopicHistory() else null
         tdClient()?.send(TdApi.ViewMessages(chatId, messageIds, source, forceRead), resultHandler)
+    }
+
+    fun markChatAsRead(chatId: Long) {
+        val chatMsgs = messages.value[chatId] ?: emptyList()
+        val unreadIds = chatMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()
+        if (unreadIds.isNotEmpty()) {
+            // Explicit user action from the chat-list menu on a closed
+            // chat: force-read is correct here (see markMessagesAsRead).
+            markMessagesAsRead(chatId, unreadIds, forceRead = true)
+        }
+        synchronized(chatMap) {
+            val existing = chatMap[chatId]
+            if (existing != null) chatMap[chatId] = existing.copy(unreadCount = 0)
+        }
+        chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     fun loadSponsoredMessages(chatId: Long) {

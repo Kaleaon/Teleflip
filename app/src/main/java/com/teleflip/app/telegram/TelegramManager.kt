@@ -68,7 +68,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -1148,20 +1147,7 @@ class TelegramManager(
         onResult,
     )
 
-    fun markChatAsRead(chatId: Long) {
-        val chatMsgs = _messages.value[chatId] ?: emptyList()
-        val unreadIds = chatMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()
-        if (unreadIds.isNotEmpty()) {
-            // Explicit user action from the chat-list menu on a closed
-            // chat: force-read is correct here (see markMessagesAsRead).
-            markMessagesAsRead(chatId, unreadIds, forceRead = true)
-        }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(unreadCount = 0)
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-    }
+    fun markChatAsRead(chatId: Long) = chatOpsFlow.markChatAsRead(chatId)
 
     fun saveChatDraft(
         chatId: Long,
@@ -2993,16 +2979,7 @@ class TelegramManager(
     fun deleteMessage(
         chatId: Long,
         messageId: Long,
-    ) {
-        scope.launch {
-            try {
-                sendQuery(TdApi.DeleteMessages(chatId, longArrayOf(messageId), true))
-                _messages.update { it + (chatId to it[chatId].orEmpty().filter { message -> message.id != messageId }) }
-            } catch (e: Exception) {
-                reportOperationError(e.message ?: "Could not delete message")
-            }
-        }
-    }
+    ) = messageEditFlow.deleteMessage(chatId, messageId)
 
     private fun applyLocationFields(
         model: MessageModel,
@@ -3652,6 +3629,9 @@ class TelegramManager(
             context = context,
             resultHandler = this,
             tag = tag,
+            messages = _messages,
+            chats = _chats,
+            chatMap = chatMap,
         )
     }
 
@@ -3667,6 +3647,7 @@ class TelegramManager(
             },
             reportOperationError = { message -> reportOperationError(message) },
             tag = tag,
+            sendQuery = { query -> sendQuery(query) },
         )
     }
 

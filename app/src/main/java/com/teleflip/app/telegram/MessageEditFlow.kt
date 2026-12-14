@@ -6,6 +6,7 @@ import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -28,6 +29,7 @@ class MessageEditFlow(
     private val handleMessageContentUpdated: (Long, Long, TdApi.MessageContent?) -> Unit,
     private val reportOperationError: (String) -> Unit,
     private val tag: String,
+    private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
 ) {
     fun editMessageText(
         chatId: Long,
@@ -129,6 +131,20 @@ class MessageEditFlow(
         } catch (e: Exception) {
             Log.e(tag, "Failed to edit message caption via TDLib: ${e.message}")
             onComplete?.invoke(idx >= 0)
+        }
+    }
+
+    fun deleteMessage(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        scope.launch {
+            try {
+                sendQuery(TdApi.DeleteMessages(chatId, longArrayOf(messageId), true))
+                messages.update { it + (chatId to it[chatId].orEmpty().filter { message -> message.id != messageId }) }
+            } catch (e: Exception) {
+                reportOperationError(e.message ?: "Could not delete message")
+            }
         }
     }
 }
