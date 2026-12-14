@@ -272,11 +272,11 @@ class CallFlow(
         }
     }
 
-    fun endCurrentCall() {
+    fun endCurrentCall(discard: (Int, Int) -> Unit = { callId, durationSec -> discardCall(callId, durationSec) }) {
         callTonePlayer.stop()
         val call = activeCall.value
         if (call != null) {
-            discardCall(call.callId, call.durationSec)
+            discard(call.callId, call.durationSec)
         } else if (callRequestPending) {
             cancelCallRequest = true
             stopPreparedCallAudio()

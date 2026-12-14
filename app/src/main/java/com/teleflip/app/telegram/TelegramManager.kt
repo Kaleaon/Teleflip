@@ -2696,7 +2696,9 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = callFlow.acceptCall(callId, onResult)
 
-    fun endCurrentCall() = callFlow.endCurrentCall()
+    // Route the discard back through this stub (the pre-slice-113
+    // self-call) so callers/tests observing discardCall see it.
+    fun endCurrentCall() = callFlow.endCurrentCall { callId, durationSec -> discardCall(callId, durationSec) }
 
     fun stopDialTone() = callFlow.stopDialTone()
 
@@ -2878,7 +2880,7 @@ class TelegramManager(
 
     private fun clearCallSession() {
         callFlow.clearCallSession()
-        paidMediaQuotes.clear()
+        paymentsFlow.clearPaidMediaQuotes()
     }
 
     fun logOut() {
@@ -4726,299 +4728,49 @@ class TelegramManager(
         val details: InvoicePaymentPolicy.ReceiptDetails,
     )
 
-    private val paidMediaQuotes = java.util.concurrent.ConcurrentHashMap<String, PaidMediaQuote>()
-    private val invoiceQuotes = java.util.concurrent.ConcurrentHashMap<String, InvoiceQuote.Stars>()
-
+    // Payments subsystem lives in PaymentsFlow (CODE-01
+    // slice 114); these stubs keep the original signatures.
+    // The nested quote/result types and test-set clocks stay
+    // here and reach the flow as import/lambda seams.
     fun quotePaidMedia(
         chatId: Long,
         messageId: Long,
         callback: (PaidMediaQuote?, String?) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(null, "TDLib is not initialized")
-                return
-            }
-        client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
-            val form = result as? TdApi.PaymentForm
-            val stars = (form?.type as? TdApi.PaymentFormTypeStars)?.starCount
-            if (form != null && stars != null && stars > 0) {
-                val now = elapsedRealtimeMs()
-                paidMediaQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
-                val quote = PaidMediaQuote(java.util.UUID.randomUUID().toString(), chatId, messageId, stars, form.id, now)
-                paidMediaQuotes[quote.token] = quote
-                callback(quote, null)
-            } else {
-                callback(null, (result as? TdApi.Error)?.message ?: "This media has no supported Stars payment form")
-            }
-        }
-    }
+    ) = paymentsFlow.quotePaidMedia(chatId, messageId, callback)
 
     fun purchasePaidMedia(
         quote: PaidMediaQuote,
         callback: (Boolean, String?) -> Unit,
-    ) {
-        purchasePaidMediaWithResult(quote) { result ->
-            when (result) {
-                is StarsPurchaseResult.Success -> callback(true, null)
-                is StarsPurchaseResult.Failure -> callback(false, result.message)
-            }
-        }
-    }
+    ) = paymentsFlow.purchasePaidMedia(quote, callback)
 
     fun purchasePaidMediaWithResult(
         quote: PaidMediaQuote,
         callback: (StarsPurchaseResult) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(
-                    StarsPurchaseResult.Failure(
-                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
-                        requiredStars = quote.stars,
-                    ),
-                )
-                return
-            }
-        if (!paidMediaQuotes.remove(quote.token, quote) || elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS) {
-            callback(
-                StarsPurchaseResult.Failure(
-                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
-                    message = "Payment confirmation expired. Please check the price again.",
-                    requiredStars = quote.stars,
-                ),
-            )
-            return
-        }
-        paidMediaQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
-        // Consuming the form prevents repeated taps from sending the same payment twice.
-        client.send(TdApi.SendPaymentForm(TdApi.InputInvoiceMessage(quote.chatId, quote.messageId), quote.formId, "", "", null, 0L)) { result ->
-            if (result is TdApi.PaymentResult && result.success) {
-                unlockPaidMedia(quote.chatId, quote.messageId)
-                callback(StarsPurchaseResult.Success)
-            } else {
-                val failure = classifyStarsPaymentError(result, quote.stars)
-                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
-                    elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
-                ) {
-                    // Preserve the active quote when balance is too low so the user can retry after topping up.
-                    paidMediaQuotes[quote.token] = quote
-                }
-                callback(failure)
-            }
-        }
-    }
+    ) = paymentsFlow.purchasePaidMediaWithResult(quote, callback)
 
-    fun openPremiumBotChat(onResult: (ChatModel?, String?) -> Unit) {
-        val client =
-            tdClient ?: run {
-                onResult(null, "TDLib is not initialized")
-                return
-            }
-        client.send(TdApi.SearchPublicChat(PREMIUM_BOT_USERNAME)) { result ->
-            when (result) {
-                is TdApi.Chat -> onResult(cacheCreatedChat(result), null)
-                is TdApi.Error -> onResult(null, result.message.ifBlank { "Could not open @$PREMIUM_BOT_USERNAME" })
-                else -> onResult(null, "Could not open @$PREMIUM_BOT_USERNAME")
-            }
-        }
-    }
+    fun openPremiumBotChat(onResult: (ChatModel?, String?) -> Unit) = paymentsFlow.openPremiumBotChat(onResult)
 
     fun quoteInvoice(
         chatId: Long,
         messageId: Long,
         callback: (InvoiceQuote?, String?) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(null, "TDLib is not initialized")
-                return
-            }
-        client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
-            val form = result as? TdApi.PaymentForm
-            if (form == null) {
-                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
-                return@send
-            }
-            when (val formType = form.type) {
-                is TdApi.PaymentFormTypeStars -> {
-                    if (formType.starCount <= 0L) {
-                        callback(null, "Invalid Stars price returned by server")
-                        return@send
-                    }
-                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, formType.starCount), null)
-                }
-                is TdApi.PaymentFormTypeRegular -> {
-                    callback(buildUnsupportedInvoiceQuote(chatId, messageId, form, formType), null)
-                }
-                is TdApi.PaymentFormTypeStarSubscription -> {
-                    val pricing = formType.pricing
-                    if (pricing == null || pricing.starCount <= 0L) {
-                        callback(null, "Invalid Stars price returned by server")
-                        return@send
-                    }
-                    val periodSeconds =
-                        pricing.period.takeIf { it > 0 }
-                            ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
-                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, pricing.starCount, periodSeconds), null)
-                }
-                else -> callback(null, "Unsupported payment form type")
-            }
-        }
-    }
-
-    private fun buildUnsupportedInvoiceQuote(
-        chatId: Long,
-        messageId: Long,
-        form: TdApi.PaymentForm,
-        formType: TdApi.PaymentFormTypeRegular,
-    ): InvoiceQuote.Unsupported {
-        val invoice = formType.invoice
-        val parts =
-            invoice?.priceParts?.map {
-                InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
-            }.orEmpty()
-        val details =
-            InvoicePaymentPolicy.UnsupportedCheckout(
-                title = form.productInfo?.title.orEmpty(),
-                description = form.productInfo?.description?.text.orEmpty(),
-                currency = invoice?.currency.orEmpty(),
-                totalAmount = parts.sumOf { it.amount },
-                priceParts = parts,
-                isTest = invoice?.isTest ?: false,
-                subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
-            )
-        return InvoiceQuote.Unsupported(chatId, messageId, details)
-    }
-
-    private fun cacheStarsInvoiceQuote(
-        chatId: Long,
-        messageId: Long,
-        form: TdApi.PaymentForm,
-        stars: Long,
-        subscriptionPeriodSeconds: Int = 0,
-    ): InvoiceQuote.Stars {
-        val now = elapsedRealtimeMs()
-        invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
-        val quote =
-            InvoiceQuote.Stars(
-                token = java.util.UUID.randomUUID().toString(),
-                chatId = chatId,
-                messageId = messageId,
-                formId = form.id,
-                stars = stars,
-                title = form.productInfo?.title.orEmpty(),
-                description = form.productInfo?.description?.text.orEmpty(),
-                sellerBotUserId = form.sellerBotUserId,
-                createdAt = now,
-                subscriptionPeriodSeconds = subscriptionPeriodSeconds,
-            )
-        invoiceQuotes[quote.token] = quote
-        return quote
-    }
+    ) = paymentsFlow.quoteInvoice(chatId, messageId, callback)
 
     fun purchaseInvoice(
         quote: InvoiceQuote.Stars,
         callback: (Boolean, String?) -> Unit,
-    ) {
-        purchaseInvoiceWithResult(quote) { result ->
-            when (result) {
-                is StarsPurchaseResult.Success -> callback(true, null)
-                is StarsPurchaseResult.Failure -> callback(false, result.message)
-            }
-        }
-    }
+    ) = paymentsFlow.purchaseInvoice(quote, callback)
 
     fun purchaseInvoiceWithResult(
         quote: InvoiceQuote.Stars,
         callback: (StarsPurchaseResult) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(
-                    StarsPurchaseResult.Failure(
-                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
-                        requiredStars = quote.stars,
-                    ),
-                )
-                return
-            }
-        val expired = elapsedRealtimeMs() - quote.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS
-        if (!invoiceQuotes.remove(quote.token, quote) || expired) {
-            callback(
-                StarsPurchaseResult.Failure(
-                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
-                    message = "Payment confirmation expired. Please check the price again.",
-                    requiredStars = quote.stars,
-                ),
-            )
-            return
-        }
-        invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
-        val inputInvoice = TdApi.InputInvoiceMessage(quote.chatId, quote.messageId)
-        client.send(TdApi.SendPaymentForm(inputInvoice, quote.formId, "", "", null, 0L)) { result ->
-            if (result is TdApi.PaymentResult && result.success) {
-                refreshInvoiceMessage(quote.chatId, quote.messageId)
-                callback(StarsPurchaseResult.Success)
-            } else {
-                val failure = classifyStarsPaymentError(result, quote.stars, InvoicePaymentPolicy::paymentFailureMessage)
-                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
-                    elapsedRealtimeMs() - quote.createdAt <= InvoicePaymentPolicy.QUOTE_TTL_MS
-                ) {
-                    invoiceQuotes[quote.token] = quote
-                }
-                callback(failure)
-            }
-        }
-    }
+    ) = paymentsFlow.purchaseInvoiceWithResult(quote, callback)
 
     fun refreshInvoiceMessage(
         chatId: Long,
         messageId: Long,
         callback: ((MessageModel?) -> Unit)? = null,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback?.invoke(null)
-                return
-            }
-        client.send(TdApi.GetMessage(chatId, messageId)) { result ->
-            val msg = result as? TdApi.Message
-            val content = msg?.content
-            if (msg != null && content != null) {
-                handleMessageContentUpdated(chatId, messageId, content)
-                val receiptMessageId = (content as? TdApi.MessageInvoice)?.receiptMessageId ?: 0L
-                if (receiptMessageId != 0L) {
-                    fetchAndCacheReceiptMessage(chatId, receiptMessageId)
-                }
-                val updated = _messages.value[chatId]?.find { it.id == messageId } ?: toMessageModel(msg)
-                callback?.invoke(updated)
-            } else {
-                callback?.invoke(null)
-            }
-        }
-    }
-
-    private fun fetchAndCacheReceiptMessage(
-        chatId: Long,
-        receiptMessageId: Long,
-    ) {
-        val client = tdClient ?: return
-        client.send(TdApi.GetMessage(chatId, receiptMessageId)) { result ->
-            val receiptMsg = result as? TdApi.Message ?: return@send
-            val receiptModel = toMessageModel(receiptMsg)
-            _messages.update { current ->
-                val list = current[chatId].orEmpty()
-                if (list.any { it.id == receiptModel.id }) {
-                    current + (chatId to list.map { if (it.id == receiptModel.id) receiptModel else it })
-                } else {
-                    current + (chatId to (list + receiptModel))
-                }
-            }
-        }
-    }
+    ) = paymentsFlow.refreshInvoiceMessage(chatId, messageId, callback)
 
     fun loadPaymentReceipt(
         chatId: Long,
@@ -5026,87 +4778,7 @@ class TelegramManager(
         fallbackTitle: String = "",
         fallbackSeller: String = "",
         callback: (PaymentReceiptSummary?, String?) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(null, "TDLib is not initialized")
-                return
-            }
-        client.send(TdApi.GetPaymentReceipt(chatId, messageId)) { result ->
-            val receipt = result as? TdApi.PaymentReceipt
-            if (receipt == null) {
-                callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment receipt")
-                return@send
-            }
-            resolveSellerName(receipt.sellerBotUserId, fallbackSeller) { sellerName ->
-                callback(buildPaymentReceiptSummary(receipt, fallbackTitle, sellerName), null)
-            }
-        }
-    }
-
-    private fun resolveSellerName(
-        sellerBotUserId: Long,
-        fallbackSeller: String,
-        callback: (String) -> Unit,
-    ) {
-        val cached = userCache[sellerBotUserId]
-        if (cached != null) {
-            val fullName = "${cached.firstName} ${cached.lastName.orEmpty()}".trim()
-            callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
-            return
-        }
-        val client = tdClient
-        if (client == null || sellerBotUserId <= 0L) {
-            callback(fallbackSeller.ifBlank { "Telegram Bot" })
-            return
-        }
-        client.send(TdApi.GetUser(sellerBotUserId)) { userObj ->
-            val user = userObj as? TdApi.User
-            if (user != null) {
-                userCache[user.id] = user
-                val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
-                callback(fullName.ifBlank { fallbackSeller.ifBlank { "Bot #$sellerBotUserId" } })
-            } else {
-                callback(fallbackSeller.ifBlank { "Bot #$sellerBotUserId" })
-            }
-        }
-    }
-
-    private fun buildPaymentReceiptSummary(
-        receipt: TdApi.PaymentReceipt,
-        fallbackTitle: String,
-        sellerName: String,
-    ): PaymentReceiptSummary {
-        val title = receipt.productInfo?.title.orEmpty().ifBlank { fallbackTitle }
-        val amountText: String
-        var transactionId = ""
-        var credentialsTitle = ""
-        when (val receiptType = receipt.type) {
-            is TdApi.PaymentReceiptTypeStars -> {
-                amountText = InvoicePaymentPolicy.formatAmount(InvoicePaymentPolicy.STARS_CURRENCY, receiptType.starCount)
-                transactionId = receiptType.transactionId.orEmpty()
-            }
-            is TdApi.PaymentReceiptTypeRegular -> {
-                val invoice = receiptType.invoice
-                val total = (invoice?.priceParts?.sumOf { it.amount } ?: 0L) + receiptType.tipAmount
-                amountText = InvoicePaymentPolicy.formatAmount(invoice?.currency.orEmpty(), total)
-                credentialsTitle = receiptType.credentialsTitle.orEmpty()
-            }
-            else -> {
-                amountText = "Paid"
-            }
-        }
-        return PaymentReceiptSummary(
-            InvoicePaymentPolicy.ReceiptDetails(
-                title = title,
-                sellerName = sellerName,
-                dateSeconds = receipt.date,
-                amountText = amountText,
-                transactionId = transactionId,
-                credentialsTitle = credentialsTitle,
-            ),
-        )
-    }
+    ) = paymentsFlow.loadPaymentReceipt(chatId, messageId, fallbackTitle, fallbackSeller, callback)
 
     data class SubscriptionInviteQuote(
         val token: String,
@@ -5117,136 +4789,28 @@ class TelegramManager(
         val createdAt: Long,
     )
 
-    private val subscriptionInviteQuotes = java.util.concurrent.ConcurrentHashMap<String, SubscriptionInviteQuote>()
-
     internal var subscriptionQuoteClock: () -> Long = { SystemClock.elapsedRealtime() }
 
     fun quoteSubscriptionInvite(
         inviteLink: String,
         callback: (SubscriptionInviteQuote?, String?) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(null, "TDLib is not initialized")
-                return
-            }
-        val normalizedLink = inviteLink.trim()
-        if (normalizedLink.isEmpty()) {
-            callback(null, "Invalid invite link")
-            return
-        }
-        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(normalizedLink))
-        client.send(TdApi.GetPaymentForm(invoice, null)) { result ->
-            val form = result as? TdApi.PaymentForm
-            val starSubscription = form?.type as? TdApi.PaymentFormTypeStarSubscription
-            val starPayment = form?.type as? TdApi.PaymentFormTypeStars
-            val stars = starSubscription?.pricing?.starCount ?: starPayment?.starCount
-            val period =
-                starSubscription?.pricing?.period?.takeIf { it > 0 }
-                    ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
-            if (form != null && stars != null && stars > 0) {
-                val now = subscriptionQuoteClock()
-                val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
-                subscriptionInviteQuotes.entries.removeAll { now - it.value.createdAt > expiry }
-                val quote =
-                    SubscriptionInviteQuote(
-                        token = java.util.UUID.randomUUID().toString(),
-                        inviteLink = normalizedLink,
-                        stars = stars,
-                        periodSeconds = period,
-                        formId = form.id,
-                        createdAt = now,
-                    )
-                subscriptionInviteQuotes[quote.token] = quote
-                callback(quote, null)
-            } else {
-                callback(
-                    null,
-                    com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(
-                        (result as? TdApi.Error)?.message
-                            ?: "This invite has no supported Stars subscription payment form",
-                    ),
-                )
-            }
-        }
-    }
+    ) = paymentsFlow.quoteSubscriptionInvite(inviteLink, callback)
 
     fun purchaseSubscriptionInvite(
         quote: SubscriptionInviteQuote,
         callback: (Boolean, String?) -> Unit,
-    ) {
-        purchaseSubscriptionInviteWithResult(quote) { result ->
-            when (result) {
-                is StarsPurchaseResult.Success -> callback(true, null)
-                is StarsPurchaseResult.Failure -> callback(false, result.message)
-            }
-        }
-    }
+    ) = paymentsFlow.purchaseSubscriptionInvite(quote, callback)
 
     fun purchaseSubscriptionInviteWithResult(
         quote: SubscriptionInviteQuote,
         callback: (StarsPurchaseResult) -> Unit,
-    ) {
-        val client =
-            tdClient ?: run {
-                callback(
-                    StarsPurchaseResult.Failure(
-                        kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
-                        requiredStars = quote.stars,
-                    ),
-                )
-                return
-            }
-        val now = subscriptionQuoteClock()
-        val expiry = com.teleflip.app.model.StarSubscriptionPolicy.QUOTE_EXPIRY_MS
-        if (!subscriptionInviteQuotes.remove(quote.token, quote) || now - quote.createdAt > expiry) {
-            callback(
-                StarsPurchaseResult.Failure(
-                    kind = StarsPaymentErrorKind.QUOTE_EXPIRED,
-                    message = "Payment confirmation expired. Please check the price again.",
-                    requiredStars = quote.stars,
-                ),
-            )
-            return
-        }
-        subscriptionInviteQuotes.entries.removeAll { it.value.inviteLink == quote.inviteLink }
-        val invoice = TdApi.InputInvoiceTelegram(TdApi.TelegramPaymentPurposeJoinChat(quote.inviteLink))
-        client.send(TdApi.SendPaymentForm(invoice, quote.formId, "", "", null, 0L)) { result ->
-            if (result is TdApi.PaymentResult && result.success) {
-                callback(StarsPurchaseResult.Success)
-            } else {
-                val failure =
-                    classifyStarsPaymentError(result, quote.stars) { rawError, _ ->
-                        com.teleflip.app.model.StarSubscriptionPolicy.plainCheckoutError(rawError)
-                    }
-                if (failure.kind == StarsPaymentErrorKind.INSUFFICIENT_STARS &&
-                    subscriptionQuoteClock() - quote.createdAt <= expiry
-                ) {
-                    subscriptionInviteQuotes[quote.token] = quote
-                }
-                callback(failure)
-            }
-        }
-    }
+    ) = paymentsFlow.purchaseSubscriptionInviteWithResult(quote, callback)
 
     fun unlockPaidMedia(
         chatId: Long,
         messageId: Long,
         callback: ((Boolean) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            callback?.invoke(false)
-            return
-        }
-        client.send(TdApi.GetMessage(chatId, messageId)) { result ->
-            val content = (result as? TdApi.Message)?.content as? TdApi.MessagePaidMedia
-            val available = content != null && !extractIsPaidMediaLocked(content)
-            if (content != null) handleMessageContentUpdated(chatId, messageId, content)
-            callback?.invoke(available)
-        }
-    }
+    ) = paymentsFlow.unlockPaidMedia(chatId, messageId, callback)
 
     private fun extractMediaCaption(content: TdApi.MessageContent?): String = messageExtractFlow.extractMediaCaption(content)
 
@@ -5413,6 +4977,22 @@ class TelegramManager(
     private fun is24HourClock(): Boolean = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
 
     private fun formatTime(millis: Long): String = formatTimeOfDay(millis, is24HourClock())
+
+    private val paymentsFlow by lazy {
+        PaymentsFlow(
+            tdClient = { tdClient },
+            userCache = userCache,
+            elapsedRealtimeMs = { elapsedRealtimeMs() },
+            subscriptionQuoteClock = { subscriptionQuoteClock() },
+            messages = _messages,
+            cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
+            toMessageModel = { msg -> toMessageModel(msg) },
+            handleMessageContentUpdated = { chatId, messageId, content ->
+                handleMessageContentUpdated(chatId, messageId, content)
+            },
+            extractIsPaidMediaLocked = { content -> extractIsPaidMediaLocked(content) },
+        )
+    }
 
     private val chatActionFlow by lazy {
         ChatActionFlow(
