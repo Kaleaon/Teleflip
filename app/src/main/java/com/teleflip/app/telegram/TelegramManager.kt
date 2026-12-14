@@ -2241,12 +2241,7 @@ class TelegramManager(
         message: MessageModel,
     ) = messageAppendFlow.appendMessage(chatId, message)
 
-    fun loadChats(limit: Int = 30) {
-        val client = tdClient ?: return
-        chatsLoadInFlight = true
-        lastChatsRequestedLimit = limit
-        client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
-    }
+    fun loadChats(limit: Int = 30) = chatLoadFlow.loadChats(limit)
 
     fun loadActiveStories() = storiesFlow.loadActiveStories()
 
@@ -2266,34 +2261,17 @@ class TelegramManager(
 
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) = storiesFlow.applyChatActiveStories(active)
 
-    /**
-     * Chat-list pagination state (Joe-reported Dec 9 2026: scrolling
-     * the Personal folder list showed "No chats found" and the deep
-     * chats never loaded). GetChats only returns the chats TDLib has
-     * loaded so far; the tail loads from its database in the
-     * background. So a short page is "not loaded yet", not "end of
-     * list" — the Chats handler chains a follow-up load while the
-     * response is short of the known total. The in-flight flag stops
-     * rapid scroll events from firing duplicate GetChats calls with
-     * the same limit (each one used to re-fetch the whole loaded
-     * prefix). [knownChatListTotal] is TDLib's own total for the list.
-     */
+    // Chat-list loading/pagination lives in ChatLoadFlow (CODE-01
+    // slice 110); these stubs keep the original signatures,
+    // defaults and the test-visible knownChatListTotal property.
     @androidx.annotation.VisibleForTesting
-    internal var knownChatListTotal: Int = -1
+    internal var knownChatListTotal: Int
+        get() = chatLoadFlow.knownChatListTotal
+        set(value) {
+            chatLoadFlow.knownChatListTotal = value
+        }
 
-    private var chatsLoadInFlight = false
-    private var lastChatsRequestedLimit = 0
-    private var chatsLoadNoGrowthChains = 0
-
-    fun loadMoreChats(step: Int = 20) {
-        if (chatsLoadInFlight) return
-        val currentCount = synchronized(chatMap) { chatMap.size }
-        val client = tdClient ?: return
-        chatsLoadInFlight = true
-        val limit = currentCount + step
-        lastChatsRequestedLimit = limit
-        client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
-    }
+    fun loadMoreChats(step: Int = 20) = chatLoadFlow.loadMoreChats(step)
 
     fun loadChatFolders() = chatFoldersFlow.loadChatFolders()
 
@@ -3782,27 +3760,7 @@ class TelegramManager(
                 reportOperationError("Message failed to send: ${update.error.message}")
             }
             TdApi.Chats.CONSTRUCTOR -> {
-                val chatsResult = obj as TdApi.Chats
-                knownChatListTotal = chatsResult.totalCount
-                chatsLoadInFlight = false
-                val mapSizeBefore = synchronized(chatMap) { chatMap.size }
-                dispatchChatBatches(chatsResult.chatIds, skipKnown = true)
-                // A short page means TDLib hasn't loaded that far yet,
-                // not that the list ends there: chain one follow-up load
-                // while the response is short of the known total, so the
-                // tail keeps loading without another scroll. Bounded: the
-                // chain stops after three consecutive follow-ups that add
-                // nothing, and only runs when no other load is in flight.
-                if (chatsResult.chatIds.size < chatsResult.totalCount) {
-                    scope.launch {
-                        delay(750)
-                        if (!chatsLoadInFlight) {
-                            val mapSizeNow = synchronized(chatMap) { chatMap.size }
-                            if (mapSizeNow > mapSizeBefore) chatsLoadNoGrowthChains = 0 else chatsLoadNoGrowthChains++
-                            if (chatsLoadNoGrowthChains < 3) loadMoreChats()
-                        }
-                    }
-                }
+                chatLoadFlow.handleChatsResult(obj as TdApi.Chats)
             }
             TdApi.Chat.CONSTRUCTOR -> {
                 addOrUpdateChat(obj as TdApi.Chat)
@@ -3866,7 +3824,7 @@ class TelegramManager(
                 // Error branch above used to swallow every TdApi.Error
                 // and the auth error mapping below never ran — 2FA/login
                 // errors never reached the auth screen, CI 730.)
-                chatsLoadInFlight = false
+                chatLoadFlow.clearLoadInFlight()
                 clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val err = obj as TdApi.Error
@@ -6206,6 +6164,18 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             addOrUpdateChat = { chat -> addOrUpdateChat(chat) },
             tag = tag,
+        )
+    }
+
+    private val chatLoadFlow by lazy {
+        ChatLoadFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            resultHandler = this,
+            chatMap = chatMap,
+            dispatchChatBatches = { chatIds, skipKnown ->
+                dispatchChatBatches(chatIds, skipKnown = skipKnown)
+            },
         )
     }
 
