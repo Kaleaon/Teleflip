@@ -4,6 +4,7 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.export.ExportFormat
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
@@ -37,6 +38,8 @@ interface ChatListChatHost {
     fun archiveOrUnarchive(chat: ChatModel)
 
     fun showDeleteChat(chat: ChatModel)
+
+    fun activeChatListTarget(): ChatListTarget
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -261,9 +264,10 @@ class ChatListOptionsDialogs(
         focusedChat: ChatModel,
     ) {
         val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
+        val chatListTarget = hosts.chat.activeChatListTarget()
         options.add(
             MenuOption(options.size + 1, pinLabel) {
-                telegramManager.toggleChatPin(focusedChat.id, focusedChat.isPinned) { isNowPinned ->
+                telegramManager.toggleChatPin(focusedChat.id, focusedChat.isPinned, chatListTarget) { isNowPinned ->
                     notify(if (isNowPinned) "Pinned ${focusedChat.title}" else "Unpinned ${focusedChat.title}", false)
                 }
             },

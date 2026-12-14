@@ -43,6 +43,14 @@ data class ChatFolderPosition(
     val isPinned: Boolean = false,
 )
 
+sealed class ChatListTarget {
+    object Main : ChatListTarget()
+
+    object Archive : ChatListTarget()
+
+    data class Folder(val folderId: Int) : ChatListTarget()
+}
+
 data class ChatFolderRules(
     val includeContacts: Boolean = false,
     val includeNonContacts: Boolean = false,
