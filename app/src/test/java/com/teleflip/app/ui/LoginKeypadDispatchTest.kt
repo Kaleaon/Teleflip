@@ -561,4 +561,92 @@ class LoginKeypadDispatchTest {
         )
         assertFalse("Activity should not finish on WaitPasswordRecoveryCode RSK", activity.isFinishing)
     }
+
+    @Test
+    fun testWaitEmailAddressRenderingSoftkeysValidationAndEditPhone() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitEmailAddress())
+
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertTrue(etLoginInput.hasFocus())
+        assertEquals("Symbols", tvLeft.text.toString())
+        assertEquals("Send", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+        assertEquals("Send Code", btnSubmit.text.toString())
+        assertEquals(View.GONE, btnResend.visibility)
+        assertEquals(View.VISIBLE, btnEditPhone.visibility)
+
+        // Keypad input should be in lower-case T9 mode (key 2 -> 'a')
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("a", etLoginInput.text.toString())
+
+        // Invalid email must be rejected locally without setting isAuthQueryInProgress
+        etLoginInput.setText("invalid-email")
+        btnSubmit.performClick()
+        assertFalse(activity.telegramManager.isAuthQueryInProgress)
+        assertTrue(activity.telegramManager.authState.value is AuthState.WaitEmailAddress)
+        assertTrue(tvStatus.text.toString().contains("valid email"))
+
+        // Edit Phone returns cleanly to WaitPhoneNumber
+        btnEditPhone.performClick()
+        assertTrue(activity.telegramManager.authState.value is AuthState.WaitPhoneNumber)
+    }
+
+    @Test
+    fun testWaitEmailCodeRenderingMaskedPatternNumericInputAndBack() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(
+            activity,
+            AuthState.WaitEmailCode(
+                emailAddressPattern = "u***@example.com",
+                codeLength = 6,
+            ),
+        )
+
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
+        val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertTrue(tvStatus.text.toString().contains("u***@example.com"))
+        assertEquals("Settings", tvLeft.text.toString())
+        assertEquals("Verify", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+        assertEquals("Verify Code", btnSubmit.text.toString())
+        assertEquals(View.VISIBLE, btnResend.visibility)
+        assertEquals(View.VISIBLE, btnEditPhone.visibility)
+        assertEquals(R.id.btn_resend_code, btnSubmit.nextFocusDownId)
+        assertEquals(R.id.btn_edit_phone, btnResend.nextFocusDownId)
+
+        // Keypad input must be numeric-only (key 2 -> '2')
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("2", etLoginInput.text.toString())
+
+        // Late connection init error must not overwrite masked email status line
+        activity.telegramManager.setConnectionStateForTesting("Init error")
+        ShadowLooper.idleMainLooper()
+        assertTrue(tvStatus.text.toString().contains("u***@example.com"))
+
+        // Edit Phone returns cleanly to WaitPhoneNumber
+        btnEditPhone.performClick()
+        assertTrue(activity.telegramManager.authState.value is AuthState.WaitPhoneNumber)
+    }
 }

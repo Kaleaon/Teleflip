@@ -55,6 +55,7 @@ class FocusedMessageSoftkeysTest {
     ) : FocusedMessageSoftkeyHost {
         val optionsMessages = mutableListOf<MessageModel>()
         val resentMessages = mutableListOf<MessageModel>()
+        val openedMediaViewerMessages = mutableListOf<MessageModel>()
         var rightSoftkeyClicks = 0
         var activeCallOverlayUpdates = 0
 
@@ -72,7 +73,9 @@ class FocusedMessageSoftkeysTest {
             rightSoftkeyClicks++
         }
 
-        override fun openMediaViewer(msg: MessageModel) = Unit
+        override fun openMediaViewer(msg: MessageModel) {
+            openedMediaViewerMessages.add(msg)
+        }
 
         override fun openDocument(msg: MessageModel) = Unit
 
@@ -146,6 +149,7 @@ class FocusedMessageSoftkeysTest {
         latitude: Double = 0.0,
         longitude: Double = 0.0,
         invoiceReceiptMessageId: Long = 0L,
+        hasSpoiler: Boolean = false,
     ): MessageModel =
         MessageModel(
             id = id,
@@ -159,6 +163,7 @@ class FocusedMessageSoftkeysTest {
             latitude = latitude,
             longitude = longitude,
             invoiceReceiptMessageId = invoiceReceiptMessageId,
+            hasSpoiler = hasSpoiler,
         )
 
     @Test
@@ -322,5 +327,34 @@ class FocusedMessageSoftkeysTest {
         assertEquals("Cancel", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(2, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun spoilerMediaShowsRevealSoftkeyBeforeOpeningViewer() {
+        val spoilerPhoto = message(id = 40L, mediaType = MediaType.PHOTO, hasSpoiler = true)
+        `when`(messageAdapter.isMediaSpoilerRevealed(40L)).thenReturn(false)
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, spoilerPhoto)
+        assertEquals("Reveal", centerLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(messageAdapter).revealMediaSpoiler(40L)
+        assertTrue(host.openedMediaViewerMessages.isEmpty())
+
+        `when`(messageAdapter.isMediaSpoilerRevealed(40L)).thenReturn(true)
+        softkeys.updateSoftkeysForFocusedMessage(chat, spoilerPhoto)
+        assertEquals("Zoom/View", centerLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(spoilerPhoto), host.openedMediaViewerMessages)
+
+        val spoilerVideo = message(id = 41L, mediaType = MediaType.VIDEO, hasSpoiler = true)
+        `when`(messageAdapter.isMediaSpoilerRevealed(41L)).thenReturn(false)
+        softkeys.updateSoftkeysForFocusedMessage(chat, spoilerVideo)
+        assertEquals("Reveal", centerLabel)
+
+        `when`(messageAdapter.isMediaSpoilerRevealed(41L)).thenReturn(true)
+        softkeys.updateSoftkeysForFocusedMessage(chat, spoilerVideo)
+        assertEquals("Play", centerLabel)
     }
 }

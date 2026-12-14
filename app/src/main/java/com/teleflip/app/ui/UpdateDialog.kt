@@ -121,11 +121,18 @@ class UpdateDialog(
     /** LSK action for the current content; null when the state has none. */
     private fun leftAction(): (() -> Unit)? {
         if (showingInstallNotAllowed) return { openUnknownSources() }
-        val state = currentState
-        if (state is UpdateState.UpdateAvailable) return { onDownload(state.info) }
-        if (state is UpdateState.ReadyToInstall) return { installOrPrompt(state.apkFile) }
-        return null
+        return when (val state = currentState) {
+            is UpdateState.UpdateAvailable -> downloadAction(state.info)
+            is UpdateState.Cancelled -> state.info?.let(::downloadAction)
+            is UpdateState.Error -> state.info?.let(::downloadAction)
+            is UpdateState.ReadyToInstall -> {
+                { installOrPrompt(state.apkFile) }
+            }
+            else -> null
+        }
     }
+
+    private fun downloadAction(info: UpdateInfo): () -> Unit = { onDownload(info) }
 
     /** Center repeats the LSK action, except on the one-line prompt. */
     private fun centerAction(): (() -> Unit)? = if (showingInstallNotAllowed) null else leftAction()

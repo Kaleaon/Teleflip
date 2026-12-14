@@ -43,6 +43,14 @@ data class ChatFolderPosition(
     val isPinned: Boolean = false,
 )
 
+sealed class ChatListTarget {
+    object Main : ChatListTarget()
+
+    object Archive : ChatListTarget()
+
+    data class Folder(val folderId: Int) : ChatListTarget()
+}
+
 data class ChatFolderRules(
     val includeContacts: Boolean = false,
     val includeNonContacts: Boolean = false,
@@ -228,6 +236,10 @@ data class MessageModel(
     // Channel-post counts (C7): TDLib interactionInfo; 0 elsewhere.
     val viewCount: Int = 0,
     val forwardCount: Int = 0,
+    // Sender's user id when the sender is a user (0 for chat
+    // senders / unknown): powers "Message <sender>" from a
+    // group message's Options menu.
+    val senderUserId: Long = 0L,
     // Bot invoices and payment receipts (Stars and fiat).
     val invoiceTitle: String = "",
     val invoiceDescription: String = "",
@@ -239,6 +251,7 @@ data class MessageModel(
     val paymentReceiptInvoiceMessageId: Long = 0L,
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
+    val hasSpoiler: Boolean = false,
 ) {
     @Transient
     @Volatile

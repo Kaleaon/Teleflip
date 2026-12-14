@@ -88,9 +88,14 @@ class MediaViewerDialogTest {
         val dialog = MediaViewerDialog(context, message, {}, {})
         dialog.show()
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
-        // Button mode names the highlighted button (paid media
-        // shows the photo control row); stage keys still work.
-        assertEquals("Zoom +", centerSoftkey.text.toString())
+        assertEquals("Play", centerSoftkey.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_rewind).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_fast_forward).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_speed).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_save).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
         dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
         assertEquals(1.25f, dialog.playbackSpeed)
         dialog.dismiss()
@@ -878,5 +883,96 @@ class MediaViewerDialogTest {
         assertEquals("1.25x", btnSpeed.text.toString())
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun dispatchKeyEvent_dpadNavigationAcrossFooterButtons_updatesCenterSoftkeyEveryStep() {
+        val dialog = MediaViewerDialog(context, samplePhotoMessage, {}, {})
+        dialog.show()
+
+        val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Zoom +", centerSoftkey.text.toString())
+
+        // Move down from Row 1 to Row 2 (footer HorizontalScrollView)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+
+        val expectedFooterSteps =
+            listOf(
+                R.id.btn_zoom_in to "Zoom +",
+                R.id.btn_zoom_out to "Zoom -",
+                R.id.btn_pan_left to "Pan ◀",
+                R.id.btn_pan_right to "Pan ▶",
+                R.id.btn_pan_up to "Pan ▲",
+                R.id.btn_pan_down to "Pan ▼",
+                R.id.btn_reset to "Reset",
+                R.id.btn_save to "Save",
+            )
+
+        expectedFooterSteps.forEachIndexed { index, (buttonId, expectedLabel) ->
+            if (index > 0) {
+                assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            }
+            assertTrue("Expected button $expectedLabel to be focused", dialog.findViewById<View>(buttonId).isFocused)
+            assertEquals(expectedLabel, centerSoftkey.text.toString())
+        }
+
+        // Walk back left one step to Reset
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(dialog.findViewById<View>(R.id.btn_reset).isFocused)
+        assertEquals("Reset", centerSoftkey.text.toString())
+
+        // Up returns to Row 1
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_save).isFocused)
+        assertEquals("Save", centerSoftkey.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun videoMediaModes_hideAllFooterPhotoButtons_andShowVideoControls() {
+        val footerIds =
+            listOf(
+                R.id.btn_zoom_in,
+                R.id.btn_zoom_out,
+                R.id.btn_pan_left,
+                R.id.btn_pan_right,
+                R.id.btn_pan_up,
+                R.id.btn_pan_down,
+                R.id.btn_reset,
+                R.id.btn_save,
+            )
+        val videoMessages =
+            listOf(
+                createTestMessage(MediaType.VIDEO),
+                createTestMessage(MediaType.ANIMATION),
+                samplePhotoMessage.copy(mediaType = MediaType.STICKER, mediaFilePath = null, stickerFormat = "webm"),
+                samplePhotoMessage.copy(
+                    mediaType = MediaType.PAID_MEDIA,
+                    mediaFilePath = null,
+                    isPaidMediaLocked = false,
+                    mediaMimeType = "video/mp4",
+                ),
+            )
+
+        videoMessages.forEach { msg ->
+            val dialog = MediaViewerDialog(context, msg, {}, {})
+            dialog.show()
+
+            assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+            footerIds.forEach { id ->
+                assertEquals("Footer button should be GONE for ${msg.mediaType}", View.GONE, dialog.findViewById<View>(id).visibility)
+            }
+            assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+            assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+
+            // D-pad Down stays on Row 1 since Row 2 is hidden
+            val playPause = dialog.findViewById<View>(R.id.btn_viewer_play_pause)
+            assertTrue(playPause.isFocused)
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+            assertTrue(playPause.isFocused)
+
+            dialog.dismiss()
+        }
     }
 }

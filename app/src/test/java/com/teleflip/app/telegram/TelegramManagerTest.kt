@@ -408,9 +408,106 @@ class TelegramManagerTest {
         assertTrue(regState.showTermsPopup)
 
         manager.onResult(TdApi.UpdateAuthorizationState(TdApi.AuthorizationStateWaitEmailAddress()))
-        assertTrue(manager.authState.value is AuthState.WaitPhoneNumber)
-        val emailMsg = (manager.authState.value as AuthState.WaitPhoneNumber).errorMessage
-        assertTrue("Email verification message expected", emailMsg?.contains("Email verification") == true)
+        assertTrue(manager.authState.value is AuthState.WaitEmailAddress)
+
+        val emailCodeInfo = TdApi.EmailAddressAuthenticationCodeInfo("u***@example.com", 6)
+        manager.onResult(
+            TdApi.UpdateAuthorizationState(
+                TdApi.AuthorizationStateWaitEmailCode(false, false, emailCodeInfo, null),
+            ),
+        )
+        assertTrue(manager.authState.value is AuthState.WaitEmailCode)
+        val emailCodeState = manager.authState.value as AuthState.WaitEmailCode
+        assertEquals("u***@example.com", emailCodeState.emailAddressPattern)
+        assertEquals(6, emailCodeState.codeLength)
+    }
+
+    @Test
+    fun testEmailAuthErrorsPreserveEmailStates() {
+        val manager = TelegramManager(mockContext)
+
+        manager.setAuthStateForTesting(AuthState.WaitEmailAddress())
+        manager.onResult(TdApi.Error(400, "EMAIL_NOT_ALLOWED"))
+        val emailAddrState = manager.authState.value
+        assertTrue("WaitEmailAddress should be preserved on TDLib error", emailAddrState is AuthState.WaitEmailAddress)
+        assertEquals("EMAIL_NOT_ALLOWED", (emailAddrState as AuthState.WaitEmailAddress).errorMessage)
+
+        manager.setAuthStateForTesting(AuthState.WaitEmailCode(emailAddressPattern = "u***@example.com", codeLength = 6))
+        manager.onResult(TdApi.Error(400, "CODE_INVALID"))
+        val emailCodeState = manager.authState.value
+        assertTrue("WaitEmailCode should be preserved on TDLib error", emailCodeState is AuthState.WaitEmailCode)
+        val typedCodeState = emailCodeState as AuthState.WaitEmailCode
+        assertEquals("u***@example.com", typedCodeState.emailAddressPattern)
+        assertEquals(6, typedCodeState.codeLength)
+        assertEquals("CODE_INVALID", typedCodeState.errorMessage)
+    }
+
+    @Test
+    fun testEmailValidationAndClientUnavailablePreserveEmailStates() {
+        val manager = TelegramManager(mockContext)
+        manager.setAuthStateForTesting(AuthState.WaitEmailAddress())
+
+        val invalidEmails = listOf("", "   ", "not-an-email", "user@", "@example.com", "user@domain", "user@domain..com", "a b@example.com")
+        for (invalid in invalidEmails) {
+            manager.setAuthenticationEmailAddress(invalid)
+            assertFalse("isAuthQueryInProgress must remain false for invalid email: $invalid", manager.isAuthQueryInProgress)
+            val state = manager.authState.value
+            assertTrue("Auth state should stay WaitEmailAddress for invalid email", state is AuthState.WaitEmailAddress)
+            val err = (state as AuthState.WaitEmailAddress).errorMessage
+            assertNotNull(err)
+            assertFalse("Validation error should occur before client-unavailable check", err?.contains("unavailable") == true)
+        }
+
+        manager.setAuthenticationEmailAddress("user@example.com")
+        assertFalse(manager.isAuthQueryInProgress)
+        val unavailableAddrState = manager.authState.value
+        assertTrue("WaitEmailAddress should be preserved when client is unavailable", unavailableAddrState is AuthState.WaitEmailAddress)
+        assertTrue((unavailableAddrState as AuthState.WaitEmailAddress).errorMessage?.contains("unavailable") == true)
+
+        manager.setAuthStateForTesting(AuthState.WaitEmailCode(emailAddressPattern = "u***@example.com", codeLength = 6))
+        manager.checkAuthenticationEmailCode("   ")
+        assertFalse(manager.isAuthQueryInProgress)
+        val blankCodeState = manager.authState.value as AuthState.WaitEmailCode
+        assertNotNull(blankCodeState.errorMessage)
+        assertFalse(blankCodeState.errorMessage?.contains("unavailable") == true)
+
+        manager.checkAuthenticationEmailCode("123456")
+        assertFalse(manager.isAuthQueryInProgress)
+        val unavailableCodeState = manager.authState.value
+        assertTrue("WaitEmailCode should be preserved when client is unavailable", unavailableCodeState is AuthState.WaitEmailCode)
+        assertTrue((unavailableCodeState as AuthState.WaitEmailCode).errorMessage?.contains("unavailable") == true)
+
+        manager.resendEmailAuthenticationCode()
+        assertFalse(manager.isAuthQueryInProgress)
+        val unavailableResendState = manager.authState.value
+        assertTrue("WaitEmailCode should be preserved on resend when client is unavailable", unavailableResendState is AuthState.WaitEmailCode)
+        assertTrue((unavailableResendState as AuthState.WaitEmailCode).errorMessage?.contains("unavailable") == true)
+    }
+
+    @Test
+    fun testEmailCodeInfoUpdatesWaitEmailCodeWithoutMisroutingTo2Fa() {
+        val manager = TelegramManager(mockContext)
+        manager.setAuthStateForTesting(
+            AuthState.WaitEmailCode(
+                emailAddressPattern = "old***@example.com",
+                codeLength = 6,
+                errorMessage = "CODE_INVALID",
+            ),
+        )
+
+        manager.onResult(TdApi.EmailAddressAuthenticationCodeInfo("new***@example.com", 5))
+        val updatedState = manager.authState.value
+        assertTrue("EmailAddressAuthenticationCodeInfo during WaitEmailCode must not misroute to 2FA", updatedState is AuthState.WaitEmailCode)
+        val typed = updatedState as AuthState.WaitEmailCode
+        assertEquals("new***@example.com", typed.emailAddressPattern)
+        assertEquals(5, typed.codeLength)
+        assertEquals(null, typed.errorMessage)
+
+        manager.setAuthStateForTesting(AuthState.WaitEmailAddress())
+        manager.onResult(TdApi.EmailAddressAuthenticationCodeInfo("u***@example.com", 6))
+        val fromAddrState = manager.authState.value
+        assertTrue("EmailAddressAuthenticationCodeInfo during WaitEmailAddress should advance to WaitEmailCode", fromAddrState is AuthState.WaitEmailCode)
+        assertEquals("u***@example.com", (fromAddrState as AuthState.WaitEmailCode).emailAddressPattern)
     }
 
     @Test

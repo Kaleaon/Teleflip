@@ -57,6 +57,8 @@ class LoginStatusFlow(
     fun loginStatusOwnedByAuthState(): Boolean =
         when (telegramManager.authState.value) {
             is AuthState.WaitCode,
+            is AuthState.WaitEmailAddress,
+            is AuthState.WaitEmailCode,
             is AuthState.WaitRegistration,
             is AuthState.WaitPassword,
             is AuthState.WaitPasswordRecoveryCode,
@@ -70,6 +72,8 @@ class LoginStatusFlow(
             is AuthState.WaitPhoneNumber -> authState.errorMessage
             is AuthState.WaitOtherDeviceConfirmation -> authState.errorMessage
             is AuthState.WaitCode -> authState.errorMessage
+            is AuthState.WaitEmailAddress -> authState.errorMessage
+            is AuthState.WaitEmailCode -> authState.errorMessage
             is AuthState.WaitPassword -> authState.errorMessage
             is AuthState.WaitPasswordRecoveryCode -> authState.errorMessage
             is AuthState.WaitRegistration -> authState.errorMessage
@@ -96,16 +100,20 @@ class LoginStatusFlow(
             val currentAuth = telegramManager.authState.value
             if (currentAuth is AuthState.WaitCode && btnResendCode != null && currentAuth.nextDeliveryMethod != null) {
                 waitCodeFlow.updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
+            } else if (currentAuth is AuthState.WaitEmailCode && btnResendCode != null) {
+                btnResendCode.isEnabled = true
+                btnResendCode.text = "Resend Code"
             } else if (currentAuth is AuthState.WaitPasswordRecoveryCode && btnResendCode != null) {
                 btnResendCode.isEnabled = true
             }
-            btnSubmit.text = defaultSubmitButtonText(currentAuth)
+            btnSubmit.text = defaultSubmitButtonLabel(currentAuth)
         }
     }
 
-    private fun defaultSubmitButtonText(authState: AuthState): String =
+    private fun defaultSubmitButtonLabel(authState: AuthState): String =
         when (authState) {
-            is AuthState.WaitCode -> "Verify Code"
+            is AuthState.WaitCode, is AuthState.WaitEmailCode -> "Verify Code"
+            is AuthState.WaitEmailAddress -> "Send Code"
             is AuthState.WaitPassword -> "Submit Password"
             is AuthState.WaitPasswordRecoveryCode -> "Submit Recovery Code"
             is AuthState.WaitRegistration -> "Register"

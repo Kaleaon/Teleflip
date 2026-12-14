@@ -202,7 +202,10 @@ class ActivityCreateFlow(
                         }
                         Screen.LOGIN -> {
                             when (state.telegramManager().authState.value) {
-                                is AuthState.WaitCode -> {
+                                is AuthState.WaitCode,
+                                is AuthState.WaitEmailAddress,
+                                is AuthState.WaitEmailCode,
+                                -> {
                                     if (!state.telegramManager().isAuthQueryInProgress) {
                                         state.telegramManager().showPhoneNumberLogin()
                                     }
