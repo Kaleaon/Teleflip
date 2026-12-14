@@ -61,6 +61,7 @@ class ConversationFocusFlow(
             isConversationBannerView(view) -> true
             isMessageInlineControlView(view) -> true
             isCallsTabView(view) -> true
+            state.isViewInsideDrawer(view) -> true
             else -> state.isTabView(view)
         }
 

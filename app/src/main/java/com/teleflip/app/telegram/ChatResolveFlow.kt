@@ -108,6 +108,44 @@ class ChatResolveFlow(
         }
     }
 
+    /**
+     * Open (creating if needed) the 1:1 chat with a known user id —
+     * the member-list / message-options "Message <person>" path.
+     * Resolution by display name cannot work (SearchPublicChat
+     * wants a public username), so callers that already hold the
+     * user id come straight here.
+     */
+    fun openDirectChat(
+        userId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) {
+        if (userId == 0L) {
+            onResult(null, "Could not open a direct chat: unknown user")
+            return
+        }
+        if (tdClient() == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val chat = sendQuery(TdApi.CreatePrivateChat(userId, false)) as? TdApi.Chat
+                if (chat == null) {
+                    withContext(Dispatchers.Main) {
+                        onResult(null, "Could not open a direct chat with that person")
+                    }
+                    return@launch
+                }
+                val model = cacheCreatedChat(chat)
+                withContext(Dispatchers.Main) { onResult(model, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not open a direct chat with that person")
+                }
+            }
+        }
+    }
+
     fun resolveAndCreateChat(
         query: String,
         onResult: (ChatModel?, String?) -> Unit,

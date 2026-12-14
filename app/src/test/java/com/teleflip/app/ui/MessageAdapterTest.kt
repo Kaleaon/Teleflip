@@ -1,7 +1,9 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -12,9 +14,12 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -424,5 +429,84 @@ class MessageAdapterTest {
         assertNotNull(editedMsg.formattedText)
         assertNotSame(firstCached, editedMsg.formattedText)
         assertEquals("Edited italic body", tvText.text.toString())
+    }
+
+    @Test
+    fun testSpoilerMediaMaskedUntilRevealedAndRecycledCleanly() {
+        val spoilerAdapter = MessageAdapter()
+        val observer = mock(RecyclerView.AdapterDataObserver::class.java)
+        spoilerAdapter.registerAdapterDataObserver(observer)
+
+        val spoilerPhoto =
+            MessageModel(
+                id = 401L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "",
+                time = "11:10 AM",
+                isOutbound = false,
+                mediaType = MediaType.PHOTO,
+                mediaFilePath = "/tmp/nonexistent-spoiler.jpg",
+                hasSpoiler = true,
+            )
+        val outboundSpoilerVideo =
+            MessageModel(
+                id = 402L,
+                chatId = 1L,
+                senderName = "You",
+                text = "",
+                time = "11:11 AM",
+                isOutbound = true,
+                mediaType = MediaType.VIDEO,
+                durationSeconds = 12,
+                hasSpoiler = true,
+            )
+        val plainText =
+            MessageModel(
+                id = 403L,
+                chatId = 1L,
+                senderName = "Bob",
+                text = "Plain text",
+                time = "11:12 AM",
+                isOutbound = false,
+            )
+
+        spoilerAdapter.submitList(listOf(spoilerPhoto, outboundSpoilerVideo, plainText))
+        clearInvocations(observer)
+
+        val parent = FrameLayout(context)
+        val viewHolder = spoilerAdapter.onCreateViewHolder(parent, 0)
+        val tvMedia = viewHolder.itemView.findViewById<TextView>(R.id.tv_media_indicator)
+        val ivPhoto = viewHolder.itemView.findViewById<ImageView>(R.id.iv_message_photo)
+
+        // Unrevealed spoiler photo shows static mask and spoiler label
+        spoilerAdapter.onBindViewHolder(viewHolder, 0)
+        assertFalse(spoilerAdapter.isMediaSpoilerRevealed(401L))
+        assertEquals("🙈 [Spoiler Photo • Press OK to Reveal]", tvMedia.text.toString())
+        assertEquals(View.VISIBLE, ivPhoto.visibility)
+        assertEquals("Spoiler photo, press OK to reveal", ivPhoto.contentDescription)
+
+        // Reveal notifies position 0 and unmasks on rebind
+        spoilerAdapter.revealMediaSpoiler(401L)
+        assertTrue(spoilerAdapter.isMediaSpoilerRevealed(401L))
+        verify(observer).onItemRangeChanged(eq(0), eq(1), eq(null))
+
+        spoilerAdapter.onBindViewHolder(viewHolder, 0)
+        assertEquals("📷 [Photo • OK to Zoom]", tvMedia.text.toString())
+
+        // Outbound spoiler video stays masked until revealed
+        spoilerAdapter.onBindViewHolder(viewHolder, 1)
+        assertEquals("🙈 [Spoiler Video (12s) • Press OK to Reveal]", tvMedia.text.toString())
+        assertEquals(View.VISIBLE, ivPhoto.visibility)
+
+        spoilerAdapter.revealMediaSpoiler(402L)
+        spoilerAdapter.onBindViewHolder(viewHolder, 1)
+        assertEquals("📹 [Video (12s)] ▶ Press OK to Play", tvMedia.text.toString())
+        assertEquals(View.GONE, ivPhoto.visibility)
+
+        // Recycling from a masked spoiler row to plain text clears ivPhoto cleanly
+        spoilerAdapter.onBindViewHolder(viewHolder, 2)
+        assertEquals(View.GONE, ivPhoto.visibility)
+        assertNull(ivPhoto.drawable)
     }
 }

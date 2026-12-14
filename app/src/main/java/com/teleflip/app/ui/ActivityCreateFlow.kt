@@ -201,7 +201,12 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.LOGIN -> {
-                            if (state.telegramManager().authState.value is AuthState.WaitCode) {
+                            val currentAuth = state.telegramManager().authState.value
+                            val canReturnToPhone =
+                                currentAuth is AuthState.WaitCode ||
+                                    currentAuth is AuthState.WaitEmailAddress ||
+                                    currentAuth is AuthState.WaitEmailCode
+                            if (canReturnToPhone) {
                                 if (!state.telegramManager().isAuthQueryInProgress) {
                                     state.telegramManager().showPhoneNumberLogin()
                                 }

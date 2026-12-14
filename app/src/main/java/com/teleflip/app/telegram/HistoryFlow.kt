@@ -51,6 +51,8 @@ class HistoryFlow(
     private val activeChatCacheStore: () -> ChatCacheStore,
     private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
     private val reportOperationError: (String) -> Unit,
+    private val applyMessageRetention: (Map<Long, List<MessageModel>>, Long, List<MessageModel>) -> Map<Long, List<MessageModel>> =
+        { current, chatId, updated -> current + (chatId to updated) },
 ) {
     suspend fun fetchAllCloudMessages(
         chatId: Long,
@@ -105,15 +107,15 @@ class HistoryFlow(
                     toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
                 }
 
-            val currentMap = messages.value.toMutableMap()
-            val existing = currentMap[chatId] ?: emptyList()
-            val merged =
-                (existing + convertedList).distinctBy { it.id }.map { item ->
-                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
-                    if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
-                }.sortedBy { it.id }
-            currentMap[chatId] = merged
-            messages.value = currentMap
+            messages.update { current ->
+                val existing = current[chatId].orEmpty()
+                val merged =
+                    (existing + convertedList).distinctBy { it.id }.map { item ->
+                        val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
+                        if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
+                    }.sortedBy { it.id }
+                applyMessageRetention(current, chatId, merged)
+            }
 
             var queuedMediaCount = 0
             if (autoDownloadMedia) {

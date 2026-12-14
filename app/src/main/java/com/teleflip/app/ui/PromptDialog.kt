@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 
@@ -37,6 +38,7 @@ class PromptDialog(
     private lateinit var btnPositive: Button
     private lateinit var btnNeutral: Button
     private lateinit var btnNegative: Button
+    private var bodyScrollController: DialogDpadScrollController? = null
     private var completed = false
 
     override fun onStart() {
@@ -54,6 +56,7 @@ class PromptDialog(
         btnPositive = findViewById(R.id.btn_prompt_positive)
         btnNeutral = findViewById(R.id.btn_prompt_neutral)
         btnNegative = findViewById(R.id.btn_prompt_negative)
+        bodyScrollController = findViewById<ScrollView>(R.id.scroll_prompt_body)?.let { DialogDpadScrollController(it) }
 
         configureButtons()
         configureFocusNavigation()
@@ -91,7 +94,12 @@ class PromptDialog(
 
     private fun configureFocusNavigation() {
         val buttons = visibleButtons()
-        if (buttons.size < 2) return
+        if (buttons.isEmpty()) return
+        if (buttons.size == 1) {
+            buttons[0].nextFocusUpId = buttons[0].id
+            buttons[0].nextFocusDownId = buttons[0].id
+            return
+        }
         buttons.forEachIndexed { index, button ->
             val prev = buttons[(index - 1 + buttons.size) % buttons.size]
             val next = buttons[(index + 1) % buttons.size]
@@ -210,14 +218,44 @@ class PromptDialog(
         return true
     }
 
+    private fun topVisibleButton(): Button? = visibleButtons().firstOrNull()
+
+    private fun focusedView(): View? = currentFocus ?: window?.decorView?.findFocus()
+
+    private fun handleDpadUp(): Boolean {
+        val controller = bodyScrollController ?: return false
+        if (controller.isFocused()) {
+            return controller.handleDpadUpWhenFocused()
+        }
+        val topButton = topVisibleButton()
+        if (topButton != null && focusedView() == topButton && controller.canScroll()) {
+            controller.focus()
+            return true
+        }
+        return false
+    }
+
+    private fun handleDpadDown(): Boolean {
+        val controller = bodyScrollController ?: return false
+        if (!controller.isFocused()) return false
+        return controller.handleDpadDownWhenFocused {
+            topVisibleButton()?.requestFocus()
+            true
+        }
+    }
+
+    private fun handlePromptKeyDown(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> spec.onStepLeft != null && handleStepLeft()
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spec.onStepRight != null && handleStepRight()
+            KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()
+            KeyEvent.KEYCODE_DPAD_DOWN -> handleDpadDown()
+            else -> false
+        }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && spec.onStepLeft != null) {
-                return handleStepLeft()
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && spec.onStepRight != null) {
-                return handleStepRight()
-            }
+        if (event.action == KeyEvent.ACTION_DOWN && handlePromptKeyDown(event.keyCode)) {
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -226,11 +264,8 @@ class PromptDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && spec.onStepLeft != null) {
-            return handleStepLeft()
-        }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && spec.onStepRight != null) {
-            return handleStepRight()
+        if (handlePromptKeyDown(keyCode)) {
+            return true
         }
         return super.onKeyDown(keyCode, event)
     }

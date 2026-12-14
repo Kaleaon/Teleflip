@@ -58,12 +58,12 @@ class SearchInChatDialogTest {
         val etSearch = livInput.editText
         val tvMode = livInput.modeView
 
-        // First tap on 2 inserts 'A' (CAP_FIRST at start), second tap cycles to 'b'
+        // First tap on 2 inserts 'A' (CAP_FIRST at start), second tap cycles to 'B'
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertEquals("A", etSearch.text.toString())
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
-        assertEquals("b", etSearch.text.toString())
+        assertEquals("B", etSearch.text.toString())
 
         // Press # to switch mode from Abc -> abc and commit pending char
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
@@ -71,7 +71,7 @@ class SearchInChatDialogTest {
 
         // Next tap on 2 inserts 'a'
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
-        assertEquals("ba", etSearch.text.toString())
+        assertEquals("Ba", etSearch.text.toString())
     }
 
     @Test

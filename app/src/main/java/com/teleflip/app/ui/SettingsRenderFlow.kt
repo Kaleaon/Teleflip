@@ -79,7 +79,7 @@ class SettingsRenderActionsA(
     val showAskQuestionDialog: () -> Unit,
     val showChatListScreen: () -> Unit,
     val showLoginScreen: (AuthState) -> Unit,
-    val performLogout: () -> Unit,
+    val showLogoutConfirmation: (onAfterLogout: () -> Unit, onCancel: (() -> Unit)?) -> Unit,
     val updateActiveCallOverlay: () -> Unit,
 )
 
@@ -509,8 +509,10 @@ class SettingsRenderFlow(
 
         btnSave.setOnClickListener { doSave() }
         btnLogout.setOnClickListener {
-            actionsA.performLogout()
-            actionsA.showLoginScreen(AuthState.WaitPhoneNumber())
+            actionsA.showLogoutConfirmation(
+                { actionsA.showLoginScreen(AuthState.WaitPhoneNumber()) },
+                { btnLogout.post { btnLogout.requestFocus() } },
+            )
         }
         btnBack.setOnClickListener { onBack() }
 
