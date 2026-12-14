@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
@@ -35,6 +36,26 @@ class ChatListTabFilter(
     var activeFolderFilter: String? = null
     var chatListAdapter: ChatListAdapter? = null
     var tabDebounceJob: Job? = null
+
+    fun activeChatListTarget(): ChatListTarget {
+        if (isArchivedTabSelected) return ChatListTarget.Archive
+        if (isFoldersTabSelected) {
+            val resolvedFolderId =
+                activeFolderId
+                    ?: activeFolderFilter?.takeIf { it.isNotBlank() }?.let { title ->
+                        telegramManager()
+                            .chatFolders
+                            .value
+                            .filterNot { isFolderHidden(it.id) }
+                            .find { it.title.equals(title, ignoreCase = true) }
+                            ?.id
+                    }
+            if (resolvedFolderId != null) {
+                return ChatListTarget.Folder(resolvedFolderId)
+            }
+        }
+        return ChatListTarget.Main
+    }
 
     fun isTabView(view: View): Boolean =
         when (view.id) {

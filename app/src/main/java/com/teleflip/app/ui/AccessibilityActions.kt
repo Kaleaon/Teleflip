@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
@@ -26,6 +27,8 @@ interface AccessibilityActionsHost {
     fun playVoice(msg: MessageModel)
 
     fun openLinks(msg: MessageModel)
+
+    fun activeChatListTarget(): ChatListTarget
 }
 
 /**
@@ -52,7 +55,7 @@ class AccessibilityActions(
                 true
             }
             R.id.action_chat_pin, R.id.action_chat_unpin -> {
-                telegramManager.toggleChatPin(chat.id, chat.isPinned) { isPinned ->
+                telegramManager.toggleChatPin(chat.id, chat.isPinned, host.activeChatListTarget()) { isPinned ->
                     notify(if (isPinned) "Chat pinned" else "Chat unpinned", false)
                 }
                 true

@@ -249,15 +249,15 @@ class KeypadInputEngineTest {
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A", editable.toString())
 
-        // 2nd press within 900ms: 'A' -> 'b'
+        // 2nd press within timeout: 'A' -> 'B'
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
-        assertEquals("b", editable.toString())
+        assertEquals("B", editable.toString())
 
-        // 3rd press: 'b' -> 'c'
+        // 3rd press: 'B' -> 'C'
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
-        assertEquals("c", editable.toString())
+        assertEquals("C", editable.toString())
 
-        // 4th press: 'c' -> '2'
+        // 4th press: 'C' -> '2'
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("2", editable.toString())
 
@@ -270,60 +270,76 @@ class KeypadInputEngineTest {
     fun testSentenceBoundaries() {
         val engine = KeypadInputEngine(editText)
 
-        // 1. Start of text -> Capitalized 'A'
+        // 1. Start of text -> Capitalized 'A', then multi-tap 'B' and 'C'
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("B", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("C", editable.toString())
 
         // Commit character
         engine.commitCurrentChar()
 
-        // 2. After space following dot: "A. "
+        // 2. After space following dot: "A. " -> Capitalized multi-tap 'B'
         editable.clear()
         editable.append("A. ")
         selectionStart = 3
         selectionEnd = 3
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A. A", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A. B", editable.toString())
 
         engine.commitCurrentChar()
 
-        // 3. After space following question mark: "A? "
+        // 3. After space following question mark: "A? " -> Capitalized multi-tap 'B'
         editable.clear()
         editable.append("A? ")
         selectionStart = 3
         selectionEnd = 3
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A? A", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A? B", editable.toString())
 
         engine.commitCurrentChar()
 
-        // 4. After space following exclamation mark: "A! "
+        // 4. After space following exclamation mark: "A! " -> Capitalized multi-tap 'B'
         editable.clear()
         editable.append("A! ")
         selectionStart = 3
         selectionEnd = 3
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A! A", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A! B", editable.toString())
 
         engine.commitCurrentChar()
 
-        // 5. After newline: "A\n"
+        // 5. After newline: "A\n" -> Capitalized multi-tap 'B'
         editable.clear()
         editable.append("A\n")
         selectionStart = 2
         selectionEnd = 2
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("A\nA", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("A\nB", editable.toString())
 
         engine.commitCurrentChar()
 
-        // 6. Mid-sentence (after word and space): "Hello "
+        // 6. Mid-sentence (after word and space): "Hello " -> Lowercase 'a', multi-tap 'b' and 'c'
         editable.clear()
         editable.append("Hello ")
         selectionStart = 6
         selectionEnd = 6
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
         assertEquals("Hello a", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("Hello b", editable.toString())
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertEquals("Hello c", editable.toString())
     }
 
     @Test

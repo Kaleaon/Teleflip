@@ -108,6 +108,7 @@ class ChatCacheTest {
             stickerFormat = "webp",
             hasBotButtons = true,
             mediaFilePath = "/tmp/photo-10.jpg",
+            senderUserId = 4242L,
         )
 
     @Test
@@ -489,5 +490,32 @@ class ChatCacheTest {
         assertTrue(freed > 0L)
         assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
         assertEquals(listOf(sampleMessage(20L, 2L)), store.loadMessages(2L))
+    }
+
+    @Test
+    fun hasSpoilerRoundTripsThroughCodecAndModelAndDefaultsFalseForLegacyJson() {
+        val spoilerModel =
+            MessageModel(
+                id = 501L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "",
+                time = "12:00",
+                isOutbound = false,
+                mediaType = MediaType.PHOTO,
+                mediaFilePath = "/tmp/spoiler.jpg",
+                hasSpoiler = true,
+            )
+        val encoded = ChatCacheCodec.encodeMessage(CachedMessage.fromModel(spoilerModel))
+        val decoded = ChatCacheCodec.decodeMessage(encoded)
+        assertTrue(decoded?.hasSpoiler == true)
+        assertTrue(decoded?.toModel()?.hasSpoiler == true)
+
+        val legacyJson =
+            """{"id":502,"chatId":1,"senderName":"Bob","text":"","time":"12:01",""" +
+                """"isOutbound":false,"status":"READ","mediaType":"PHOTO"}"""
+        val decodedLegacy = ChatCacheCodec.decodeMessage(legacyJson)
+        assertFalse(decodedLegacy?.hasSpoiler ?: true)
+        assertFalse(decodedLegacy?.toModel()?.hasSpoiler ?: true)
     }
 }
