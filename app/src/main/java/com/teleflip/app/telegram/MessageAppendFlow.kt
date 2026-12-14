@@ -20,6 +20,7 @@ import org.drinkless.tdlib.TdApi
  * behaviour is unchanged. The reply-preview dedupe cache moved
  * with the cluster.
  */
+@Suppress("LongParameterList")
 class MessageAppendFlow(
     private val tdClient: () -> Client?,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
@@ -30,6 +31,8 @@ class MessageAppendFlow(
     private val extractMessageTextForMessage: (TdApi.Message?) -> String,
     private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
     private val reportOperationError: (String) -> Unit,
+    private val applyMessageRetention: (Map<Long, List<MessageModel>>, Long, List<MessageModel>) -> Map<Long, List<MessageModel>> =
+        { current, chatId, updated -> current + (chatId to updated) },
 ) {
     fun updateMessageStatus(
         chatId: Long,
@@ -139,7 +142,7 @@ class MessageAppendFlow(
                     replyToPreview = resolvedPreview,
                 )
             if (index < 0) updated.add(resolved) else updated[index] = resolved
-            current + (chatId to updated)
+            applyMessageRetention(current, chatId, updated)
         }
         if (needAsyncReplyLookup) {
             resolveReplyPreviewAsync(chatId, message.replyToMessageId)
