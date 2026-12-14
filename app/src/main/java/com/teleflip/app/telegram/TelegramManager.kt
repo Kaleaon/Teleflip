@@ -1714,6 +1714,8 @@ class TelegramManager(
 
     fun showPhoneNumberLogin() = authFlow.showPhoneNumberLogin()
 
+    fun showPasswordLogin() = authFlow.showPasswordLogin()
+
     fun checkCode(code: String) = authFlow.checkCode(code)
 
     fun resendAuthenticationCode() = authFlow.resendAuthenticationCode()

@@ -103,6 +103,8 @@ class LoginStatusFlow(
             } else if (currentAuth is AuthState.WaitEmailCode && btnResendCode != null) {
                 btnResendCode.isEnabled = true
                 btnResendCode.text = "Resend Code"
+            } else if (currentAuth is AuthState.WaitPasswordRecoveryCode && btnResendCode != null) {
+                btnResendCode.isEnabled = true
             }
             btnSubmit.text = defaultSubmitButtonLabel(currentAuth)
         }
@@ -113,6 +115,7 @@ class LoginStatusFlow(
             is AuthState.WaitCode, is AuthState.WaitEmailCode -> "Verify Code"
             is AuthState.WaitEmailAddress -> "Send Code"
             is AuthState.WaitPassword -> "Submit Password"
+            is AuthState.WaitPasswordRecoveryCode -> "Submit Recovery Code"
             is AuthState.WaitRegistration -> "Register"
             is AuthState.WaitOtherDeviceConfirmation -> "Waiting for Scan..."
             else -> "Send Code"

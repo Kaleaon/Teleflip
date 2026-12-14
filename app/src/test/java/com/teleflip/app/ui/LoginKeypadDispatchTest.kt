@@ -476,6 +476,93 @@ class LoginKeypadDispatchTest {
     }
 
     @Test
+    fun testWaitPasswordRecoveryCodeShowsResendResetAndRestoresProgressState() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPasswordRecoveryCode("a***@example.com"))
+
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
+        val btnReset = activity.findViewById<Button>(R.id.btn_reset_account)
+
+        assertEquals("Submit Recovery Code", btnSubmit.text.toString())
+        assertEquals(View.VISIBLE, btnResend.visibility)
+        assertEquals("Resend Recovery Code", btnResend.text.toString())
+        assertTrue("Resend Recovery Code button should be enabled", btnResend.isEnabled)
+        assertEquals(View.VISIBLE, btnReset.visibility)
+
+        assertEquals(R.id.btn_resend_code, btnSubmit.nextFocusDownId)
+        assertEquals(R.id.btn_login_submit, btnResend.nextFocusUpId)
+        assertEquals(R.id.btn_reset_account, btnResend.nextFocusDownId)
+        assertEquals(R.id.btn_resend_code, btnReset.nextFocusUpId)
+
+        // Progress cycle should disable then re-enable resend and keep Submit Recovery Code text
+        activity.telegramManager.setAuthQueryInProgressForTesting(true)
+        ShadowLooper.idleMainLooper()
+        assertFalse(btnSubmit.isEnabled)
+        assertEquals("Sending...", btnSubmit.text.toString())
+        assertFalse(btnResend.isEnabled)
+
+        activity.telegramManager.setAuthQueryInProgressForTesting(false)
+        ShadowLooper.idleMainLooper()
+        assertTrue(btnSubmit.isEnabled)
+        assertEquals("Submit Recovery Code", btnSubmit.text.toString())
+        assertTrue("Resend Recovery Code button should re-enable after request completes", btnResend.isEnabled)
+    }
+
+    @Test
+    fun testWaitPasswordRecoveryCodeBackAndRightSoftkeyReturnToPasswordAndBlockWhileInFlight() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        val recoveryState = AuthState.WaitPasswordRecoveryCode("a***@example.com")
+        setAuthState(activity, recoveryState)
+
+        val tvRsk = activity.findViewById<TextView>(R.id.tv_softkey_right)
+        assertEquals("Back", tvRsk.text.toString())
+
+        // While an auth query is in progress, hardware Back and RSK must be suppressed
+        activity.telegramManager.setAuthQueryInProgressForTesting(true)
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "Back should be blocked while auth query is in flight",
+            activity.telegramManager.authState.value is AuthState.WaitPasswordRecoveryCode,
+        )
+        assertFalse("Activity should not finish on WaitPasswordRecoveryCode Back", activity.isFinishing)
+
+        tvRsk.performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "RSK should be blocked while auth query is in flight",
+            activity.telegramManager.authState.value is AuthState.WaitPasswordRecoveryCode,
+        )
+
+        // Once idle, hardware Back returns to WaitPassword
+        activity.telegramManager.setAuthQueryInProgressForTesting(false)
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+
+        val waitPassword = activity.telegramManager.authState.value as? AuthState.WaitPassword
+        assertNotNull("Back from WaitPasswordRecoveryCode should return to WaitPassword", waitPassword)
+        assertEquals("a***@example.com", waitPassword!!.recoveryEmailAddressPattern)
+        assertFalse("Activity should not finish when returning to WaitPassword", activity.isFinishing)
+
+        // Re-enter WaitPasswordRecoveryCode and verify RSK also returns to WaitPassword
+        setAuthState(activity, recoveryState)
+        tvRsk.performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            "RSK from WaitPasswordRecoveryCode should return to WaitPassword",
+            activity.telegramManager.authState.value is AuthState.WaitPassword,
+        )
+        assertFalse("Activity should not finish on WaitPasswordRecoveryCode RSK", activity.isFinishing)
+    }
+
+    @Test
     fun testWaitEmailAddressRenderingSoftkeysValidationAndEditPhone() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

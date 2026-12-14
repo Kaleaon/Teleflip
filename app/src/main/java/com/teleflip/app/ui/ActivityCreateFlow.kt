@@ -201,17 +201,21 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.LOGIN -> {
-                            val currentAuth = state.telegramManager().authState.value
-                            val canReturnToPhone =
-                                currentAuth is AuthState.WaitCode ||
-                                    currentAuth is AuthState.WaitEmailAddress ||
-                                    currentAuth is AuthState.WaitEmailCode
-                            if (canReturnToPhone) {
-                                if (!state.telegramManager().isAuthQueryInProgress) {
-                                    state.telegramManager().showPhoneNumberLogin()
+                            when (state.telegramManager().authState.value) {
+                                is AuthState.WaitCode,
+                                is AuthState.WaitEmailAddress,
+                                is AuthState.WaitEmailCode,
+                                -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPhoneNumberLogin()
+                                    }
                                 }
-                            } else {
-                                activity.finish()
+                                is AuthState.WaitPasswordRecoveryCode -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPasswordLogin()
+                                    }
+                                }
+                                else -> activity.finish()
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()
