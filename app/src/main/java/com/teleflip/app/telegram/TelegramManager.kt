@@ -4304,112 +4304,11 @@ class TelegramManager(
     // slice 115); stub keeps the original signature.
     private fun handleMessagesList(msgs: Array<TdApi.Message>) = messageListFlow.handleMessagesList(msgs)
 
-    private fun removeDownloadProgress(fileId: Int) {
-        lastProgressEmittedAtMs.remove(fileId)
-        lastProgressEmittedPercent.remove(fileId)
-        _downloadProgress.update { it - fileId }
-    }
+    // File-update handling lives in FileUpdateFlow
+    // (CODE-01 slice 117); stubs keep the original signatures.
+    private fun removeDownloadProgress(fileId: Int) = fileUpdateFlow.removeDownloadProgress(fileId)
 
-    private fun handleFileUpdate(file: TdApi.File) {
-        if (localFilePath(file) != null) avatarDownloadsInFlight.remove(file.id)
-        fileUpdateListeners.forEach { listener ->
-            try {
-                listener(file)
-            } catch (e: Exception) {
-                Log.e(tag, "Error in fileUpdateListener: ${e.message}")
-            }
-        }
-
-        val path = localFilePath(file)
-        if (path != null) {
-            com.teleflip.app.storage.FallbackMediaResolver.clearNegativeCache()
-            com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
-            pausedDownloadIds.remove(file.id)
-            downloadedFilePaths[file.id] = path
-            downloadProgressSizes.remove(file.id)
-            removeDownloadProgress(file.id)
-            clearPendingDownload(file.id)
-            fileDownloadWaiters.remove(file.id)?.forEach { it.complete(path) }
-        } else {
-            downloadedFilePaths.remove(file.id)
-            file.local?.let { local ->
-                val paused = file.id in pausedDownloadIds
-                if (local.isDownloadingActive || paused) {
-                    val size = local.downloadedSize
-                    downloadProgressSizes.compute(file.id) { _, old ->
-                        if (old == null || size > old) size else old
-                    }
-                    val total = if (file.expectedSize > 0) file.expectedSize else file.size
-                    val percent = DownloadProgressFormatter.percentOf(size, total)
-                    val now = System.currentTimeMillis()
-                    if (shouldEmitProgress(now, lastProgressEmittedAtMs[file.id], lastProgressEmittedPercent[file.id], percent)) {
-                        lastProgressEmittedAtMs[file.id] = now
-                        lastProgressEmittedPercent[file.id] = percent
-                        _downloadProgress.update {
-                            it + (file.id to DownloadProgress(file.id, size, total, true, paused))
-                        }
-                    }
-                }
-            }
-            if (file.local?.isDownloadingActive == true || file.id in pausedDownloadIds) return
-        }
-        customEmojiCache.replaceAll { _, item -> if (item.fileId == file.id) item.copy(filePath = path) else item }
-        synchronized(pendingChats) {
-            pendingChats.replaceAll { _, chat -> if (chat.avatarFileId == file.id) chat.copy(avatarPath = path) else chat }
-        }
-        var chatUpdated = false
-        synchronized(chatMap) {
-            for ((id, chat) in chatMap) {
-                if (chat.avatarFileId == file.id && chat.avatarPath != path) {
-                    chatMap[id] = chat.copy(avatarPath = path)
-                    chatUpdated = true
-                }
-            }
-        }
-        if (chatUpdated) {
-            _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-        }
-        _messages.update { current ->
-            fun matches(m: MessageModel) =
-                (m.mediaFileId == file.id && m.mediaFilePath != path) ||
-                    (m.linkPreview?.photoFileId == file.id && m.linkPreview.photoFilePath != path)
-            val hasMatch = current.values.any { list -> list.any(::matches) }
-            if (!hasMatch) {
-                current
-            } else {
-                current.mapValues { (_, messages) ->
-                    if (messages.none(::matches)) {
-                        messages
-                    } else {
-                        messages.map { m ->
-                            if (!matches(m)) {
-                                m
-                            } else {
-                                m.copy(
-                                    mediaFilePath = if (m.mediaFileId == file.id) path else m.mediaFilePath,
-                                    linkPreview =
-                                        m.linkPreview?.let { lp ->
-                                            if (lp.photoFileId == file.id) lp.copy(photoFilePath = path) else lp
-                                        },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (path != null && com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(context)) {
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val source = File(path)
-                    val destination = File(com.teleflip.app.storage.StorageManager.getDownloadDirectory(context), source.name)
-                    if (!destination.exists()) source.copyTo(destination)
-                } catch (e: Exception) {
-                    Log.w(tag, "Could not save downloaded media: ${e.message}")
-                }
-            }
-        }
-    }
+    private fun handleFileUpdate(file: TdApi.File) = fileUpdateFlow.handleFileUpdate(file)
 
     private fun extractLinkPreview(content: TdApi.MessageContent?): LinkPreviewSummary? {
         val preview = (content as? TdApi.MessageText)?.linkPreview ?: return null
@@ -4970,6 +4869,30 @@ class TelegramManager(
             resolveReplyPreviewAsync = { chatId, replyToId ->
                 resolveReplyPreviewAsync(chatId, replyToId)
             },
+        )
+    }
+
+    private val fileUpdateFlow: FileUpdateFlow by lazy {
+        FileUpdateFlow(
+            context = context,
+            tag = tag,
+            scope = scope,
+            avatarDownloadsInFlight = avatarDownloadsInFlight,
+            fileUpdateListeners = fileUpdateListeners,
+            pausedDownloadIds = pausedDownloadIds,
+            downloadedFilePaths = downloadedFilePaths,
+            downloadProgressSizes = downloadProgressSizes,
+            lastProgressEmittedAtMs = lastProgressEmittedAtMs,
+            lastProgressEmittedPercent = lastProgressEmittedPercent,
+            downloadProgress = _downloadProgress,
+            fileDownloadWaiters = fileDownloadWaiters,
+            customEmojiCache = customEmojiCache,
+            pendingChats = pendingChats,
+            chatMap = chatMap,
+            chats = _chats,
+            messages = _messages,
+            localFilePath = { file -> localFilePath(file) },
+            clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
         )
     }
 

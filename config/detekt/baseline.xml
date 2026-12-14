@@ -75,7 +75,7 @@
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractMessageText(content: TdApi.MessageContent?): String</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun handleAuthState(state: TdApi.AuthorizationState)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun handleFileUpdate(file: TdApi.File)</ID>
+    <ID>CyclomaticComplexMethod:FileUpdateFlow.kt$FileUpdateFlow$fun handleFileUpdate(file: TdApi.File)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun toMessageModel(msg: TdApi.Message): MessageModel</ID>
     <ID>EmptyCatchBlock:AdbReporter.kt$AdbReporter${ }</ID>
     <ID>EmptyCatchBlock:ChatExportManager.kt$ChatExportManager${ }</ID>
