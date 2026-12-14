@@ -4,7 +4,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.FilterInputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -61,6 +63,25 @@ sealed interface TtsOutcome {
     ) : TtsOutcome
 }
 
+/** Metadata returned when `speak_text` streams audio directly to a file. */
+data class TtsFileResult(
+    val file: File,
+    val mimeType: String?,
+    val durationSeconds: Double?,
+    val bytesWritten: Long,
+)
+
+/** The outcome of one [McpClient.speakTextToFile] call. Never throws. */
+sealed interface TtsFileOutcome {
+    data class Success(
+        val result: TtsFileResult,
+    ) : TtsFileOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : TtsFileOutcome
+}
+
 /** The outcome of one [McpClient.describeImage] call. Never throws. */
 sealed interface VisionOutcome {
     data class Success(
@@ -105,6 +126,18 @@ private sealed interface ToolCallOutcome {
     ) : ToolCallOutcome
 }
 
+/** The outcome of one streaming `speak_text` round-trip. */
+private sealed interface StreamSpeakOutcome {
+    data class Success(
+        val mimeType: String?,
+        val durationSeconds: Double?,
+    ) : StreamSpeakOutcome
+
+    data class Failure(
+        val failure: McpFailure,
+    ) : StreamSpeakOutcome
+}
+
 /** One HTTP round-trip, transport-agnostic so tests can fake it. */
 data class McpHttpResponse(
     val status: Int,
@@ -134,6 +167,24 @@ interface McpTransport {
         writeBody(buffer)
         return post(url, headers, buffer.toString(Charsets.UTF_8.name()))
     }
+
+    /**
+     * POST that streams the response body through [readResponse] without
+     * buffering the full reply in memory. The default implementation delegates
+     * to [post] and wraps its body in a [ByteArrayInputStream] so simple test
+     * fakes keep working.
+     */
+    suspend fun <T> postForStream(
+        url: String,
+        headers: Map<String, String>,
+        body: String,
+        readResponse: (status: Int, headers: Map<String, String>, bodyStream: InputStream) -> T,
+    ): T {
+        val response = post(url, headers, body)
+        return ByteArrayInputStream(response.body.toByteArray(Charsets.UTF_8)).use { stream ->
+            readResponse(response.status, response.headers, stream)
+        }
+    }
 }
 
 /** The real transport: `HttpURLConnection`, stdlib only, no new deps. */
@@ -159,6 +210,18 @@ class HttpUrlConnectionTransport(
         val connection = openPostConnection(url, headers)
         connection.setChunkedStreamingMode(CHUNK_SIZE_BYTES)
         return executeRequest(connection, writeBody)
+    }
+
+    override suspend fun <T> postForStream(
+        url: String,
+        headers: Map<String, String>,
+        body: String,
+        readResponse: (status: Int, headers: Map<String, String>, bodyStream: InputStream) -> T,
+    ): T {
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val connection = openPostConnection(url, headers)
+        connection.setFixedLengthStreamingMode(bodyBytes.size)
+        return executeStreamingResponse(connection, { it.write(bodyBytes) }, readResponse)
     }
 
     private fun openPostConnection(
@@ -197,6 +260,73 @@ class HttpUrlConnectionTransport(
             connection.disconnect()
         }
     }
+
+    private fun <T> executeStreamingResponse(
+        connection: HttpURLConnection,
+        writeBody: (OutputStream) -> Unit,
+        readResponse: (status: Int, headers: Map<String, String>, bodyStream: InputStream) -> T,
+    ): T {
+        try {
+            connection.outputStream.use { writeBody(it) }
+            val status = connection.responseCode
+            val contentLength = connection.contentLengthLong
+            if (contentLength > MAX_RESPONSE_BYTES) {
+                throw McpProtocolException(RESPONSE_TOO_LARGE_MESSAGE)
+            }
+            val responseHeaders =
+                connection.headerFields
+                    .orEmpty()
+                    .filterKeys { it != null }
+                    .mapValues { it.value.firstOrNull().orEmpty() }
+            val rawStream =
+                if (status in HTTP_OK until HTTP_MULTIPLE_CHOICES) connection.inputStream else connection.errorStream
+            val boundedStream =
+                if (rawStream != null) {
+                    BoundedInputStream(rawStream, MAX_RESPONSE_BYTES)
+                } else {
+                    ByteArrayInputStream(ByteArray(0))
+                }
+            return boundedStream.use { stream ->
+                readResponse(status, responseHeaders, stream)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+private class BoundedInputStream(
+    input: InputStream,
+    private val maxBytes: Int,
+) : FilterInputStream(input) {
+    private var totalRead = 0
+
+    override fun read(): Int {
+        val b = super.read()
+        if (b == -1) return -1
+        totalRead++
+        if (totalRead > maxBytes) {
+            throw McpProtocolException(RESPONSE_TOO_LARGE_MESSAGE)
+        }
+        return b
+    }
+
+    override fun read(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ): Int {
+        if (len <= 0) return 0
+        val remaining = maxBytes - totalRead
+        val toRead = minOf(len, remaining + 1)
+        val read = super.read(b, off, toRead)
+        if (read == -1) return -1
+        totalRead += read
+        if (totalRead > maxBytes) {
+            throw McpProtocolException(RESPONSE_TOO_LARGE_MESSAGE)
+        }
+        return read
+    }
 }
 
 private fun readBoundedUtf8(
@@ -224,6 +354,10 @@ private class LocalFileReadException(
     cause: IOException,
 ) : Exception(cause)
 
+private class LocalFileWriteException(
+    cause: IOException,
+) : Exception(cause)
+
 private class LocalFileInputStream(
     input: InputStream,
 ) : FilterInputStream(input) {
@@ -244,6 +378,51 @@ private class LocalFileInputStream(
         } catch (e: IOException) {
             throw LocalFileReadException(e)
         }
+}
+
+private class LocalFileOutputStream(
+    output: OutputStream,
+) : FilterOutputStream(output) {
+    var bytesWritten: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        try {
+            out.write(b)
+            bytesWritten++
+        } catch (e: IOException) {
+            throw LocalFileWriteException(e)
+        }
+    }
+
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        try {
+            out.write(b, off, len)
+            bytesWritten += len
+        } catch (e: IOException) {
+            throw LocalFileWriteException(e)
+        }
+    }
+
+    override fun flush() {
+        try {
+            out.flush()
+        } catch (e: IOException) {
+            throw LocalFileWriteException(e)
+        }
+    }
+
+    override fun close() {
+        try {
+            out.close()
+        } catch (e: IOException) {
+            throw LocalFileWriteException(e)
+        }
+    }
 }
 
 /**
@@ -340,6 +519,42 @@ class McpClient(
             TtsOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
         } catch (ignored: OutOfMemoryError) {
             TtsOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
+        }
+    }
+
+    /**
+     * Send [text] to the `speak_text` tool and stream the decoded WAV directly
+     * into [outputFile] without buffering the full response or audio in memory.
+     * Completes [initializeSession] before opening [outputFile], and deletes
+     * partial output on any error or cancellation.
+     */
+    suspend fun speakTextToFile(
+        text: String,
+        outputFile: File,
+        voice: String? = null,
+        language: String? = "en",
+    ): TtsFileOutcome {
+        val (endpoint, headers) = prepareCall() ?: return TtsFileOutcome.Failure(McpFailure.NotConfigured)
+        val arguments = McpJsonRpc.buildSpeakArguments(text, voice, language)
+
+        return try {
+            val initFailure = initializeSession(endpoint, headers)
+            if (initFailure != null) return TtsFileOutcome.Failure(initFailure)
+            val fileOutput =
+                try {
+                    FileOutputStream(outputFile)
+                } catch (ignored: IOException) {
+                    return TtsFileOutcome.Failure(McpFailure.ToolError(UNWRITABLE_AUDIO_MESSAGE))
+                }
+            streamSpeakIntoFile(endpoint, headers, arguments, outputFile, fileOutput)
+        } catch (ignored: LocalFileWriteException) {
+            TtsFileOutcome.Failure(McpFailure.ToolError(UNWRITABLE_AUDIO_MESSAGE))
+        } catch (ignored: IOException) {
+            TtsFileOutcome.Failure(McpFailure.Unreachable)
+        } catch (e: McpProtocolException) {
+            TtsFileOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
+        } catch (ignored: OutOfMemoryError) {
+            TtsFileOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
         }
     }
 
@@ -528,29 +743,97 @@ class McpClient(
         }
     }
 
-    /** The `tools/call` round-trip for `speak_text`, parsed to audio bytes. */
+    /** The `tools/call` round-trip for `speak_text`, streamed to memory via [ByteArrayOutputStream]. */
     private suspend fun callSpeak(
         endpoint: String,
         headers: Map<String, String>,
         arguments: String,
     ): TtsOutcome {
-        return when (val outcome = callTool(endpoint, headers, McpJsonRpc.TOOL_SPEAK_TEXT, arguments)) {
-            is ToolCallOutcome.Failure -> TtsOutcome.Failure(outcome.failure)
-            is ToolCallOutcome.Success -> {
-                val result =
-                    try {
-                        McpJsonRpc.parseSpeakResult(outcome.result)
-                    } catch (e: McpProtocolException) {
-                        return TtsOutcome.Failure(McpFailure.Protocol(e.message ?: "Bad tool result from server"))
-                    }
-                if (result.isError) {
-                    TtsOutcome.Failure(McpFailure.ToolError(result.errorText ?: "Speech server could not read that"))
-                } else {
-                    TtsOutcome.Success(result)
+        val audioOut = ByteArrayOutputStream()
+        return when (val outcome = callSpeakToStream(endpoint, headers, arguments, audioOut)) {
+            is StreamSpeakOutcome.Failure -> TtsOutcome.Failure(outcome.failure)
+            is StreamSpeakOutcome.Success ->
+                TtsOutcome.Success(
+                    TtsResult(
+                        audioBytes = audioOut.toByteArray(),
+                        mimeType = outcome.mimeType,
+                        durationSeconds = outcome.durationSeconds,
+                        isError = false,
+                        errorText = null,
+                    ),
+                )
+        }
+    }
+
+    private suspend fun streamSpeakIntoFile(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+        outputFile: File,
+        fileOutput: FileOutputStream,
+    ): TtsFileOutcome {
+        var succeeded = false
+        try {
+            val countingOut = LocalFileOutputStream(fileOutput)
+            val outcome =
+                countingOut.use { out ->
+                    callSpeakToStream(endpoint, headers, arguments, out)
                 }
+            return when (outcome) {
+                is StreamSpeakOutcome.Failure -> TtsFileOutcome.Failure(outcome.failure)
+                is StreamSpeakOutcome.Success -> {
+                    succeeded = true
+                    TtsFileOutcome.Success(
+                        TtsFileResult(
+                            file = outputFile,
+                            mimeType = outcome.mimeType,
+                            durationSeconds = outcome.durationSeconds,
+                            bytesWritten = countingOut.bytesWritten,
+                        ),
+                    )
+                }
+            }
+        } finally {
+            if (!succeeded) {
+                outputFile.delete()
             }
         }
     }
+
+    private suspend fun callSpeakToStream(
+        endpoint: String,
+        headers: Map<String, String>,
+        arguments: String,
+        audioOut: OutputStream,
+    ): StreamSpeakOutcome {
+        val requestBody = McpJsonRpc.buildToolsCall(TOOLS_CALL_ID, McpJsonRpc.TOOL_SPEAK_TEXT, arguments)
+        return transport.postForStream(endpoint, headers, requestBody) { status, _, bodyStream ->
+            if (status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
+                StreamSpeakOutcome.Failure(McpFailure.ServerError(status))
+            } else {
+                mapSpeakStreamResponse(parseSpeakStreamResponse(bodyStream, audioOut))
+            }
+        }
+    }
+
+    private fun mapSpeakStreamResponse(response: SpeakStreamResponse): StreamSpeakOutcome =
+        when (response) {
+            is SpeakStreamResponse.Audio -> StreamSpeakOutcome.Success(response.mimeType, response.durationSeconds)
+            is SpeakStreamResponse.ToolError ->
+                StreamSpeakOutcome.Failure(McpFailure.ToolError(response.errorText ?: "Speech server could not read that"))
+            is SpeakStreamResponse.RpcError -> {
+                val text =
+                    if (response.code == METHOD_NOT_FOUND_CODE) {
+                        "Server has no ${McpJsonRpc.TOOL_SPEAK_TEXT} tool — is the right server running?"
+                    } else {
+                        response.message
+                    }
+                StreamSpeakOutcome.Failure(McpFailure.ToolError(text))
+            }
+            is SpeakStreamResponse.ProtocolError -> StreamSpeakOutcome.Failure(McpFailure.Protocol(response.message))
+            SpeakStreamResponse.EmptyReply -> StreamSpeakOutcome.Failure(McpFailure.Protocol(EMPTY_REPLY_MESSAGE))
+            SpeakStreamResponse.UnreadableReply -> StreamSpeakOutcome.Failure(McpFailure.Protocol(UNREADABLE_REPLY_MESSAGE))
+        }
 
     /** The `tools/call` round-trip for `describe_image`, parsed to a description. */
     private suspend fun callDescribeStream(
@@ -660,4 +943,5 @@ private const val EMPTY_REPLY_MESSAGE = "Server sent an empty reply"
 private const val UNREADABLE_REPLY_MESSAGE = "Server sent a reply the client could not read"
 private const val RESPONSE_TOO_LARGE_MESSAGE = "Server reply was too large to read"
 private const val UNREADABLE_RECORDING_MESSAGE = "Could not read the recording"
+private const val UNWRITABLE_AUDIO_MESSAGE = "Unable to play speech"
 private const val OUT_OF_MEMORY_MESSAGE = "Not enough memory to finish this request"

@@ -8,11 +8,10 @@ import com.teleflip.app.mcp.McpClient
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpFailure
 import com.teleflip.app.mcp.McpTtsHelper
-import com.teleflip.app.mcp.TtsOutcome
-import com.teleflip.app.mcp.TtsResult
+import com.teleflip.app.mcp.TtsFileOutcome
 import com.teleflip.app.mcp.TtsSource
 import com.teleflip.app.mcp.TtsSourceSelector
-import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.mcp.tools.speakTextToFile
 import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.MessageModel
@@ -24,7 +23,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 
 /** Host seams for [ReadAloudDialogs]. */
 interface ReadAloudHost {
@@ -156,7 +154,7 @@ class ReadAloudDialogs(
             activity.getString(R.string.mcp_not_configured)
         }
 
-    /** The 5a server path, unchanged apart from the failure routing. */
+    /** The 5a server path, streaming decoded audio directly into the cache WAV file. */
     private fun startServerSpeakAloud(
         text: String,
         msg: MessageModel? = null,
@@ -171,7 +169,15 @@ class ReadAloudDialogs(
             activity.lifecycleScope.launch {
                 val outcome =
                     withContext(Dispatchers.IO) {
-                        speakText(McpClient(HttpUrlConnectionTransport(), config), text)
+                        val dir = StorageManager.getCacheSubdirectory(activity, "tts")
+                        val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
+                        val result = speakTextToFile(McpClient(HttpUrlConnectionTransport(), config), text, file)
+                        if (result is TtsFileOutcome.Success) {
+                            val staleFiles =
+                                dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
+                            staleFiles?.forEach { stale -> stale.delete() }
+                        }
+                        result
                     }
                 renderSpeakAloudOutcome(msg, text, outcome, onDone, onError)
             }
@@ -180,14 +186,14 @@ class ReadAloudDialogs(
     private fun renderSpeakAloudOutcome(
         msg: MessageModel?,
         text: String,
-        outcome: TtsOutcome,
+        outcome: TtsFileOutcome,
         onDone: () -> Unit,
         onError: (String) -> Unit,
     ) {
         ttsJob = null
         when (outcome) {
-            is TtsOutcome.Success -> playSpokenAudio(msg, outcome.result, onDone, onError)
-            is TtsOutcome.Failure -> handleSpeakAloudFailure(msg, text, outcome.failure, onDone, onError)
+            is TtsFileOutcome.Success -> playSpokenAudio(msg, outcome.result.file, onDone, onError)
+            is TtsFileOutcome.Failure -> handleSpeakAloudFailure(msg, text, outcome.failure, onDone, onError)
         }
     }
 
@@ -288,24 +294,13 @@ class ReadAloudDialogs(
         }
     }
 
-    /** Write the returned WAV to a temp file and play it through the shared player. */
+    /** Play the streamed WAV cache file through the shared player. */
     private fun playSpokenAudio(
         msg: MessageModel?,
-        result: TtsResult,
+        file: File,
         onDone: () -> Unit,
         onError: (String) -> Unit,
     ) {
-        val dir = StorageManager.getCacheSubdirectory(activity, "tts")
-        val file = File(dir, "tts-${System.currentTimeMillis()}.wav")
-        try {
-            file.writeBytes(result.audioBytes)
-        } catch (ignored: IOException) {
-            onError("Unable to play speech")
-            return
-        }
-        val staleFiles =
-            dir.listFiles { candidate -> candidate.isFile && candidate.name != file.name && candidate.name.startsWith("tts-") }
-        staleFiles?.forEach { stale -> stale.delete() }
         ttsFile = file
         if (msg != null) {
             ttsPlaying = msg.chatId to msg.id

@@ -4,16 +4,21 @@ import com.teleflip.app.mcp.tools.MAX_AUDIO_BYTES
 import com.teleflip.app.mcp.tools.MAX_IMAGE_BYTES
 import com.teleflip.app.mcp.tools.describeImageFile
 import com.teleflip.app.mcp.tools.speakText
+import com.teleflip.app.mcp.tools.speakTextToFile
 import com.teleflip.app.mcp.tools.transcribeAudioFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -310,6 +315,9 @@ class McpStreamingTransportTest {
             assertTrue(visionSendOutcome.failure is McpFailure.ToolError)
             val ttsOutcome = speakText(client, "hello") as TtsOutcome.Failure
             assertTrue(ttsOutcome.failure is McpFailure.ToolError)
+            val ttsFile = File.createTempFile("tts_oom", ".wav").apply { deleteOnExit() }
+            val ttsFileOutcome = speakTextToFile(client, "hello", ttsFile) as TtsFileOutcome.Failure
+            assertTrue(ttsFileOutcome.failure is McpFailure.ToolError)
             val translateOutcome = client.translateText("hola") as TranslationOutcome.Failure
             assertTrue(translateOutcome.failure is McpFailure.ToolError)
             val summarizeOutcome = client.summarizeText("long text") as SummarizeOutcome.Failure
@@ -340,6 +348,231 @@ class McpStreamingTransportTest {
     @Test(expected = McpProtocolException::class)
     fun testJsonParserRejectsUnterminatedEscapedString() {
         McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"msg":"ok\n""")
+    }
+
+    @Test
+    fun testFourMiBSpeakResponseStreamsToDiskUnderTwoMiBAllocation() {
+        runBlocking {
+            val rawWavSize = 2_900_000
+            val responseFile = File.createTempFile("speak_4mb_resp", ".json").apply { deleteOnExit() }
+            val outputFile = File.createTempFile("speak_4mb_out", ".wav").apply { deleteOnExit() }
+            writeLargeSpeakResponseJson(responseFile, rawWavSize)
+            assertTrue(
+                "Expected fixture near 4 MiB cap, got ${responseFile.length()} bytes",
+                responseFile.length() in (3_800_000L..MCP_MAX_RESPONSE_BYTES.toLong()),
+            )
+
+            FileInputStream(responseFile).use { respStream ->
+                val connections =
+                    ArrayDeque(
+                        listOf(
+                            SpyHttpUrlConnection(200, initializeResponse().body, mapOf("Mcp-Session-Id" to listOf("sess-1"))),
+                            SpyHttpUrlConnection(200, ""),
+                            SpyHttpUrlConnection(200, responseStream = respStream),
+                        ),
+                    )
+                val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+
+                val allocatedBefore = currentThreadAllocatedBytes()
+                val outcome = speakTextToFile(client, "Read this message aloud", outputFile)
+                val allocatedAfter = currentThreadAllocatedBytes()
+
+                val success = outcome as TtsFileOutcome.Success
+                assertEquals(outputFile, success.result.file)
+                assertEquals("audio/wav", success.result.mimeType)
+                assertEquals(12.5, success.result.durationSeconds!!, 0.001)
+                assertEquals(rawWavSize.toLong(), success.result.bytesWritten)
+                assertEquals(rawWavSize.toLong(), outputFile.length())
+
+                FileInputStream(outputFile).use { actualIn ->
+                    val buf = ByteArray(16 * 1024)
+                    var offset = 0
+                    while (true) {
+                        val read = actualIn.read(buf)
+                        if (read == -1) break
+                        for (i in 0 until read) {
+                            val expectedByte = deterministicAudioByte(offset + i)
+                            assertEquals("Byte mismatch at offset ${offset + i}", expectedByte, buf[i])
+                        }
+                        offset += read
+                    }
+                    assertEquals(rawWavSize, offset)
+                }
+
+                if (allocatedBefore >= 0L && allocatedAfter >= 0L) {
+                    val allocatedBytes = allocatedAfter - allocatedBefore
+                    assertTrue(
+                        "Expected < 2 MiB heap allocation during 4 MiB speak_text stream, but allocated $allocatedBytes bytes",
+                        allocatedBytes < TWO_MIB,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileOversizedResponseStopsAtCapAndDeletesPartialFile() {
+        runBlocking {
+            val prefix =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"audio_base64\":\""""
+            val countingStream = PrefixedRepeatingCountingInputStream(prefix, 'A'.code.toByte(), MCP_MAX_RESPONSE_BYTES + 1024 * 1024)
+            val outputFile = File.createTempFile("speak_oversized", ".wav").apply { deleteOnExit() }
+            val connections =
+                ArrayDeque(
+                    listOf(
+                        SpyHttpUrlConnection(200, initializeResponse().body),
+                        SpyHttpUrlConnection(200, ""),
+                        SpyHttpUrlConnection(200, responseStream = countingStream),
+                    ),
+                )
+            val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+            val outcome = client.speakTextToFile("hello", outputFile)
+            val failure = (outcome as TtsFileOutcome.Failure).failure
+            assertTrue("Expected McpFailure.Protocol, got $failure", failure is McpFailure.Protocol)
+            assertTrue(
+                "Expected reader to stop near 4 MiB cap, but read ${countingStream.bytesRead} bytes",
+                countingStream.bytesRead <= MCP_MAX_RESPONSE_BYTES + 1,
+            )
+            assertFalse("Partial WAV file should be deleted on oversized response", outputFile.exists())
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileOversizedContentLengthDeletesPartialFile() {
+        runBlocking {
+            val countingStream = RepeatingCountingInputStream(MCP_MAX_RESPONSE_BYTES + 1024)
+            val outputFile = File.createTempFile("speak_content_len", ".wav").apply { deleteOnExit() }
+            val connections =
+                ArrayDeque(
+                    listOf(
+                        SpyHttpUrlConnection(200, initializeResponse().body),
+                        SpyHttpUrlConnection(200, ""),
+                        SpyHttpUrlConnection(
+                            responseCode = 200,
+                            responseStream = countingStream,
+                            declaredContentLength = MCP_MAX_RESPONSE_BYTES.toLong() + 1L,
+                        ),
+                    ),
+                )
+            val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+            val outcome = client.speakTextToFile("hello", outputFile)
+            assertTrue((outcome as TtsFileOutcome.Failure).failure is McpFailure.Protocol)
+            assertEquals(0, countingStream.bytesRead)
+            assertFalse(outputFile.exists())
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileInvalidBase64MidStreamDeletesPartialFile() {
+        runBlocking {
+            val badBody =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"audio_base64\":\"QUJDREVG!!!bad\"}"}]}}"""
+            val outputFile = File.createTempFile("speak_bad_b64", ".wav").apply { deleteOnExit() }
+            val connections =
+                ArrayDeque(
+                    listOf(
+                        SpyHttpUrlConnection(200, initializeResponse().body),
+                        SpyHttpUrlConnection(200, ""),
+                        SpyHttpUrlConnection(200, badBody),
+                    ),
+                )
+            val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+            val outcome = client.speakTextToFile("hello", outputFile)
+            assertTrue((outcome as TtsFileOutcome.Failure).failure is McpFailure.Protocol)
+            assertFalse("Partial WAV file should be deleted on invalid Base64", outputFile.exists())
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileMidStreamIoExceptionDeletesPartialFile() {
+        runBlocking {
+            val partialPrefix =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"audio_base64\":\"QUJDREVG"""
+            val failingStream = FailingAfterPrefixInputStream(partialPrefix, IOException("connection reset"))
+            val outputFile = File.createTempFile("speak_io_err", ".wav").apply { deleteOnExit() }
+            val connections =
+                ArrayDeque(
+                    listOf(
+                        SpyHttpUrlConnection(200, initializeResponse().body),
+                        SpyHttpUrlConnection(200, ""),
+                        SpyHttpUrlConnection(200, responseStream = failingStream),
+                    ),
+                )
+            val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+            val outcome = client.speakTextToFile("hello", outputFile)
+            assertEquals(TtsFileOutcome.Failure(McpFailure.Unreachable), outcome)
+            assertFalse("Partial WAV file should be deleted on mid-stream IO error", outputFile.exists())
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileCancellationMidStreamDeletesPartialFile() {
+        runBlocking {
+            val partialPrefix =
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"audio_base64\":\"QUJDREVG"""
+            val cancellingStream = FailingAfterPrefixInputStream(partialPrefix, CancellationException("cancelled"))
+            val outputFile = File.createTempFile("speak_cancel", ".wav").apply { deleteOnExit() }
+            val connections =
+                ArrayDeque(
+                    listOf(
+                        SpyHttpUrlConnection(200, initializeResponse().body),
+                        SpyHttpUrlConnection(200, ""),
+                        SpyHttpUrlConnection(200, responseStream = cancellingStream),
+                    ),
+                )
+            val client = McpClient(HttpUrlConnectionTransport { connections.removeFirst() }, config)
+            try {
+                client.speakTextToFile("hello", outputFile)
+                fail("Expected CancellationException to propagate")
+            } catch (expected: CancellationException) {
+                assertFalse("Partial WAV file should be deleted on cancellation", outputFile.exists())
+            }
+        }
+    }
+
+    @Test
+    fun testSpeakTextToFileUnwritablePathReturnsToolError() {
+        runBlocking {
+            val dir =
+                File.createTempFile("speak_dir", "").apply {
+                    delete()
+                    mkdirs()
+                    deleteOnExit()
+                }
+            val transport = successTransport()
+            val outcome = McpClient(transport, config).speakTextToFile("hello", dir)
+            val failure = (outcome as TtsFileOutcome.Failure).failure
+            assertTrue("Expected McpFailure.ToolError, got $failure", failure is McpFailure.ToolError)
+            // Handshake completed, but tools/call was never sent because the file could not be opened.
+            assertEquals(2, transport.requests.size)
+        }
+    }
+
+    private fun deterministicAudioByte(index: Int): Byte = ((index * 31 + 17) and 0xFF).toByte()
+
+    private fun writeLargeSpeakResponseJson(
+        targetFile: File,
+        rawWavSize: Int,
+    ) {
+        val prefix =
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"audio_base64\":\""""
+        val suffix = """\",\"mime_type\":\"audio/wav\",\"duration_seconds\":12.5}"}]}}"""
+        targetFile.outputStream().use { fileOut ->
+            fileOut.write(prefix.toByteArray(Charsets.UTF_8))
+            val b64Out = Base64.getEncoder().wrap(NonClosingTestOutputStream(fileOut))
+            val chunk = ByteArray(16 * 1024)
+            var offset = 0
+            while (offset < rawWavSize) {
+                val count = minOf(chunk.size, rawWavSize - offset)
+                for (i in 0 until count) {
+                    chunk[i] = deterministicAudioByte(offset + i)
+                }
+                b64Out.write(chunk, 0, count)
+                offset += count
+            }
+            b64Out.close()
+            fileOut.write(suffix.toByteArray(Charsets.UTF_8))
+        }
     }
 
     private fun currentThreadAllocatedBytes(): Long =
@@ -507,6 +740,76 @@ class McpStreamingTransportTest {
         override fun usingProxy(): Boolean = false
 
         override fun connect() = Unit
+    }
+
+    private class NonClosingTestOutputStream(
+        private val delegate: OutputStream,
+    ) : OutputStream() {
+        override fun write(b: Int) = delegate.write(b)
+
+        override fun write(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ) = delegate.write(b, off, len)
+
+        override fun close() = delegate.flush()
+    }
+
+    private class PrefixedRepeatingCountingInputStream(
+        prefix: String,
+        private val fillByte: Byte,
+        private val totalBytes: Int,
+    ) : InputStream() {
+        private val prefixBytes = prefix.toByteArray(Charsets.UTF_8)
+        var bytesRead: Int = 0
+
+        override fun read(): Int {
+            if (bytesRead >= totalBytes) return -1
+            val value = if (bytesRead < prefixBytes.size) prefixBytes[bytesRead].toInt() and 0xFF else fillByte.toInt() and 0xFF
+            bytesRead++
+            return value
+        }
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
+            if (bytesRead >= totalBytes) return -1
+            val count = minOf(len, totalBytes - bytesRead)
+            for (i in 0 until count) {
+                val idx = bytesRead + i
+                b[off + i] = if (idx < prefixBytes.size) prefixBytes[idx] else fillByte
+            }
+            bytesRead += count
+            return count
+        }
+    }
+
+    private class FailingAfterPrefixInputStream(
+        prefix: String,
+        private val failure: Throwable,
+    ) : InputStream() {
+        private val prefixBytes = prefix.toByteArray(Charsets.UTF_8)
+        private var pos = 0
+
+        override fun read(): Int {
+            if (pos < prefixBytes.size) return prefixBytes[pos++].toInt() and 0xFF
+            throw failure
+        }
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
+            if (pos >= prefixBytes.size) throw failure
+            val count = minOf(len, prefixBytes.size - pos)
+            System.arraycopy(prefixBytes, pos, b, off, count)
+            pos += count
+            return count
+        }
     }
 
     private companion object {
