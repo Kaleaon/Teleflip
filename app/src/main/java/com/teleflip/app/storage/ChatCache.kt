@@ -205,6 +205,7 @@ data class CachedMessage(
     val venueTitle: String = "",
     val venueAddress: String = "",
     val canGetAddedReactions: Boolean = false,
+    val hasSpoiler: Boolean = false,
     val senderUserId: Long = 0L,
 ) {
     fun toModel(): MessageModel =
@@ -254,6 +255,7 @@ data class CachedMessage(
             effectIsPremium = effectIsPremium,
             venueTitle = venueTitle,
             venueAddress = venueAddress,
+            hasSpoiler = hasSpoiler,
             senderUserId = senderUserId,
         )
 
@@ -305,6 +307,7 @@ data class CachedMessage(
                 venueTitle = model.venueTitle,
                 venueAddress = model.venueAddress,
                 canGetAddedReactions = model.canGetAddedReactions,
+                hasSpoiler = model.hasSpoiler,
                 senderUserId = model.senderUserId,
             )
     }
@@ -841,6 +844,7 @@ object ChatCacheCodec {
         w.booleanField("effectIsPremium", message.effectIsPremium)
         w.stringField("venueTitle", message.venueTitle)
         w.stringField("venueAddress", message.venueAddress)
+        w.booleanField("hasSpoiler", message.hasSpoiler)
         return w.build()
     }
 
@@ -905,6 +909,7 @@ object ChatCacheCodec {
             effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
             venueTitle = fieldString(fields, "venueTitle", ""),
             venueAddress = fieldString(fields, "venueAddress", ""),
+            hasSpoiler = fieldBoolean(fields, "hasSpoiler", false),
         )
     }
 }

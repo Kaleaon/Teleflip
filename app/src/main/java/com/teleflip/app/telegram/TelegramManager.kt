@@ -1867,7 +1867,8 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState)
+        hasSpoiler: Boolean = false,
+    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
 
     fun sendDocument(
         chatId: Long,
@@ -2027,6 +2028,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) = mediaSendFlow.sendSavedAnimation(
         chatId,
         animFileId,
@@ -2034,6 +2036,7 @@ class TelegramManager(
         caption,
         disableNotification,
         schedulingState,
+        hasSpoiler,
     )
 
     fun sendVideo(
@@ -2043,6 +2046,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -2050,6 +2054,7 @@ class TelegramManager(
         caption,
         disableNotification,
         schedulingState,
+        hasSpoiler,
     )
 
     fun sendAnimation(
@@ -2058,7 +2063,8 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState)
+        hasSpoiler: Boolean = false,
+    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
 
     fun sendPoll(
         chatId: Long,
@@ -5270,6 +5276,7 @@ class TelegramManager(
                 isPremiumSticker = stickerInfo.second,
                 starCount = extractStarCount(msg.content),
                 isPaidMediaLocked = extractIsPaidMediaLocked(msg.content),
+                hasSpoiler = extractHasSpoiler(msg.content),
                 transcript = extractVoiceTranscript(msg.content),
                 durationSeconds =
                     when (val content = msg.content) {
@@ -5790,6 +5797,14 @@ class TelegramManager(
         }
         return false
     }
+
+    internal fun extractHasSpoiler(content: TdApi.MessageContent?): Boolean =
+        when (content) {
+            is TdApi.MessagePhoto -> content.hasSpoiler
+            is TdApi.MessageVideo -> content.hasSpoiler
+            is TdApi.MessageAnimation -> content.hasSpoiler
+            else -> false
+        }
 
     internal var elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
 

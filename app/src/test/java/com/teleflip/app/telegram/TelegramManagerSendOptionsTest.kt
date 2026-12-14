@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -210,5 +211,50 @@ class TelegramManagerSendOptionsTest {
         assertEquals(9, entity.length)
         assertTrue(entity.type is TdApi.TextEntityTypeMentionName)
         assertEquals(998877L, (entity.type as TdApi.TextEntityTypeMentionName).userId)
+    }
+
+    @Test
+    fun testSendMediaPropagatesHasSpoiler() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.sendPhoto(chatId = 10L, filePath = "/tmp/a.jpg", hasSpoiler = true)
+        manager.sendVideo(chatId = 10L, filePath = "/tmp/b.mp4", hasSpoiler = true)
+        manager.sendAnimation(chatId = 10L, filePath = "/tmp/c.gif", hasSpoiler = true)
+        manager.sendSavedAnimation(chatId = 10L, animFileId = 77, hasSpoiler = true)
+        manager.sendPhoto(chatId = 10L, filePath = "/tmp/plain.jpg")
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val sendReqs = captor.allValues.filterIsInstance<TdApi.SendMessage>()
+        val photoSpoiler = sendReqs[0].inputMessageContent as TdApi.InputMessagePhoto
+        val videoSpoiler = sendReqs[1].inputMessageContent as TdApi.InputMessageVideo
+        val animSpoiler = sendReqs[2].inputMessageContent as TdApi.InputMessageAnimation
+        val savedAnimSpoiler = sendReqs[3].inputMessageContent as TdApi.InputMessageAnimation
+        val photoPlain = sendReqs[4].inputMessageContent as TdApi.InputMessagePhoto
+
+        assertTrue(photoSpoiler.hasSpoiler)
+        assertTrue(videoSpoiler.hasSpoiler)
+        assertTrue(animSpoiler.hasSpoiler)
+        assertTrue(savedAnimSpoiler.hasSpoiler)
+        assertFalse(photoPlain.hasSpoiler)
+    }
+
+    @Test
+    fun testExtractHasSpoilerMapsPhotoVideoAndAnimation() {
+        val manager = TelegramManager(mockContext)
+
+        val photoSpoiler = TdApi.MessagePhoto().apply { hasSpoiler = true }
+        val videoSpoiler = TdApi.MessageVideo().apply { hasSpoiler = true }
+        val animSpoiler = TdApi.MessageAnimation().apply { hasSpoiler = true }
+        val photoPlain = TdApi.MessagePhoto().apply { hasSpoiler = false }
+
+        assertTrue(manager.extractHasSpoiler(photoSpoiler))
+        assertTrue(manager.extractHasSpoiler(videoSpoiler))
+        assertTrue(manager.extractHasSpoiler(animSpoiler))
+        assertFalse(manager.extractHasSpoiler(photoPlain))
+        assertFalse(manager.extractHasSpoiler(TdApi.MessageText()))
+        assertFalse(manager.extractHasSpoiler(null))
     }
 }
