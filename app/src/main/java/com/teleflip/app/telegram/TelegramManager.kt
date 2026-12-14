@@ -339,24 +339,22 @@ class TelegramManager(
     // Generalized inline bot query engine shared by compose drawer and @gif picker.
     val inlineBots = InlineBotEngine(::sendFeatureRequest, ::requestFileDownload)
 
+    // Feature ops live in FeatureOpsFlow (CODE-01 slice 133);
+    // stubs keep the original signatures.
     private fun sendFeatureRequest(
         request: TdApi.Function<*>,
         done: (TdApi.Object) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            done(TdApi.Error(-1, "TDLib is not connected"))
-        } else {
-            if (request is TdApi.SendMessage) {
-                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                if (topic != 0L && request.topicId == null) request.topicId = TdApi.MessageTopicForum(topic.toInt())
-            }
-            if (request is TdApi.SendMessageAlbum && request.topicId == null) {
-                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                if (topic != 0L) request.topicId = TdApi.MessageTopicForum(topic.toInt())
-            }
-            client.send(request) { done(it) }
-        }
+    ) = featureOpsFlow.sendFeatureRequest(request, done)
+
+    private val featureOpsFlow: FeatureOpsFlow by lazy {
+        FeatureOpsFlow(
+            tdClient = { tdClient },
+            chatMap = chatMap,
+            features = { features },
+            pendingChats = { pendingChats },
+            chats = _chats,
+            messages = _messages,
+        )
     }
 
     fun featureChat(chat: TdApi.Chat): ChatModel = cacheCreatedChat(chat)
@@ -365,31 +363,14 @@ class TelegramManager(
         chatId: Long,
         unread: Boolean,
         done: (Result<TdApi.Ok>) -> Unit,
-    ) {
-        features.markUnread(chatId, unread) { result ->
-            if (result.isSuccess) {
-                synchronized(pendingChats) { pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(isMarkedUnread = unread) } }
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) chatMap[chatId] = existing.copy(isMarkedUnread = unread)
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-            }
-            done(result)
-        }
-    }
+    ) = featureOpsFlow.markChatUnread(chatId, unread, done)
 
     fun deleteSelectedMessages(
         chatId: Long,
         ids: LongArray,
         forEveryone: Boolean,
         done: (Result<TdApi.Ok>) -> Unit,
-    ) {
-        features.delete(chatId, ids, forEveryone) { result ->
-            if (result.isSuccess) _messages.update { map -> map + (chatId to map[chatId].orEmpty().filterNot { it.id in ids }) }
-            done(result)
-        }
-    }
+    ) = featureOpsFlow.deleteSelectedMessages(chatId, ids, forEveryone, done)
 
     // Heap slice 3 (Dec 12 OOM family): these lookup caches were
     // unbounded ConcurrentHashMaps — every user/chat TDLib ever
