@@ -68,7 +68,6 @@ import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3557,7 +3556,6 @@ class TelegramManager(
     fun updateUserCache(user: TdApi.User) = userCacheFlow.updateUserCache(user)
 
     private val pendingChats = mutableMapOf<Long, ChatModel>()
-    private var batchJob: Job? = null
 
     fun handleUserUpdate(user: TdApi.User) = userCacheFlow.handleUserUpdate(user)
 
@@ -3721,61 +3719,9 @@ class TelegramManager(
         scheduleChatListFlush()
     }
 
-    private var chatListFlushRequested = false
-    private val chatListFlushLock = Any()
-
-    /**
-     * Coalesced chat-list publication (Joe-reported 1.1.6
-     * startup, Dec 12 2026). addOrUpdateChat already batched at
-     * 120 ms, but updateChatLastMessage / updateChatPosition /
-     * updateUserCache each did a full sort + full list copy +
-     * StateFlow emission per TDLib update — hundreds of them
-     * during initial sync, each one re-filtering and
-     * re-submitting the whole list on the main thread. That is
-     * the 15-30 s hang and a steady allocation stream against
-     * the 48 MiB heap. Every mutation now just marks the list
-     * dirty; one flush per 120 ms window sorts and emits once.
-     */
-    private fun scheduleChatListFlush() {
-        synchronized(chatListFlushLock) {
-            chatListFlushRequested = true
-            if (batchJob?.isActive == true) return
-            batchJob =
-                scope.launch {
-                    while (true) {
-                        delay(120)
-                        val updates: List<ChatModel>
-                        synchronized(pendingChats) {
-                            updates = pendingChats.values.toList()
-                            pendingChats.clear()
-                        }
-                        // Exit only under the same lock schedule
-                        // takes, so a mutation landing as the loop
-                        // idles out can never be lost.
-                        val idle =
-                            synchronized(chatListFlushLock) {
-                                if (updates.isEmpty() && !chatListFlushRequested) {
-                                    batchJob = null
-                                    true
-                                } else {
-                                    chatListFlushRequested = false
-                                    false
-                                }
-                            }
-                        if (idle) return@launch
-                        synchronized(chatMap) {
-                            for (model in updates) {
-                                chatMap[model.id] = model
-                            }
-                            val sortedList = sortChatList(chatMap.values.toList())
-                            chatMap.clear()
-                            sortedList.forEach { chatMap[it.id] = it }
-                        }
-                        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-                    }
-                }
-        }
-    }
+    // Chat-list flush + sort live in ChatListFlushFlow
+    // (CODE-01 slice 120); stubs keep the original signatures.
+    private fun scheduleChatListFlush() = chatListFlushFlow.scheduleChatListFlush()
 
     // Chat-list position updates live in ChatPositionFlow
     // (CODE-01 slice 118); stubs keep the original signatures.
@@ -3792,18 +3738,8 @@ class TelegramManager(
 
     private fun mainListPosition(positions: Array<TdApi.ChatPosition>) = chatPositionFlow.mainListPosition(positions)
 
-    /**
-     * Sorts chats like official Telegram clients: pinned first, then by TDLib
-     * list order, falling back to the last message date (newest at top).
-     */
     @androidx.annotation.VisibleForTesting
-    internal fun sortChatList(chats: List<ChatModel>): List<ChatModel> =
-        chats.sortedWith(
-            compareByDescending<ChatModel> { it.isPinned }
-                .thenByDescending { it.order }
-                .thenByDescending { it.lastMessageDate }
-                .thenByDescending { it.lastMessageId },
-        )
+    internal fun sortChatList(chats: List<ChatModel>): List<ChatModel> = chatListFlushFlow.sortChatList(chats)
 
     @androidx.annotation.VisibleForTesting
     internal fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> = messageExtractFlow.extractStickerInfo(content)
@@ -4771,6 +4707,15 @@ class TelegramManager(
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
             scheduleChatListFlush = { scheduleChatListFlush() },
             removePendingSenderRefs = { userId -> messageLoadFlow.removePendingSenderRefs(userId) },
+        )
+    }
+
+    private val chatListFlushFlow: ChatListFlushFlow by lazy {
+        ChatListFlushFlow(
+            scope = scope,
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            chats = _chats,
         )
     }
 
