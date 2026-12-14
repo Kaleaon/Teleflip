@@ -1,0 +1,304 @@
+package com.teleflip.app.telegram
+
+import android.content.Context
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.LiveMessageRetentionPolicy
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.CachedChat
+import com.teleflip.app.storage.CachedMessage
+import com.teleflip.app.storage.ChatCacheLimits
+import com.teleflip.app.storage.ChatCacheStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Persistent chat cache wiring (restore, snapshot collectors and
+ * writers, size controls), extracted verbatim from TelegramManager
+ * (CODE-01 slice 107). TelegramManager keeps delegating stubs; the
+ * context, coroutine scope, shared chat/message StateFlows and
+ * maps, and the per-slot store factory arrive as seams so
+ * behaviour is unchanged. The store map, restore/collector flags
+ * and last-saved snapshot state move with the cluster; account
+ * switching and message-retention pruning reach them through the
+ * reset/retain accessors at the end of the class.
+ */
+@Suppress("LongParameterList")
+class ChatCacheFlow(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val recentMessageChatOrder: LinkedHashSet<Long>,
+    private val chatCacheStoreFactory: (Context, Int) -> ChatCacheStore,
+    private val tag: String,
+) {
+    // =========================================================================
+    // Persistent chat cache (Joe-reported 1.0.7 bug (b), Dec 3 2026)
+    // =========================================================================
+    //
+    // The chat list and every conversation used to live only in memory:
+    // on a cold start the UI was empty until TDLib synced. The cache
+    // core (`storage/ChatCache.kt`) holds the snapshots; this section
+    // wires it in:
+    //   - restoreChatCache(): on start, before TDLib connects, load the
+    //     saved chat list + each chat's messages into chats/messages
+    //     so the UI is populated instantly. Live sync merges over it:
+    //     handleMessagesList merges by id, and addOrUpdateChat keeps
+    //     the restored pin/order for stale snapshots (pins fix).
+    //   - snapshot collectors: every chats / messages emission is
+    //     debounced (chatCacheSnapshotDelayMs) and then written back,
+    //     so every mutation site is covered without touching ~30 call
+    //     sites. An empty chat list is never persisted — before the
+    //     first sync the flow is transiently empty and must not wipe
+    //     a saved cache.
+    // A cache failure must never block login: start() wraps the
+    // restore + collector start, and the snapshot writers log and
+    // swallow storage errors (a failed write retries on the next
+    // change).
+
+    /** Debounce between the last chats/messages emission and its snapshot write. */
+    var chatCacheSnapshotDelayMs: Long = 2_000L
+
+    // B12 slice 3: one store per account slot, resolved by the
+    // active slot at call time. The primary slot keeps the cache
+    // dir itself; later slots use their own subdirectory
+    // (AccountSlotPolicy.chatCacheDirName), so switching accounts
+    // can never restore or overwrite another account's chats.
+    private val chatCacheStores = mutableMapOf<Int, ChatCacheStore>()
+
+    private fun chatCacheStore(slot: Int): ChatCacheStore =
+        synchronized(chatCacheStores) {
+            chatCacheStores.getOrPut(slot) { chatCacheStoreFactory(context, slot) }
+        }
+
+    fun activeChatCacheStore(): ChatCacheStore = chatCacheStore(com.teleflip.app.storage.AccountSlots.activeSlot(context))
+
+    /**
+     * Chat-cache size control (Joe-reported 1.0.7 bug (b), step 3):
+     * the cap lives in the cache's own meta.json — the store is the
+     * single source of truth, so the Settings button reads it here
+     * and writes it here, with no second preference to drift.
+     * Setting a smaller cap shrinks the cache to it right away
+     * (oldest unpinned chats first; pinned chats and the chat list
+     * are never evicted); the callback reports the bytes freed, on
+     * the main thread, so Settings can toast it like the Keep-Media
+     * dialog. The getter reads one tiny file; the setters run the
+     * file walk off the main thread.
+     */
+    fun getChatCacheMaxBytes(): Long = activeChatCacheStore().getMaxBytes()
+
+    fun setChatCacheMaxBytes(
+        bytes: Long,
+        onResult: (Long) -> Unit,
+    ) {
+        scope.launch(Dispatchers.IO) {
+            val store = activeChatCacheStore()
+            store.setMaxBytes(ChatCacheLimits.clamp(bytes))
+            val freed = store.enforceLimit()
+            withContext(Dispatchers.Main) {
+                onResult(freed)
+            }
+        }
+    }
+
+    /** Current cache usage in bytes, read off the main thread for the Settings dialog title. */
+    fun getChatCacheUsageBytes(onResult: (Long) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val used =
+                try {
+                    activeChatCacheStore().totalBytes()
+                } catch (_: Exception) {
+                    0L
+                }
+            withContext(Dispatchers.Main) {
+                onResult(used)
+            }
+        }
+    }
+
+    private var chatCacheRestored = false
+    private var chatCacheCollectorsStarted = false
+    private var lastSavedChats: List<ChatModel>? = null
+    private var lastSavedMessageFingerprints: Map<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint> = emptyMap()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun restoreChatCache() {
+        if (chatCacheRestored) return
+        // B12 slice 3: restore the active slot's own cache. The
+        // slot is captured up front and re-checked before anything
+        // is applied, so a switch mid-load cannot land the old
+        // account's chats under the new one.
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val store = chatCacheStore(slot)
+        if (chatMap.isEmpty() && chats.value.isEmpty()) {
+            val cachedChats = store.loadChats()
+            if (cachedChats.isNotEmpty() &&
+                com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot
+            ) {
+                val models = cachedChats.map { it.toModel() }
+                // Restore now runs beside TDLib client creation (see
+                // start()), so live chats may have landed while the
+                // cache was loading: re-check under the lock and
+                // never overwrite them.
+                val applied =
+                    synchronized(chatMap) {
+                        if (chatMap.isEmpty()) {
+                            models.forEach { chatMap[it.id] = it }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                if (applied) {
+                    chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                    // Bounded restore (Joe-reported 1.1.6 startup,
+                    // Dec 12 2026): this used to load EVERY cached
+                    // chat's messages into messages, where they
+                    // stayed retained for the whole process on a
+                    // 48 MiB heap — minutes of sync later the heap
+                    // was pinned and few-KB allocations OOM'd
+                    // (fingerprints 57a137c2 / 9d3e0035). Only the
+                    // most recent chats get their tail restored;
+                    // the rest load from TDLib when opened, and
+                    // their cache files stay on disk untouched.
+                    val restoredMessages = restoreBoundedMessages(store, models)
+                    if (restoredMessages.isNotEmpty() && messages.value.isEmpty()) {
+                        messages.value = restoredMessages
+                        synchronized(recentMessageChatOrder) {
+                            recentMessageChatOrder.clear()
+                            for (chatId in restoredMessages.keys.reversed()) {
+                                recentMessageChatOrder.add(chatId)
+                            }
+                        }
+                    }
+                    lastSavedChats = models
+                    lastSavedMessageFingerprints =
+                        restoredMessages.mapValues { (_, list) -> LiveMessageRetentionPolicy.fingerprintOf(list) }
+                }
+            }
+        }
+        // Live data already present (reconnect, or a test seeded it):
+        // the cache must never overwrite it. A switch during the
+        // load reset the flag for the new slot; do not set it here
+        // or the new slot would never restore its own cache.
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+            chatCacheRestored = true
+        }
+    }
+
+    private fun restoreBoundedMessages(
+        store: com.teleflip.app.storage.ChatCacheStore,
+        models: List<ChatModel>,
+    ): Map<Long, List<MessageModel>> {
+        val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
+        try {
+            for (chat in models.take(LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS)) {
+                val cached = store.loadMessagesTail(chat.id, LiveMessageRetentionPolicy.INACTIVE_CHAT_MESSAGE_LIMIT)
+                if (cached.isNotEmpty()) {
+                    restoredMessages[chat.id] = cached.map { it.toModel() }
+                }
+            }
+        } catch (_: OutOfMemoryError) {
+            // The chat list is the instant-open win; restored
+            // messages are a convenience. Drop them rather than
+            // die before TDLib connects.
+            restoredMessages.clear()
+        }
+        return restoredMessages
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun startChatCacheSnapshotCollectors() {
+        if (chatCacheCollectorsStarted) return
+        chatCacheCollectorsStarted = true
+        scope.launch {
+            chats.collectLatest {
+                delay(chatCacheSnapshotDelayMs)
+                snapshotChats()
+            }
+        }
+        scope.launch {
+            messages.collectLatest {
+                delay(chatCacheSnapshotDelayMs)
+                snapshotMessages()
+            }
+        }
+    }
+
+    private fun snapshotChats() {
+        // B12 slice 3: snapshot into the active slot's own cache.
+        // Slot and chats are captured together and the slot is
+        // re-checked before writing, so a switch in between cannot
+        // persist the old account's list as the new account's.
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val chats = chats.value
+        if (chats.isEmpty() || chats == lastSavedChats) return
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
+        try {
+            val store = chatCacheStore(slot)
+            store.saveChats(chats.asSequence().map { CachedChat.fromModel(it) })
+            store.enforceLimit()
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedChats = chats
+            }
+        } catch (e: OutOfMemoryError) {
+            // Dec 9 OOM pair: this snapshot OOM'd in CachedChat.fromModel
+            // on the Schok's 48 MiB heap and, OutOfMemoryError not being
+            // an Exception, escaped as a crash. The cache is a cold-start
+            // convenience — skip this snapshot, drop it (no retry until
+            // the list changes again), and do not report: building a
+            // report allocates too.
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedChats = chats
+            }
+        } catch (e: Exception) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        }
+    }
+
+    fun snapshotMessages() {
+        // Same slot-capture guard as snapshotChats (B12 slice 3).
+        val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val current = messages.value
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
+        val nextFingerprints = HashMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>(current.size)
+        try {
+            val store = chatCacheStore(slot)
+            for ((chatId, messages) in current) {
+                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
+                nextFingerprints[chatId] = fingerprint
+                if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
+                store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
+                if (messages.isNotEmpty()) store.touchChat(chatId)
+            }
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedMessageFingerprints = nextFingerprints
+            }
+        } catch (e: OutOfMemoryError) {
+            // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
+            if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
+                lastSavedMessageFingerprints = nextFingerprints
+            }
+        } catch (e: Exception) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        }
+    }
+
+    /** Account switch: forget what was saved so the new slot restores its own cache. */
+    fun resetSavedState() {
+        lastSavedChats = null
+        lastSavedMessageFingerprints = emptyMap()
+        chatCacheRestored = false
+    }
+
+    /** Retention pruning: drop saved fingerprints for chats no longer resident. */
+    fun retainSavedFingerprints(keys: Set<Long>) {
+        lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in keys }
+    }
+}
