@@ -133,6 +133,7 @@ class BrowserActivity : AppCompatActivity() {
     private val controller = DpadWebViewController()
     private lateinit var linkStepper: BrowserLinkStepper
     private lateinit var zoomController: BrowserZoomController
+    private lateinit var findController: BrowserFindController
     private lateinit var lightModeController: BrowserLightModeController
     private var readerMode = false
     private var currentTitle = ""
@@ -282,6 +283,7 @@ class BrowserActivity : AppCompatActivity() {
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
+        findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
             BrowserLightModeController(webView, this, ::announce, forceJavaScript = miniAppSession) {
                 linkCollectToken++
@@ -435,6 +437,7 @@ class BrowserActivity : AppCompatActivity() {
         readerMode = false
         currentTitle = ""
         errorUrl = null
+        if (::findController.isInitialized) findController.onPageLoad()
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
     }
 
@@ -695,6 +698,9 @@ class BrowserActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_3 -> zoomController.zoomIn()
             KeyEvent.KEYCODE_5 -> toggleReaderMode()
             KeyEvent.KEYCODE_7 -> lightModeController.toggle()
+            KeyEvent.KEYCODE_4 -> findController.previous()
+            KeyEvent.KEYCODE_6 -> findController.next()
+            KeyEvent.KEYCODE_9 -> findController.clear()
             KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
             KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
         }
@@ -795,6 +801,7 @@ class BrowserActivity : AppCompatActivity() {
                 errorUrl != null -> "Retry" to { retryErrorPage() }
                 controller.mode != BrowserMode.SCROLL ->
                     "Open" to { lightModeController.activateLink(controller.mode, linkStepper::clickCurrentLink) }
+                ::findController.isInitialized && findController.isActive -> "Next" to { findController.next() }
                 else -> "" to null
             }
         softkeyManager.update(
@@ -839,6 +846,7 @@ class BrowserActivity : AppCompatActivity() {
             },
         )
         lightModeController.addMenuEntry(options)
+        findController.addMenuEntry(options)
         zoomController.addMenuEntries(options)
         options.add(
             MenuOption(options.size + 1, "✏️ Edit address") {
