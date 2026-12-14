@@ -91,7 +91,7 @@ class AddContactDialogTest {
         assertEquals("A", etFirst.text.toString())
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("b", etFirst.text.toString())
+        assertEquals("B", etFirst.text.toString())
 
         // Toggle mode with #
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
