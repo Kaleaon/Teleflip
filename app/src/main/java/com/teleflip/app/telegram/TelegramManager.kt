@@ -70,7 +70,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -2120,38 +2119,14 @@ class TelegramManager(
 
     fun getSenderDisplayName(message: TdApi.Message): String = messageLoadFlow.getSenderDisplayName(message)
 
+    // Suspending download wait lives in DownloadFlow
+    // (CODE-01 slice 130); this stub keeps the original
+    // signature and defaults.
     suspend fun downloadFileSuspending(
         fileId: Int,
         noProgressTimeoutMs: Long = 30_000L,
         totalTimeoutMs: Long = 10 * 60_000L,
-    ): String? {
-        if (fileId <= 0 || tdClient == null) return null
-        return withTimeoutOrNull(totalTimeoutMs) {
-            val current = sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
-            current?.let { localFilePath(it) }?.let { return@withTimeoutOrNull it }
-            val deferred = CompletableDeferred<String?>()
-            val waiters = fileDownloadWaiters.computeIfAbsent(fileId) { CopyOnWriteArrayList() }
-            waiters.add(deferred)
-            try {
-                requestFileDownload(fileId)
-                var lastSize = current?.local?.downloadedSize ?: 0L
-                while (!deferred.isCompleted) {
-                    withTimeoutOrNull(noProgressTimeoutMs) { deferred.await() }
-                    if (deferred.isCompleted) break
-                    val size = downloadProgressSizes[fileId] ?: lastSize
-                    if (size > lastSize) {
-                        lastSize = size
-                    } else {
-                        return@withTimeoutOrNull null
-                    }
-                }
-                deferred.await()
-            } finally {
-                waiters.remove(deferred)
-                if (waiters.isEmpty()) fileDownloadWaiters.remove(fileId, waiters)
-            }
-        }
-    }
+    ): String? = downloadFlow.downloadFileSuspending(fileId, noProgressTimeoutMs, totalTimeoutMs)
 
     suspend fun fetchAllCloudMessages(
         chatId: Long,
