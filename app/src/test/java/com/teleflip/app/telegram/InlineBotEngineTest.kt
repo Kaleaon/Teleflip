@@ -244,4 +244,57 @@ class InlineBotEngineTest {
         assertNotNull(chatResult?.getOrNull())
         assertEquals("auth_token", sentStartParam)
     }
+
+    @Test
+    fun `clearCache evicts cached bots and re-resolves cleanly on next lookup`() {
+        var searchCalls = 0
+        var getUserCalls = 0
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.SearchPublicChat -> {
+                            searchCalls++
+                            cb(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(42L) })
+                        }
+                        is TdApi.GetUser -> {
+                            getUserCalls++
+                            cb(
+                                TdApi.User().apply {
+                                    id = 42L
+                                    usernames = TdApi.Usernames().apply { activeUsernames = arrayOf("wiki") }
+                                    type = TdApi.UserTypeBot().apply { isInline = true }
+                                },
+                            )
+                        }
+                        is TdApi.GetInlineQueryResults -> {
+                            cb(TdApi.InlineQueryResults(1L, null, emptyArray(), ""))
+                        }
+                        else -> cb(TdApi.Error(400, "Unexpected"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+
+        var firstOutcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("wiki", chatId = 10L, query = "a") { firstOutcome = it }
+        assertTrue(firstOutcome is InlineQueryOutcome.Success)
+        assertEquals(1, searchCalls)
+        assertEquals(1, getUserCalls)
+
+        engine.clearCache()
+
+        var secondOutcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("wiki", chatId = 10L, query = "b") { secondOutcome = it }
+        assertTrue(secondOutcome is InlineQueryOutcome.Success)
+        assertEquals(2, searchCalls)
+        assertEquals(2, getUserCalls)
+
+        engine.clearCache()
+
+        var usernameResult: Result<String>? = null
+        engine.resolveBotUsername(42L) { usernameResult = it }
+        assertEquals("wiki", usernameResult?.getOrNull())
+        assertEquals(3, getUserCalls)
+    }
 }

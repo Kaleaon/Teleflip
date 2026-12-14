@@ -34,6 +34,7 @@ import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
@@ -2258,7 +2259,29 @@ class TelegramManager(
 
     fun closeChat(chatId: Long) = chatLifecycleFlow.closeChat(chatId)
 
-    fun onTrimMemory(level: Int) = chatLifecycleFlow.onTrimMemory(level)
+    fun onTrimMemory(level: Int) {
+        chatLifecycleFlow.onTrimMemory(level)
+        if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
+            forumTopicsCache.clear()
+            groupMembersCache.clear()
+            userCache.clear()
+            chatNotificationSettingsCache.clear()
+            messageEffectCache.clear()
+            customEmojiCache.clear()
+            inlineBots.clearCache()
+        }
+        if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
+            downloadedFilePaths.clear()
+            subscriberCache.clear()
+            chatIdToUserId.clear()
+            userPhoneCache.clear()
+            forumManageRightsCache.clear()
+            replacedMessageIds.clear()
+            pollMessageIds.clear()
+            messageLoadFlow.clearPinnedSeedRequested()
+            messageAppendFlow.clearRequestedReplyPreviews()
+        }
+    }
 
     data class ChatMessageSearchParams(
         val chatId: Long,

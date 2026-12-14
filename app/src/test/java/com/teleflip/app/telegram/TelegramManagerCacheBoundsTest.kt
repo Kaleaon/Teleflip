@@ -1,10 +1,18 @@
 package com.teleflip.app.telegram
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
+import com.teleflip.app.model.ForumTopicModel
+import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
+import com.teleflip.app.storage.CachedMessage
+import com.teleflip.app.storage.ChatCacheStore
 import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,6 +24,9 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 class TelegramManagerCacheBoundsTest {
     private lateinit var manager: TelegramManager
@@ -186,5 +197,134 @@ class TelegramManagerCacheBoundsTest {
         assertEquals(0, pollMessageIds.size())
         assertNull(TelegramManager.getCustomEmojiSticker("custom_emoji_account_a"))
         assertNotNull(TelegramManager.getCustomEmojiSticker("custom_emoji_1001"))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedAllTrimTestCaches(target: TelegramManager) {
+        target.forumTopicsCache[1L] = listOf(ForumTopicModel(topicId = 1L, name = "Topic"))
+        target.groupMembersCache[1L] = listOf(GroupMember(userId = 10L, name = "Alice"))
+        target.userCache[10L] = TdApi.User().apply { id = 10L }
+        target.chatNotificationSettingsCache[1L] = TdApi.ChatNotificationSettings()
+        getPrivateField<BoundedCache<Long, Pair<String, Boolean>>>("messageEffectCache")[100L] = "🔥" to false
+        TelegramManager.registerCustomEmojiSticker("custom_emoji_trim_bounds", StickerItem(77))
+
+        val botByUsernameField = InlineBotEngine::class.java.getDeclaredField("botByUsername").apply { isAccessible = true }
+        val botByUsername = botByUsernameField.get(target.inlineBots) as BoundedCache<String, Any>
+        val cachedBotClass = InlineBotEngine::class.java.declaredClasses.first { it.simpleName == "CachedInlineBot" }
+        val cachedBotCtor = cachedBotClass.getDeclaredConstructor(Long::class.java, Boolean::class.java).apply { isAccessible = true }
+        botByUsername["gif"] = cachedBotCtor.newInstance(55L, true)
+        val usernameByBotIdField = InlineBotEngine::class.java.getDeclaredField("usernameByBotId").apply { isAccessible = true }
+        (usernameByBotIdField.get(target.inlineBots) as BoundedCache<Long, String>)[55L] = "gif"
+
+        getPrivateField<BoundedCache<Int, String>>("downloadedFilePaths")[42] = "/tmp/42.jpg"
+        target.subscriberCache[10L] = true
+        target.chatIdToUserId[1L] = 10L
+        target.userPhoneCache[10L] = "+15551234"
+        getPrivateField<BoundedCache<Long, Boolean>>("forumManageRightsCache")[1L] = true
+        getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("replacedMessageIds")[1L to 1L] = 2L
+        getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds")[1L to 3L] = 777L
+        pinnedSeedRequestedSet().add(1L)
+        requestedReplyPreviewsSet().add(1L to 5L)
+
+        // Preserved state across all trim levels
+        target.chatDrafts[1L] = "keep this draft"
+        target.fileDownloadWaiters[42] = CopyOnWriteArrayList()
+        getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[42] = 1024L
+        getPrivateField<BoundedCache<Long, Long>>("supergroupToChatIdMap")[99L] = -10099L
+        getPrivateField<BoundedCache<Long, Long>>("lastReadOutboxIds")[1L] = 500L
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun assertTier1Cleared(target: TelegramManager) {
+        assertEquals(0, target.forumTopicsCache.size())
+        assertEquals(0, target.groupMembersCache.size())
+        assertEquals(0, target.userCache.size())
+        assertEquals(0, target.chatNotificationSettingsCache.size())
+        assertEquals(0, getPrivateField<BoundedCache<Long, Pair<String, Boolean>>>("messageEffectCache").size())
+        assertEquals(0, companionCustomEmojiCache().size())
+        val botByUsername =
+            InlineBotEngine::class.java.getDeclaredField("botByUsername").apply { isAccessible = true }.get(target.inlineBots)
+                as BoundedCache<String, Any>
+        val usernameByBotId =
+            InlineBotEngine::class.java.getDeclaredField("usernameByBotId").apply { isAccessible = true }.get(target.inlineBots)
+                as BoundedCache<Long, String>
+        assertEquals(0, botByUsername.size())
+        assertEquals(0, usernameByBotId.size())
+    }
+
+    private fun assertTier2State(
+        target: TelegramManager,
+        expectedSize: Int,
+    ) {
+        assertEquals(expectedSize, getPrivateField<BoundedCache<Int, String>>("downloadedFilePaths").size())
+        assertEquals(expectedSize, target.subscriberCache.size())
+        assertEquals(expectedSize, target.chatIdToUserId.size())
+        assertEquals(expectedSize, target.userPhoneCache.size())
+        assertEquals(expectedSize, getPrivateField<BoundedCache<Long, Boolean>>("forumManageRightsCache").size())
+        assertEquals(expectedSize, getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("replacedMessageIds").size())
+        assertEquals(expectedSize, getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds").size())
+        assertEquals(expectedSize, pinnedSeedRequestedSet().size())
+        assertEquals(expectedSize, requestedReplyPreviewsSet().size())
+    }
+
+    private fun assertPreservedStateIntact(target: TelegramManager) {
+        assertEquals("keep this draft", target.chatDrafts[1L])
+        assertEquals(1, target.fileDownloadWaiters.size)
+        assertEquals(1024L, getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[42])
+        assertEquals(-10099L, getPrivateField<BoundedCache<Long, Long>>("supergroupToChatIdMap")[99L])
+        assertEquals(500L, getPrivateField<BoundedCache<Long, Long>>("lastReadOutboxIds")[1L])
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `TRIM_MEMORY_RUNNING_LOW clears Tier 1 heavy caches while keeping Tier 2 and drafts intact`() {
+        seedAllTrimTestCaches(manager)
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+
+        assertTier1Cleared(manager)
+        assertTier2State(manager, expectedSize = 1)
+        assertPreservedStateIntact(manager)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `TRIM_MEMORY_RUNNING_CRITICAL and TRIM_MEMORY_UI_HIDDEN clear Tier 1 and Tier 2 while keeping drafts and disk cache`() {
+        val cacheDir =
+            File.createTempFile("trim-cache-bounds", "").apply {
+                delete()
+                mkdirs()
+            }
+        try {
+            val store = ChatCacheStore(cacheDir)
+            val savedMsg =
+                MessageModel(
+                    id = 1L,
+                    chatId = 1L,
+                    senderName = "Alice",
+                    text = "persisted",
+                    time = "10:00",
+                    isOutbound = false,
+                    status = MessageStatus.READ,
+                    mediaType = MediaType.NONE,
+                )
+            store.saveMessages(1L, listOf(CachedMessage.fromModel(savedMsg)))
+
+            val levels =
+                listOf(
+                    ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
+                    ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN,
+                )
+            for (level in levels) {
+                seedAllTrimTestCaches(manager)
+                manager.onTrimMemory(level)
+                assertTier1Cleared(manager)
+                assertTier2State(manager, expectedSize = 0)
+                assertPreservedStateIntact(manager)
+                assertEquals(listOf(savedMsg), store.loadMessages(1L).map { it.toModel() })
+            }
+        } finally {
+            cacheDir.deleteRecursively()
+        }
     }
 }

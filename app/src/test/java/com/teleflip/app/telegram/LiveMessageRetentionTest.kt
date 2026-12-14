@@ -3,12 +3,16 @@ package com.teleflip.app.telegram
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ForumTopicModel
+import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheStore
 import kotlinx.coroutines.runBlocking
@@ -323,5 +327,41 @@ class LiveMessageRetentionTest {
                 field.name == "lastSavedMessages"
             }
         assertTrue("Legacy lastSavedMessages full-map field must be removed", messageListFields.isEmpty())
+    }
+
+    @Test
+    @Suppress("DEPRECATION", "UNCHECKED_CAST")
+    fun runningLowTrimClearsTier1HeavyCachesAndInlineBotsWhileKeepingDraftsAndLookupCaches() {
+        val manager = newManager()
+        manager.forumTopicsCache[1L] = listOf(ForumTopicModel(topicId = 10L, name = "General"))
+        manager.groupMembersCache[1L] = listOf(GroupMember(userId = 2L, name = "Bob"))
+        manager.userCache[2L] = TdApi.User().apply { id = 2L }
+        manager.chatNotificationSettingsCache[1L] = TdApi.ChatNotificationSettings()
+        TelegramManager.registerCustomEmojiSticker("custom_emoji_trim_test", StickerItem(501))
+
+        val botByUsernameField = InlineBotEngine::class.java.getDeclaredField("botByUsername").apply { isAccessible = true }
+        val botByUsername = botByUsernameField.get(manager.inlineBots) as BoundedCache<String, Any>
+        val cachedBotClass = InlineBotEngine::class.java.declaredClasses.first { it.simpleName == "CachedInlineBot" }
+        val cachedBotCtor = cachedBotClass.getDeclaredConstructor(Long::class.java, Boolean::class.java).apply { isAccessible = true }
+        botByUsername["gif"] = cachedBotCtor.newInstance(99L, true)
+
+        manager.chatDrafts[1L] = "unsent draft"
+        manager.subscriberCache[2L] = true
+        manager.chatIdToUserId[1L] = 2L
+        manager.userPhoneCache[2L] = "+15550001"
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+
+        assertEquals(0, manager.forumTopicsCache.size())
+        assertEquals(0, manager.groupMembersCache.size())
+        assertEquals(0, manager.userCache.size())
+        assertEquals(0, manager.chatNotificationSettingsCache.size())
+        assertNull(TelegramManager.getCustomEmojiSticker("custom_emoji_trim_test"))
+        assertEquals(0, botByUsername.size())
+
+        assertEquals("unsent draft", manager.chatDrafts[1L])
+        assertEquals(true, manager.subscriberCache[2L])
+        assertEquals(2L, manager.chatIdToUserId[1L])
+        assertEquals("+15550001", manager.userPhoneCache[2L])
     }
 }
