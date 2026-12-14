@@ -2741,98 +2741,19 @@ class TelegramManager(
         client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), this)
     }
 
-    fun loadChatFolders() {
-        val client = tdClient ?: return
-        _chatFolders.value.forEach { folder ->
-            if (folder.id > 0) {
-                client.send(TdApi.GetChatFolder(folder.id)) { obj ->
-                    if (obj is TdApi.ChatFolder) {
-                        handleChatFolderReceived(obj, folder.id)
-                    }
-                }
-                loadFolderChats(folder.id)
-            }
-        }
-    }
+    fun loadChatFolders() = chatFoldersFlow.loadChatFolders()
 
     private fun handleUpdateChatFolders(
         chatFolderInfos: Array<TdApi.ChatFolderInfo>?,
         mainChatListPos: Int = mainChatListPosition,
-    ) {
-        if (chatFolderInfos == null) return
-        mainChatListPosition = mainChatListPos
-        val existingById = _chatFolders.value.associateBy { it.id }
-        val updatedFolders = mutableListOf<ChatFolderModel>()
-        val client = tdClient
-        chatFolderInfos.forEach { info ->
-            val folderName = info.name?.text?.text?.trim().orEmpty()
-            if (folderName.isNotBlank()) {
-                val existing = existingById[info.id]
-                val merged =
-                    existing?.copy(
-                        title = folderName,
-                        colorId = info.colorId,
-                        iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
-                        isShareable = info.isShareable,
-                    ) ?: ChatFolderModel(
-                        id = info.id,
-                        title = folderName,
-                        colorId = info.colorId,
-                        iconName = info.icon?.name.orEmpty(),
-                        isShareable = info.isShareable,
-                    )
-                updatedFolders.add(merged)
-            }
-        }
-        val activeIds = updatedFolders.map { it.id }.toSet()
-        _chatFolders.value = updatedFolders
-        _folderChatIds.update { current -> current.filterKeys { it in activeIds } }
-        _folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
-        updatedFolders.forEach { folder ->
-            if (folder.id > 0) {
-                client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
-                    if (obj is TdApi.ChatFolder) {
-                        handleChatFolderReceived(obj, folder.id)
-                    }
-                }
-                loadFolderChats(folder.id)
-            }
-        }
-    }
+    ) = chatFoldersFlow.handleUpdateChatFolders(chatFolderInfos, mainChatListPos)
 
     private fun handleChatFolderReceived(
         folder: TdApi.ChatFolder,
         folderId: Int? = null,
-    ) {
-        val title = folder.name?.text?.text?.trim().orEmpty()
-        val currentFolders = _chatFolders.value.toMutableList()
-        val idx =
-            when {
-                folderId != null -> currentFolders.indexOfFirst { it.id == folderId }
-                title.isNotBlank() -> currentFolders.indexOfFirst { it.title.equals(title, ignoreCase = true) }
-                else -> -1
-            }
-        if (idx < 0) return
-        val existing = currentFolders[idx]
-        val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
-        currentFolders[idx] = parsed
-        _chatFolders.value = currentFolders
-    }
+    ) = chatFoldersFlow.handleChatFolderReceived(folder, folderId)
 
-    private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
-        val folderList = update.chatList as? TdApi.ChatListFolder ?: return
-        val folderId = folderList.chatFolderId
-        if (folderId <= 0) return
-        val count =
-            FolderUnreadCount(
-                totalCount = update.totalCount.coerceAtLeast(0),
-                unreadCount = update.unreadCount.coerceAtLeast(0),
-                unreadUnmutedCount = update.unreadUnmutedCount.coerceAtLeast(0),
-                markedAsUnreadCount = update.markedAsUnreadCount.coerceAtLeast(0),
-                markedAsUnreadUnmutedCount = update.markedAsUnreadUnmutedCount.coerceAtLeast(0),
-            )
-        _folderUnreadCounts.update { current -> current + (folderId to count) }
-    }
+    private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) = chatFoldersFlow.handleUpdateUnreadChatCount(update)
 
     /**
      * Chats whose pinned-message seed was already requested this
@@ -7276,9 +7197,7 @@ class TelegramManager(
             chatMap = chatMap,
             folderLoadsInFlight = folderLoadsInFlight,
             mainChatListPosition = { mainChatListPosition },
-            handleChatFolderReceived = { folder, folderId ->
-                handleChatFolderReceived(folder, folderId)
-            },
+            setMainChatListPosition = { position -> mainChatListPosition = position },
             dispatchChatBatches = { chatIds, skipKnown ->
                 dispatchChatBatches(chatIds, skipKnown = skipKnown)
             },
