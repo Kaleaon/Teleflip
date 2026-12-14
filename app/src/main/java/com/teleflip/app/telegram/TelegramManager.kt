@@ -59,7 +59,6 @@ import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.cancelMissedCallNotifications
 import com.teleflip.app.security.CredentialStore
-import com.teleflip.app.security.DatabaseKeyStore
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
@@ -1122,6 +1121,42 @@ class TelegramManager(
         pollMessageIds.clear()
         synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
         chatCacheFlow.resetSavedState()
+    }
+
+    private val authStateFlow: AuthStateFlow by lazy {
+        AuthStateFlow(
+            context = context,
+            tag = tag,
+            scope = scope,
+            authState = _authState,
+            tdClient = { tdClient },
+            resultHandler = this,
+            apiId = { apiId },
+            apiHash = { apiHash },
+            clearAuthTimeoutSafeguard = { clearAuthTimeoutSafeguard() },
+            setAuthQueryInProgress = { inProgress -> isAuthQueryInProgress = inProgress },
+            mapWaitCodeState = { codeInfo -> mapWaitCodeState(codeInfo) },
+            loadChats = { limit -> loadChats(limit) },
+            loadActiveStories = { loadActiveStories() },
+            loadCurrentUser = { loadCurrentUser() },
+            loadChatFolders = { loadChatFolders() },
+            loadScopeNotificationSettings = { loadScopeNotificationSettings() },
+            scheduleAutoContactSync = { scheduleAutoContactSync() },
+            resumePendingDownloads = { resumePendingDownloads() },
+            clearCallSession = { clearCallSession() },
+            releaseClosedClient = {
+                val shouldRestart: Boolean
+                synchronized(clientLock) {
+                    tdClient = null
+                    isClosingClient = false
+                    shouldRestart = reconnectPending
+                    reconnectPending = false
+                }
+                quiesceLatch?.countDown()
+                shouldRestart
+            },
+            start = { start() },
+        )
     }
 
     private val authFlow =
@@ -3383,154 +3418,9 @@ class TelegramManager(
             else -> ""
         }
 
-    private fun handleAuthState(state: TdApi.AuthorizationState) {
-        clearAuthTimeoutSafeguard()
-        isAuthQueryInProgress = false
-        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Auth state updated: ${state.javaClass.simpleName}")
-        // Crash-report port (P-04, spec §5.3): auth transitions
-        // are trail points — a connect crash then shows how far
-        // auth got.
-        com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "auth state: ${state.javaClass.simpleName}")
-        when (state.constructor) {
-            TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR -> {
-                if (this@TelegramManager.apiId == 0 || this@TelegramManager.apiHash.isBlank()) {
-                    _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Please configure your Telegram API ID & Hash in Settings (Config)")
-                    return
-                }
-                // Multi-account (B12): resolve the active slot's
-                // database directory. Slot 1 is the original
-                // tdlib_<apiId> (legacy rename included); later
-                // slots get their own suffixed directory and key.
-                val accountSlot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
-                val targetDbDir =
-                    File(
-                        context.filesDir,
-                        com.teleflip.app.model.AccountSlotPolicy.databaseDirName(
-                            this@TelegramManager.apiId,
-                            accountSlot,
-                        ),
-                    )
-                val legacyDbDir = File(context.filesDir, "tdlib")
-                val shouldRenameLegacy =
-                    accountSlot == com.teleflip.app.model.AccountSlotPolicy.PRIMARY_SLOT &&
-                        !targetDbDir.exists() && legacyDbDir.exists() && legacyDbDir.isDirectory
-                if (shouldRenameLegacy) {
-                    legacyDbDir.renameTo(targetDbDir)
-                }
-                // SEC-03: encrypt the TDLib database. Fresh installs get a
-                // Keystore-wrapped random key; existing unencrypted databases
-                // keep running unencrypted (TDLib cannot re-key in place)
-                // and are flagged for a later re-encrypt action.
-                val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir, accountSlot)
-                if (!targetDbDir.exists()) {
-                    targetDbDir.mkdirs()
-                }
-                val dbDir = targetDbDir.absolutePath
-                val filesDir = com.teleflip.app.storage.StorageManager.getFilesDirectory(context).absolutePath
-                val params =
-                    TdApi.SetTdlibParameters().apply {
-                        databaseDirectory = dbDir
-                        databaseEncryptionKey = encryptionKey
-                        filesDirectory = filesDir
-                        useFileDatabase = true
-                        useMessageDatabase = true
-                        useSecretChats = true
-                        apiId = this@TelegramManager.apiId
-                        apiHash = this@TelegramManager.apiHash
-                        systemLanguageCode = "en"
-                        deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim().ifEmpty { "Schok SC3218" }
-                        systemVersion = "Android ${android.os.Build.VERSION.RELEASE}"
-                        applicationVersion = org.telegram.messenger.BuildVars.BUILD_VERSION_STRING
-                    }
-                tdClient?.send(params, this)
-            }
-            TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR -> {
-                _authState.value = AuthState.WaitPhoneNumber()
-            }
-            TdApi.AuthorizationStateWaitOtherDeviceConfirmation.CONSTRUCTOR -> {
-                val waitOther = state as TdApi.AuthorizationStateWaitOtherDeviceConfirmation
-                _authState.value = AuthState.WaitOtherDeviceConfirmation(link = waitOther.link ?: "")
-            }
-            TdApi.AuthorizationStateWaitCode.CONSTRUCTOR -> {
-                val waitCode = state as TdApi.AuthorizationStateWaitCode
-                _authState.value = mapWaitCodeState(waitCode.codeInfo)
-            }
-            TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> {
-                val waitPass = state as TdApi.AuthorizationStateWaitPassword
-                val hint = waitPass.passwordHint ?: ""
-                val hasEmail = waitPass.hasRecoveryEmailAddress
-                val pattern = waitPass.recoveryEmailAddressPattern ?: ""
-                _authState.value =
-                    AuthState.WaitPassword(
-                        hint = hint,
-                        hasRecoveryEmailAddress = hasEmail,
-                        recoveryEmailAddressPattern = pattern,
-                    )
-            }
-            TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
-                _authState.value = AuthState.Ready
-                loadChats(100)
-                loadActiveStories()
-                loadCurrentUser()
-                loadChatFolders()
-                loadScopeNotificationSettings()
-                scheduleAutoContactSync()
-                scope.launch { resumePendingDownloads() }
-            }
-            TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is closing gracefully...")
-            }
-            TdApi.AuthorizationStateLoggingOut.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is logging out...")
-                _authState.value = AuthState.Initial
-            }
-            TdApi.AuthorizationStateWaitRegistration.CONSTRUCTOR -> {
-                val waitReg = state as TdApi.AuthorizationStateWaitRegistration
-                val tos = waitReg.termsOfService
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires registration (new user)")
-                _authState.value =
-                    AuthState.WaitRegistration(
-                        termsOfServiceText = tos?.text?.text.orEmpty(),
-                        minUserAge = tos?.minUserAge ?: 0,
-                        showTermsPopup = tos?.showPopup ?: false,
-                    )
-            }
-            TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email address")
-                _authState.value = AuthState.WaitEmailAddress()
-            }
-            TdApi.AuthorizationStateWaitEmailCode.CONSTRUCTOR -> {
-                val waitEmailCode = state as TdApi.AuthorizationStateWaitEmailCode
-                val codeInfo = waitEmailCode.codeInfo
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email verification code")
-                _authState.value =
-                    AuthState.WaitEmailCode(
-                        emailAddressPattern = codeInfo?.emailAddressPattern.orEmpty(),
-                        codeLength = codeInfo?.length ?: 0,
-                    )
-            }
-            TdApi.AuthorizationStateWaitPremiumPurchase.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires premium purchase")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Premium subscription required.")
-            }
-            TdApi.AuthorizationStateClosed.CONSTRUCTOR -> {
-                clearCallSession()
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "AuthorizationStateClosed received. Previous client released.")
-                val shouldRestart: Boolean
-                synchronized(clientLock) {
-                    tdClient = null
-                    isClosingClient = false
-                    shouldRestart = reconnectPending
-                    reconnectPending = false
-                }
-                quiesceLatch?.countDown()
-                _authState.value = AuthState.Initial
-                if (shouldRestart) {
-                    start()
-                }
-            }
-        }
-    }
+    // Authorization-state handling lives in AuthStateFlow
+    // (CODE-01 slice 122); stub keeps the original signature.
+    private fun handleAuthState(state: TdApi.AuthorizationState) = authStateFlow.handleAuthState(state)
 
     private fun handleConnectionState(state: TdApi.ConnectionState) {
         val isProxyActive = getEnabledProxy() != null || activeProxyId != 0
