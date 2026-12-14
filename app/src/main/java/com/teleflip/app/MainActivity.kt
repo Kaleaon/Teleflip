@@ -1263,6 +1263,7 @@ class MainActivity : AppCompatActivity() {
                     overlaySoftkeySync = { overlaySoftkeySync },
                     starsTopUpRecovery = { starsTopUpRecovery },
                     softkeyManager = { softkeyManager },
+                    clearConversationViews = { clearConversationViews() },
                 ),
         )
     }
@@ -2009,52 +2010,54 @@ class MainActivity : AppCompatActivity() {
     // CODE-01 slice 14: chat folder + wallpaper/theme menus,
     // extracted into ui/ChatFolderAppearanceDialogs (same
     // lazy-holder pattern).
-    private val chatFolderAppearanceDialogs by lazy {
-        ChatFolderAppearanceDialogs(
-            activity = this,
-            telegramManager = telegramManager,
-            notify = { text, error -> showToast(text, error) },
-            commitInputEngines = { commitActiveInputEngines() },
-            host =
-                object : ChatFolderAppearanceHost {
-                    override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
+    private val chatFolderAppearanceDialogsLazy =
+        lazy {
+            ChatFolderAppearanceDialogs(
+                activity = this,
+                telegramManager = telegramManager,
+                notify = { text, error -> showToast(text, error) },
+                commitInputEngines = { commitActiveInputEngines() },
+                host =
+                    object : ChatFolderAppearanceHost {
+                        override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
 
-                    override fun selectAllFolderChats() {
-                        activeFolderId = null
-                        activeFolderFilter = null
-                        applyChatFilterAndDebounce(null, foldersMode = true)
-                    }
+                        override fun selectAllFolderChats() {
+                            activeFolderId = null
+                            activeFolderFilter = null
+                            applyChatFilterAndDebounce(null, foldersMode = true)
+                        }
 
-                    override fun selectFolder(
-                        folderId: Int,
-                        folderTitle: String,
-                    ) {
-                        activeFolderId = folderId
-                        activeFolderFilter = folderTitle
-                        telegramManager.loadFolderChats(folderId)
-                        applyChatFilterAndDebounce(null, foldersMode = true)
-                    }
+                        override fun selectFolder(
+                            folderId: Int,
+                            folderTitle: String,
+                        ) {
+                            activeFolderId = folderId
+                            activeFolderFilter = folderTitle
+                            telegramManager.loadFolderChats(folderId)
+                            applyChatFilterAndDebounce(null, foldersMode = true)
+                        }
 
-                    override fun isFolderSelected(folderId: Int): Boolean {
-                        return isFoldersTabSelected && activeFolderId == folderId
-                    }
+                        override fun isFolderSelected(folderId: Int): Boolean {
+                            return isFoldersTabSelected && activeFolderId == folderId
+                        }
 
-                    override fun showChatFoldersManager(
-                        startInCreateMode: Boolean,
-                        initialIncludedChatId: Long?,
-                        openerView: View?,
-                    ) {
-                        showChatFoldersManagerDialog(
-                            startInCreateMode = startInCreateMode,
-                            initialIncludedChatId = initialIncludedChatId,
-                            openerView = openerView,
-                        )
-                    }
+                        override fun showChatFoldersManager(
+                            startInCreateMode: Boolean,
+                            initialIncludedChatId: Long?,
+                            openerView: View?,
+                        ) {
+                            showChatFoldersManagerDialog(
+                                startInCreateMode = startInCreateMode,
+                                initialIncludedChatId = initialIncludedChatId,
+                                openerView = openerView,
+                            )
+                        }
 
-                    override fun messagesList(): RecyclerView? = rvMessages
-                },
-        )
-    }
+                        override fun messagesList(): RecyclerView? = rvMessages
+                    },
+            )
+        }
+    private val chatFolderAppearanceDialogs: ChatFolderAppearanceDialogs by chatFolderAppearanceDialogsLazy
 
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
@@ -3183,12 +3186,25 @@ class MainActivity : AppCompatActivity() {
     private var pendingNavigationAction: (() -> Unit)? = null
     private var lastHandledCallId: Int? = null
 
+    internal fun clearConversationViews() {
+        if (chatFolderAppearanceDialogsLazy.isInitialized()) {
+            chatFolderAppearanceDialogs.clearWallpaperState()
+        }
+        rvMessages?.background = null
+        rvMessages?.adapter = null
+        rvMessages = null
+        messageAdapter = null
+    }
+
     private fun navigateTo(
         targetScreen: Screen,
         action: () -> Unit,
     ) {
         if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
             inCallScreen.cleanupInCallAudio()
+        }
+        if (currentScreen == Screen.CONVERSATION && targetScreen != Screen.CONVERSATION) {
+            clearConversationViews()
         }
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
@@ -3439,8 +3455,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (ImageCachePolicy.shouldClearOnTrim(level) && dictationFlowLazy.isInitialized()) {
-            dictationFlow.shutdownDeviceStt()
+        if (ImageCachePolicy.shouldClearOnTrim(level)) {
+            if (dictationFlowLazy.isInitialized()) {
+                dictationFlow.shutdownDeviceStt()
+            }
+            if (chatFolderAppearanceDialogsLazy.isInitialized()) {
+                chatFolderAppearanceDialogs.clearWallpaperState()
+            }
         }
     }
 

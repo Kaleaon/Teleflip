@@ -1,12 +1,22 @@
 package com.teleflip.app.ui
 
+import android.graphics.Bitmap
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
+import coil.Coil
+import coil.request.Disposable
+import coil.request.ImageRequest
+import coil.size.Scale
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.telegram.TelegramManager
+import java.io.File
+import java.lang.ref.WeakReference
 
 /** Host seams for [ChatFolderAppearanceDialogs] in MainActivity. */
 interface ChatFolderAppearanceHost {
@@ -214,68 +224,119 @@ class ChatFolderAppearanceDialogs(
     }
 
     // Last painted (list, chat, option, theme): the wallpaper and
-    // theme collectors fire on ANY chat's change, and repainting
-    // meant a full-size BitmapFactory.decodeFile on the main
-    // thread per emission (render audit Dec 12 2026).
-    private var lastPaintedList: RecyclerView? = null
+    // theme collectors fire on ANY chat's change; keep a weak ref
+    // so detached RecyclerViews can be collected and cancel any
+    // in-flight Coil decode on chat switch or screen exit.
+    private var lastPaintedList: WeakReference<RecyclerView>? = null
     private var lastPaintedKey: String? = null
+    private var activeWallpaperRequest: Disposable? = null
+
+    /**
+     * Cancel any in-flight wallpaper decode, drop the weak list
+     * reference, and release any background drawable held on the
+     * retained list.
+     */
+    fun clearWallpaperState() {
+        activeWallpaperRequest?.dispose()
+        activeWallpaperRequest = null
+        lastPaintedList?.get()?.background = null
+        lastPaintedList?.clear()
+        lastPaintedList = null
+        lastPaintedKey = null
+    }
 
     /**
      * Paint the open conversation's message list with the chat's
-     * wallpaper: the downloaded image when there is one, else the
-     * fill/gradient colours, else nothing (the palette background
-     * of the layout shows through).
+     * wallpaper: fallback fill/gradient colours paint immediately,
+     * and any downloaded image decodes asynchronously through Coil
+     * at display bounds (capped at 480x800, RGB_565).
      */
     fun applyChatWallpaper(chatId: Long) {
         val rv = host.messagesList() ?: return
         val option = telegramManager.chatWallpapers.value[chatId]
         val themeName = telegramManager.chatThemes.value[chatId]
         val paintKey = "$chatId|${option?.id}|${option?.documentPath}|$themeName"
-        if (rv === lastPaintedList && paintKey == lastPaintedKey) return
-        lastPaintedList = rv
+        if (rv === lastPaintedList?.get() && paintKey == lastPaintedKey) return
+        activeWallpaperRequest?.dispose()
+        activeWallpaperRequest = null
+        lastPaintedList = WeakReference(rv)
         lastPaintedKey = paintKey
         if (option == null) {
-            // D2: no explicit wallpaper, but an emoji theme still
-            // tints the conversation with its washed accent.
-            val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
-            val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
-            val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
-            rv.background =
-                if (themeColors.isEmpty()) {
-                    null
-                } else {
-                    android.graphics.drawable.ColorDrawable(themeColors[0])
-                }
+            applyEmojiThemeFallback(rv, themeName)
             return
         }
+        applyWallpaperFallbackColors(rv, option)
         val path = option.documentPath
-        val bitmap =
-            if (!path.isNullOrBlank()) {
-                runCatching {
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(path, bounds)
-                    val options = android.graphics.BitmapFactory.Options()
-                    options.inSampleSize = calculateInSampleSize(bounds, 480, 800)
-                    android.graphics.BitmapFactory.decodeFile(path, options)
-                }.getOrNull()
-            } else {
+        if (path.isNullOrBlank()) return
+        val (targetWidth, targetHeight) = resolveWallpaperTargetSize(rv)
+        val request =
+            ImageRequest
+                .Builder(activity)
+                .data(File(path))
+                .size(targetWidth, targetHeight)
+                .scale(Scale.FIT)
+                .bitmapConfig(Bitmap.Config.RGB_565)
+                .allowHardware(false)
+                .listener(
+                    onError = { _, _ ->
+                        com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
+                    },
+                ).target(
+                    onSuccess = { drawable ->
+                        if (rv === host.messagesList() && paintKey == lastPaintedKey) {
+                            rv.background = drawable
+                        }
+                    },
+                ).build()
+        activeWallpaperRequest = Coil.imageLoader(activity).enqueue(request)
+    }
+
+    private fun applyEmojiThemeFallback(
+        rv: RecyclerView,
+        themeName: String?,
+    ) {
+        // D2: no explicit wallpaper, but an emoji theme still
+        // tints the conversation with its washed accent.
+        val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
+        val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
+        val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
+        rv.background =
+            if (themeColors.isEmpty()) {
                 null
+            } else {
+                ColorDrawable(themeColors[0])
             }
-        if (bitmap != null) {
-            rv.background = android.graphics.drawable.BitmapDrawable(activity.resources, bitmap)
-            return
-        }
+    }
+
+    private fun applyWallpaperFallbackColors(
+        rv: RecyclerView,
+        option: WallpaperOption,
+    ) {
         val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
         val colors = ChatWallpaperPolicy.paintColors(option, forDark)
         rv.background =
             when {
                 colors.isEmpty() -> null
-                colors.size == 1 -> android.graphics.drawable.ColorDrawable(colors[0])
+                colors.size == 1 -> ColorDrawable(colors[0])
                 else ->
-                    android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
                         colors.toIntArray(),
                     )
             }
+    }
+
+    private fun resolveWallpaperTargetSize(rv: RecyclerView): Pair<Int, Int> {
+        val metrics = activity.resources.displayMetrics
+        val rawWidth = if (rv.width > 0) rv.width else metrics.widthPixels
+        val rawHeight = if (rv.height > 0) rv.height else metrics.heightPixels
+        val targetWidth = if (rawWidth > 0) rawWidth.coerceAtMost(MAX_WALLPAPER_WIDTH_PX) else MAX_WALLPAPER_WIDTH_PX
+        val targetHeight = if (rawHeight > 0) rawHeight.coerceAtMost(MAX_WALLPAPER_HEIGHT_PX) else MAX_WALLPAPER_HEIGHT_PX
+        return targetWidth to targetHeight
+    }
+
+    companion object {
+        private const val MAX_WALLPAPER_WIDTH_PX = 480
+        private const val MAX_WALLPAPER_HEIGHT_PX = 800
     }
 }
