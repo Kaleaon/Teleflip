@@ -201,8 +201,9 @@ class DictationFlow(
                 onDeviceModelReady = modelReady,
             )
 
-        views.layoutCompose()?.visibility = View.GONE
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
+        views.layoutVoiceRecording()?.requestFocus()
+        views.layoutCompose()?.visibility = View.GONE
         views.tvRecordTimer()?.text = "00:00"
         views.tvRecordStatus()?.text = "Recording… (Press OK to Transcribe)"
 
@@ -237,6 +238,10 @@ class DictationFlow(
 
         views.layoutVoiceRecording()?.announceForAccessibility("Recording for dictation started")
 
+        updateDictationSoftkeys(chat)
+    }
+
+    fun updateDictationSoftkeys(chat: ChatModel) {
         softkeyManager().update(
             left = "Cancel",
             center = "Stop & Transcribe",

@@ -13,6 +13,7 @@ import com.teleflip.app.R
 import com.teleflip.app.ui.KeypadTextDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.SymbolsDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -93,8 +94,83 @@ class BrowserFormBridgeTest {
         )
         val numberDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
         val numberEdit = dialogInput(numberDialog)
-        assertEquals(InputType.TYPE_CLASS_NUMBER, numberEdit.inputType)
+        assertEquals(
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED,
+            numberEdit.inputType,
+        )
+        assertTrue(numberDialog.engine!!.isSymbolPickerEnabled)
+        assertFalse(numberDialog.engine!!.isPhonePlusEnabled)
         numberDialog.dismiss()
+
+        formController.handleInspectionResult(
+            index = 5,
+            rawJson = """{"kind":"text","inputType":"tel","label":"Phone","value":""}""",
+        )
+        val phoneDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val phoneEdit = dialogInput(phoneDialog)
+        assertEquals(InputType.TYPE_CLASS_PHONE, phoneEdit.inputType)
+        assertTrue(phoneDialog.engine!!.isSymbolPickerEnabled)
+        assertTrue(phoneDialog.engine!!.isPhonePlusEnabled)
+        phoneDialog.dismiss()
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun telAndNumberInputs_supportPhonePlusAndSymbolPicker() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        // <input type="tel">: 0 multi-tap cycles to '+', and '*' opens SymbolsDialog for '-'
+        formController.handleInspectionResult(
+            index = 1,
+            rawJson = """{"kind":"text","inputType":"tel","label":"Phone","value":""}""",
+        )
+        val phoneDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR))
+        val phoneSymbols = ShadowDialog.getLatestDialog() as? SymbolsDialog
+        assertNotNull("Expected SymbolsDialog for tel input", phoneSymbols)
+        phoneSymbols!!.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
+        phoneSymbols.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)) // '-'
+        phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5))
+        phoneDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("window.__teleflip.setValue(1, \"+1-5\")", shadowOf(webView).lastEvaluatedJavascript)
+
+        // <input type="number">: '*' opens SymbolsDialog for '-' and '.'
+        formController.handleInspectionResult(
+            index = 2,
+            rawJson = """{"kind":"text","inputType":"number","label":"Amount","value":""}""",
+        )
+        val numberDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR))
+        val minusSymbols = ShadowDialog.getLatestDialog() as? SymbolsDialog
+        assertNotNull("Expected SymbolsDialog for number input", minusSymbols)
+        minusSymbols!!.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
+        minusSymbols.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)) // '-'
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR))
+        val dotSymbols = ShadowDialog.getLatestDialog() as? SymbolsDialog
+        assertNotNull("Expected SymbolsDialog for decimal point", dotSymbols)
+        dotSymbols!!.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
+        dotSymbols.onKeyDown(KeyEvent.KEYCODE_POUND, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
+        dotSymbols.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)) // '.'
+        numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5))
+        numberDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("window.__teleflip.setValue(2, \"-12.5\")", shadowOf(webView).lastEvaluatedJavascript)
 
         activityController.destroy()
     }

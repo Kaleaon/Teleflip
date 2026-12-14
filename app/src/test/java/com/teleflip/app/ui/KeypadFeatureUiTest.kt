@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import org.junit.Assert.assertEquals
@@ -181,6 +183,75 @@ class KeypadFeatureUiTest {
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
         assertEquals("42", submitted)
+    }
+
+    @Test fun phoneProfileEnablesPhonePlusAndSymbolPickerWithoutModeSwitching() {
+        var submitted: String? = null
+        val dialog =
+            KeypadTextDialog(
+                context(),
+                "Phone",
+                numeric = true,
+                numericProfile = KeypadInputType.PHONE,
+            ) { submitted = it }
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        val engine = dialog.engine!!
+        assertEquals(InputType.TYPE_CLASS_PHONE, livInput.editText.inputType)
+        assertFalse(engine.isModeSwitchingEnabled)
+        assertTrue(engine.isSymbolPickerEnabled)
+        assertTrue(engine.isPhonePlusEnabled)
+
+        // Double-tap 0 -> '+', then 1, then '*' opens SymbolsDialog
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_1))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        val symbols = ShadowDialog.getLatestDialog() as? SymbolsDialog
+        assertNotNull("Expected SymbolsDialog in PHONE profile", symbols)
+        symbols!!.onKeyDown(KeyEvent.KEYCODE_POUND, key(KeyEvent.KEYCODE_POUND))
+        symbols.onKeyDown(KeyEvent.KEYCODE_2, key(KeyEvent.KEYCODE_2)) // '-'
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_5))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("+1-5", submitted)
+    }
+
+    @Test fun decimalProfileEnablesSignedDecimalAndSymbolPickerWithoutPhonePlus() {
+        var submitted: String? = null
+        val dialog =
+            KeypadTextDialog(
+                context(),
+                "Amount",
+                numeric = true,
+                numericProfile = KeypadInputType.DECIMAL,
+            ) { submitted = it }
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        val engine = dialog.engine!!
+        assertEquals(
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED,
+            livInput.editText.inputType,
+        )
+        assertFalse(engine.isModeSwitchingEnabled)
+        assertTrue(engine.isSymbolPickerEnabled)
+        assertFalse(engine.isPhonePlusEnabled)
+
+        // Double-tap 0 stays "00" (no phone plus), '*' opens SymbolsDialog for '.'
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        val symbols = ShadowDialog.getLatestDialog() as? SymbolsDialog
+        assertNotNull("Expected SymbolsDialog in DECIMAL profile", symbols)
+        symbols!!.onKeyDown(KeyEvent.KEYCODE_POUND, key(KeyEvent.KEYCODE_POUND))
+        symbols.onKeyDown(KeyEvent.KEYCODE_POUND, key(KeyEvent.KEYCODE_POUND))
+        symbols.onKeyDown(KeyEvent.KEYCODE_4, key(KeyEvent.KEYCODE_4)) // '.'
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_5))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("00.5", submitted)
     }
 
     @Test fun multilinePromptExpandsAndPinsSoftkeysOutsideScrollView() {

@@ -15,8 +15,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
-import com.teleflip.app.media.VoiceRecorder
-import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
@@ -46,8 +44,7 @@ class ConversationRenderComposeState(
     val setActiveEditMessage: (MessageModel?) -> Unit,
     val draftSyncJob: () -> Job?,
     val setDraftSyncJob: (Job?) -> Unit,
-    val pendingVoiceRecording: () -> VoiceRecording?,
-    val voiceRecorder: () -> VoiceRecorder,
+    val audioCaptureMode: () -> AudioCaptureMode,
     val setComposeInputEngine: (KeypadInputEngine?) -> Unit,
 )
 
@@ -433,7 +430,7 @@ class ConversationRenderFlow(
             if (hasFocus) {
                 state.setFocusedMessageId(null)
             }
-            if (hasFocus && !composeState.voiceRecorder().isRecording() && composeState.pendingVoiceRecording() == null) {
+            if (hasFocus && composeState.audioCaptureMode() == AudioCaptureMode.NONE) {
                 siblingsB.conversationKeypadSoftkeyFlow().updateComposeSoftkeys(chat)
             } else if (!hasFocus) {
                 viewsC.composeInputEngine()?.commitCurrentChar()

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -15,10 +16,13 @@ import com.teleflip.app.calls.CallAudioSession
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.TransportState
+import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.CallState
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -348,5 +352,203 @@ class CallsScreenTest {
         ShadowLooper.idleMainLooper()
         assertEquals(Screen.CALLS, activity.currentScreen)
         assertEquals(0, activity.telegramManager.missedCallCount.value)
+    }
+
+    private fun emitActiveCall(call: ActiveCall?) {
+        val lastHandledField = MainActivity::class.java.getDeclaredField("lastHandledCallId")
+        lastHandledField.isAccessible = true
+        if (call != null) {
+            lastHandledField.set(activity, call.callId)
+        }
+        val activeCallField = TelegramManager::class.java.getDeclaredField("_activeCall")
+        activeCallField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = activeCallField.get(activity.telegramManager) as MutableStateFlow<ActiveCall?>
+        flow.value = call
+        val updateMethod = MainActivity::class.java.getDeclaredMethod("updateActiveCallOverlay")
+        updateMethod.isAccessible = true
+        updateMethod.invoke(activity)
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun assertSoftkeys(
+        left: String,
+        center: String,
+        right: String,
+    ) {
+        assertEquals(left, activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals(center, activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        assertEquals(right, activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+    }
+
+    @Test
+    fun activeCallOverlayDpadDownExitsToCallsTabAndRestoresSoftkeys() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(
+            arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)),
+        )
+
+        val call =
+            ActiveCall(
+                callId = 701,
+                userId = 10L,
+                userName = "Alice",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 15,
+            )
+        emitActiveCall(call)
+
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        assertEquals(View.VISIBLE, overlay.visibility)
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertTrue(overlay.hasFocus())
+        assertSoftkeys("Return to Call", "Mute", "End Call")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(overlay.hasFocus())
+        assertTrue(activity.findViewById<View>(R.id.tab_calls_all).hasFocus())
+        assertSoftkeys("Options", "Call", "Back")
+    }
+
+    @Test
+    fun activeCallEndWhileOverlayFocusedOnCallsRestoresTabFocusAndSoftkeys() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = true)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(emptyArray())
+
+        val call =
+            ActiveCall(
+                callId = 702,
+                userId = 20L,
+                userName = "Bob",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 25,
+            )
+        emitActiveCall(call)
+
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertTrue(overlay.hasFocus())
+        assertSoftkeys("Return to Call", "Mute", "End Call")
+
+        emitActiveCall(call.copy(state = CallState.DISCARDED))
+
+        assertEquals(View.GONE, overlay.visibility)
+        assertFalse(overlay.hasFocus())
+        assertTrue(activity.findViewById<View>(R.id.tab_calls_missed).hasFocus())
+        assertSoftkeys("Options", "Call", "Back")
+    }
+
+    @Test
+    fun centerKeyAndSoftkeyOnCallsTabClickTabInsteadOfRedialing() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(
+            arrayOf(callMessage(10L, 4242L, false, TdApi.CallDiscardReasonMissed(), 0)),
+        )
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        assertTrue(tabMissed.requestFocus() || tabMissed.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(activity.callsScreen.isOnlyMissedTab)
+        assertTrue(tabMissed.hasFocus())
+        assertFalse("Center press on Calls tab must not redial", sentFunctions.any { it is TdApi.CreateCall })
+
+        respondLatestCallSearch(
+            arrayOf(callMessage(10L, 4242L, false, TdApi.CallDiscardReasonMissed(), 0)),
+        )
+        awaitAdapterCount(rv, 1)
+
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+
+        activity.findViewById<TextView>(R.id.tv_softkey_center).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(activity.callsScreen.isOnlyMissedTab)
+        assertTrue(tabAll.hasFocus())
+        assertFalse("Center softkey tap on Calls tab must not redial", sentFunctions.any { it is TdApi.CreateCall })
+    }
+
+    @Test
+    fun tabSwitchMovesFocusToSelectedTabAndEmptyTabDoesNotStealOverlayFocus() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(
+            arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)),
+        )
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        // With tab focused, D-pad Right switches tab and moves focus to Missed tab immediately
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(activity.callsScreen.isOnlyMissedTab)
+        assertTrue(tabMissed.hasFocus())
+
+        // Empty response keeps focus on Missed tab when list is hidden
+        respondLatestCallSearch(emptyArray())
+        assertEquals(View.GONE, rv.visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_calls_empty).visibility)
+        assertTrue(tabMissed.hasFocus())
+
+        // Switch back to populated All tab (row gets focus), then switch to empty Missed tab
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(
+            arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)),
+        )
+        awaitAdapterCount(rv, 1)
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(emptyArray())
+        assertEquals(View.GONE, rv.visibility)
+        assertTrue(tabMissed.hasFocus())
+
+        // Async empty page load must not steal focus from layout_active_call_overlay
+        val call =
+            ActiveCall(
+                callId = 703,
+                userId = 30L,
+                userName = "Carol",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 5,
+            )
+        emitActiveCall(call)
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertTrue(overlay.hasFocus())
+
+        activity.callsScreen.switchTab(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(emptyArray())
+
+        assertTrue("Empty page load must not steal focus from active call overlay", overlay.hasFocus())
     }
 }

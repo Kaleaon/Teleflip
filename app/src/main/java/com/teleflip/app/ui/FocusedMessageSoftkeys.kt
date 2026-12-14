@@ -66,11 +66,13 @@ class FocusedMessageSoftkeys(
     private val menus: FocusedMessageSoftkeyMenus,
     private val views: FocusedMessageSoftkeyViews,
     private val host: FocusedMessageSoftkeyHost,
+    private val audioCaptureMode: () -> AudioCaptureMode = { AudioCaptureMode.NONE },
 ) {
     fun updateSoftkeysForFocusedMessage(
         chat: ChatModel,
         msg: MessageModel,
     ) {
+        if (audioCaptureMode() != AudioCaptureMode.NONE) return
         val rightLabel = host.conversationRightSoftkeyLabel()
         if (msg.isOutbound && msg.status == MessageStatus.FAILED) {
             softkeyManager().update(

@@ -14,7 +14,6 @@ import com.teleflip.app.Screen
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
-import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
@@ -28,10 +27,9 @@ import com.teleflip.app.telegram.TelegramManager
 class ActivityCreateState(
     val currentScreen: () -> Screen,
     val activeChat: () -> ChatModel?,
-    val pendingVoiceRecording: () -> VoiceRecording?,
+    val audioCaptureMode: () -> AudioCaptureMode,
     val activeReplyMessage: () -> MessageModel?,
     val activeEditMessage: () -> MessageModel?,
-    val voiceRecorder: () -> VoiceRecorder,
     val telegramManager: () -> TelegramManager,
     val setPendingTargetChatId: (Long) -> Unit,
     val setPendingOpenMissedCalls: (Boolean) -> Unit,
@@ -150,7 +148,7 @@ class ActivityCreateFlow(
             activity,
             object : androidx.activity.OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (state.voiceRecorder().isRecording() || state.pendingVoiceRecording() != null) {
+                    if (state.audioCaptureMode() != AudioCaptureMode.NONE) {
                         state.activeChat()?.let { actions.cancelVoiceRecordingUI(it) }
                         return
                     }
@@ -201,17 +199,21 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.LOGIN -> {
-                            val currentAuth = state.telegramManager().authState.value
-                            val canReturnToPhone =
-                                currentAuth is AuthState.WaitCode ||
-                                    currentAuth is AuthState.WaitEmailAddress ||
-                                    currentAuth is AuthState.WaitEmailCode
-                            if (canReturnToPhone) {
-                                if (!state.telegramManager().isAuthQueryInProgress) {
-                                    state.telegramManager().showPhoneNumberLogin()
+                            when (state.telegramManager().authState.value) {
+                                is AuthState.WaitCode,
+                                is AuthState.WaitEmailAddress,
+                                is AuthState.WaitEmailCode,
+                                -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPhoneNumberLogin()
+                                    }
                                 }
-                            } else {
-                                activity.finish()
+                                is AuthState.WaitPasswordRecoveryCode -> {
+                                    if (!state.telegramManager().isAuthQueryInProgress) {
+                                        state.telegramManager().showPasswordLogin()
+                                    }
+                                }
+                                else -> activity.finish()
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()

@@ -54,6 +54,7 @@ class BrowserFormController(
             initial = config.initialValue,
             secret = config.secret,
             numeric = config.numeric,
+            numericProfile = config.inputType,
             onSubmit = { submitted ->
                 BrowserFocusIndexer.setValue(webView, index, submitted)
             },

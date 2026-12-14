@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -385,4 +386,21 @@ class DialogExtensionsTest {
             assertTrue(exportJob.isCancelled)
             assertFalse(dialog.isShowing)
         }
+
+    @Test
+    fun setupDismissKeys_ignoresRepeatsAndSwallowsActionUp() {
+        var dismissCount = 0
+        val dialog = Dialog(context)
+        dialog.setupDismissKeys { dismissCount++ }
+        dialog.show()
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT, 1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, 0)))
+
+        assertEquals(1, dismissCount)
+        dialog.dismiss()
+    }
 }

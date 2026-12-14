@@ -112,4 +112,36 @@ class TelegramManager2FaTest {
         val recoveryState = state as AuthState.WaitPasswordRecoveryCode
         assertEquals("PASSWORD_RECOVERY_EXPIRED", recoveryState.errorMessage)
     }
+
+    @Test
+    fun testShowPasswordLoginRestoresFallbackWaitPasswordFromRecoveryCode() {
+        val codeInfo =
+            TdApi.EmailAddressAuthenticationCodeInfo().apply {
+                emailAddressPattern = "a***b@test.com"
+            }
+        telegramManager.setAuthQueryInProgressForTesting(true)
+        telegramManager.onResult(codeInfo)
+
+        assertFalse("EmailAddressAuthenticationCodeInfo should clear in-flight flag", telegramManager.isAuthQueryInProgress)
+
+        telegramManager.showPasswordLogin()
+
+        val state = telegramManager.authState.value as? AuthState.WaitPassword
+        assertTrue("Expected AuthState.WaitPassword after showPasswordLogin", state != null)
+        assertTrue(state!!.hasRecoveryEmailAddress)
+        assertEquals("a***b@test.com", state.recoveryEmailAddressPattern)
+    }
+
+    @Test
+    fun testRecoverPasswordWhenClientUnavailableInRecoveryStateKeepsRecoveryState() {
+        telegramManager.setAuthStateForTesting(AuthState.WaitPasswordRecoveryCode("a***b@test.com"))
+
+        telegramManager.recoverPassword("123456")
+
+        assertFalse("isAuthQueryInProgress should remain false", telegramManager.isAuthQueryInProgress)
+        val state = telegramManager.authState.value as? AuthState.WaitPasswordRecoveryCode
+        assertTrue("Auth state should remain WaitPasswordRecoveryCode", state != null)
+        assertEquals("a***b@test.com", state!!.recoveryEmailPattern)
+        assertTrue("Error message should mention unavailable", state.errorMessage?.contains("unavailable") == true)
+    }
 }

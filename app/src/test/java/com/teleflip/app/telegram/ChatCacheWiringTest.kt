@@ -237,4 +237,50 @@ class ChatCacheWiringTest {
         assertFalse(ChatCacheStore.ownsEntry("voice_recordings"))
         assertFalse(ChatCacheStore.ownsEntry("123.jsonl"))
     }
+
+    @Test
+    fun restoreTailOnLargeFixtureMatchesFullLoadTail() {
+        val totalMessages = 5_000
+        val chat = ChatModel(101L, "Busy Group", "Hi", "10:00", 0, ChatType.GROUP, "B")
+        val cacheStore = store()
+        cacheStore.saveChats(sequenceOf(CachedChat.fromModel(chat)))
+        cacheStore.saveMessages(
+            101L,
+            (1..totalMessages).asSequence().map { idx ->
+                CachedMessage.fromModel(
+                    MessageModel(
+                        idx.toLong(),
+                        101L,
+                        "Sender",
+                        "Message body #$idx",
+                        "10:01",
+                        idx % 2 == 0,
+                        MessageStatus.READ,
+                    ),
+                )
+            },
+        )
+
+        val fullStartNs = System.nanoTime()
+        val fullLoaded = cacheStore.loadMessages(101L)
+        val fullElapsedMs = (System.nanoTime() - fullStartNs) / 1_000_000.0
+
+        val tailStartNs = System.nanoTime()
+        val tailLoaded = cacheStore.loadMessagesTail(101L, TelegramManager.RESTORE_MESSAGE_PER_CHAT_LIMIT)
+        val tailElapsedMs = (System.nanoTime() - tailStartNs) / 1_000_000.0
+
+        println(
+            "ChatCache 5000-line fixture: loadMessages decoded=${fullLoaded.size} in %.2f ms; "
+                .format(fullElapsedMs) +
+                "loadMessagesTail decoded=${tailLoaded.size} in %.2f ms".format(tailElapsedMs),
+        )
+
+        assertEquals(totalMessages, fullLoaded.size)
+        assertEquals(TelegramManager.RESTORE_MESSAGE_PER_CHAT_LIMIT, tailLoaded.size)
+        assertEquals(fullLoaded.takeLast(TelegramManager.RESTORE_MESSAGE_PER_CHAT_LIMIT), tailLoaded)
+
+        val manager = manager()
+        manager.restoreChatCache()
+        assertEquals(tailLoaded.map { it.toModel() }, manager.messages.value[101L])
+    }
 }
