@@ -1,0 +1,92 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.drinkless.tdlib.TdApi
+
+/**
+ * User-cache updates: a TDLib user object refreshes the user,
+ * subscriber and phone caches, folds premium state into cached
+ * and pending direct chats, and backfills sender names on
+ * messages that arrived before the user was known. Extracted
+ * verbatim from TelegramManager (CODE-01 slice 119);
+ * TelegramManager keeps delegating stubs with the original
+ * signatures. Caches and chat maps stay owned by the manager
+ * and arrive by reference; applyUserStatus,
+ * scheduleChatListFlush and removePendingSenderRefs arrive as
+ * lambda seams. userSubscriberCache is a getter alias of
+ * subscriberCache, so both writes land on subscriberCache.
+ */
+@Suppress("LongParameterList")
+class UserCacheFlow(
+    private val userCache: BoundedCache<Long, TdApi.User>,
+    private val subscriberCache: BoundedCache<Long, Boolean>,
+    private val userPhoneCache: BoundedCache<Long, String>,
+    private val chatIdToUserId: BoundedCache<Long, Long>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val pendingChats: MutableMap<Long, ChatModel>,
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
+    private val scheduleChatListFlush: () -> Unit,
+    private val removePendingSenderRefs: (Long) -> MutableSet<Pair<Long, Long>>?,
+) {
+    fun updateUserCache(user: TdApi.User) {
+        userCache[user.id] = user
+        user.status?.let { applyUserStatus(user.id, it) }
+        subscriberCache[user.id] = user.isPremium
+        subscriberCache[user.id] = user.isPremium
+        if (!user.phoneNumber.isNullOrBlank()) {
+            userPhoneCache[user.id] = user.phoneNumber
+        }
+        var updated = false
+        synchronized(chatMap) {
+            for ((id, chat) in chatMap) {
+                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
+                if (uId == user.id && chat.isPremium != user.isPremium) {
+                    chatMap[id] = chat.copy(isPremium = user.isPremium)
+                    updated = true
+                }
+            }
+        }
+        if (updated) {
+            scheduleChatListFlush()
+        }
+        synchronized(pendingChats) {
+            for ((id, chat) in pendingChats) {
+                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
+                if (uId == user.id && chat.isPremium != user.isPremium) {
+                    pendingChats[id] = chat.copy(isPremium = user.isPremium)
+                }
+            }
+        }
+        val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
+        if (fullName.isNotBlank()) {
+            val pendingRefs = removePendingSenderRefs(user.id)
+            if (!pendingRefs.isNullOrEmpty()) {
+                messages.update { current ->
+                    current.mapValues { (cId, msgList) ->
+                        if (pendingRefs.any { it.first == cId }) {
+                            msgList.map { m ->
+                                if (pendingRefs.contains(cId to m.id) && !m.isOutbound) {
+                                    m.copy(senderName = fullName)
+                                } else {
+                                    m
+                                }
+                            }
+                        } else {
+                            msgList
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun handleUserUpdate(user: TdApi.User) {
+        updateUserCache(user)
+    }
+}

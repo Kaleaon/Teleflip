@@ -3552,64 +3552,14 @@ class TelegramManager(
         com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "connection state: $label")
     }
 
-    fun updateUserCache(user: TdApi.User) {
-        userCache[user.id] = user
-        user.status?.let { applyUserStatus(user.id, it) }
-        userSubscriberCache[user.id] = user.isPremium
-        subscriberCache[user.id] = user.isPremium
-        if (!user.phoneNumber.isNullOrBlank()) {
-            userPhoneCache[user.id] = user.phoneNumber
-        }
-        var updated = false
-        synchronized(chatMap) {
-            for ((id, chat) in chatMap) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    chatMap[id] = chat.copy(isPremium = user.isPremium)
-                    updated = true
-                }
-            }
-        }
-        if (updated) {
-            scheduleChatListFlush()
-        }
-        synchronized(pendingChats) {
-            for ((id, chat) in pendingChats) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    pendingChats[id] = chat.copy(isPremium = user.isPremium)
-                }
-            }
-        }
-        val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
-        if (fullName.isNotBlank()) {
-            val pendingRefs = messageLoadFlow.removePendingSenderRefs(user.id)
-            if (!pendingRefs.isNullOrEmpty()) {
-                _messages.update { current ->
-                    current.mapValues { (cId, msgList) ->
-                        if (pendingRefs.any { it.first == cId }) {
-                            msgList.map { m ->
-                                if (pendingRefs.contains(cId to m.id) && !m.isOutbound) {
-                                    m.copy(senderName = fullName)
-                                } else {
-                                    m
-                                }
-                            }
-                        } else {
-                            msgList
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // User-cache updates live in UserCacheFlow
+    // (CODE-01 slice 119); stubs keep the original signatures.
+    fun updateUserCache(user: TdApi.User) = userCacheFlow.updateUserCache(user)
 
     private val pendingChats = mutableMapOf<Long, ChatModel>()
     private var batchJob: Job? = null
 
-    fun handleUserUpdate(user: TdApi.User) {
-        updateUserCache(user)
-    }
+    fun handleUserUpdate(user: TdApi.User) = userCacheFlow.handleUserUpdate(user)
 
     private fun cacheCreatedChat(chat: TdApi.Chat): ChatModel {
         addOrUpdateChat(chat)
@@ -4806,6 +4756,21 @@ class TelegramManager(
             resolveReplyPreviewAsync = { chatId, replyToId ->
                 resolveReplyPreviewAsync(chatId, replyToId)
             },
+        )
+    }
+
+    private val userCacheFlow: UserCacheFlow by lazy {
+        UserCacheFlow(
+            userCache = userCache,
+            subscriberCache = subscriberCache,
+            userPhoneCache = userPhoneCache,
+            chatIdToUserId = chatIdToUserId,
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            messages = _messages,
+            applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
+            scheduleChatListFlush = { scheduleChatListFlush() },
+            removePendingSenderRefs = { userId -> messageLoadFlow.removePendingSenderRefs(userId) },
         )
     }
 
