@@ -14,9 +14,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 class ChatCacheTest {
@@ -357,6 +359,137 @@ class ChatCacheTest {
         assertEquals(0L, store.totalBytes())
         assertEquals(emptyList<CachedChat>(), store.loadChats())
         assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+    }
+
+    @Test
+    fun loadMessagesTailReturnsLastLimitWhenFileLargerThanLimit() {
+        val messages = (1..25).map { sampleMessage(it.toLong(), 1L) }
+        store.saveMessages(1L, messages)
+
+        val tail = store.loadMessagesTail(1L, 10)
+        assertEquals((16L..25L).toList(), tail.map { it.id })
+        assertEquals(messages.takeLast(10), tail)
+    }
+
+    @Test
+    fun loadMessagesTailHandlesEqualAndSmallerFiles() {
+        val messages = (1..5).map { sampleMessage(it.toLong(), 1L) }
+        store.saveMessages(1L, messages)
+
+        assertEquals(messages, store.loadMessagesTail(1L, 5))
+        assertEquals(messages, store.loadMessagesTail(1L, 10))
+    }
+
+    @Test
+    fun loadMessagesTailReturnsEmptyForNonPositiveLimitOrMissingFile() {
+        store.saveMessages(1L, (1..5).map { sampleMessage(it.toLong(), 1L) })
+
+        assertEquals(emptyList<CachedMessage>(), store.loadMessagesTail(1L, 0))
+        assertEquals(emptyList<CachedMessage>(), store.loadMessagesTail(1L, -3))
+        assertEquals(emptyList<CachedMessage>(), store.loadMessagesTail(999L, 5))
+    }
+
+    @Test
+    fun loadMessagesTailSkipsBlankAndCorruptLines() {
+        val file = File(root, "messages/7.jsonl")
+        file.parentFile?.mkdirs()
+        val m1 = sampleMessage(1L, 7L)
+        val m2 = sampleMessage(2L, 7L)
+        val m3 = sampleMessage(3L, 7L)
+        val m4 = sampleMessage(4L, 7L)
+        val content =
+            listOf(
+                ChatCacheCodec.encodeMessage(m1),
+                "",
+                "   ",
+                ChatCacheCodec.encodeMessage(m2),
+                "{corrupt json",
+                "",
+                ChatCacheCodec.encodeMessage(m3),
+                "not json at all",
+                ChatCacheCodec.encodeMessage(m4),
+                "",
+            ).joinToString("\n", postfix = "\n")
+        file.writeText(content, Charsets.UTF_8)
+
+        // Blank lines are ignored before buffering, while corrupt lines in the tail are skipped without throwing.
+        val tail = store.loadMessagesTail(7L, 3)
+        assertEquals(listOf(m3, m4), tail)
+    }
+
+    @Test
+    fun sequenceSaveOverloadsRoundTripChatsAndMessages() {
+        val chats = listOf(sampleChat(1L), sampleChat(2L).copy(isPinned = false))
+        val messages = (1..10).map { sampleMessage(it.toLong(), 1L) }
+
+        store.saveChats(chats.asSequence())
+        store.saveMessages(1L, messages.asSequence())
+
+        assertEquals(chats, store.loadChats())
+        assertEquals(messages, store.loadMessages(1L))
+    }
+
+    @Test
+    fun writeAtomicallyCleansUpTempFileOnWriteError() {
+        val originalChats = listOf(sampleChat(1L))
+        store.saveChats(originalChats)
+
+        val failingIoSequence =
+            sequence {
+                yield(sampleChat(2L))
+                throw IOException("disk full")
+            }
+        try {
+            store.saveChats(failingIoSequence)
+            fail("Expected IOException")
+        } catch (_: IOException) {
+            // expected
+        }
+        assertFalse(File(root, "chats.jsonl.tmp").exists())
+        assertEquals(originalChats, store.loadChats())
+
+        val originalMessages = listOf(sampleMessage(10L, 1L))
+        store.saveMessages(1L, originalMessages)
+        val failingOomSequence =
+            sequence {
+                yield(sampleMessage(20L, 1L))
+                throw OutOfMemoryError("simulated OOM")
+            }
+        try {
+            store.saveMessages(1L, failingOomSequence)
+            fail("Expected OutOfMemoryError")
+        } catch (_: OutOfMemoryError) {
+            // expected
+        }
+        assertFalse(File(root, "messages/1.jsonl.tmp").exists())
+        assertEquals(originalMessages, store.loadMessages(1L))
+    }
+
+    @Test
+    fun enforceLimitProtectsPinnedChatsDespiteCorruptChatsLines() {
+        val unpinned = sampleChat(1L).copy(isPinned = false)
+        val pinned = sampleChat(2L).copy(isPinned = true)
+        File(root, "chats.jsonl").writeText(
+            listOf(
+                "{corrupt line",
+                "",
+                ChatCacheCodec.encodeChat(unpinned),
+                "not-json",
+                ChatCacheCodec.encodeChat(pinned),
+            ).joinToString("\n", postfix = "\n"),
+            Charsets.UTF_8,
+        )
+        store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(sampleMessage(20L, 2L)))
+        File(root, "messages/1.jsonl").setLastModified(2_000L)
+        File(root, "messages/2.jsonl").setLastModified(1_000L)
+
+        store.setMaxBytes(0L)
+        val freed = store.enforceLimit()
+
+        assertTrue(freed > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(sampleMessage(20L, 2L)), store.loadMessages(2L))
     }
 
     @Test
