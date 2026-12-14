@@ -68,7 +68,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -694,31 +693,9 @@ class TelegramManager(
         }
     }
 
-    private suspend fun sendQuery(query: TdApi.Function<*>): TdApi.Object =
-        suspendCancellableCoroutine { continuation ->
-            val client = tdClient
-            if (client == null) {
-                continuation.resumeWith(Result.failure(IllegalStateException("TDLib client is null")))
-                return@suspendCancellableCoroutine
-            }
-            try {
-                client.send(query) { obj ->
-                    if (continuation.isActive) {
-                        if (obj is TdApi.Error) {
-                            continuation.resumeWith(Result.failure(Exception("TDLib Error [${obj.code}]: ${obj.message}")))
-                        } else if (obj != null) {
-                            continuation.resumeWith(Result.success(obj))
-                        } else {
-                            continuation.resumeWith(Result.failure(NullPointerException("Received null result from TDLib")))
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                if (continuation.isActive) {
-                    continuation.resumeWith(Result.failure(e))
-                }
-            }
-        }
+    // Suspending TDLib query lives in TdQueryFlow (CODE-01
+    // slice 137); this stub keeps the original signature.
+    private suspend fun sendQuery(query: TdApi.Function<*>): TdApi.Object = tdQueryFlow.sendQuery(query)
 
     // Batch chat fetching lives in ChatBatchFlow (CODE-01 slice
     // 109); this stub keeps the original signature and default.
@@ -3466,6 +3443,10 @@ class TelegramManager(
             callTaskDispatcher = callTaskDispatcher,
             tonePlayerFactory = tonePlayerFactory,
         )
+    }
+
+    private val tdQueryFlow by lazy {
+        TdQueryFlow(tdClient = { tdClient })
     }
 
     private val chatLifecycleFlow by lazy {
