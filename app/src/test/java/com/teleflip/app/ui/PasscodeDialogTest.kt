@@ -7,9 +7,16 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.PasscodeManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,13 +27,29 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PasscodeDialogTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val testDispatcher = UnconfinedTestDispatcher()
+        PasscodeManager.defaultDispatcher = testDispatcher
+        PasscodeManager.ioDispatcher = testDispatcher
+        CredentialStore.clearCacheForTesting()
         PasscodeManager.disablePasscode(context)
+    }
+
+    @After
+    fun tearDown() {
+        PasscodeManager.defaultDispatcher = Dispatchers.Default
+        PasscodeManager.ioDispatcher = Dispatchers.IO
+        CredentialStore.clearCacheForTesting()
     }
 
     @Test
@@ -344,5 +367,174 @@ class PasscodeDialogTest {
         assertEquals("Clear", tvRight.text.toString())
         dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
         assertFalse("KEYCODE_BACK should dismiss dialog even with digits entered", dialog.isShowing)
+    }
+
+    @Test
+    fun testValidateAsyncRunsOffMainThreadIgnoresDuplicateTapsAndCancelsOnDismiss() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val mainThreadName = Thread.currentThread().name
+        val validationThreadName = java.util.concurrent.atomic.AtomicReference(mainThreadName)
+        val invocations = AtomicInteger(0)
+        val startedLatch = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val firstGate = CompletableDeferred<String?>()
+        var confirmedPin: String? = null
+
+        val dialog =
+            PasscodeDialog(
+                context = activity,
+                title = "Enter Current Passcode",
+                subtitle = "Enter your current 4-digit PIN",
+                confirmLabel = "Verify",
+                validateAsync = {
+                    validationThreadName.set(Thread.currentThread().name)
+                    invocations.incrementAndGet()
+                    startedLatch.countDown()
+                    try {
+                        firstGate.await()
+                    } catch (expectedCancel: kotlinx.coroutines.CancellationException) {
+                        cancelled.set(true)
+                        throw expectedCancel
+                    }
+                },
+                validationDispatcher = Dispatchers.Default,
+                onConfirmed = { confirmedPin = it },
+            )
+        dialog.show()
+
+        for (key in listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4)) {
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertTrue("Async validation should start", startedLatch.await(2, TimeUnit.SECONDS))
+        assertNotEquals("validateAsync must run off the main thread", mainThreadName, validationThreadName.get())
+
+        // Duplicate confirm taps, extra digits, and backspace are ignored while busy.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
+        assertEquals(1, invocations.get())
+        assertEquals("4 of 4 digits entered", dialog.findViewById<TextView>(R.id.tv_passcode_dialog_dots)!!.contentDescription)
+
+        // Dismiss cancels pending verification cleanly without invoking onConfirmed.
+        dialog.dismiss()
+        waitUntil { cancelled.get() }
+        assertTrue("Pending validateAsync should be cancelled on dismiss", cancelled.get())
+        assertNull(confirmedPin)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testValidateAsyncCompletesErrorAndSuccessPathsOffMainThread() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val mainThreadName = Thread.currentThread().name
+        val validationThreadName = java.util.concurrent.atomic.AtomicReference(mainThreadName)
+        var confirmedPin: String? = null
+
+        val dialog =
+            PasscodeDialog(
+                context = activity,
+                title = "Enter Current Passcode",
+                subtitle = "Enter your current 4-digit PIN",
+                confirmLabel = "Verify",
+                validateAsync = { pin ->
+                    validationThreadName.set(Thread.currentThread().name)
+                    if (pin == "2468") null else "Incorrect passcode"
+                },
+                validationDispatcher = Dispatchers.Default,
+                onConfirmed = { confirmedPin = it },
+            )
+        dialog.show()
+
+        for (key in listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_1)) {
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        waitUntil {
+            ShadowLooper.idleMainLooper()
+            dialog.findViewById<TextView>(R.id.tv_passcode_dialog_error)?.text.toString() == "Incorrect passcode"
+        }
+        assertTrue(dialog.isShowing)
+        assertNull(confirmedPin)
+        assertNotEquals(mainThreadName, validationThreadName.get())
+
+        for (key in listOf(KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_8)) {
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        waitUntil {
+            ShadowLooper.idleMainLooper()
+            confirmedPin == "2468"
+        }
+        assertEquals("2468", confirmedPin)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testPasscodeLockDialogsIgnoresInputWhileAsyncUnlockIsInFlight() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+
+        val releaseGate = CountDownLatch(1)
+        val startedGate = CountDownLatch(1)
+        val dispatchCount = AtomicInteger(0)
+        PasscodeManager.defaultDispatcher =
+            object : kotlinx.coroutines.CoroutineDispatcher() {
+                override fun dispatch(
+                    context: kotlin.coroutines.CoroutineContext,
+                    block: kotlinx.coroutines.Runnable,
+                ) {
+                    Dispatchers.Default.dispatch(context) {
+                        dispatchCount.incrementAndGet()
+                        startedGate.countDown()
+                        releaseGate.await(2, TimeUnit.SECONDS)
+                        block.run()
+                    }
+                }
+            }
+        PasscodeManager.ioDispatcher = Dispatchers.IO
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        val launchStartNs = System.nanoTime()
+        for (key in listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4)) {
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        val mainThreadDispatchMs = (System.nanoTime() - launchStartNs) / 1_000_000.0
+        waitUntil {
+            ShadowLooper.idleMainLooper()
+            startedGate.count == 0L
+        }
+        assertEquals("Async unlock should start on background thread", 0L, startedGate.count)
+
+        // While unlock is in flight, extra digits, backspace, and center confirmations are ignored.
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(1, dispatchCount.get())
+        assertEquals("1234", activity.passcodeEntry)
+
+        releaseGate.countDown()
+        waitUntil {
+            ShadowLooper.idleMainLooper()
+            !PasscodeManager.isLocked(context)
+        }
+        assertFalse("App should unlock after async verification completes", PasscodeManager.isLocked(context))
+        println("BENCHMARK: Lock-screen async unlock main-thread dispatch=%.3fms".format(mainThreadDispatchMs))
+    }
+
+    private fun waitUntil(
+        timeoutMs: Long = 2_000L,
+        predicate: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
     }
 }

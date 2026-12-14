@@ -9,6 +9,10 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.ui.PasscodeResetConfirmDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,6 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PasscodeLockFocusTest {
     private lateinit var context: Context
@@ -30,7 +35,18 @@ class PasscodeLockFocusTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        val testDispatcher = UnconfinedTestDispatcher()
+        PasscodeManager.defaultDispatcher = testDispatcher
+        PasscodeManager.ioDispatcher = testDispatcher
+        CredentialStore.clearCacheForTesting()
         PasscodeManager.disablePasscode(context)
+    }
+
+    @After
+    fun tearDown() {
+        PasscodeManager.defaultDispatcher = Dispatchers.Default
+        PasscodeManager.ioDispatcher = Dispatchers.IO
+        CredentialStore.clearCacheForTesting()
     }
 
     @Test

@@ -9,9 +9,15 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.security.PasscodeManager
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Passcode lock dialogs + unlock screen.
@@ -81,6 +87,12 @@ class PasscodeLockDialogs(
     private var tvPasscodeDots: TextView? = null
     private var tvPasscodeError: TextView? = null
     private var btnPasscodeForgot: Button? = null
+    private var unlockJob: Job? = null
+    private var isUnlockInFlight: Boolean = false
+    private var isPasscodeUpdateInFlight: Boolean = false
+
+    internal var mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
+    internal var validationDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     fun showPasscodeUnlockScreen() {
         host.navigateToPasscode {
@@ -89,6 +101,9 @@ class PasscodeLockDialogs(
     }
 
     fun renderPasscodeUnlockScreen() {
+        unlockJob?.cancel()
+        unlockJob = null
+        isUnlockInFlight = false
         commitInputEngines()
         host.setCurrentScreen(Screen.PASSCODE_LOCK)
         mainContainer.removeAllViews()
@@ -194,7 +209,9 @@ class PasscodeLockDialogs(
             right = "Clear",
             onLeft = { showForgotPasscodeDialog() },
             onCenter = {
-                if (isForgotButtonFocused()) {
+                if (isUnlockInFlight) {
+                    // Ignore softkey confirmations while an async unlock is in flight.
+                } else if (isForgotButtonFocused()) {
                     performForgotClick()
                 } else if (getPasscodeEntry().length == passcodePinLength) {
                     attemptPasscodeUnlock()
@@ -205,6 +222,7 @@ class PasscodeLockDialogs(
     }
 
     fun onDigitPressed(digit: String) {
+        if (isUnlockInFlight) return
         val current = getPasscodeEntry()
         if (current.length < passcodePinLength) {
             val next = current + digit
@@ -217,6 +235,7 @@ class PasscodeLockDialogs(
     }
 
     fun onBackspacePressed() {
+        if (isUnlockInFlight) return
         val current = getPasscodeEntry()
         if (current.isNotEmpty()) {
             setPasscodeEntry(current.dropLast(1))
@@ -263,16 +282,47 @@ class PasscodeLockDialogs(
     }
 
     fun attemptPasscodeUnlock() {
-        val unlocked = PasscodeManager.unlock(activity, getPasscodeEntry())
-        setPasscodeEntry("")
-        if (unlocked) {
-            tvPasscodeError?.text = ""
-            host.onUnlocked()
-        } else {
-            updatePasscodeDotsDisplay()
-            val errorMsg = "Incorrect PIN. Try again."
-            tvPasscodeError?.text = errorMsg
-            tvPasscodeError?.announceForAccessibility(errorMsg)
+        if (isUnlockInFlight) return
+        val candidatePin = getPasscodeEntry()
+        isUnlockInFlight = true
+        unlockJob =
+            activity.lifecycleScope.launch(mainDispatcher + CoroutineFailureHandler.handler("PasscodeLockDialogs")) {
+                try {
+                    val unlocked = PasscodeManager.unlockAsync(activity, candidatePin)
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
+                    setPasscodeEntry("")
+                    if (unlocked) {
+                        tvPasscodeError?.text = ""
+                        host.onUnlocked()
+                    } else {
+                        updatePasscodeDotsDisplay()
+                        val errorMsg = "Incorrect PIN. Try again."
+                        tvPasscodeError?.text = errorMsg
+                        tvPasscodeError?.announceForAccessibility(errorMsg)
+                    }
+                } finally {
+                    isUnlockInFlight = false
+                    unlockJob = null
+                }
+            }
+    }
+
+    private fun launchSetPasscode(
+        pin: String,
+        successMessage: String,
+        onChanged: () -> Unit,
+    ) {
+        if (isPasscodeUpdateInFlight) return
+        isPasscodeUpdateInFlight = true
+        activity.lifecycleScope.launch(mainDispatcher + CoroutineFailureHandler.handler("PasscodeLockDialogs")) {
+            try {
+                PasscodeManager.setPasscodeAsync(activity, pin)
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                notify(successMessage, false)
+                onChanged()
+            } finally {
+                isPasscodeUpdateInFlight = false
+            }
         }
     }
 
@@ -284,9 +334,7 @@ class PasscodeLockDialogs(
             options.add(
                 MenuOption(1, "🔒 Enable 4-Digit Passcode") {
                     promptNewPasscode { pin ->
-                        PasscodeManager.setPasscode(activity, pin)
-                        notify("Passcode lock enabled", false)
-                        onChanged()
+                        launchSetPasscode(pin, "Passcode lock enabled", onChanged)
                     }
                 },
             )
@@ -295,9 +343,7 @@ class PasscodeLockDialogs(
                 MenuOption(1, "🔑 Change Passcode") {
                     promptVerifyCurrentPasscode {
                         promptNewPasscode { pin ->
-                            PasscodeManager.setPasscode(activity, pin)
-                            notify("Passcode updated successfully", false)
-                            onChanged()
+                            launchSetPasscode(pin, "Passcode updated successfully", onChanged)
                         }
                     }
                 },
@@ -352,9 +398,10 @@ class PasscodeLockDialogs(
             subtitle = "Enter your current 4-digit PIN",
             confirmLabel = "Verify",
             pinLength = passcodePinLength,
-            validate = { pin ->
-                if (PasscodeManager.verifyPasscode(activity, pin)) null else "Incorrect passcode"
+            validateAsync = { pin ->
+                if (PasscodeManager.verifyPasscodeAsync(activity, pin)) null else "Incorrect passcode"
             },
+            validationDispatcher = validationDispatcher,
             onConfirmed = { onSuccess() },
         ).show()
     }
