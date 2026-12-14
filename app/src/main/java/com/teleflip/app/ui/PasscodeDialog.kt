@@ -7,6 +7,15 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.report.CoroutineFailureHandler
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PasscodeDialog(
     context: Context,
@@ -16,7 +25,17 @@ class PasscodeDialog(
     private val pinLength: Int = DEFAULT_PIN_LENGTH,
     private val validate: (String) -> String? = { null },
     private val onConfirmed: (String) -> Unit,
+    private val validateAsync: (suspend (String) -> String?)? = null,
+    private val validationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : BaseDialog(context) {
+    private val dialogJob = SupervisorJob()
+    private val dialogScope =
+        CoroutineScope(
+            Dispatchers.Main.immediate + dialogJob +
+                CoroutineFailureHandler.handler("PasscodeDialog"),
+        )
+    private var validationJob: Job? = null
+    private var isValidating: Boolean = false
     private var entry: String = ""
     private var tvDots: TextView? = null
     private var tvError: TextView? = null
@@ -68,6 +87,7 @@ class PasscodeDialog(
     }
 
     private fun appendDigit(digit: String) {
+        if (isValidating) return
         if (entry.length < pinLength) {
             if (entry.isEmpty()) {
                 clearDialogError()
@@ -78,6 +98,7 @@ class PasscodeDialog(
     }
 
     private fun deleteLastDigit() {
+        if (isValidating) return
         if (entry.isNotEmpty()) {
             entry = entry.dropLast(1)
             updateDots()
@@ -114,12 +135,39 @@ class PasscodeDialog(
     }
 
     private fun attemptConfirm() {
-        val error =
-            if (entry.length != pinLength) {
-                "Passcode must be exactly $pinLength digits"
-            } else {
-                validate(entry)
+        if (isValidating) return
+        val asyncValidator = validateAsync
+        when {
+            entry.length != pinLength -> handleValidationResult(entry, "Passcode must be exactly $pinLength digits")
+            asyncValidator == null -> handleValidationResult(entry, validate(entry))
+            else -> launchAsyncValidation(entry, asyncValidator)
+        }
+    }
+
+    private fun launchAsyncValidation(
+        candidatePin: String,
+        asyncValidator: suspend (String) -> String?,
+    ) {
+        isValidating = true
+        validationJob =
+            dialogScope.launch {
+                try {
+                    val error = withContext(validationDispatcher) { asyncValidator(candidatePin) }
+                    if (!isShowing) return@launch
+                    isValidating = false
+                    validationJob = null
+                    handleValidationResult(candidatePin, error)
+                } finally {
+                    isValidating = false
+                    validationJob = null
+                }
             }
+    }
+
+    private fun handleValidationResult(
+        candidatePin: String,
+        error: String?,
+    ) {
         if (error != null) {
             entry = ""
             updateDots()
@@ -127,9 +175,25 @@ class PasscodeDialog(
             return
         }
         clearDialogError()
-        val confirmedPin = entry
         dismiss()
-        onConfirmed(confirmedPin)
+        onConfirmed(candidatePin)
+    }
+
+    override fun onStop() {
+        cancelValidation()
+        super.onStop()
+    }
+
+    override fun dismiss() {
+        cancelValidation()
+        super.dismiss()
+    }
+
+    private fun cancelValidation() {
+        validationJob?.cancel()
+        validationJob = null
+        isValidating = false
+        dialogJob.cancelChildren()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

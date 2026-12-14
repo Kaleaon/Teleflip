@@ -7,7 +7,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.PasscodeManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -15,13 +20,25 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PasscodeLockAccessibilityTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val testDispatcher = UnconfinedTestDispatcher()
+        PasscodeManager.defaultDispatcher = testDispatcher
+        PasscodeManager.ioDispatcher = testDispatcher
+        CredentialStore.clearCacheForTesting()
         PasscodeManager.setPasscode(context, "1234")
         PasscodeManager.lock()
+    }
+
+    @After
+    fun tearDown() {
+        PasscodeManager.defaultDispatcher = Dispatchers.Default
+        PasscodeManager.ioDispatcher = Dispatchers.IO
+        CredentialStore.clearCacheForTesting()
     }
 
     @Test

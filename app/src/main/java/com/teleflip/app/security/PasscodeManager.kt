@@ -6,6 +6,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object PasscodeManager {
     private const val PREFS_NAME = "teleflip_prefs"
@@ -19,8 +22,14 @@ object PasscodeManager {
     const val TIMEOUT_5_MIN = 300
     private const val MILLIS_PER_SEC = 1000L
 
+    @Volatile
     private var isUnlockedSession = false
+
+    @Volatile
     private var lastBackgroundTimestamp = 0L
+
+    internal var defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
     fun isEnabled(context: Context): Boolean {
         val prefs = getPrefs(context)
@@ -31,8 +40,8 @@ object PasscodeManager {
     }
 
     fun isLocked(context: Context): Boolean {
-        if (!isEnabled(context)) return false
-        return !isUnlockedSession
+        if (isUnlockedSession) return false
+        return isEnabled(context)
     }
 
     fun canAuthenticate(context: Context): Boolean {
@@ -97,6 +106,59 @@ object PasscodeManager {
         pin: String,
     ): Boolean {
         if (verifyPasscode(context, pin)) {
+            isUnlockedSession = true
+            lastBackgroundTimestamp = 0L
+            return true
+        }
+        return false
+    }
+
+    suspend fun setPasscodeAsync(
+        context: Context,
+        pin: String,
+    ) {
+        val hash = withContext(defaultDispatcher) { PasscodeHash.hash(pin) }
+        withContext(ioDispatcher) {
+            CredentialStore.setPasscodeHash(context, hash)
+            getPrefs(context)
+                .edit()
+                .putBoolean(PREF_PASSCODE_ENABLED, true)
+                .apply()
+        }
+        isUnlockedSession = true
+        lastBackgroundTimestamp = 0L
+    }
+
+    suspend fun verifyPasscodeAsync(
+        context: Context,
+        pin: String,
+    ): Boolean {
+        val savedHash = withContext(ioDispatcher) { CredentialStore.getPasscodeHash(context) } ?: return false
+        val (verified, upgraded) =
+            withContext(defaultDispatcher) {
+                val migrated = PasscodeHash.upgradeIfLegacy(pin, savedHash)
+                if (migrated != null) {
+                    true to migrated
+                } else {
+                    PasscodeHash.verify(pin, savedHash) to null
+                }
+            }
+        if (upgraded != null) {
+            withContext(ioDispatcher) {
+                try {
+                    CredentialStore.setPasscodeHash(context, upgraded)
+                } catch (ignoredMigrationFailure: Exception) {
+                }
+            }
+        }
+        return verified
+    }
+
+    suspend fun unlockAsync(
+        context: Context,
+        pin: String,
+    ): Boolean {
+        if (verifyPasscodeAsync(context, pin)) {
             isUnlockedSession = true
             lastBackgroundTimestamp = 0L
             return true
