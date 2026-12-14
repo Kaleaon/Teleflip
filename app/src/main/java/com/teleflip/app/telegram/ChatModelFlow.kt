@@ -1,0 +1,212 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BoundedSet
+import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Chat-model construction from TdApi.Chat snapshots: type/title/
+ * avatar/mute/draft/pin/order resolution and the pending-chat
+ * fold, plus the created-chat cache promotion. Extracted
+ * verbatim from TelegramManager (CODE-01 slice 121);
+ * TelegramManager keeps delegating stubs with the original
+ * signatures (addOrUpdateChatForTesting included). Shared chat
+ * state arrives by reference; TDLib sends go through the
+ * tdClient provider with the manager as result handler, so
+ * GetSupergroup/GetUser replies route exactly as before.
+ */
+@Suppress("LongParameterList")
+class ChatModelFlow(
+    private val supergroupToChatIdMap: BoundedCache<Long, Long>,
+    private val forumCheckedSupergroups: BoundedSet<Long>,
+    private val lastReadOutboxIds: BoundedCache<Long, Long>,
+    private val chatIdToUserId: BoundedCache<Long, Long>,
+    private val subscriberCache: BoundedCache<Long, Boolean>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val pendingChats: MutableMap<Long, ChatModel>,
+    private val chatDrafts: ConcurrentHashMap<Long, String>,
+    private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
+    private val downloadedFilePaths: BoundedCache<Int, String>,
+    private val avatarDownloadsInFlight: MutableSet<Int>,
+    private val chatActions: StateFlow<Map<Long, String>>,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val tdClient: () -> Client?,
+    private val resultHandler: Client.ResultHandler,
+    private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
+    private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
+    private val extractMessageTextForMessage: (TdApi.Message?) -> String,
+    private val formatTime: (Long) -> String,
+    private val localFilePath: (TdApi.File) -> String?,
+    private val requestFileDownload: (Int, Int, Boolean) -> Unit,
+    private val mainListPosition: (Array<TdApi.ChatPosition>) -> TdApi.ChatPosition?,
+    private val isNotificationSettingsMuted: (TdApi.ChatNotificationSettings?, ChatType) -> Boolean,
+    private val getPersistedMutedChatIds: () -> MutableSet<String>,
+    private val persistChatMuted: (Long, Boolean) -> Unit,
+    private val scheduleChatListFlush: () -> Unit,
+) {
+    fun cacheCreatedChat(chat: TdApi.Chat): ChatModel {
+        addOrUpdateChat(chat)
+        val model =
+            synchronized(pendingChats) { pendingChats[chat.id] }
+                ?: synchronized(chatMap) { chatMap[chat.id] }
+                ?: chats.value.first { it.id == chat.id }
+        synchronized(chatMap) {
+            chatMap[model.id] = model
+            val list = listOf(model) + chatMap.values.filter { it.id != model.id }
+            chatMap.clear()
+            list.forEach { chatMap[it.id] = it }
+        }
+        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        return model
+    }
+
+    fun addOrUpdateChat(chat: TdApi.Chat) {
+        if (chat.type is TdApi.ChatTypeSupergroup) {
+            val supergroupType = chat.type as TdApi.ChatTypeSupergroup
+            supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
+            if (!supergroupType.isChannel &&
+                forumCheckedSupergroups.add(supergroupType.supergroupId)
+            ) {
+                tdClient()?.send(TdApi.GetSupergroup(supergroupType.supergroupId), resultHandler)
+            }
+        }
+        lastReadOutboxIds[chat.id] = chat.lastReadOutboxMessageId
+        recordChatWallpaper(chat.id, chat.background)
+        recordChatTheme(chat.id, chat.theme)
+        val title = chat.title.ifBlank { "Chat #${chat.id}" }
+        val lastMsg = chat.lastMessage
+        val lastMsgText = extractMessageTextForMessage(lastMsg)
+        val timeStr = if (lastMsg != null) formatTime(lastMsg.date.toLong() * 1000) else ""
+
+        val type =
+            when (chat.type.constructor) {
+                TdApi.ChatTypePrivate.CONSTRUCTOR, TdApi.ChatTypeSecret.CONSTRUCTOR -> ChatType.DIRECT
+                TdApi.ChatTypeBasicGroup.CONSTRUCTOR -> ChatType.GROUP
+                TdApi.ChatTypeSupergroup.CONSTRUCTOR -> if ((chat.type as TdApi.ChatTypeSupergroup).isChannel) ChatType.CHANNEL else ChatType.GROUP
+                else -> ChatType.CHANNEL
+            }
+
+        var isPremium = false
+        if (chat.type.constructor == TdApi.ChatTypePrivate.CONSTRUCTOR) {
+            val privateUserId = (chat.type as TdApi.ChatTypePrivate).userId
+            chatIdToUserId[chat.id] = privateUserId
+            val cachedPremium = subscriberCache[privateUserId]
+            if (cachedPremium != null) {
+                isPremium = cachedPremium
+            } else {
+                tdClient()?.send(TdApi.GetUser(privateUserId), resultHandler)
+            }
+        }
+
+        val letters =
+            title.split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .map { it.first().uppercaseChar() }
+                .joinToString("")
+                .ifEmpty { "TG" }
+
+        val photo = chat.photo
+        val small = photo?.small
+        var avatarPath: String? = null
+        var avatarFileId = 0
+        if (small != null) {
+            avatarFileId = small.id
+            val resolvedAvatar =
+                localFilePath(small) ?: downloadedFilePaths[small.id]?.takeIf { File(it).isFile }
+            if (resolvedAvatar != null) {
+                avatarPath = resolvedAvatar
+            } else if (small.local.canBeDownloaded && !small.local.isDownloadingActive) {
+                // Avatars are decoration: lowest priority, no
+                // pending-download record (that prefs set copy +
+                // apply per chat was part of the startup storm),
+                // and never twice for the same file.
+                if (avatarDownloadsInFlight.add(small.id)) {
+                    requestFileDownload(small.id, 1, false)
+                }
+            }
+        }
+
+        val existingModel = chatMap[chat.id]
+        val mainPosition = chat.positions?.let { mainListPosition(it) }
+        // Snapshots can be stale: a GetChat response sent before a pin
+        // toggle can arrive after the UpdateChatPosition that confirmed
+        // it. A live model therefore keeps its pin/order; the snapshot
+        // only initializes a chat with no live model yet. See ChatPinState.
+        val isPinnedChat = resolveSnapshotPinned(existingModel?.isPinned, mainPosition?.isPinned)
+        chat.notificationSettings?.let {
+            chatNotificationSettingsCache[chat.id] = it
+        }
+        val isMutedChat =
+            chat.notificationSettings?.let {
+                isNotificationSettingsMuted(it, type)
+            } ?: (existingModel?.isMuted ?: getPersistedMutedChatIds().contains(chat.id.toString()))
+        persistChatMuted(chat.id, isMutedChat)
+        val cloudDraft = (chat.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
+        if (cloudDraft.isNotEmpty() && !chatDrafts.containsKey(chat.id)) {
+            chatDrafts[chat.id] = cloudDraft
+        }
+        val draftStr = chatDrafts[chat.id] ?: cloudDraft
+
+        val existingPinnedIds = existingModel?.getEffectivePinnedMessageIds() ?: emptyList()
+        val newModel =
+            ChatModel(
+                id = chat.id,
+                isSecretChat = chat.type is TdApi.ChatTypeSecret,
+                secretChatId = (chat.type as? TdApi.ChatTypeSecret)?.secretChatId ?: 0,
+                title = title,
+                lastMessage = lastMsgText,
+                time = timeStr,
+                unreadCount = chat.unreadCount,
+                isMarkedUnread = chat.isMarkedAsUnread,
+                chatType = type,
+                avatarLetters = letters,
+                isPinned = isPinnedChat,
+                avatarPath = avatarPath,
+                avatarFileId = avatarFileId,
+                isPremium = isPremium,
+                isMuted = isMutedChat,
+                draftText = draftStr,
+                pinnedMessageId = existingModel?.pinnedMessageId ?: existingPinnedIds.lastOrNull() ?: 0L,
+                pinnedMessageIds = existingPinnedIds,
+                // Folder assignment + archive state are app-side, not in
+                // TdApi.Chat: a refresh must carry them over, or every
+                // GetChat/updateNewChat silently un-files the chat from
+                // its folder (Joe-reported Dec 9 2026: contacts assigned
+                // to Personal vanished from the folder list as the list
+                // re-fetched them while scrolling) and un-archives it.
+                // Same carry-over pattern as pin/order above.
+                folderName = existingModel?.folderName ?: "",
+                folderPositions = ChatFolderPolicy.mergeFolderPositions(existingModel?.folderPositions ?: emptyMap(), chat.positions),
+                isArchived = existingModel?.isArchived ?: false,
+                // Forum state + chosen topic are app-side (from
+                // TdApi.Supergroup / selectForumTopic), not in
+                // TdApi.Chat: without carry-over every refresh
+                // reset isForum/activeTopic and the chat fell back
+                // to the flattened view mid-conversation.
+                isForum = existingModel?.isForum ?: false,
+                activeTopicId = existingModel?.activeTopicId ?: 0L,
+                activeTopicName = existingModel?.activeTopicName ?: "",
+                order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
+                lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
+                lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
+                selfDestructTimerSec = chat.messageAutoDeleteTime,
+                canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
+                canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
+                activeChatAction = chatActions.value[chat.id] ?: existingModel?.activeChatAction ?: "",
+            )
+
+        synchronized(pendingChats) {
+            pendingChats[chat.id] = newModel
+        }
+        scheduleChatListFlush()
+    }
+}

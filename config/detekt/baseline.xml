@@ -70,7 +70,7 @@
     <ID>CyclomaticComplexMethod:ContactManagementFlow.kt$ContactManagementFlow$fun syncContacts( force: Boolean = false, onComplete: ((Boolean, Int) -&gt; Unit)? = null, )</ID>
     <ID>CyclomaticComplexMethod:UserCacheFlow.kt$UserCacheFlow$fun updateUserCache(user: TdApi.User)</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun addOrUpdateChat(chat: TdApi.Chat)</ID>
+    <ID>CyclomaticComplexMethod:ChatModelFlow.kt$ChatModelFlow$fun addOrUpdateChat(chat: TdApi.Chat)</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractFormatting(content: TdApi.MessageContent?): List&lt;MessageFormatting&gt;</ID>
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractMessageText(content: TdApi.MessageContent?): String</ID>
@@ -105,7 +105,7 @@
     <ID>LongMethod:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>LongMethod:ChatProfileFlow.kt$ChatProfileFlow$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>
     <ID>LongMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
-    <ID>LongMethod:TelegramManager.kt$TelegramManager$private fun addOrUpdateChat(chat: TdApi.Chat)</ID>
+    <ID>LongMethod:ChatModelFlow.kt$ChatModelFlow$fun addOrUpdateChat(chat: TdApi.Chat)</ID>
     <ID>LongMethod:TelegramManager.kt$TelegramManager$private fun handleAuthState(state: TdApi.AuthorizationState)</ID>
     <ID>LongParameterList:ChatExportEngine.kt$ChatExportEngine$( context: Context, scope: CoroutineScope, telegramManager: TelegramManager, chatId: Long, chatTitle: String, format: ExportFormat, mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate, onProgress: (completedCount: Int) -&gt; Unit, onComplete: (Result&lt;List&lt;ExportedFile&gt;&gt;) -&gt; Unit, )</ID>
     <ID>LongParameterList:TelegramManager.kt$TelegramManager$( chatId: Long, question: String, options: List&lt;String&gt;, isAnonymous: Boolean = true, isQuiz: Boolean = false, correctOptionIndex: Int = -1, explanation: String = "", allowsMultipleAnswers: Boolean = false, disableNotification: Boolean = false, schedulingState: TdApi.MessageSchedulingState? = null, )</ID>
