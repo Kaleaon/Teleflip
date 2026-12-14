@@ -41,6 +41,7 @@ class PresenceFlow(
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val updateUserCache: (TdApi.User) -> Unit,
+    private val scheduleChatListFlush: () -> Unit,
     private val tag: String,
 ) {
     /**
@@ -53,14 +54,26 @@ class PresenceFlow(
     fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
         val chatId = supergroupToChatIdMap[supergroup.id] ?: return
         val isForum = supergroup.isForum && !supergroup.isChannel
+        var changed = false
         synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(isForum = isForum) }
+            pendingChats[chatId]?.let {
+                if (it.isForum != isForum) {
+                    pendingChats[chatId] = it.copy(isForum = isForum)
+                    changed = true
+                }
+            }
         }
         synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.copy(isForum = isForum) }
+            chatMap[chatId]?.let {
+                if (it.isForum != isForum) {
+                    chatMap[chatId] = it.copy(isForum = isForum)
+                    changed = true
+                }
+            }
         }
-        chats.value =
-            chats.value.map { if (it.id == chatId) it.copy(isForum = isForum) else it }
+        if (changed) {
+            scheduleChatListFlush()
+        }
     }
 
     private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
