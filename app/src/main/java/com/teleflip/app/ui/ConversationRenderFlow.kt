@@ -123,6 +123,7 @@ class ConversationRenderSiblingsB(
     val overlaySoftkeySync: () -> OverlaySoftkeySync,
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val softkeyManager: () -> SoftkeyManager,
+    val clearConversationViews: () -> Unit = {},
 )
 
 /**
@@ -156,6 +157,7 @@ class ConversationRenderFlow(
         if (chat.chatType == ChatType.CHANNEL) {
             state.telegramManager().loadSponsoredMessages(chat.id)
         }
+        siblingsB.clearConversationViews()
         viewsA.mainContainer().removeAllViews()
 
         val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, viewsA.mainContainer(), true)
