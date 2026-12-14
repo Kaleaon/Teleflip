@@ -52,6 +52,7 @@ class OverlaySoftkeyViews(
 class OverlaySoftkeySiblings(
     val softkeyManager: () -> SoftkeyManager,
     val inCallScreen: () -> InCallScreen,
+    val callsScreen: (() -> CallsScreen)? = null,
 )
 
 /** Host seams [OverlaySoftkeySync] needs back into
@@ -230,6 +231,7 @@ class OverlaySoftkeySync(
         if (!isHostScreenForOverlay() || isActiveCallOverlayFocused()) return
         when (state.currentScreen()) {
             Screen.CHAT_LIST -> applyChatListSoftkeys()
+            Screen.CALLS -> siblings.callsScreen?.invoke()?.applySoftkeys()
             Screen.CONVERSATION -> state.activeChat()?.let { syncConversationSoftkeys(it) }
             Screen.SETTINGS -> state.settingsSoftkeyUpdater()?.invoke(activity.currentFocus ?: activity.window?.decorView?.findFocus())
             Screen.PROFILE -> state.profileSoftkeyUpdater()?.invoke(activity.currentFocus ?: activity.window?.decorView?.findFocus())
@@ -245,6 +247,7 @@ class OverlaySoftkeySync(
                     focusHost.focusChatAt(0)
                 }
             }
+            Screen.CALLS -> siblings.callsScreen?.invoke()?.focusTopTarget()
             Screen.CONVERSATION -> focusConversationTopTarget()
             Screen.PROFILE -> {
                 views.profileFocusControls().firstOrNull { it.visibility == View.VISIBLE }?.requestFocus()

@@ -454,6 +454,7 @@ class MainActivity : AppCompatActivity() {
                 OverlaySoftkeySiblings(
                     softkeyManager = { softkeyManager },
                     inCallScreen = { inCallScreen },
+                    callsScreen = { callsScreen },
                 ),
             voicePlayer = { voicePlayer },
             state =
