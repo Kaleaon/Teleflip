@@ -380,6 +380,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (canShowReadInfo(msg)) {
+            options.add(
+                MenuOption(options.size + 1, "Seen by / Read Info") {
+                    featureMenus.readInfo.show(msg)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "Copy message link") {
                 featureMenus.link(msg)
@@ -465,5 +472,11 @@ class MessageOptionsDialogs(
                 },
             )
         OptionsMenuDialog(activity, "Pin Message", options).show()
+    }
+
+    private fun canShowReadInfo(msg: MessageModel): Boolean {
+        val chatType = hosts.compose.currentChat()?.chatType
+        val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
+        return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
     }
 }
