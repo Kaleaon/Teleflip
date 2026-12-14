@@ -89,6 +89,7 @@ class BrowserFormParserTest {
             ) as BrowserFormAction.OpenTextDialog
         assertTrue(password.config.secret)
         assertFalse(password.config.numeric)
+        assertEquals(KeypadInputType.TEXT, password.config.inputType)
         assertEquals("PIN", password.config.title)
         assertEquals("1234", password.config.initialValue)
 
@@ -98,6 +99,7 @@ class BrowserFormParserTest {
             ) as BrowserFormAction.OpenTextDialog
         assertFalse(number.config.secret)
         assertTrue(number.config.numeric)
+        assertEquals(KeypadInputType.DECIMAL, number.config.inputType)
         assertEquals("Number", number.config.title)
 
         val tel =
@@ -106,6 +108,7 @@ class BrowserFormParserTest {
             ) as BrowserFormAction.OpenTextDialog
         assertFalse(tel.config.secret)
         assertTrue(tel.config.numeric)
+        assertEquals(KeypadInputType.PHONE, tel.config.inputType)
 
         for (type in listOf("text", "email", "url", "search")) {
             val textAction =
@@ -114,6 +117,7 @@ class BrowserFormParserTest {
                 ) as BrowserFormAction.OpenTextDialog
             assertFalse(textAction.config.secret)
             assertFalse(textAction.config.numeric)
+            assertEquals(KeypadInputType.TEXT, textAction.config.inputType)
         }
 
         val textarea =
@@ -122,6 +126,7 @@ class BrowserFormParserTest {
             ) as BrowserFormAction.OpenTextDialog
         assertFalse(textarea.config.secret)
         assertFalse(textarea.config.numeric)
+        assertEquals(KeypadInputType.TEXT, textarea.config.inputType)
         assertEquals("Line 1\nLine 2", textarea.config.initialValue)
 
         val editable =
@@ -130,6 +135,7 @@ class BrowserFormParserTest {
             ) as BrowserFormAction.OpenTextDialog
         assertFalse(editable.config.secret)
         assertFalse(editable.config.numeric)
+        assertEquals(KeypadInputType.TEXT, editable.config.inputType)
         assertEquals("Editable note", editable.config.title)
     }
 
