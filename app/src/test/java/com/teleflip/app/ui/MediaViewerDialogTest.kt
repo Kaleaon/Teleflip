@@ -5,16 +5,25 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.VideoView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil.Coil
+import coil.EventListener
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.size.Dimension
+import coil.size.Size
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -973,6 +982,66 @@ class MediaViewerDialogTest {
             assertTrue(playPause.isFocused)
 
             dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun videoViewGifErrorFallback_boundsCoilDecodeSizeToDisplayMetrics() {
+        val animFile = tempFolder.newFile("looping_anim.mp4")
+        animFile.writeBytes(byteArrayOf(0, 1, 2, 3))
+
+        val recordedRequests = mutableListOf<ImageRequest>()
+        val recordedSizes = mutableListOf<Size>()
+        val recordingLoader =
+            ImageLoader.Builder(context)
+                .dispatcher(Dispatchers.Unconfined)
+                .eventListener(
+                    object : EventListener {
+                        override fun onStart(request: ImageRequest) {
+                            recordedRequests.add(request)
+                        }
+
+                        override fun resolveSizeEnd(
+                            request: ImageRequest,
+                            size: Size,
+                        ) {
+                            recordedSizes.add(size)
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(context)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            val animMessage =
+                samplePhotoMessage.copy(
+                    mediaType = MediaType.ANIMATION,
+                    mediaFilePath = animFile.absolutePath,
+                )
+            val dialog = MediaViewerDialog(context, animMessage, {}, {})
+            dialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val vvVideo = dialog.findViewById<VideoView>(R.id.vv_viewer_video)
+            assertNotNull(vvVideo)
+            val errorListener = shadowOf(vvVideo).onErrorListener
+            assertNotNull("VideoView error listener should be registered for ANIMATION", errorListener)
+            errorListener.onError(null, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val expectedWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+            val expectedHeight = context.resources.displayMetrics.heightPixels.coerceAtLeast(1)
+            assertTrue("Expected Coil fallback request on VideoView error", recordedRequests.isNotEmpty())
+            assertEquals(animFile, recordedRequests.first().data)
+            assertTrue("Expected resolved decode size on GIF error fallback", recordedSizes.isNotEmpty())
+            assertEquals(Dimension.Pixels(expectedWidth), recordedSizes.first().width)
+            assertEquals(Dimension.Pixels(expectedHeight), recordedSizes.first().height)
+
+            dialog.dismiss()
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
         }
     }
 }

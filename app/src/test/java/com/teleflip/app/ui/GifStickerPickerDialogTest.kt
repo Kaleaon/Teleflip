@@ -1,20 +1,36 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import coil.Coil
+import coil.EventListener
+import coil.ImageLoader
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Dimension
+import coil.size.Size
+import com.airbnb.lottie.LottieDrawable
 import com.teleflip.app.R
+import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,9 +39,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.GZIPOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
+@Suppress("LargeClass")
 class GifStickerPickerDialogTest {
     private lateinit var context: Application
     private lateinit var telegramManager: TelegramManager
@@ -527,5 +547,258 @@ class GifStickerPickerDialogTest {
         dialog.performSearch("   ", isGif = true)
         assertEquals("🔎 Stickers: dog", dialog.currentPack?.title)
         dialog.dismiss()
+    }
+
+    private fun layoutPicker(dialog: GifStickerPickerDialog): RecyclerView {
+        val rootView = dialog.findViewById<View>(R.id.layout_picker_dialog_root)
+        assertNotNull(rootView)
+        rootView.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(533, View.MeasureSpec.EXACTLY),
+        )
+        rootView.layout(0, 0, 320, 533)
+        return dialog.findViewById(R.id.rv_picker_grid)
+    }
+
+    private fun writeSampleTgs(file: File) {
+        val json = """{"v":"5.5.7","fr":30,"ip":0,"op":30,"w":512,"h":512,"nm":"PickerTgs","ddd":0,"assets":[],"layers":[]}"""
+        GZIPOutputStream(FileOutputStream(file)).use { it.write(json.toByteArray()) }
+    }
+
+    @Test
+    fun testPickerTgsLoadsBoundedStaticFrameAndDisposesOnRecycleAndStop() {
+        val tgsFile = File(context.cacheDir, "picker_static_512.tgs")
+        writeSampleTgs(tgsFile)
+
+        val recordedRequests = mutableListOf<ImageRequest>()
+        val recordedSizes = mutableListOf<Size>()
+        val recordingLoader =
+            ImageLoader.Builder(context)
+                .dispatcher(Dispatchers.Unconfined)
+                .components { add(TgsDecoder.Factory()) }
+                .eventListener(
+                    object : EventListener {
+                        override fun onStart(request: ImageRequest) {
+                            recordedRequests.add(request)
+                        }
+
+                        override fun resolveSizeEnd(
+                            request: ImageRequest,
+                            size: Size,
+                        ) {
+                            recordedSizes.add(size)
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(context)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            telegramManager.saveSticker(
+                fileId = 3101,
+                emoji = "🎉",
+                setName = "StaticTgs",
+                filePath = tgsFile.absolutePath,
+            )
+
+            val dialog =
+                GifStickerPickerDialog(
+                    context = context,
+                    chat = testChat,
+                    telegramManager = telegramManager,
+                    initialIsGif = false,
+                )
+            dialog.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val expectedPx = (48 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            assertTrue("Expected at least one Coil request", recordedRequests.isNotEmpty())
+            val req = recordedRequests.first()
+            assertEquals(tgsFile, req.data)
+            assertEquals(true, req.parameters.value<Boolean>(TgsDecoder.PARAM_STATIC_FRAME))
+            assertTrue("Expected resolved decode size", recordedSizes.isNotEmpty())
+            assertEquals(Dimension.Pixels(expectedPx), recordedSizes.first().width)
+            assertEquals(Dimension.Pixels(expectedPx), recordedSizes.first().height)
+
+            val holder = rv.findViewHolderForAdapterPosition(0)
+            assertNotNull("Expected bound picker ViewHolder", holder)
+            val ivThumb = holder!!.itemView.findViewById<ImageView>(R.id.iv_picker_thumb)
+            val tvEmoji = holder.itemView.findViewById<TextView>(R.id.tv_picker_emoji)
+            assertEquals(View.VISIBLE, ivThumb.visibility)
+            assertEquals(View.GONE, tvEmoji.visibility)
+            assertFalse("TGS picker cell must not hold an infinite LottieDrawable", ivThumb.drawable is LottieDrawable)
+            assertTrue("TGS picker cell should render a static BitmapDrawable", ivThumb.drawable is BitmapDrawable)
+            val bm = (ivThumb.drawable as BitmapDrawable).bitmap
+            assertTrue("Decoded width (${bm.width}) must not exceed $expectedPx", bm.width <= expectedPx)
+            assertTrue("Decoded height (${bm.height}) must not exceed $expectedPx", bm.height <= expectedPx)
+
+            // Recycling clears the thumbnail drawable
+            @Suppress("UNCHECKED_CAST")
+            (rv.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>).onViewRecycled(holder)
+            assertNull("onViewRecycled must clear ivThumb drawable", ivThumb.drawable)
+
+            // Re-bind via pack display and verify onStop() / dismiss() clears attached children
+            dialog.nextPack()
+            dialog.prevPack()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val reboundHolder = rv.findViewHolderForAdapterPosition(0)
+            assertNotNull(reboundHolder)
+            val reboundThumb = reboundHolder!!.itemView.findViewById<ImageView>(R.id.iv_picker_thumb)
+            assertNotNull("Rebound cell should load static thumbnail again", reboundThumb.drawable)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("onStop() must clear attached thumbnail drawables", reboundThumb.drawable)
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
+            tgsFile.delete()
+        }
+    }
+
+    @Test
+    fun testPickerMissingFileTriggersCoilOnErrorFallbackAndBlankPathDisposes() {
+        val missingPath = File(context.cacheDir, "does_not_exist_picker_item.webp").absolutePath
+        var errorCount = 0
+        val recordingLoader =
+            ImageLoader.Builder(context)
+                .dispatcher(Dispatchers.Unconfined)
+                .eventListener(
+                    object : EventListener {
+                        override fun onError(
+                            request: ImageRequest,
+                            result: ErrorResult,
+                        ) {
+                            errorCount++
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(context)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            telegramManager.saveSticker(
+                fileId = 3102,
+                emoji = "🔥",
+                setName = "MissingFileSet",
+                filePath = missingPath,
+            )
+
+            val dialog =
+                GifStickerPickerDialog(
+                    context = context,
+                    chat = testChat,
+                    telegramManager = telegramManager,
+                    initialIsGif = false,
+                )
+            dialog.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("Missing file should be handed to Coil instead of skipped on main thread", errorCount >= 1)
+            val holder = rv.findViewHolderForAdapterPosition(0)
+            assertNotNull(holder)
+            val ivThumb = holder!!.itemView.findViewById<ImageView>(R.id.iv_picker_thumb)
+            val tvEmoji = holder.itemView.findViewById<TextView>(R.id.tv_picker_emoji)
+            assertNull("onError must leave ivThumb drawable cleared", ivThumb.drawable)
+            assertEquals(View.GONE, ivThumb.visibility)
+            assertEquals(View.VISIBLE, tvEmoji.visibility)
+            assertEquals("🔥", tvEmoji.text.toString())
+
+            // Switching to Popular Stickers (blank filePath) must keep ivThumb disposed and hidden
+            dialog.nextPack()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val blankHolder = rv.findViewHolderForAdapterPosition(0)
+            assertNotNull(blankHolder)
+            val blankThumb = blankHolder!!.itemView.findViewById<ImageView>(R.id.iv_picker_thumb)
+            val blankEmoji = blankHolder.itemView.findViewById<TextView>(R.id.tv_picker_emoji)
+            assertNull(blankThumb.drawable)
+            assertEquals(View.GONE, blankThumb.visibility)
+            assertEquals(View.VISIBLE, blankEmoji.visibility)
+
+            dialog.dismiss()
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
+        }
+    }
+
+    @Test
+    fun testGifPreviewDialogBoundsDecodeSizeAndDisposesOnStop() {
+        val sampleFile = File(context.cacheDir, "preview_sample.png")
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        FileOutputStream(sampleFile).use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+
+        val recordedSizes = mutableListOf<Size>()
+        var successCount = 0
+        val recordingLoader =
+            ImageLoader.Builder(context)
+                .dispatcher(Dispatchers.Unconfined)
+                .eventListener(
+                    object : EventListener {
+                        override fun resolveSizeEnd(
+                            request: ImageRequest,
+                            size: Size,
+                        ) {
+                            recordedSizes.add(size)
+                        }
+
+                        override fun onSuccess(
+                            request: ImageRequest,
+                            result: SuccessResult,
+                        ) {
+                            successCount++
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(context)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            val preview =
+                GifPreviewDialog(
+                    context = context,
+                    title = "Preview GIF",
+                    filePath = sampleFile.absolutePath,
+                    onSend = {},
+                )
+            preview.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val expectedWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+            val expectedHeight = context.resources.displayMetrics.heightPixels.coerceAtLeast(1)
+            assertTrue("GifPreviewDialog should issue a bounded Coil request", recordedSizes.isNotEmpty())
+            assertEquals(Dimension.Pixels(expectedWidth), recordedSizes.first().width)
+            assertEquals(Dimension.Pixels(expectedHeight), recordedSizes.first().height)
+            assertEquals(1, successCount)
+
+            val ivPreview = preview.findViewById<ImageView>(R.id.iv_gif_preview)
+            assertNotNull(ivPreview)
+            assertNotNull("Preview ImageView should have a loaded drawable", ivPreview.drawable)
+
+            preview.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("GifPreviewDialog.onStop() must clear iv_gif_preview drawable", ivPreview.drawable)
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
+            sampleFile.delete()
+        }
     }
 }

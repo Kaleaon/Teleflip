@@ -10,8 +10,10 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
@@ -62,6 +64,7 @@ class GifStickerPickerDialog(
 
     companion object {
         private const val GRID_COLUMNS = 3
+        private const val THUMB_SIZE_DP = 48
 
         private val REACTION_GIFS =
             listOf(
@@ -518,6 +521,17 @@ class GifStickerPickerDialog(
         }
     }
 
+    override fun onStop() {
+        val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
+        if (rv != null) {
+            for (i in 0 until rv.childCount) {
+                val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? PickerGridAdapter.PickerViewHolder
+                holder?.clearImage()
+            }
+        }
+        super.onStop()
+    }
+
     override fun onBackPressed() {
         dismiss()
     }
@@ -547,6 +561,11 @@ class GifStickerPickerDialog(
             holder.bind(items[position])
         }
 
+        override fun onViewRecycled(holder: PickerViewHolder) {
+            super.onViewRecycled(holder)
+            holder.clearImage()
+        }
+
         override fun getItemCount(): Int = items.size
 
         class PickerViewHolder(
@@ -562,18 +581,23 @@ class GifStickerPickerDialog(
                 tvCaption.text = item.title
 
                 val path = item.filePath
-                if (!path.isNullOrBlank() && File(path).exists()) {
+                if (!path.isNullOrBlank()) {
+                    val thumbPx = (THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                     ivThumb.visibility = View.VISIBLE
                     tvEmoji.visibility = View.GONE
-                    ivThumb.load(File(path))
-                } else if (item.emoji.isNotBlank()) {
-                    ivThumb.visibility = View.GONE
-                    tvEmoji.visibility = View.VISIBLE
-                    tvEmoji.text = item.emoji
+                    ivThumb.load(File(path)) {
+                        size(thumbPx, thumbPx)
+                        setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
+                        listener(
+                            onError = { _, _ ->
+                                ivThumb.setImageDrawable(null)
+                                showFallbackText(item)
+                            },
+                        )
+                    }
                 } else {
-                    ivThumb.visibility = View.GONE
-                    tvEmoji.visibility = View.VISIBLE
-                    tvEmoji.text = if (item.isGif) "🎞️" else "🎨"
+                    clearImage()
+                    showFallbackText(item)
                 }
 
                 itemView.contentDescription = item.title
@@ -585,6 +609,22 @@ class GifStickerPickerDialog(
                         onItemFocused(item)
                     }
                 }
+            }
+
+            fun clearImage() {
+                ivThumb.dispose()
+                ivThumb.setImageDrawable(null)
+            }
+
+            private fun showFallbackText(item: PickerItem) {
+                ivThumb.visibility = View.GONE
+                tvEmoji.visibility = View.VISIBLE
+                tvEmoji.text =
+                    when {
+                        item.emoji.isNotBlank() -> item.emoji
+                        item.isGif -> "🎞️"
+                        else -> "🎨"
+                    }
             }
         }
     }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import coil.dispose
 import coil.load
 import com.teleflip.app.R
 import java.io.File
@@ -26,9 +27,15 @@ class GifPreviewDialog(
 
         val resolvedTitle = title.ifBlank { "GIF" }
         findViewById<TextView>(R.id.tv_gif_preview_title)?.text = resolvedTitle
+        val metrics = context.resources.displayMetrics
         findViewById<ImageView>(R.id.iv_gif_preview)?.apply {
             contentDescription = resolvedTitle
-            load(File(filePath))
+            load(File(filePath)) {
+                size(
+                    metrics.widthPixels.coerceAtLeast(1),
+                    metrics.heightPixels.coerceAtLeast(1),
+                )
+            }
         }
 
         setupSoftkeys(
@@ -42,6 +49,14 @@ class GifPreviewDialog(
             },
             onRight = { dismiss() },
         )
+    }
+
+    override fun onStop() {
+        findViewById<ImageView>(R.id.iv_gif_preview)?.apply {
+            dispose()
+            setImageDrawable(null)
+        }
+        super.onStop()
     }
 
     override fun onBackPressed() {

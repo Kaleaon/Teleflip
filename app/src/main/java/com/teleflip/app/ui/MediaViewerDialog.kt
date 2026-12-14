@@ -444,6 +444,10 @@ class MediaViewerDialog(
                 vvVideo?.visibility = View.GONE
                 ivPhoto?.visibility = View.VISIBLE
                 ivPhoto?.load(File(filePath)) {
+                    size(
+                        context.resources.displayMetrics.widthPixels.coerceAtLeast(1),
+                        context.resources.displayMetrics.heightPixels.coerceAtLeast(1),
+                    )
                     listener(
                         onSuccess = { _, _ ->
                             tvStatus?.visibility = View.VISIBLE
