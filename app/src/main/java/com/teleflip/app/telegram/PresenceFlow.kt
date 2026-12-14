@@ -1,0 +1,204 @@
+package com.teleflip.app.telegram
+
+import android.util.Log
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.SlowModeState
+import com.teleflip.app.model.StatusRefreshPolicy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Presence and slow-mode state (supergroup forum flag, slow-mode
+ * cooldowns, contacts list, live user statuses), extracted
+ * verbatim from TelegramManager (CODE-01 slice 108).
+ * TelegramManager keeps delegating stubs; the coroutine scope,
+ * TDLib client provider, shared chat StateFlow/maps, supergroup
+ * id map, user cache and query/cache callbacks arrive as seams
+ * so behaviour is unchanged. The slow-mode/contacts/status
+ * StateFlows move with the cluster; account switching and the
+ * contact-sync/contact-profile/message-send seams reach them
+ * through the accessors at the end of the class.
+ */
+@Suppress("LongParameterList")
+class PresenceFlow(
+    private val scope: CoroutineScope,
+    private val tdClient: () -> Client?,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val pendingChats: MutableMap<Long, ChatModel>,
+    private val supergroupToChatIdMap: BoundedCache<Long, Long>,
+    private val userCache: BoundedCache<Long, TdApi.User>,
+    private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    private val updateUserCache: (TdApi.User) -> Unit,
+    private val tag: String,
+) {
+    /**
+     * Record a supergroup's forum state on its chat model. Forum
+     * state lives on TdApi.Supergroup, not TdApi.Chat, and was
+     * never read before: ChatModel.isForum stayed false for every
+     * real forum supergroup, so topic navigation never engaged
+     * from the chat list (Joe, Dec 10 2026).
+     */
+    fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
+        val chatId = supergroupToChatIdMap[supergroup.id] ?: return
+        val isForum = supergroup.isForum && !supergroup.isChannel
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(isForum = isForum) }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { chatMap[chatId] = it.copy(isForum = isForum) }
+        }
+        chats.value =
+            chats.value.map { if (it.id == chatId) it.copy(isForum = isForum) else it }
+    }
+
+    private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
+    val slowModeStates: StateFlow<Map<Long, SlowModeState>> = _slowModeStates.asStateFlow()
+
+    fun getChatIdForSupergroup(supergroupId: Long): Long {
+        val cached = supergroupToChatIdMap[supergroupId]
+        if (cached != null) return cached
+        val chatModel =
+            chats.value.find {
+                (it.chatType == ChatType.GROUP || it.chatType == ChatType.CHANNEL)
+            }
+        return chatModel?.id ?: 0L
+    }
+
+    fun getSlowModeState(chatId: Long): SlowModeState? {
+        return _slowModeStates.value[chatId]
+    }
+
+    fun getSlowModeRemainingSeconds(chatId: Long): Int {
+        return _slowModeStates.value[chatId]?.remainingSeconds() ?: 0
+    }
+
+    fun updateSlowModeCooldown(
+        chatId: Long,
+        seconds: Int,
+    ) {
+        if (seconds <= 0) return
+        val now = System.currentTimeMillis()
+        val expiresAtMs = now + (seconds * 1000L)
+        _slowModeStates.update { current ->
+            val existing = current[chatId]
+            val delay = if ((existing?.delaySeconds ?: 0) > 0) existing!!.delaySeconds else seconds
+            current + (chatId to SlowModeState(chatId, delay, expiresAtMs))
+        }
+    }
+
+    fun updateSlowModeStateFromSupergroupInfo(
+        chatId: Long,
+        delaySeconds: Int,
+        expiresInSeconds: Double,
+    ) {
+        val now = System.currentTimeMillis()
+        val expiresAtMs =
+            if (expiresInSeconds > 0) {
+                now + (expiresInSeconds * 1000).toLong()
+            } else {
+                0L
+            }
+        _slowModeStates.update { current ->
+            current + (chatId to SlowModeState(chatId, delaySeconds, expiresAtMs))
+        }
+    }
+
+    private val _contacts = MutableStateFlow<List<ContactModel>>(emptyList())
+    val contacts: StateFlow<List<ContactModel>> = _contacts.asStateFlow()
+
+    // Live presence: TDLib reports status changes as updateUserStatus, which
+    // the dispatcher applies here. The map is the source of truth for "is
+    // this user online right now"; readers fall back to the cached User
+    // object for users whose status has never arrived live.
+    private val _userStatuses = MutableStateFlow<Map<Long, TdApi.UserStatus>>(emptyMap())
+    val userStatuses: StateFlow<Map<Long, TdApi.UserStatus>> = _userStatuses.asStateFlow()
+
+    /** Last status TDLib reported for [userId], from live updates or the user cache. */
+    fun getUserStatus(userId: Long): TdApi.UserStatus? = _userStatuses.value[userId] ?: userCache[userId]?.status
+
+    /**
+     * Apply a status TDLib reported for a user: keep the live map fresh and
+     * refresh the contacts entry, so online / last-seen never goes stale
+     * after the initial load.
+     */
+    fun applyUserStatus(
+        userId: Long,
+        status: TdApi.UserStatus?,
+    ) {
+        if (status == null) return
+        // Heap slice 2 (Dec 12 OOM family): the connect-time status
+        // flood mostly re-reports what the map already holds, and
+        // each replacement copied the whole map. Skip the copy when
+        // nothing the app reads changed; the contacts refresh below
+        // still runs (it no-ops on its own when already current).
+        if (!PresenceUpdatePolicy.equivalent(_userStatuses.value[userId], status)) {
+            _userStatuses.update {
+                PresenceUpdatePolicy.boundedStatuses(it, userId, status, TelegramManager.USER_STATUS_CACHE_LIMIT)
+            }
+        }
+        val current = _contacts.value
+        val index = current.indexOfFirst { it.userId == userId }
+        if (index < 0) return
+        val old = current[index]
+        val newIsOnline = isUserOnline(status)
+        val newLastSeen = lastSeenMillis(status)
+        if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) return
+        val updated = current.toMutableList()
+        updated[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+        _contacts.value = updated
+    }
+
+    /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
+    fun refreshUserStatus(userId: Long) {
+        // Best-effort presence refresh (triage #4): racing client
+        // teardown used to escape as an uncaught "TDLib client is
+        // null" ERROR report. Fail soft — cached status stays, the
+        // next chat open retries.
+        if (!StatusRefreshPolicy.shouldAttempt(tdClient() != null)) return
+        scope.launch {
+            try {
+                val user =
+                    withTimeoutOrNull(3000L) {
+                        sendQuery(TdApi.GetUser(userId))
+                    } as? TdApi.User
+                if (user != null) updateUserCache(user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "Status refresh skipped (${StatusRefreshPolicy.classifyError(e.message)}): ${e.message}")
+            }
+        }
+    }
+
+    /** Mutable slow-mode flow for the chat-profile/message-send seams. */
+    val mutableSlowModeStates: MutableStateFlow<Map<Long, SlowModeState>>
+        get() = _slowModeStates
+
+    /** Contact sync replaces the whole contacts list. */
+    fun setContacts(contacts: List<ContactModel>) {
+        _contacts.value = contacts
+    }
+
+    /** Account switch: drop the previous account's contacts and statuses. */
+    fun clearContactsAndUserStatuses() {
+        _contacts.value = emptyList()
+        _userStatuses.value = emptyMap()
+    }
+
+    /** Account switch: drop the previous account's slow-mode cooldowns. */
+    fun clearSlowModeStates() {
+        _slowModeStates.value = emptyMap()
+    }
+}

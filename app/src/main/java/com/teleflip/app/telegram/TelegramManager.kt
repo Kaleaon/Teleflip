@@ -59,7 +59,6 @@ import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.model.SlowModeState
-import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.model.TdlibErrorPolicy
@@ -280,93 +279,43 @@ class TelegramManager(
     // chat refresh. UpdateSupergroup keeps the state current.
     private val forumCheckedSupergroups = BoundedSet<Long>(USER_SIDE_CACHE_LIMIT)
 
-    /**
-     * Record a supergroup's forum state on its chat model. Forum
-     * state lives on TdApi.Supergroup, not TdApi.Chat, and was
-     * never read before: ChatModel.isForum stayed false for every
-     * real forum supergroup, so topic navigation never engaged
-     * from the chat list (Joe, Dec 10 2026).
-     */
-    private fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
-        val chatId = supergroupToChatIdMap[supergroup.id] ?: return
-        val isForum = supergroup.isForum && !supergroup.isChannel
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(isForum = isForum) }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.copy(isForum = isForum) }
-        }
-        _chats.value =
-            _chats.value.map { if (it.id == chatId) it.copy(isForum = isForum) else it }
-    }
+    // Presence / slow-mode state lives in PresenceFlow (CODE-01
+    // slice 108); these stubs keep the original signatures. The
+    // supergroup id maps above stay here (cache-bounds tests
+    // reflect on them) and reach the flow as a seam.
+    private fun applySupergroupForumState(supergroup: TdApi.Supergroup) = presenceFlow.applySupergroupForumState(supergroup)
 
-    private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
-    val slowModeStates: StateFlow<Map<Long, SlowModeState>> = _slowModeStates.asStateFlow()
+    val slowModeStates: StateFlow<Map<Long, SlowModeState>>
+        get() = presenceFlow.slowModeStates
 
-    fun getChatIdForSupergroup(supergroupId: Long): Long {
-        val cached = supergroupToChatIdMap[supergroupId]
-        if (cached != null) return cached
-        val chatModel =
-            _chats.value.find {
-                (it.chatType == ChatType.GROUP || it.chatType == ChatType.CHANNEL)
-            }
-        return chatModel?.id ?: 0L
-    }
+    fun getChatIdForSupergroup(supergroupId: Long): Long = presenceFlow.getChatIdForSupergroup(supergroupId)
 
-    fun getSlowModeState(chatId: Long): SlowModeState? {
-        return _slowModeStates.value[chatId]
-    }
+    fun getSlowModeState(chatId: Long): SlowModeState? = presenceFlow.getSlowModeState(chatId)
 
-    fun getSlowModeRemainingSeconds(chatId: Long): Int {
-        return _slowModeStates.value[chatId]?.remainingSeconds() ?: 0
-    }
+    fun getSlowModeRemainingSeconds(chatId: Long): Int = presenceFlow.getSlowModeRemainingSeconds(chatId)
 
     fun updateSlowModeCooldown(
         chatId: Long,
         seconds: Int,
-    ) {
-        if (seconds <= 0) return
-        val now = System.currentTimeMillis()
-        val expiresAtMs = now + (seconds * 1000L)
-        _slowModeStates.update { current ->
-            val existing = current[chatId]
-            val delay = if ((existing?.delaySeconds ?: 0) > 0) existing!!.delaySeconds else seconds
-            current + (chatId to SlowModeState(chatId, delay, expiresAtMs))
-        }
-    }
+    ) = presenceFlow.updateSlowModeCooldown(chatId, seconds)
 
     fun updateSlowModeStateFromSupergroupInfo(
         chatId: Long,
         delaySeconds: Int,
         expiresInSeconds: Double,
-    ) {
-        val now = System.currentTimeMillis()
-        val expiresAtMs =
-            if (expiresInSeconds > 0) {
-                now + (expiresInSeconds * 1000).toLong()
-            } else {
-                0L
-            }
-        _slowModeStates.update { current ->
-            current + (chatId to SlowModeState(chatId, delaySeconds, expiresAtMs))
-        }
-    }
+    ) = presenceFlow.updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
 
     private val _activeCall = MutableStateFlow<ActiveCall?>(null)
     val activeCall: StateFlow<ActiveCall?> = _activeCall.asStateFlow()
 
-    private val _contacts = MutableStateFlow<List<ContactModel>>(emptyList())
-    val contacts: StateFlow<List<ContactModel>> = _contacts.asStateFlow()
+    val contacts: StateFlow<List<ContactModel>>
+        get() = presenceFlow.contacts
 
-    // Live presence: TDLib reports status changes as updateUserStatus, which
-    // the dispatcher applies here. The map is the source of truth for "is
-    // this user online right now"; readers fall back to the cached User
-    // object for users whose status has never arrived live.
-    private val _userStatuses = MutableStateFlow<Map<Long, TdApi.UserStatus>>(emptyMap())
-    val userStatuses: StateFlow<Map<Long, TdApi.UserStatus>> = _userStatuses.asStateFlow()
+    val userStatuses: StateFlow<Map<Long, TdApi.UserStatus>>
+        get() = presenceFlow.userStatuses
 
     /** Last status TDLib reported for [userId], from live updates or the user cache. */
-    fun getUserStatus(userId: Long): TdApi.UserStatus? = _userStatuses.value[userId] ?: userCache[userId]?.status
+    fun getUserStatus(userId: Long): TdApi.UserStatus? = presenceFlow.getUserStatus(userId)
 
     /**
      * Apply a status TDLib reported for a user: keep the live map fresh and
@@ -376,51 +325,10 @@ class TelegramManager(
     fun applyUserStatus(
         userId: Long,
         status: TdApi.UserStatus?,
-    ) {
-        if (status == null) return
-        // Heap slice 2 (Dec 12 OOM family): the connect-time status
-        // flood mostly re-reports what the map already holds, and
-        // each replacement copied the whole map. Skip the copy when
-        // nothing the app reads changed; the contacts refresh below
-        // still runs (it no-ops on its own when already current).
-        if (!PresenceUpdatePolicy.equivalent(_userStatuses.value[userId], status)) {
-            _userStatuses.update {
-                PresenceUpdatePolicy.boundedStatuses(it, userId, status, USER_STATUS_CACHE_LIMIT)
-            }
-        }
-        val current = _contacts.value
-        val index = current.indexOfFirst { it.userId == userId }
-        if (index < 0) return
-        val old = current[index]
-        val newIsOnline = isUserOnline(status)
-        val newLastSeen = lastSeenMillis(status)
-        if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) return
-        val updated = current.toMutableList()
-        updated[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
-        _contacts.value = updated
-    }
+    ) = presenceFlow.applyUserStatus(userId, status)
 
     /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
-    fun refreshUserStatus(userId: Long) {
-        // Best-effort presence refresh (triage #4): racing client
-        // teardown used to escape as an uncaught "TDLib client is
-        // null" ERROR report. Fail soft — cached status stays, the
-        // next chat open retries.
-        if (!StatusRefreshPolicy.shouldAttempt(tdClient != null)) return
-        scope.launch {
-            try {
-                val user =
-                    withTimeoutOrNull(3000L) {
-                        sendQuery(TdApi.GetUser(userId))
-                    } as? TdApi.User
-                if (user != null) updateUserCache(user)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(tag, "Status refresh skipped (${StatusRefreshPolicy.classifyError(e.message)}): ${e.message}")
-            }
-        }
-    }
+    fun refreshUserStatus(userId: Long) = presenceFlow.refreshUserStatus(userId)
 
     var syncContactsEnabled: Boolean
         get() = prefs.getBoolean("pref_sync_contacts", true)
@@ -1382,15 +1290,14 @@ class TelegramManager(
         _folderUnreadCounts.value = emptyMap()
         mainChatListPosition = 0
         folderLoadsInFlight.clear()
-        _contacts.value = emptyList()
-        _userStatuses.value = emptyMap()
+        presenceFlow.clearContactsAndUserStatuses()
         storiesFlow.clearStoryPosters()
         _activeLiveShares.value = emptyList()
         wallpaperThemeFlow.clearChatWallpapers()
         _emojiChatThemes.value = emptyList()
         wallpaperThemeFlow.clearChatThemes()
         clearAllChatActions()
-        _slowModeStates.value = emptyMap()
+        presenceFlow.clearSlowModeStates()
         _downloadProgress.value = emptyMap()
         userCache.clear()
         userPhoneCache.clear()
@@ -6225,7 +6132,7 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             chats = { _chats.value },
-            setContacts = { contacts -> _contacts.value = contacts },
+            setContacts = { contacts -> presenceFlow.setContacts(contacts) },
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
             syncContactsEnabled = { syncContactsEnabled },
             tag = tag,
@@ -6345,7 +6252,7 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             chatMap = chatMap,
             supergroupToChatIdMap = supergroupToChatIdMap,
-            slowModeStates = _slowModeStates,
+            slowModeStates = presenceFlow.mutableSlowModeStates,
             isNotificationSettingsMuted = { settings, chatType ->
                 isNotificationSettingsMuted(settings, chatType)
             },
@@ -6370,6 +6277,21 @@ class TelegramManager(
             chatMap = chatMap,
             recentMessageChatOrder = recentMessageChatOrder,
             chatCacheStoreFactory = chatCacheStoreFactory,
+            tag = tag,
+        )
+    }
+
+    private val presenceFlow by lazy {
+        PresenceFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            chats = _chats,
+            chatMap = chatMap,
+            pendingChats = pendingChats,
+            supergroupToChatIdMap = supergroupToChatIdMap,
+            userCache = userCache,
+            sendQuery = { query -> sendQuery(query) },
+            updateUserCache = { user -> updateUserCache(user) },
             tag = tag,
         )
     }
@@ -6498,7 +6420,7 @@ class TelegramManager(
         MessageSendFlow(
             tdClient = { tdClient },
             chatMap = chatMap,
-            slowModeStates = _slowModeStates,
+            slowModeStates = presenceFlow.mutableSlowModeStates,
             forumTopicSendRefusal = { chatId -> forumTopicSendRefusal(chatId) },
             saveChatDraft = { chatId, text -> saveChatDraft(chatId, text) },
             updateSlowModeCooldown = { chatId, seconds ->
