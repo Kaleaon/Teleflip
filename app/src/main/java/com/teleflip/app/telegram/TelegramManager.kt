@@ -2459,114 +2459,23 @@ class TelegramManager(
         }
     }
 
-    // =========================================================================
-    // Telegram API ToS §1.4 Compliance: Chat open/close lifecycle
-    // Required so that last-seen/online statuses are reported correctly
-    // =========================================================================
-    private fun touchMessageChat(chatId: Long) {
-        synchronized(recentMessageChatOrder) {
-            recentMessageChatOrder.remove(chatId)
-            recentMessageChatOrder.add(chatId)
-        }
-    }
+    // Chat open/close lifecycle + live-message retention live in
+    // ChatLifecycleFlow (CODE-01 slice 112); stubs keep the
+    // original signatures/visibility/defaults.
+    private fun touchMessageChat(chatId: Long) = chatLifecycleFlow.touchMessageChat(chatId)
 
     internal fun applyLiveMessageRetention(
         current: Map<Long, List<MessageModel>>,
         chatId: Long,
         updatedMessages: List<MessageModel>,
         anchor: LiveMessageRetentionPolicy.TrimAnchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
-    ): Map<Long, List<MessageModel>> {
-        val trimmed =
-            LiveMessageRetentionPolicy.trimMessages(
-                messages = updatedMessages,
-                isActiveChat = chatId == openChatId,
-                anchor = anchor,
-            )
-        val recentOrder =
-            synchronized(recentMessageChatOrder) {
-                recentMessageChatOrder.remove(chatId)
-                recentMessageChatOrder.add(chatId)
-                recentMessageChatOrder.toList()
-            }
-        val unchanged =
-            current.containsKey(chatId) &&
-                current[chatId] == trimmed &&
-                current.size <= LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS
-        if (unchanged) return current
+    ): Map<Long, List<MessageModel>> = chatLifecycleFlow.applyLiveMessageRetention(current, chatId, updatedMessages, anchor)
 
-        val withUpdated = current + (chatId to trimmed)
-        val bounded =
-            LiveMessageRetentionPolicy.enforceChatLimit(
-                messagesByChat = withUpdated,
-                recentChatOrder = recentOrder,
-                pinnedChatId = openChatId,
-            )
-        if (bounded.size < withUpdated.size) {
-            synchronized(recentMessageChatOrder) {
-                recentMessageChatOrder.retainAll(bounded.keys)
-            }
-            chatCacheFlow.retainSavedFingerprints(bounded.keys)
-        }
-        return bounded
-    }
+    fun openChat(chatId: Long) = chatLifecycleFlow.openChat(chatId)
 
-    fun openChat(chatId: Long) {
-        openChatId = chatId
-        touchMessageChat(chatId)
-        if (synchronized(chatMap) { chatMap[chatId]?.isMarkedUnread == true }) markChatUnread(chatId, false) { }
-        tdClient?.send(TdApi.OpenChat(chatId), this)
-    }
+    fun closeChat(chatId: Long) = chatLifecycleFlow.closeChat(chatId)
 
-    fun closeChat(chatId: Long) {
-        if (openChatId == chatId) openChatId = 0L
-        cancelTypingAction(chatId)
-        _messages.update { current ->
-            val existing = current[chatId]
-            val updated =
-                if (existing != null) {
-                    val trimmed =
-                        LiveMessageRetentionPolicy.trimMessages(
-                            messages = existing,
-                            isActiveChat = false,
-                            anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
-                        )
-                    if (trimmed.size == existing.size) current else current + (chatId to trimmed)
-                } else {
-                    current
-                }
-            val recentOrder = synchronized(recentMessageChatOrder) { recentMessageChatOrder.toList() }
-            val bounded =
-                LiveMessageRetentionPolicy.enforceChatLimit(
-                    messagesByChat = updated,
-                    recentChatOrder = recentOrder,
-                    pinnedChatId = openChatId,
-                )
-            if (bounded.size < updated.size) {
-                synchronized(recentMessageChatOrder) {
-                    recentMessageChatOrder.retainAll(bounded.keys)
-                }
-                chatCacheFlow.retainSavedFingerprints(bounded.keys)
-            }
-            bounded
-        }
-        tdClient?.send(TdApi.CloseChat(chatId), this)
-    }
-
-    fun onTrimMemory(level: Int) {
-        if (!LiveMessageRetentionPolicy.shouldDropInactiveChatsOnTrim(level)) return
-        _messages.update { current ->
-            LiveMessageRetentionPolicy.applyTrimMemory(
-                messagesByChat = current,
-                openChatId = openChatId,
-                level = level,
-            )
-        }
-        val retainedKeys = _messages.value.keys
-        synchronized(recentMessageChatOrder) {
-            recentMessageChatOrder.retainAll(retainedKeys)
-        }
-        chatCacheFlow.retainSavedFingerprints(retainedKeys)
-    }
+    fun onTrimMemory(level: Int) = chatLifecycleFlow.onTrimMemory(level)
 
     data class ChatMessageSearchParams(
         val chatId: Long,
@@ -6153,6 +6062,21 @@ class TelegramManager(
             setReconnectPending = { value -> reconnectPending = value },
             resultHandler = this,
             start = { start() },
+        )
+    }
+
+    private val chatLifecycleFlow by lazy {
+        ChatLifecycleFlow(
+            messages = _messages,
+            recentMessageChatOrder = recentMessageChatOrder,
+            openChatId = { openChatId },
+            setOpenChatId = { value -> openChatId = value },
+            chatMap = chatMap,
+            markChatUnread = { chatId, unread, done -> markChatUnread(chatId, unread, done) },
+            cancelTypingAction = { chatId -> cancelTypingAction(chatId) },
+            tdClient = { tdClient },
+            resultHandler = this,
+            retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
         )
     }
 
