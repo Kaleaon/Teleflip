@@ -291,4 +291,28 @@ class FallbackMediaResolverTest {
             sourceDir.parentFile?.deleteRecursively()
         }
     }
+
+    @Test
+    fun testClearResolvedPathCacheEvictsPositiveEntriesAndReResolvesOnNextLookup() {
+        val activeDir = StorageManager.getFilesDirectory(context)
+        val cachedFile =
+            File(activeDir, "photos/trim_clear_re_resolve.jpg").apply {
+                parentFile?.mkdirs()
+                writeText("trim payload")
+            }
+        try {
+            assertEquals(cachedFile.absolutePath, FallbackMediaResolver.resolvePath(context, cachedFile.absolutePath))
+
+            // Delete file while cached: positive cache hit still returns the cached path.
+            assertTrue(cachedFile.delete())
+            assertEquals(cachedFile.absolutePath, FallbackMediaResolver.resolvePath(context, cachedFile.absolutePath))
+
+            // Clear cache and recreate file: next lookup re-resolves from disk and succeeds.
+            FallbackMediaResolver.clearResolvedPathCache()
+            cachedFile.writeText("restored payload")
+            assertEquals(cachedFile.absolutePath, FallbackMediaResolver.resolvePath(context, cachedFile.absolutePath))
+        } finally {
+            cachedFile.delete()
+        }
+    }
 }

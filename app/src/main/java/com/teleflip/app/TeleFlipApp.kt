@@ -10,12 +10,15 @@ import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.airbnb.lottie.LottieCompositionFactory
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.addTeleFlipMediaResolver
 import com.teleflip.app.model.ImageCachePolicy
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.UpdateCheckWorker
@@ -111,11 +114,14 @@ class TeleFlipApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (browserProcess) return
-        // Heap family #145/#146: under memory pressure the bitmap
-        // cache goes first — avatars/thumbnails re-decode from the
-        // disk cache; a dead process does not come back.
-        if (ImageCachePolicy.shouldClearOnTrim(level)) {
+        // Heap family #145/#146: under memory pressure clear heavy
+        // re-fetchable caches (Coil bitmaps, Lottie compositions, and
+        // resolved media paths) — all re-decode or re-resolve on demand;
+        // a dead process does not come back.
+        if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
             Coil.imageLoader(this).memoryCache?.clear()
+            LottieCompositionFactory.clearCache(this)
+            FallbackMediaResolver.clearResolvedPathCache()
         }
         TelegramManager.getInstanceOrNull()?.onTrimMemory(level)
     }

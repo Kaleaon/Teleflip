@@ -22,13 +22,18 @@ class TgsDecoder(
     private val options: Options? = null,
 ) : Decoder {
     override suspend fun decode(): DecodeResult {
-        val cacheKey = result.source.fileOrNull()?.toString() ?: options?.diskCacheKey
+        val staticBounds = resolveStaticFrameBounds(options)
+        val cacheKey =
+            if (staticBounds != null) {
+                null
+            } else {
+                result.source.fileOrNull()?.toString() ?: options?.diskCacheKey
+            }
         val composition =
             GZIPInputStream(result.source.source().inputStream()).use {
                 LottieCompositionFactory.fromJsonInputStreamSync(it, cacheKey).value
             } ?: error("Unable to decode Telegram animated sticker")
 
-        val staticBounds = resolveStaticFrameBounds(options)
         if (options != null && staticBounds != null) {
             return decodeStaticFrame(composition, options, staticBounds.first, staticBounds.second)
         }
