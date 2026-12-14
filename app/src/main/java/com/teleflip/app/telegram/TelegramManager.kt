@@ -627,24 +627,6 @@ class TelegramManager(
             messageFormatter: ((rawError: String?, verificationUrl: String?) -> String)? = null,
         ): StarsPurchaseResult.Failure = PaymentsFlow.classifyStarsPaymentError(result, requiredStars, messageFormatter)
 
-        private val DEFAULT_CUSTOM_EMOJIS =
-            mapOf(
-                "custom_emoji_1001" to StickerItem(fileId = 1001, emoji = "⭐", filePath = null, setName = "Custom Emoji 1001"),
-                "custom_emoji_1002" to StickerItem(fileId = 1002, emoji = "🚀", filePath = null, setName = "Custom Emoji 1002"),
-                "custom_emoji_1003" to StickerItem(fileId = 1003, emoji = "💎", filePath = null, setName = "Custom Emoji 1003"),
-                "custom_emoji_1004" to StickerItem(fileId = 1004, emoji = "⚡", filePath = null, setName = "Custom Emoji 1004"),
-                "custom_emoji_1005" to StickerItem(fileId = 1005, emoji = "🎉", filePath = null, setName = "Custom Emoji 1005"),
-            )
-
-        // Heap slice 6: was an unbounded static ConcurrentHashMap;
-        // every registered custom emoji stayed resident for the
-        // process life. Defaults fall back via DEFAULT_CUSTOM_EMOJIS
-        // on read so they do not consume cache slots; a registered
-        // sticker evicted under pressure simply re-registers on its
-        // next use.
-        private val customEmojiCache =
-            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT)
-
         @Volatile
         private var instance: TelegramManager? = null
 
@@ -678,19 +660,17 @@ class TelegramManager(
             }
         }
 
+        // Custom-emoji registry lives in CustomEmojiRegistry
+        // (CODE-01 slice 138); these stubs keep the original
+        // companion signatures.
         fun registerCustomEmojiSticker(
             key: String,
             item: StickerItem,
-        ) {
-            customEmojiCache[key] = item
-        }
+        ) = CustomEmojiRegistry.registerCustomEmojiSticker(key, item)
 
-        fun getCustomEmojiSticker(key: String): StickerItem? = customEmojiCache[key] ?: DEFAULT_CUSTOM_EMOJIS[key]
+        fun getCustomEmojiSticker(key: String): StickerItem? = CustomEmojiRegistry.getCustomEmojiSticker(key)
 
-        fun getCustomEmojiFilePath(key: String): String? {
-            val item = getCustomEmojiSticker(key) ?: return null
-            return item.filePath?.ifBlank { null }
-        }
+        fun getCustomEmojiFilePath(key: String): String? = CustomEmojiRegistry.getCustomEmojiFilePath(key)
     }
 
     // Suspending TDLib query lives in TdQueryFlow (CODE-01
@@ -837,7 +817,7 @@ class TelegramManager(
             supergroupToChatIdMap = supergroupToChatIdMap,
             forumCheckedSupergroups = forumCheckedSupergroups,
             downloadedFilePaths = downloadedFilePaths,
-            customEmojiCache = customEmojiCache,
+            customEmojiCache = CustomEmojiRegistry.cache,
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
@@ -2103,7 +2083,7 @@ class TelegramManager(
             userCache.clear()
             chatNotificationSettingsCache.clear()
             messageEffectCache.clear()
-            customEmojiCache.clear()
+            CustomEmojiRegistry.cache.clear()
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
@@ -3325,7 +3305,7 @@ class TelegramManager(
             lastProgressEmittedPercent = lastProgressEmittedPercent,
             downloadProgress = _downloadProgress,
             fileDownloadWaiters = fileDownloadWaiters,
-            customEmojiCache = customEmojiCache,
+            customEmojiCache = CustomEmojiRegistry.cache,
             pendingChats = pendingChats,
             chatMap = chatMap,
             scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },

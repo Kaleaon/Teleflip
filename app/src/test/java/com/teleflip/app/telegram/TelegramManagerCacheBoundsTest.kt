@@ -74,9 +74,9 @@ class TelegramManagerCacheBoundsTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun companionCustomEmojiCache(): BoundedCache<String, StickerItem> {
-        val field = TelegramManager::class.java.getDeclaredField("customEmojiCache")
+        val field = CustomEmojiRegistry::class.java.getDeclaredField("cache")
         field.isAccessible = true
-        return field.get(null) as BoundedCache<String, StickerItem>
+        return field.get(CustomEmojiRegistry) as BoundedCache<String, StickerItem>
     }
 
     private fun invokeClearAccountScopedState() {
