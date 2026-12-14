@@ -24,6 +24,10 @@ class BatchChatFetchPolicyTest {
             BatchChatFetchPolicy.Failure.EXPECTED,
             BatchChatFetchPolicy.classifyError("Need administrator rights in the channel chat"),
         )
+        assertEquals(
+            BatchChatFetchPolicy.Failure.EXPECTED,
+            BatchChatFetchPolicy.classifyError("TDLib Error [400]: Can't access the chat"),
+        )
         assertFalse(BatchChatFetchPolicy.shouldReport(BatchChatFetchPolicy.Failure.EXPECTED))
         assertFalse(BatchChatFetchPolicy.shouldReport(BatchChatFetchPolicy.Failure.TIMEOUT))
     }

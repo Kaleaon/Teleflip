@@ -27,6 +27,15 @@ class TdlibErrorPolicyTest {
             TdlibErrorPolicy.Kind.EXPECTED_USER,
             TdlibErrorPolicy.classify(403, "Message not found"),
         )
+        // Dec 13 2026 regression: x8 reports from 1.1.8 in two minutes.
+        assertEquals(
+            TdlibErrorPolicy.Kind.EXPECTED_USER,
+            TdlibErrorPolicy.classify(400, "Can't access the chat"),
+        )
+        assertEquals(
+            TdlibErrorPolicy.Kind.EXPECTED_USER,
+            TdlibErrorPolicy.classify(400, "CHANNEL_PRIVATE"),
+        )
     }
 
     @Test

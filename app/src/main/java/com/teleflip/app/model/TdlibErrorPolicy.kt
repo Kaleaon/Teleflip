@@ -26,6 +26,12 @@ object TdlibErrorPolicy {
         listOf(
             "need administrator rights",
             "have no write access",
+            // Dec 13 2026, 1.1.8 on the Schok: x8 in two minutes
+            // opening/sending in chats with no access (interleaved
+            // with the already-expected write-access and
+            // CHANNEL_PRIVATE popups).
+            "can't access the chat",
+            "channel_private",
             "chat not found",
             "message not found",
             "user not found",

@@ -29,6 +29,7 @@ object BatchChatFetchPolicy {
             text.contains("chat not found", ignoreCase = true) ->
                 Failure.CHAT_NOT_FOUND
             text.contains("have no write access", ignoreCase = true) ||
+                text.contains("can't access the chat", ignoreCase = true) ||
                 text.contains("need administrator rights", ignoreCase = true) ->
                 Failure.EXPECTED
             else -> Failure.UNEXPECTED
