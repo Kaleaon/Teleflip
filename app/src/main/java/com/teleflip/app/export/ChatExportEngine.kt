@@ -16,12 +16,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 import java.io.BufferedWriter
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,6 +43,8 @@ data class ExportedFile(
 )
 
 object ChatExportEngine {
+    private const val PAGE_LIMIT = 100
+
     private data class SenderKey(
         val isChat: Boolean,
         val id: Long,
@@ -59,97 +63,137 @@ object ChatExportEngine {
         onComplete: (Result<List<ExportedFile>>) -> Unit,
     ): Job {
         return scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
-            val allMessages = mutableListOf<ExportMessage>()
-            val resolvedSenders = mutableMapOf<SenderKey, String>()
-            var fromMessageId = 0L
-            val limit = 100
             val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            val savedFiles = mutableListOf<ExportedFile>()
+            var stagingDir: File? = null
 
             try {
-                var hasMore = true
-                while (coroutineContext.isActive && hasMore) {
-                    val batch = telegramManager.getChatHistoryBatch(chatId, fromMessageId, limit)
-                    if (batch.isEmpty()) {
-                        hasMore = false
-                    } else {
-                        if (!coroutineContext.isActive) break
-                        prefetchSenders(batch, telegramManager, resolvedSenders)
-                        for (msg in batch) {
-                            if (!coroutineContext.isActive) break
-                            val senderName = lookupResolvedSenderName(msg.senderId, resolvedSenders)
-                            val parsed = parseMessage(msg, senderName, dateFormat)
-                            allMessages.add(parsed)
-                        }
-
-                        fromMessageId = batch.last().id
-
-                        val currentSize = allMessages.size
-                        withContext(mainDispatcher) {
-                            onProgress(currentSize)
-                        }
-
-                        if (batch.size < limit) {
-                            hasMore = false
-                        }
-                    }
+                if (!coroutineContext.isActive) {
+                    throw CancellationException("Export cancelled")
                 }
+
+                stagingDir = createExportStagingDir(context, "chat_export_engine", chatId)
+                val (chunkCount, totalMessages) =
+                    stageHistoryBatches(
+                        stagingDir = stagingDir,
+                        telegramManager = telegramManager,
+                        chatId = chatId,
+                        dateFormat = dateFormat,
+                        mainDispatcher = mainDispatcher,
+                        onProgress = onProgress,
+                    )
 
                 if (!coroutineContext.isActive) {
-                    withContext(NonCancellable + mainDispatcher) {
-                        onComplete(Result.failure(CancellationException("Export cancelled")))
-                    }
-                    return@launch
+                    throw CancellationException("Export cancelled")
                 }
-
-                // Sort messages chronologically (oldest first)
-                val sortedMessages = allMessages.sortedBy { it.timestamp }
 
                 val exportedAt = dateFormat.format(Date())
                 val cleanTitle = chatTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(30).ifEmpty { "chat" }
                 val timeStampStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-
-                val savedFiles = mutableListOf<ExportedFile>()
+                val checkActive = {
+                    if (!coroutineContext.isActive) {
+                        throw CancellationException("Export cancelled")
+                    }
+                }
 
                 if (format == ExportFormat.JSON || format == ExportFormat.BOTH) {
-                    savedFiles.add(
-                        writeExportStream(context, "chat_export_${cleanTitle}_$timeStampStr.json") { writer ->
-                            ChatExportFormatter.writeJsonTo(
+                    val jsonFile =
+                        writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.json", checkActive) { writer ->
+                            val sequence = reverseChunkMessageSequence(stagingDir, chunkCount, checkActive)
+                            ChatExportFormatter.writeJson(
                                 writer = writer,
                                 chatId = chatId,
                                 chatTitle = chatTitle,
-                                messages = sortedMessages,
+                                totalCount = totalMessages,
+                                messages = sequence,
                                 exportedAt = exportedAt,
-                            ) {
-                                if (!coroutineContext.isActive) {
-                                    throw CancellationException("Export cancelled")
-                                }
-                            }
-                        },
-                    )
+                            ) { checkActive() }
+                        }
+                    savedFiles.add(jsonFile)
                 }
 
                 if (format == ExportFormat.HTML || format == ExportFormat.BOTH) {
-                    val htmlContent = ChatExportFormatter.formatToHtml(chatId, chatTitle, sortedMessages, exportedAt)
-                    savedFiles.add(writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.html", htmlContent))
+                    val htmlFile =
+                        writeExportFile(context, "chat_export_${cleanTitle}_$timeStampStr.html", checkActive) { writer ->
+                            val sequence = reverseChunkMessageSequence(stagingDir, chunkCount, checkActive)
+                            ChatExportFormatter.writeHtml(
+                                writer = writer,
+                                chatId = chatId,
+                                chatTitle = chatTitle,
+                                totalCount = totalMessages,
+                                messages = sequence,
+                                exportedAt = exportedAt,
+                            ) { checkActive() }
+                        }
+                    savedFiles.add(htmlFile)
                 }
 
                 if (!coroutineContext.isActive) {
-                    savedFiles.mapNotNull { it.file }.forEach { if (it.exists()) it.delete() }
-                    withContext(NonCancellable + mainDispatcher) {
-                        onComplete(Result.failure(CancellationException("Export cancelled")))
-                    }
-                    return@launch
+                    throw CancellationException("Export cancelled")
                 }
 
                 withContext(NonCancellable + mainDispatcher) {
                     onComplete(Result.success(savedFiles))
                 }
             } catch (e: Throwable) {
+                deletePartialFiles(savedFiles)
+                val failure = if (e is CancellationException) e else Exception(e)
                 withContext(NonCancellable + mainDispatcher) {
-                    onComplete(Result.failure(if (e is CancellationException) e else Exception(e)))
+                    onComplete(Result.failure(failure))
+                }
+            } finally {
+                stagingDir?.deleteRecursively()
+            }
+        }
+    }
+
+    private suspend fun stageHistoryBatches(
+        stagingDir: File,
+        telegramManager: TelegramManager,
+        chatId: Long,
+        dateFormat: SimpleDateFormat,
+        mainDispatcher: CoroutineDispatcher,
+        onProgress: (completedCount: Int) -> Unit,
+    ): Pair<Int, Int> {
+        val resolvedSenders = mutableMapOf<SenderKey, String>()
+        var fromMessageId = 0L
+        var chunkCount = 0
+        var totalMessages = 0
+        var hasMore = true
+
+        while (currentCoroutineContext().isActive && hasMore) {
+            val batch = telegramManager.getChatHistoryBatch(chatId, fromMessageId, PAGE_LIMIT)
+            if (batch.isEmpty()) {
+                hasMore = false
+            } else {
+                if (!currentCoroutineContext().isActive) break
+                prefetchSenders(batch, telegramManager, resolvedSenders)
+                val parsedBatch = ArrayList<ExportMessage>(batch.size)
+                for (msg in batch) {
+                    if (!currentCoroutineContext().isActive) break
+                    val senderName = lookupResolvedSenderName(msg.senderId, resolvedSenders)
+                    parsedBatch.add(parseMessage(msg, senderName, dateFormat))
+                }
+                if (!currentCoroutineContext().isActive) break
+
+                ensureStagingSpace(stagingDir)
+                writeExportMessageChunk(stagingChunkFile(stagingDir, chunkCount), parsedBatch)
+                chunkCount++
+                totalMessages += parsedBatch.size
+                fromMessageId = batch.last().id
+
+                val progressCount = totalMessages
+                withContext(mainDispatcher) {
+                    onProgress(progressCount)
+                }
+
+                if (batch.size < PAGE_LIMIT) {
+                    hasMore = false
                 }
             }
         }
+
+        return chunkCount to totalMessages
     }
 
     private suspend fun prefetchSenders(
@@ -349,27 +393,28 @@ object ChatExportEngine {
      * MAN-02: writes one export file — through MediaStore on Android
      * 10+, where the File path to Documents is scoped-storage blocked,
      * and through the legacy public-Documents folder below that.
-     * Throws when the write fails, like the old File.writeText did, so
-     * the caller's catch turns it into a failed Result.
+     * Streams UTF-8 bytes directly without materializing full documents.
      */
-    private fun writeExportStream(
+    private fun writeExportFile(
         context: Context,
         fileName: String,
+        checkActive: () -> Unit,
         writeBlock: (BufferedWriter) -> Unit,
     ): ExportedFile {
         val extension = fileName.substringAfterLast('.', "")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val target = MediaSaveTarget.forChatExport(extension, Build.VERSION_CODES.Q)
+            val target = MediaSaveTarget.forChatExport(extension, Build.VERSION.SDK_INT)
             val uri = target?.let { MediaStoreSaver.writeStream(context, fileName, it, writeBlock) }
             if (uri != null && target != null) {
                 return ExportedFile(fileName, target.relativePath, null)
             }
+            checkActive()
             throw IllegalStateException("Could not save export $fileName")
         }
         val targetDir = getExportDirectory(context)
         val file = File(targetDir, fileName)
         try {
-            file.bufferedWriter(Charsets.UTF_8).use { writer ->
+            FileOutputStream(file).bufferedWriter(Charsets.UTF_8).use { writer ->
                 writeBlock(writer)
                 writer.flush()
             }
@@ -379,26 +424,6 @@ object ChatExportEngine {
             }
             throw t
         }
-        return ExportedFile(file.name, file.parent ?: "", file)
-    }
-
-    private fun writeExportFile(
-        context: Context,
-        fileName: String,
-        content: String,
-    ): ExportedFile {
-        val extension = fileName.substringAfterLast('.', "")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val target = MediaSaveTarget.forChatExport(extension, Build.VERSION.SDK_INT)
-            val uri = target?.let { MediaStoreSaver.writeText(context, fileName, it, content) }
-            if (uri != null && target != null) {
-                return ExportedFile(fileName, target.relativePath, null)
-            }
-            throw IllegalStateException("Could not save export $fileName")
-        }
-        val targetDir = getExportDirectory(context)
-        val file = File(targetDir, fileName)
-        file.writeText(content, Charsets.UTF_8)
         return ExportedFile(file.name, file.parent ?: "", file)
     }
 
@@ -422,5 +447,29 @@ object ChatExportEngine {
             }
         }
         return exportDir
+    }
+}
+
+private fun reverseChunkMessageSequence(
+    stagingDir: File,
+    chunkCount: Int,
+    checkActive: () -> Unit,
+): Sequence<ExportMessage> =
+    sequence {
+        for (chunkIndex in (chunkCount - 1) downTo 0) {
+            checkActive()
+            val batch = readExportMessageChunk(stagingChunkFile(stagingDir, chunkIndex))
+            val sortedBatch = batch.sortedBy { it.timestamp }
+            for (msg in sortedBatch) {
+                yield(msg)
+            }
+        }
+    }
+
+private fun deletePartialFiles(files: List<ExportedFile>) {
+    files.mapNotNull { it.file }.forEach { file ->
+        if (file.exists()) {
+            file.delete()
+        }
     }
 }

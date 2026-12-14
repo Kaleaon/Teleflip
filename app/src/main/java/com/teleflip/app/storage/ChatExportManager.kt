@@ -57,6 +57,28 @@ object ChatExportManager {
         return if (sanitized.isBlank()) "Chat" else sanitized.take(50)
     }
 
+    suspend fun exportChatStreaming(
+        context: Context,
+        chatId: Long,
+        chatTitle: String,
+        options: ChatExportOptions,
+        batchProducer: suspend (onBatch: suspend (List<MessageModel>) -> Unit) -> Unit,
+        fileDownloader: (suspend (fileId: Int) -> String?)? = null,
+        onProgress: ((ChatExportProgress) -> Unit)? = null,
+    ): Result<File> =
+        runStreamingExport(
+            StreamingExportRequest(
+                context = context,
+                chatId = chatId,
+                chatTitle = chatTitle,
+                options = options,
+                batchesAreNewestFirst = true,
+                batchProducer = batchProducer,
+                fileDownloader = fileDownloader,
+                onProgress = onProgress,
+            ),
+        )
+
     suspend fun exportChat(
         context: Context,
         chatId: Long,
