@@ -37,7 +37,6 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
-import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
@@ -1662,7 +1661,7 @@ class TelegramManager(
         downloadedFilePaths.clear()
         customEmojiCache.clear()
         messageAppendFlow.clearRequestedReplyPreviews()
-        pinnedSeedRequested.clear()
+        messageLoadFlow.clearPinnedSeedRequested()
         lastReadOutboxIds.clear()
         replacedMessageIds.clear()
         pollMessageIds.clear()
@@ -2755,183 +2754,30 @@ class TelegramManager(
 
     private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) = chatFoldersFlow.handleUpdateUnreadChatCount(update)
 
-    /**
-     * Chats whose pinned-message seed was already requested this
-     * session (once per open). Heap slice 6: LRU-bounded — an
-     * evicted chat just re-seeds once on its next open.
-     */
-    private val pinnedSeedRequested = BoundedSet<Long>(PINNED_SEED_CACHE_LIMIT)
-
     fun loadMessages(
         chatId: Long,
         fromMessageId: Long = 0,
         limit: Int = 30,
         wholeChatHistory: Boolean = false,
         offset: Int = 0,
-    ) {
-        if (fromMessageId == 0L) requestPinnedMessageSeed(chatId)
-        // Forum slice 2: a chosen topic fetches its own history
-        // (GetForumTopicHistory, javap-verified on tdlib core
-        // 0.1.3) instead of a whole-chat page filtered client-side,
-        // where a busy sibling topic could fill the page and leave
-        // this topic looking empty. Paging anchors must therefore
-        // be messages from the active topic; callers jumping to a
-        // message that may live in another topic (pinned banner)
-        // pass wholeChatHistory. The display filter stays as
-        // belt-and-braces for already-loaded messages.
-        val chat = synchronized(chatMap) { chatMap[chatId] }
-        val topicId =
-            if (wholeChatHistory) {
-                0L
-            } else {
-                ForumTopicNavPolicy.historyTopicId(
-                    isForum = chat?.isForum == true,
-                    activeTopicId = chat?.activeTopicId ?: 0L,
-                )
-            }
-        if (topicId != 0L) {
-            tdClient?.send(
-                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, offset, limit),
-                this,
-            )
-        } else {
-            tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false), this)
-        }
-    }
-
-    /**
-     * Seed the chat's pinned-message ids from the server (pinned
-     * filter), once per chat per session, so the pinned banner survives
-     * restarts even when the pinned message is older than the loaded
-     * history page. `TdApi.Chat` carries no pinned-message field, so
-     * without this the ids live only in memory and are empty after
-     * every restart. No-op when TDLib is not up (the seed retries on
-     * the next open); a failed search leaves the model alone.
-     */
-    private fun requestPinnedMessageSeed(chatId: Long) {
-        val client = tdClient ?: return
-        val firstTime = pinnedSeedRequested.add(chatId)
-        if (!firstTime) return
-        val req =
-            TdApi.SearchChatMessages().apply {
-                this.chatId = chatId
-                this.query = ""
-                this.fromMessageId = 0L
-                this.offset = 0
-                this.limit = 100
-                this.filter = TdApi.SearchMessagesFilterPinned()
-            }
-        client.send(req) { obj ->
-            if (obj is TdApi.FoundChatMessages) {
-                applyPinnedMessageSeed(chatId, obj.messages.map { it.id })
-            }
-        }
-    }
+    ) = messageLoadFlow.loadMessages(chatId, fromMessageId, limit, wholeChatHistory, offset)
 
     /** Merge a pinned-message seed (server truth) into the chat model. */
     @androidx.annotation.VisibleForTesting
     internal fun applyPinnedMessageSeed(
         chatId: Long,
         seedIds: List<Long>,
-    ) {
-        val existing = synchronized(chatMap) { chatMap[chatId] } ?: _chats.value.find { it.id == chatId } ?: return
-        val merged = mergePinnedSeed(existing.getEffectivePinnedMessageIds(), seedIds)
-        if (merged == existing.getEffectivePinnedMessageIds()) return
-        synchronized(chatMap) {
-            val current = chatMap[chatId] ?: return
-            val fresh = mergePinnedSeed(current.getEffectivePinnedMessageIds(), seedIds)
-            chatMap[chatId] =
-                current.copy(
-                    pinnedMessageIds = fresh,
-                    pinnedMessageId = fresh.lastOrNull() ?: 0L,
-                )
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-    }
+    ) = messageLoadFlow.applyPinnedMessageSeed(chatId, seedIds)
 
     suspend fun getChatHistoryBatch(
         chatId: Long,
         fromMessageId: Long = 0,
         limit: Int = 100,
-    ): List<TdApi.Message> {
-        return try {
-            val res = sendQuery(TdApi.GetChatHistory(chatId, fromMessageId, 0, limit, false))
-            if (res is TdApi.Messages) {
-                res.messages.toList()
-            } else {
-                emptyList()
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    ): List<TdApi.Message> = messageLoadFlow.getChatHistoryBatch(chatId, fromMessageId, limit)
 
-    suspend fun resolveSenderName(sender: TdApi.MessageSender?): String {
-        if (sender == null) return "Unknown"
-        return when (sender) {
-            is TdApi.MessageSenderUser -> {
-                val cachedUser = userCache[sender.userId]
-                if (cachedUser != null) {
-                    val name = "${cachedUser.firstName} ${cachedUser.lastName}".trim()
-                    if (name.isNotEmpty()) return name
-                }
-                try {
-                    val res = sendQuery(TdApi.GetUser(sender.userId))
-                    if (res is TdApi.User) {
-                        userCache[sender.userId] = res
-                        val name = "${res.firstName} ${res.lastName}".trim()
-                        if (name.isNotEmpty()) name else "User ${sender.userId}"
-                    } else {
-                        "User ${sender.userId}"
-                    }
-                } catch (_: Exception) {
-                    "User ${sender.userId}"
-                }
-            }
-            is TdApi.MessageSenderChat -> {
-                val cachedChat = chatMap[sender.chatId]
-                if (cachedChat != null) return cachedChat.title
-                try {
-                    val res = sendQuery(TdApi.GetChat(sender.chatId))
-                    if (res is TdApi.Chat) {
-                        res.title
-                    } else {
-                        "Chat ${sender.chatId}"
-                    }
-                } catch (_: Exception) {
-                    "Chat ${sender.chatId}"
-                }
-            }
-            else -> "Unknown"
-        }
-    }
+    suspend fun resolveSenderName(sender: TdApi.MessageSender?): String = messageLoadFlow.resolveSenderName(sender)
 
-    private val pendingSenderUserIds = java.util.concurrent.ConcurrentHashMap<Long, MutableSet<Pair<Long, Long>>>()
-
-    fun getSenderDisplayName(message: TdApi.Message): String {
-        if (message.isOutgoing) return "You"
-        when (val sender = message.senderId) {
-            is TdApi.MessageSenderUser -> {
-                val user = userCache[sender.userId]
-                if (user != null) {
-                    val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
-                    return if (fullName.isNotBlank()) fullName else "Contact"
-                } else if (sender.userId > 0L) {
-                    if (message.chatId != 0L && message.id != 0L) {
-                        pendingSenderUserIds.computeIfAbsent(sender.userId) {
-                            java.util.concurrent.ConcurrentHashMap.newKeySet()
-                        }.add(message.chatId to message.id)
-                    }
-                    tdClient?.send(TdApi.GetUser(sender.userId), this)
-                }
-            }
-            is TdApi.MessageSenderChat -> {
-                val chat = chatMap[sender.chatId]
-                if (chat != null) return chat.title
-            }
-        }
-        return "Contact"
-    }
+    fun getSenderDisplayName(message: TdApi.Message): String = messageLoadFlow.getSenderDisplayName(message)
 
     suspend fun downloadFileSuspending(
         fileId: Int,
@@ -4751,7 +4597,7 @@ class TelegramManager(
         }
         val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
         if (fullName.isNotBlank()) {
-            val pendingRefs = pendingSenderUserIds.remove(user.id)
+            val pendingRefs = messageLoadFlow.removePendingSenderRefs(user.id)
             if (!pendingRefs.isNullOrEmpty()) {
                 _messages.update { current ->
                     current.mapValues { (cId, msgList) ->
@@ -7181,6 +7027,18 @@ class TelegramManager(
             },
             getGroupMembers = { chatId -> getGroupMembers(chatId) },
             tag = tag,
+        )
+    }
+
+    private val messageLoadFlow by lazy {
+        MessageLoadFlow(
+            tdClient = { tdClient },
+            resultHandler = this,
+            sendQuery = { query -> sendQuery(query) },
+            chats = _chats,
+            chatMap = chatMap,
+            userCache = userCache,
+            pinnedSeedCacheLimit = PINNED_SEED_CACHE_LIMIT,
         )
     }
 
