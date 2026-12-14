@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
+import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.BrowserZoomHelper
 import org.json.JSONArray
@@ -92,6 +93,22 @@ object BrowserStorage {
         getPrefs(context).edit().putBoolean(PREF_JAVASCRIPT_ENABLED, enabled).apply()
     }
 
+    /**
+     * Persisted address-bar search engine (Via parity).
+     * Sanitized on read via [BrowserSearchEngine.fromId], so a
+     * stale or hand-edited value falls back to DuckDuckGo.
+     */
+    @Synchronized
+    fun getSearchEngine(context: Context): BrowserSearchEngine = BrowserSearchEngine.fromId(getPrefs(context).getString(PREF_SEARCH_ENGINE, null))
+
+    @Synchronized
+    fun setSearchEngine(
+        context: Context,
+        engine: BrowserSearchEngine,
+    ) {
+        getPrefs(context).edit().putString(PREF_SEARCH_ENGINE, engine.id).apply()
+    }
+
     @Synchronized
     fun addBookmark(
         context: Context,
@@ -172,6 +189,7 @@ private const val PREF_BOOKMARKS = "pref_browser_bookmarks"
 private const val PREF_HISTORY = "pref_browser_history"
 private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
 private const val PREF_JAVASCRIPT_ENABLED = "pref_browser_javascript_enabled"
+private const val PREF_SEARCH_ENGINE = "pref_browser_search_engine"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

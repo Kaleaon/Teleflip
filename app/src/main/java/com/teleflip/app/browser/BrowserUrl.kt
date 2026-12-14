@@ -11,13 +11,14 @@ import java.net.URLEncoder
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
-    private const val SEARCH_BASE = "https://duckduckgo.com/?q="
-
-    fun normalize(raw: String): String? {
+    fun normalize(
+        raw: String,
+        engine: BrowserSearchEngine = BrowserSearchEngine.DEFAULT,
+    ): String? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         if (text.contains(' ') || !text.contains('.')) {
-            return SEARCH_BASE + URLEncoder.encode(text, Charsets.UTF_8.name())
+            return engine.searchBase + URLEncoder.encode(text, Charsets.UTF_8.name())
         }
         return if (text.contains("://")) text else "https://$text"
     }

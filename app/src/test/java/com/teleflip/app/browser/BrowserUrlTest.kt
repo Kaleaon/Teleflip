@@ -45,6 +45,37 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSearchTextUsesChosenEngine() {
+        assertEquals(
+            "https://www.google.com/search?q=hello+world",
+            BrowserUrl.normalize("hello world", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            "https://www.bing.com/search?q=teleflip",
+            BrowserUrl.normalize("teleflip", BrowserSearchEngine.BING),
+        )
+        assertEquals(
+            "https://search.brave.com/search?q=teleflip",
+            BrowserUrl.normalize("teleflip", BrowserSearchEngine.BRAVE),
+        )
+    }
+
+    @Test
+    fun testChosenEngineDoesNotAffectHosts() {
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("example.com", BrowserSearchEngine.GOOGLE),
+        )
+    }
+
+    @Test
+    fun testUnknownEngineIdFallsBackToDuckDuckGo() {
+        assertEquals(BrowserSearchEngine.DUCKDUCKGO, BrowserSearchEngine.fromId(null))
+        assertEquals(BrowserSearchEngine.DUCKDUCKGO, BrowserSearchEngine.fromId("altavista"))
+        assertEquals(BrowserSearchEngine.BING, BrowserSearchEngine.fromId("bing"))
+    }
+
+    @Test
     fun testSingleWordWithoutDotBecomesSearchUrl() {
         assertEquals(
             "https://duckduckgo.com/?q=teleflip",

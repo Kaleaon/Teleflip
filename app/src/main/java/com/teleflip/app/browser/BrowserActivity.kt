@@ -623,7 +623,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun goFromAddressBar() {
         inputEngine?.commitCurrentChar()
-        val url = BrowserUrl.normalize(addressBar.text)
+        val url = BrowserUrl.normalize(addressBar.text, BrowserStorage.getSearchEngine(this))
         if (url == null) {
             StatusMessageDispatcher.showStatus(
                 this,
@@ -870,6 +870,7 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
         }
+        options.add(MenuOption(options.size + 1, "🔎 Search: ${BrowserStorage.getSearchEngine(this).label}") { BrowserSearchEnginePicker.show(this) })
         options.add(
             MenuOption(options.size + 1, "📑 Bookmarks") {
                 showBookmarks()
