@@ -46,7 +46,7 @@ class FileUpdateFlow(
     private val customEmojiCache: BoundedCache<String, StickerItem>,
     private val pendingChats: MutableMap<Long, ChatModel>,
     private val chatMap: MutableMap<Long, ChatModel>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val scheduleChatListFlush: () -> Unit,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val localFilePath: (TdApi.File) -> String?,
     private val clearPendingDownload: (Int) -> Unit,
@@ -114,7 +114,7 @@ class FileUpdateFlow(
             }
         }
         if (chatUpdated) {
-            chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            scheduleChatListFlush()
         }
         messages.update { current ->
             fun matches(m: MessageModel) =

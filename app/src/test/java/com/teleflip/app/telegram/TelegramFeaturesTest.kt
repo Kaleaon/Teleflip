@@ -254,6 +254,7 @@ class TelegramFeaturesTest {
             TdApi.UpdateChatAction(10L, null, TdApi.MessageSenderUser(100L), TdApi.ChatActionTyping()),
         )
         assertEquals("typing…", telegramManager.chatActions.value[10L])
+        telegramManager.flushChatListNowForTesting()
         assertEquals("typing…", telegramManager.chats.value.first { it.id == 10L }.activeChatAction)
 
         telegramManager.onResult(
@@ -270,6 +271,7 @@ class TelegramFeaturesTest {
             TdApi.UpdateChatAction(10L, null, TdApi.MessageSenderUser(100L), TdApi.ChatActionCancel()),
         )
         assertEquals(null, telegramManager.chatActions.value[10L])
+        telegramManager.flushChatListNowForTesting()
         assertEquals("", telegramManager.chats.value.first { it.id == 10L }.activeChatAction)
     }
 
@@ -286,6 +288,7 @@ class TelegramFeaturesTest {
 
         Thread.sleep(250)
         assertEquals(null, telegramManager.chatActions.value[30L])
+        telegramManager.flushChatListNowForTesting()
         assertEquals("", telegramManager.chats.value.first { it.id == 30L }.activeChatAction)
 
         // Incoming message from same sender clears active action immediately
@@ -306,6 +309,7 @@ class TelegramFeaturesTest {
             }
         telegramManager.onResult(TdApi.UpdateNewMessage(incomingMsg))
         assertEquals(null, telegramManager.chatActions.value[30L])
+        telegramManager.flushChatListNowForTesting()
         assertEquals("", telegramManager.chats.value.first { it.id == 30L }.activeChatAction)
     }
 

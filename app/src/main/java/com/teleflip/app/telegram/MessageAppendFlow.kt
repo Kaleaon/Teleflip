@@ -24,12 +24,11 @@ import org.drinkless.tdlib.TdApi
 class MessageAppendFlow(
     private val tdClient: () -> Client?,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val extractMessageTextForMessage: (TdApi.Message?) -> String,
-    private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
+    private val scheduleChatListFlush: () -> Unit,
     private val reportOperationError: (String) -> Unit,
     private val applyMessageRetention: (Map<Long, List<MessageModel>>, Long, List<MessageModel>) -> Map<Long, List<MessageModel>> =
         { current, chatId, updated -> current + (chatId to updated) },
@@ -148,6 +147,7 @@ class MessageAppendFlow(
             resolveReplyPreviewAsync(chatId, message.replyToMessageId)
         }
 
+        var chatUpdated = false
         synchronized(chatMap) {
             val existing = chatMap[chatId]
             if (existing != null && message.id >= existing.lastMessageId) {
@@ -159,11 +159,11 @@ class MessageAppendFlow(
                         lastMessageId = message.id,
                         lastMessageDate = maxOf(existing.lastMessageDate, nowSec),
                     )
-                val sortedList = sortChatList(chatMap.values.toList())
-                chatMap.clear()
-                sortedList.forEach { chatMap[it.id] = it }
+                chatUpdated = true
             }
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        if (chatUpdated) {
+            scheduleChatListFlush()
+        }
     }
 }

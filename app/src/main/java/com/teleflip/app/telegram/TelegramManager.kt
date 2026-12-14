@@ -3263,7 +3263,18 @@ class TelegramManager(
 
     // Chat-list flush + sort live in ChatListFlushFlow
     // (CODE-01 slice 120); stubs keep the original signatures.
-    private fun scheduleChatListFlush() = chatListFlushFlow.scheduleChatListFlush()
+    private fun scheduleChatListFlush(needsSort: Boolean = true) = chatListFlushFlow.scheduleChatListFlush(needsSort)
+
+    @androidx.annotation.VisibleForTesting
+    internal fun flushChatListNowForTesting() = chatListFlushFlow.flushChatListNowForTesting()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun sortChatListInvocationCountForTesting(): Int = chatListFlushFlow.sortChatListInvocations.get()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun resetSortChatListInvocationCountForTesting() {
+        chatListFlushFlow.sortChatListInvocations.set(0)
+    }
 
     // Chat-list position updates live in ChatPositionFlow
     // (CODE-01 slice 118); stubs keep the original signatures.
@@ -3568,7 +3579,7 @@ class TelegramManager(
             userCache = userCache,
             currentUserId = { _currentUser.value?.userId },
             sendRequest = { request -> tdClient?.send(request, this) },
-            publishChatList = { _chats.value = synchronized(chatMap) { chatMap.values.toList() } },
+            publishChatList = { scheduleChatListFlush(needsSort = false) },
         )
     }
 
@@ -3883,7 +3894,7 @@ class TelegramManager(
             customEmojiCache = customEmojiCache,
             pendingChats = pendingChats,
             chatMap = chatMap,
-            chats = _chats,
+            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
             messages = _messages,
             localFilePath = { file -> localFilePath(file) },
             clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
@@ -3937,6 +3948,7 @@ class TelegramManager(
             userCache = userCache,
             sendQuery = { query -> sendQuery(query) },
             updateUserCache = { user -> updateUserCache(user) },
+            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
             tag = tag,
         )
     }
@@ -4291,12 +4303,11 @@ class TelegramManager(
         MessageAppendFlow(
             tdClient = { tdClient },
             messages = _messages,
-            chats = _chats,
             chatMap = chatMap,
             downloadedFilePaths = downloadedFilePaths,
             getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
             extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },
-            sortChatList = { chats -> sortChatList(chats) },
+            scheduleChatListFlush = { scheduleChatListFlush(needsSort = true) },
             reportOperationError = { message -> reportOperationError(message) },
             applyMessageRetention = { current, chatId, updated ->
                 applyLiveMessageRetention(
