@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -20,8 +23,19 @@ class MainActivityIntentTest {
 
     @Before
     fun setUp() {
+        // #294 made unlock verify async (PBKDF2 offloaded);
+        // unconfined dispatchers keep it synchronous in tests.
+        val testDispatcher = UnconfinedTestDispatcher()
+        PasscodeManager.defaultDispatcher = testDispatcher
+        PasscodeManager.ioDispatcher = testDispatcher
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
+    }
+
+    @After
+    fun tearDown() {
+        PasscodeManager.defaultDispatcher = Dispatchers.Default
+        PasscodeManager.ioDispatcher = Dispatchers.IO
     }
 
     @Test

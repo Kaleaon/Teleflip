@@ -14,6 +14,9 @@ import com.teleflip.app.model.ProxyType
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.ui.LabeledInputView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -31,10 +34,21 @@ class MainActivityProxyTest {
 
     @Before
     fun setUp() {
+        // #294 made unlock verify async (PBKDF2 offloaded);
+        // unconfined dispatchers keep it synchronous in tests.
+        val testDispatcher = UnconfinedTestDispatcher()
+        PasscodeManager.defaultDispatcher = testDispatcher
+        PasscodeManager.ioDispatcher = testDispatcher
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+    }
+
+    @After
+    fun tearDown() {
+        PasscodeManager.defaultDispatcher = Dispatchers.Default
+        PasscodeManager.ioDispatcher = Dispatchers.IO
     }
 
     private fun assertBidirectionalFocusChain(views: List<View>) {
