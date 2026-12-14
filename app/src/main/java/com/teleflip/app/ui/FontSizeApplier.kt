@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 
 /*
  * Runtime application of the font-size setting (parity queue B6).
@@ -48,5 +49,22 @@ object FontSizeApplier {
         val config = Configuration(base.resources.configuration)
         config.fontScale = effective
         return base.createConfigurationContext(config)
+    }
+
+    /**
+     * Applies an explicit font-size option (e.g., passed across processes via
+     * Intent extra) onto [resources] using the original [systemScale].
+     */
+    fun applyToResources(
+        resources: Resources,
+        systemScale: Float,
+        optionId: String,
+    ) {
+        val effective = FontSizePolicy.effectiveScale(systemScale, optionId)
+        if (resources.configuration.fontScale == effective) return
+        val config = Configuration(resources.configuration)
+        config.fontScale = effective
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(config, resources.displayMetrics)
     }
 }

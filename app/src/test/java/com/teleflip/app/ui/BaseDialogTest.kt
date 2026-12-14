@@ -182,7 +182,7 @@ class BaseDialogTest {
 
         assertTrue(dialog.editText.hasFocus())
 
-        // Multi-tap 2 (DOWN + UP) -> "A", then 2 again -> "b"
+        // Multi-tap 2 (DOWN + UP) -> "A", then 2 again -> "B"
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("A", dialog.editText.text.toString())
@@ -190,7 +190,7 @@ class BaseDialogTest {
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("b", dialog.editText.text.toString())
+        assertEquals("B", dialog.editText.text.toString())
 
         // Pending DPAD_RIGHT commits and is consumed
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))

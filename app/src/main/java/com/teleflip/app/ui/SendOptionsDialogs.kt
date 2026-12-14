@@ -258,19 +258,45 @@ class SendOptionsDialogs(
             val icon = if (isGif) "🎞️" else "📹"
             options.add(
                 MenuOption(options.size + 1, "$icon ${file.name}") {
-                    if (isGif) {
-                        telegramManager.sendAnimation(chat.id, file.absolutePath, caption)
-                        notify("Sending GIF: ${file.name}", false)
-                    } else {
-                        telegramManager.sendVideo(chat.id, file.absolutePath, 0, caption)
-                        notify("Sending video: ${file.name}", false)
-                    }
-                    if (caption.isNotEmpty()) {
-                        host.clearDraft()
-                    }
+                    showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
                 },
             )
         }
         OptionsMenuDialog(activity, "Send Video or GIF", options).show()
+    }
+
+    private fun showVideoOrGifSendOptions(
+        chat: ChatModel,
+        filePath: String,
+        fileName: String,
+        isGif: Boolean,
+        caption: String,
+    ) {
+        val dispatch = { hasSpoiler: Boolean ->
+            if (isGif) {
+                telegramManager.sendAnimation(chat.id, filePath, caption, hasSpoiler = hasSpoiler)
+                notify(
+                    if (hasSpoiler) "Sending spoiler GIF: $fileName" else "Sending GIF: $fileName",
+                    false,
+                )
+            } else {
+                telegramManager.sendVideo(chat.id, filePath, 0, caption, hasSpoiler = hasSpoiler)
+                notify(
+                    if (hasSpoiler) "Sending spoiler video: $fileName" else "Sending video: $fileName",
+                    false,
+                )
+            }
+            if (caption.isNotEmpty()) {
+                host.clearDraft()
+            }
+        }
+        val normalLabel = if (isGif) "🎞️ Send GIF" else "📹 Send Video"
+        val title = if (isGif) "Send GIF" else "Send Video"
+        val sendOptions =
+            listOf(
+                MenuOption(1, normalLabel) { dispatch(false) },
+                MenuOption(2, "🙈 Send as Spoiler") { dispatch(true) },
+            )
+        OptionsMenuDialog(activity, title, sendOptions).show()
     }
 }

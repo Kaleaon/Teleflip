@@ -147,6 +147,10 @@ object BrowserStorage {
         save(context, PREF_HISTORY, emptyList()) { cachedHistory = it }
     }
 
+    /** Synchronously flushes any pending asynchronous SharedPreferences edits to disk. */
+    @Synchronized
+    fun flush(context: Context): Boolean = getPrefs(context).edit().commit()
+
     /**
      * The one save path for both lists: snapshot the entries, refresh the
      * in-memory cache, then write the JSON to prefs.

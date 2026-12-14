@@ -152,6 +152,8 @@ class TelegramStateFlow(
                     }
                     is AuthState.WaitOtherDeviceConfirmation,
                     is AuthState.WaitCode,
+                    is AuthState.WaitEmailAddress,
+                    is AuthState.WaitEmailCode,
                     is AuthState.WaitPassword,
                     is AuthState.WaitPasswordRecoveryCode,
                     is AuthState.WaitRegistration,

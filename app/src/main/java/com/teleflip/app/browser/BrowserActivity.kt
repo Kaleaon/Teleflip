@@ -36,9 +36,9 @@ import com.teleflip.app.ui.SoftkeyManager
 import com.teleflip.app.ui.StatusMessageDispatcher
 import com.teleflip.app.ui.SymbolsDialog
 import com.teleflip.app.ui.ThemeApplier
-import com.teleflip.app.update.DownloadRequest
+import com.teleflip.app.update.UpdateDownloadProgress
 import com.teleflip.app.update.UpdateDownloadResult
-import com.teleflip.app.update.UpdateDownloader
+import java.io.File
 
 /**
  * Keypad-driven in-app browser (Phase 1 skeleton).
@@ -138,9 +138,6 @@ class BrowserActivity : AppCompatActivity() {
     private var currentTitle = ""
     private var linkCollectToken = 0
 
-    /** Name of the file currently downloading, or null when idle. */
-    private var downloadingFileName: String? = null
-
     /**
      * Address whose load failed and is showing the error page, or
      * null on a live page. Center retries this address; a fresh
@@ -148,20 +145,30 @@ class BrowserActivity : AppCompatActivity() {
      */
     private var errorUrl: String? = null
 
-    /** Set by Back (or destroy) to stop the download thread; the partial is kept for resume. */
-    @Volatile
-    private var downloadCancelled = false
-    private var downloadThread: Thread? = null
+    private val downloadController = BrowserDownloadController()
+    private var systemFontScale: Float = 1.0f
 
     // Font-size setting (parity B6): same wrap as MainActivity so
     // browser chrome follows the chosen size; pages keep their zoom.
-    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(FontSizeApplier.wrap(newBase))
+    override fun attachBaseContext(newBase: Context) {
+        systemFontScale = newBase.resources.configuration.fontScale
+        super.attachBaseContext(FontSizeApplier.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Stored theme BEFORE super.onCreate(), or the window keeps
         // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
-        ThemeApplier.applyTheme(this)
+        val themePaletteId = intent?.getStringExtra(EXTRA_THEME_PALETTE_ID)
+        if (!themePaletteId.isNullOrBlank()) {
+            ThemeApplier.applyTheme(this, themePaletteId)
+        } else {
+            ThemeApplier.applyTheme(this)
+        }
         super.onCreate(savedInstanceState)
+        BrowserProcessTerminator.onActivityCreated()
+        intent?.getStringExtra(EXTRA_FONT_SIZE_OPTION_ID)?.takeIf { it.isNotBlank() }?.let { optionId ->
+            FontSizeApplier.applyToResources(resources, systemFontScale, optionId)
+        }
         if (!isWebViewAvailable()) {
             StatusMessageDispatcher.showStatus(
                 this,
@@ -210,21 +217,42 @@ class BrowserActivity : AppCompatActivity() {
         updateSoftkeys()
     }
 
+    override fun onPause() {
+        if (::webView.isInitialized) {
+            BrowserWebViewLifecycle.onPause(webView)
+        }
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (::webView.isInitialized) {
+            BrowserWebViewLifecycle.onResume(webView)
+        }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
     }
 
-    override fun onDestroy() {
-        // Stop the download thread promptly; the partial file is kept,
-        // so the next tap of the same link resumes it.
-        linkCollectToken++
-        downloadCancelled = true
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
         if (::webView.isInitialized) {
-            webViewContainer.removeView(webView)
-            webView.destroy()
+            BrowserWebViewLifecycle.onTrimMemory(webView, level)
+        }
+    }
+
+    override fun onDestroy() {
+        val appContext = applicationContext
+        // Stop the download thread promptly and drop UI callbacks; the
+        // partial file is kept so the next tap of the same link resumes it.
+        linkCollectToken++
+        val downloadStillRunning =
+            downloadController.detachAndCancel {
+                BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
+            }
+        if (::webView.isInitialized) {
+            BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
+        BrowserProcessTerminator.onActivityDestroyed(appContext, hasActiveDownload = downloadStillRunning)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -485,7 +513,7 @@ class BrowserActivity : AppCompatActivity() {
             )
             return
         }
-        if (downloadingFileName != null) {
+        if (downloadController.isDownloading) {
             StatusMessageDispatcher.showStatus(
                 this,
                 getString(R.string.browser_download_busy),
@@ -519,6 +547,15 @@ class BrowserActivity : AppCompatActivity() {
      * via [downloadCancelled]. The partial file is kept on cancel,
      * failure and short streams alike, so the next tap resumes it.
      */
+    internal fun resolveDownloadDirectory(): File {
+        val extraPath = intent?.getStringExtra(EXTRA_DOWNLOAD_DIR_PATH)?.takeIf { it.isNotBlank() }
+        if (extraPath != null) {
+            val dir = File(extraPath)
+            if (dir.exists() || dir.mkdirs()) return dir
+        }
+        return StorageManager.getDownloadDirectory(this)
+    }
+
     private fun startBrowserDownload(
         url: String,
         userAgent: String,
@@ -526,63 +563,45 @@ class BrowserActivity : AppCompatActivity() {
         contentLength: Long,
     ) {
         if (!BrowserDownloadPermission.ensure(this)) return
-        val directory = StorageManager.getDownloadDirectory(this)
-        val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
-        downloadingFileName = target.name
-        downloadCancelled = false
-        downloadThread =
-            Thread {
-                val result =
-                    UpdateDownloader.download(
-                        DownloadRequest(
-                            url = url,
-                            targetFile = target,
-                            onProgress = { progress ->
-                                runOnUiThread {
-                                    if (!isDestroyed && !isFinishing) {
-                                        val label =
-                                            DownloadProgressFormatter.formatDownloadLabel(
-                                                progress.downloadedBytes,
-                                                progress.totalBytes,
-                                            )
-                                        tvProgress.text =
-                                            getString(R.string.browser_download_progress, target.name, label)
-                                    }
-                                }
-                            },
-                            isCancelled = { downloadCancelled },
-                            urlValidator = { BrowserDownload.isDownloadable(it) },
-                            userAgent = userAgent.ifBlank { "TeleFlip" },
-                            label = "Download",
-                        ),
-                    )
-                runOnUiThread {
-                    downloadingFileName = null
-                    downloadThread = null
-                    tvProgress.text = ""
-                    if (isDestroyed || isFinishing) return@runOnUiThread
-                    when (result) {
-                        is UpdateDownloadResult.Success ->
-                            StatusMessageDispatcher.showStatus(
-                                this,
-                                getString(R.string.browser_download_done, target.name),
-                            )
-                        UpdateDownloadResult.Cancelled ->
-                            StatusMessageDispatcher.showStatus(
-                                this,
-                                getString(R.string.browser_download_cancelled),
-                            )
-                        is UpdateDownloadResult.Incomplete ->
-                            StatusMessageDispatcher.showStatus(
-                                this,
-                                getString(R.string.browser_download_incomplete),
-                                isError = true,
-                            )
-                        is UpdateDownloadResult.Failed ->
-                            StatusMessageDispatcher.showStatus(this, result.reason, isError = true)
-                    }
+        val target = BrowserDownload.resolveTarget(resolveDownloadDirectory(), filename, url, contentLength)
+        downloadController.attach(
+            object : BrowserDownloadController.Callbacks {
+                override fun onProgress(
+                    fileName: String,
+                    progress: UpdateDownloadProgress,
+                ) {
+                    if (isDestroyed || isFinishing) return
+                    val label = DownloadProgressFormatter.formatDownloadLabel(progress.downloadedBytes, progress.totalBytes)
+                    tvProgress.text = getString(R.string.browser_download_progress, fileName, label)
                 }
-            }.also { it.start() }
+
+                override fun onComplete(
+                    fileName: String,
+                    result: UpdateDownloadResult,
+                ) {
+                    tvProgress.text = ""
+                    if (isDestroyed || isFinishing) return
+                    showDownloadResult(fileName, result)
+                }
+            },
+        )
+        downloadController.start(url, userAgent, target)
+    }
+
+    private fun showDownloadResult(
+        fileName: String,
+        result: UpdateDownloadResult,
+    ) {
+        when (result) {
+            is UpdateDownloadResult.Success ->
+                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_done, fileName))
+            UpdateDownloadResult.Cancelled ->
+                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelled))
+            is UpdateDownloadResult.Incomplete ->
+                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_incomplete), isError = true)
+            is UpdateDownloadResult.Failed ->
+                StatusMessageDispatcher.showStatus(this, result.reason, isError = true)
+        }
     }
 
     /**
@@ -749,9 +768,8 @@ class BrowserActivity : AppCompatActivity() {
             // A download is running: first Back cancels it (the
             // partial is kept, so the next tap resumes); a second
             // Back while the cancel is winding down leaves the page
-            // as usual — the thread drops its UI update on destroy.
-            downloadingFileName != null && !downloadCancelled -> {
-                downloadCancelled = true
+            // as usual — the controller drops its UI callbacks on destroy.
+            downloadController.cancel() -> {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelling))
             }
             ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
@@ -934,6 +952,9 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
         const val EXTRA_MINI_APP = "com.teleflip.app.browser.EXTRA_MINI_APP"
+        const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
+        const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
+        const val EXTRA_DOWNLOAD_DIR_PATH = "com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"
 
         /**
          * Device capability check: is there a System WebView package to host?

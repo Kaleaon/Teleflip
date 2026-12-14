@@ -2,6 +2,7 @@ package com.teleflip.app
 
 import android.app.Application
 import android.os.Build
+import android.webkit.WebView
 import coil.Coil
 import coil.ImageLoader
 import coil.decode.GifDecoder
@@ -20,8 +21,16 @@ import com.teleflip.app.update.UpdateCheckWorker
 import org.telegram.messenger.ApplicationLoader
 
 class TeleFlipApp : Application() {
+    @Volatile
+    private var browserProcess: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
+        browserProcess = AppProcess.isBrowserProcess()
+        if (browserProcess) {
+            configureBrowserProcessWebView()
+            return
+        }
         // Crash-report port (P-01): the uncaught handler installs
         // FIRST — before TelegramManager starts and before the
         // notification service starts — so a crash anywhere after
@@ -98,11 +107,31 @@ class TeleFlipApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (browserProcess) return
         // Heap family #145/#146: under memory pressure the bitmap
         // cache goes first — avatars/thumbnails re-decode from the
         // disk cache; a dead process does not come back.
         if (ImageCachePolicy.shouldClearOnTrim(level)) {
             Coil.imageLoader(this).memoryCache?.clear()
+        }
+        TelegramManager.getInstanceOrNull()?.onTrimMemory(level)
+    }
+
+    companion object {
+        internal fun configureBrowserProcessWebView(
+            sdkInt: Int = Build.VERSION.SDK_INT,
+            setSuffix: (String) -> Unit = { suffix ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    WebView.setDataDirectorySuffix(suffix)
+                }
+            },
+        ) {
+            if (sdkInt < Build.VERSION_CODES.P) return
+            try {
+                setSuffix(AppProcess.BROWSER_WEBVIEW_DATA_SUFFIX)
+            } catch (t: Throwable) {
+                android.util.Log.w("TeleFlipApp", "Failed to set WebView data directory suffix", t)
+            }
         }
     }
 }

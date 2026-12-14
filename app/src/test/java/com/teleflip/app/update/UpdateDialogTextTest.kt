@@ -81,11 +81,25 @@ class UpdateDialogTextTest {
     }
 
     @Test
-    fun cancelledShowsResumeHint() {
-        val content = UpdateDialogText.forState(UpdateState.Cancelled)
+    fun cancelledWithInfoShowsResumeSoftkeys() {
+        val content = UpdateDialogText.forState(UpdateState.Cancelled(UPDATE_INFO))
+        assertEquals("Download cancelled", content.title)
+        assertTrue(content.message.contains("kept"))
+        assertTrue(content.message.contains("Resume"))
+        assertTrue(content.message.contains("resume"))
+        assertEquals("Resume", content.leftLabel)
+        assertEquals("Resume", content.centerLabel)
+        assertEquals("Close", content.rightLabel)
+    }
+
+    @Test
+    fun cancelledWithoutInfoShowsResumeHintWithoutSoftkeys() {
+        val content = UpdateDialogText.forState(UpdateState.Cancelled())
         assertEquals("Download cancelled", content.title)
         assertTrue(content.message.contains("kept"))
         assertTrue(content.message.contains("resume"))
+        assertEquals("", content.leftLabel)
+        assertEquals("", content.centerLabel)
         assertEquals("Close", content.rightLabel)
     }
 
@@ -109,10 +123,25 @@ class UpdateDialogTextTest {
     }
 
     @Test
-    fun errorShowsReason() {
+    fun errorWithoutInfoShowsReasonAndNoRetrySoftkeys() {
         val content = UpdateDialogText.forState(UpdateState.Error("Could not check for updates — no connection"))
         assertEquals("Update failed", content.title)
         assertEquals("Could not check for updates — no connection", content.message)
+        assertEquals("", content.leftLabel)
+        assertEquals("", content.centerLabel)
+        assertEquals("Close", content.rightLabel)
+    }
+
+    @Test
+    fun errorWithInfoShowsRetrySoftkeys() {
+        val content =
+            UpdateDialogText.forState(
+                UpdateState.Error("Update download failed: network error", UPDATE_INFO),
+            )
+        assertEquals("Update failed", content.title)
+        assertEquals("Update download failed: network error", content.message)
+        assertEquals("Retry", content.leftLabel)
+        assertEquals("Retry", content.centerLabel)
         assertEquals("Close", content.rightLabel)
     }
 

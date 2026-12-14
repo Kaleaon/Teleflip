@@ -244,6 +244,7 @@
 
         <!-- Action Buttons Row for Touch & D-Pad Control -->
         <HorizontalScrollView
+            android:id="@+id/layout_viewer_footer_actions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:scrollbars="none"

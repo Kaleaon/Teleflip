@@ -72,9 +72,15 @@ class InvoicePaymentMenus(
         quote: TelegramManager.InvoiceQuote.Stars,
     ) {
         val title = quote.title.ifBlank { message.invoiceTitle.ifBlank { "Bot Invoice" } }
-        val amountText = InvoicePaymentPolicy.formatAmount(InvoicePaymentPolicy.STARS_CURRENCY, quote.stars)
+        val isSubscription = quote.subscriptionPeriodSeconds > 0
+        val amountText = InvoicePaymentPolicy.formatStarsPrice(quote.stars, quote.subscriptionPeriodSeconds)
         val descLine = quote.description.trim().takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
-        val header = "Pay $title?$descLine\nServer price: $amountText"
+        val header =
+            if (isSubscription) {
+                "Subscribe to $title?$descLine\nServer price: $amountText\nRenews automatically until canceled."
+            } else {
+                "Pay $title?$descLine\nServer price: $amountText"
+            }
         menu(
             header,
             listOf(
@@ -93,14 +99,24 @@ class InvoicePaymentMenus(
         amountText: String,
         isRecoveryRetry: Boolean,
     ) {
-        notify("Processing Stars payment…", false)
+        val isSubscription = quote.subscriptionPeriodSeconds > 0
+        notify(
+            if (isSubscription) "Processing Stars subscription…" else "Processing Stars payment…",
+            false,
+        )
         manager.purchaseInvoiceWithResult(quote) { result ->
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 when (result) {
                     is TelegramManager.StarsPurchaseResult.Success -> {
                         starsTopUpRecovery?.clearPendingRecovery()
-                        notify("Paid $amountText for $title. Receipt updated in chat.", false)
+                        val successMsg =
+                            if (isSubscription) {
+                                "Subscribed to $title ($amountText). Receipt updated in chat."
+                            } else {
+                                "Paid $amountText for $title. Receipt updated in chat."
+                            }
+                        notify(successMsg, false)
                     }
                     is TelegramManager.StarsPurchaseResult.Failure -> {
                         handleInvoiceFailure(message, quote, title, amountText, isRecoveryRetry, result)
