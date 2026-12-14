@@ -45,7 +45,6 @@ object InvoicePaymentPolicy {
         val priceParts: List<PricePart> = emptyList(),
         val isTest: Boolean = false,
         val subscriptionPeriodSeconds: Int = 0,
-        val isStarSubscription: Boolean = false,
     )
 
     data class ReceiptDetails(
@@ -88,6 +87,16 @@ object InvoicePaymentPolicy {
             }
         return if (code.isNotEmpty()) "$code $formattedNumber" else formattedNumber
     }
+
+    fun formatStarsPrice(
+        stars: Long,
+        subscriptionPeriodSeconds: Int = 0,
+    ): String =
+        if (subscriptionPeriodSeconds > 0) {
+            "⭐ ${StarSubscriptionPolicy.formatPricing(stars, subscriptionPeriodSeconds)} ($STARS_CURRENCY)"
+        } else {
+            formatAmount(STARS_CURRENCY, stars)
+        }
 
     fun formatInvoiceText(invoice: InvoiceDisplay): String {
         val title = invoice.title.trim().ifBlank { "Bot Invoice" }
@@ -162,36 +171,23 @@ object InvoicePaymentPolicy {
         if (desc.isNotEmpty()) {
             lines.add(desc)
         }
-        if (checkout.isStarSubscription) {
-            val amount = formatAmount(STARS_CURRENCY, checkout.totalAmount)
-            val period =
-                if (checkout.subscriptionPeriodSeconds <= 0) {
-                    ""
-                } else {
-                    val days = checkout.subscriptionPeriodSeconds / 86_400
-                    if (days > 0) " / $days days" else " / ${checkout.subscriptionPeriodSeconds} sec"
-                }
-            lines.add("Subscription: $amount$period")
-            lines.add("Recurring Stars subscriptions require official Telegram on another device.")
-        } else {
-            checkout.priceParts.forEach { part ->
-                val partLabel = part.label.trim().ifBlank { "Item" }
-                lines.add("$partLabel: ${formatAmount(checkout.currency, part.amount)}")
-            }
-            val total =
-                if (checkout.totalAmount > 0L) {
-                    checkout.totalAmount
-                } else {
-                    checkout.priceParts.sumOf { it.amount }
-                }
-            lines.add("Total: ${formatAmount(checkout.currency, total)}")
-            if (checkout.subscriptionPeriodSeconds > 0) {
-                val days = checkout.subscriptionPeriodSeconds / 86_400
-                val period = if (days > 0) " / $days days" else " / ${checkout.subscriptionPeriodSeconds} sec"
-                lines.add("Recurring$period")
-            }
-            lines.add("Card and recurring checkout requires official Telegram on another device.")
+        checkout.priceParts.forEach { part ->
+            val partLabel = part.label.trim().ifBlank { "Item" }
+            lines.add("$partLabel: ${formatAmount(checkout.currency, part.amount)}")
         }
+        val total =
+            if (checkout.totalAmount > 0L) {
+                checkout.totalAmount
+            } else {
+                checkout.priceParts.sumOf { it.amount }
+            }
+        lines.add("Total: ${formatAmount(checkout.currency, total)}")
+        if (checkout.subscriptionPeriodSeconds > 0) {
+            val days = checkout.subscriptionPeriodSeconds / 86_400
+            val period = if (days > 0) " / $days days" else " / ${checkout.subscriptionPeriodSeconds} sec"
+            lines.add("Recurring$period")
+        }
+        lines.add("Card and recurring checkout requires official Telegram on another device.")
         return lines
     }
 
@@ -229,14 +225,14 @@ object InvoicePaymentPolicy {
             else -> "Payment was not completed. Check your Stars balance and try again."
         }
     }
-
-    private fun recurringLabel(
-        isRecurring: Boolean,
-        isFirstRecurring: Boolean,
-    ): String =
-        when {
-            isFirstRecurring -> "First recurring payment"
-            isRecurring -> "Recurring payment"
-            else -> ""
-        }
 }
+
+private fun recurringLabel(
+    isRecurring: Boolean,
+    isFirstRecurring: Boolean,
+): String =
+    when {
+        isFirstRecurring -> "First recurring payment"
+        isRecurring -> "Recurring payment"
+        else -> ""
+    }

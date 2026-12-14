@@ -6042,6 +6042,7 @@ class TelegramManager(
             val description: String,
             val sellerBotUserId: Long,
             val createdAt: Long,
+            val subscriptionPeriodSeconds: Int = 0,
         ) : InvoiceQuote()
 
         data class Unsupported(
@@ -6170,66 +6171,81 @@ class TelegramManager(
                 callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
                 return@send
             }
-            val title = form.productInfo?.title.orEmpty()
-            val description = form.productInfo?.description?.text.orEmpty()
             when (val formType = form.type) {
                 is TdApi.PaymentFormTypeStars -> {
                     if (formType.starCount <= 0L) {
                         callback(null, "Invalid Stars price returned by server")
                         return@send
                     }
-                    val now = elapsedRealtimeMs()
-                    invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
-                    val quote =
-                        InvoiceQuote.Stars(
-                            token = java.util.UUID.randomUUID().toString(),
-                            chatId = chatId,
-                            messageId = messageId,
-                            formId = form.id,
-                            stars = formType.starCount,
-                            title = title,
-                            description = description,
-                            sellerBotUserId = form.sellerBotUserId,
-                            createdAt = now,
-                        )
-                    invoiceQuotes[quote.token] = quote
-                    callback(quote, null)
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, formType.starCount), null)
                 }
                 is TdApi.PaymentFormTypeRegular -> {
-                    val invoice = formType.invoice
-                    val parts =
-                        invoice?.priceParts?.map {
-                            InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
-                        }.orEmpty()
-                    val details =
-                        InvoicePaymentPolicy.UnsupportedCheckout(
-                            title = title,
-                            description = description,
-                            currency = invoice?.currency.orEmpty(),
-                            totalAmount = parts.sumOf { it.amount },
-                            priceParts = parts,
-                            isTest = invoice?.isTest ?: false,
-                            subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
-                            isStarSubscription = false,
-                        )
-                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                    callback(buildUnsupportedInvoiceQuote(chatId, messageId, form, formType), null)
                 }
                 is TdApi.PaymentFormTypeStarSubscription -> {
                     val pricing = formType.pricing
-                    val details =
-                        InvoicePaymentPolicy.UnsupportedCheckout(
-                            title = title,
-                            description = description,
-                            currency = InvoicePaymentPolicy.STARS_CURRENCY,
-                            totalAmount = pricing?.starCount ?: 0L,
-                            subscriptionPeriodSeconds = pricing?.period ?: 0,
-                            isStarSubscription = true,
-                        )
-                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                    if (pricing == null || pricing.starCount <= 0L) {
+                        callback(null, "Invalid Stars price returned by server")
+                        return@send
+                    }
+                    val periodSeconds =
+                        pricing.period.takeIf { it > 0 }
+                            ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, pricing.starCount, periodSeconds), null)
                 }
                 else -> callback(null, "Unsupported payment form type")
             }
         }
+    }
+
+    private fun buildUnsupportedInvoiceQuote(
+        chatId: Long,
+        messageId: Long,
+        form: TdApi.PaymentForm,
+        formType: TdApi.PaymentFormTypeRegular,
+    ): InvoiceQuote.Unsupported {
+        val invoice = formType.invoice
+        val parts =
+            invoice?.priceParts?.map {
+                InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
+            }.orEmpty()
+        val details =
+            InvoicePaymentPolicy.UnsupportedCheckout(
+                title = form.productInfo?.title.orEmpty(),
+                description = form.productInfo?.description?.text.orEmpty(),
+                currency = invoice?.currency.orEmpty(),
+                totalAmount = parts.sumOf { it.amount },
+                priceParts = parts,
+                isTest = invoice?.isTest ?: false,
+                subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
+            )
+        return InvoiceQuote.Unsupported(chatId, messageId, details)
+    }
+
+    private fun cacheStarsInvoiceQuote(
+        chatId: Long,
+        messageId: Long,
+        form: TdApi.PaymentForm,
+        stars: Long,
+        subscriptionPeriodSeconds: Int = 0,
+    ): InvoiceQuote.Stars {
+        val now = elapsedRealtimeMs()
+        invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
+        val quote =
+            InvoiceQuote.Stars(
+                token = java.util.UUID.randomUUID().toString(),
+                chatId = chatId,
+                messageId = messageId,
+                formId = form.id,
+                stars = stars,
+                title = form.productInfo?.title.orEmpty(),
+                description = form.productInfo?.description?.text.orEmpty(),
+                sellerBotUserId = form.sellerBotUserId,
+                createdAt = now,
+                subscriptionPeriodSeconds = subscriptionPeriodSeconds,
+            )
+        invoiceQuotes[quote.token] = quote
+        return quote
     }
 
     fun purchaseInvoice(
