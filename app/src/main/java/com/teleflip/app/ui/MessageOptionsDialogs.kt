@@ -406,16 +406,12 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        val captionableTypes =
-            setOf(
-                MediaType.PHOTO,
-                MediaType.VIDEO,
-                MediaType.ANIMATION,
-                MediaType.AUDIO,
-                MediaType.VOICE,
-                MediaType.DOCUMENT,
-            )
-        if (msg.isOutbound && msg.mediaType in captionableTypes) {
+        // Voice only: photo/video/animation/audio/document already
+        // get "✏️ Edit Caption" above via isCaptionableMedia, so
+        // listing them here showed two Edit-caption rows. Voice is
+        // not in isCaptionableMedia, so this row is its only path
+        // (featureMenus.caption also checks canBeEdited first).
+        if (msg.isOutbound && msg.mediaType == MediaType.VOICE) {
             options.add(
                 MenuOption(
                     options.size + 1,
