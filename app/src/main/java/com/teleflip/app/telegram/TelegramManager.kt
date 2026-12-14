@@ -978,6 +978,16 @@ class TelegramManager(
         chatCacheFlow.resetSavedState()
     }
 
+    private val stateMappingFlow: StateMappingFlow by lazy {
+        StateMappingFlow(
+            tag = tag,
+            connectionState = _connectionState,
+            isProxyActive = { getEnabledProxy() != null || activeProxyId != 0 },
+            lastPhoneNumber = { lastPhoneNumber },
+            setLastPhoneNumber = { phone -> lastPhoneNumber = phone },
+        )
+    }
+
     private val clientLifecycleFlow: ClientLifecycleFlow by lazy {
         ClientLifecycleFlow(
             scope = scope,
@@ -3256,69 +3266,19 @@ class TelegramManager(
         }
     }
 
+    // Auth-code + connection-state mapping live in
+    // StateMappingFlow (CODE-01 slice 126); stubs keep the
+    // original signatures.
     internal fun mapWaitCodeState(
         codeInfo: TdApi.AuthenticationCodeInfo?,
         nowMs: Long = System.currentTimeMillis(),
-    ): AuthState.WaitCode {
-        val phone = codeInfo?.phoneNumber?.trim().orEmpty().ifBlank { lastPhoneNumber }
-        if (phone.isNotBlank()) {
-            lastPhoneNumber = phone
-        }
-        val delivery = describeCodeDeliveryType(codeInfo?.type)
-        val nextDelivery = codeInfo?.nextType?.let { describeCodeDeliveryType(it).ifBlank { null } }
-        val timeout = (codeInfo?.timeout ?: 0).coerceAtLeast(0)
-        val resendAvailableAtMs = if (nextDelivery != null && timeout > 0) nowMs + (timeout * 1000L) else 0L
-        val isAlphanumeric =
-            codeInfo?.type is TdApi.AuthenticationCodeTypeSmsWord ||
-                codeInfo?.type is TdApi.AuthenticationCodeTypeSmsPhrase
-        return AuthState.WaitCode(
-            info = delivery,
-            phoneNumber = phone,
-            deliveryMethod = delivery,
-            nextDeliveryMethod = nextDelivery,
-            timeoutSeconds = timeout,
-            resendAvailableAtMs = resendAvailableAtMs,
-            isAlphanumeric = isAlphanumeric,
-        )
-    }
-
-    private fun describeCodeDeliveryType(type: TdApi.AuthenticationCodeType?): String =
-        when (type) {
-            is TdApi.AuthenticationCodeTypeTelegramMessage -> "Telegram"
-            is TdApi.AuthenticationCodeTypeSms,
-            is TdApi.AuthenticationCodeTypeSmsWord,
-            is TdApi.AuthenticationCodeTypeSmsPhrase,
-            is TdApi.AuthenticationCodeTypeFirebaseAndroid,
-            is TdApi.AuthenticationCodeTypeFirebaseIos,
-            -> "SMS"
-            is TdApi.AuthenticationCodeTypeCall -> "Phone Call"
-            is TdApi.AuthenticationCodeTypeFlashCall -> "Flash Call"
-            is TdApi.AuthenticationCodeTypeMissedCall -> "Missed Call"
-            is TdApi.AuthenticationCodeTypeFragment -> "Fragment"
-            else -> ""
-        }
+    ): AuthState.WaitCode = stateMappingFlow.mapWaitCodeState(codeInfo, nowMs)
 
     // Authorization-state handling lives in AuthStateFlow
     // (CODE-01 slice 122); stub keeps the original signature.
     private fun handleAuthState(state: TdApi.AuthorizationState) = authStateFlow.handleAuthState(state)
 
-    private fun handleConnectionState(state: TdApi.ConnectionState) {
-        val isProxyActive = getEnabledProxy() != null || activeProxyId != 0
-        val label =
-            when (state.constructor) {
-                TdApi.ConnectionStateConnecting.CONSTRUCTOR -> if (isProxyActive) "Connecting via Proxy..." else "Connecting..."
-                TdApi.ConnectionStateConnectingToProxy.CONSTRUCTOR -> "Proxy..."
-                TdApi.ConnectionStateUpdating.CONSTRUCTOR -> "Updating..."
-                TdApi.ConnectionStateReady.CONSTRUCTOR -> if (isProxyActive) "Online via Proxy" else "Online"
-                else -> "Waiting for network"
-            }
-        _connectionState.value = label
-        com.teleflip.app.report.AdbReporter.reportInfo(tag, "Connection state: $label")
-        // Crash-report port (P-04, spec §5.3): connection
-        // transitions are trail points — a crash report then shows
-        // the last connection state.
-        com.teleflip.app.report.AdbReporter.recordBreadcrumb("telegram", "connection state: $label")
-    }
+    private fun handleConnectionState(state: TdApi.ConnectionState) = stateMappingFlow.handleConnectionState(state)
 
     // User-cache updates live in UserCacheFlow
     // (CODE-01 slice 119); stubs keep the original signatures.
