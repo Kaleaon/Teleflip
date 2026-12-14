@@ -26,7 +26,7 @@
     <ID>ComplexCondition:CallFlow.kt$CallFlow$(state == CallState.DISCARDED || state == CallState.ERROR) &amp;&amp; (existing?.state == CallState.PENDING || existing?.state == CallState.EXCHANGING_KEYS || existing?.state == CallState.CONNECTING)</ID>
     <ID>ComplexCondition:CallFlow.kt$CallFlow$current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP</ID>
     <ID>ComplexCondition:CallFlow.kt$CallFlow$current?.callId == id &amp;&amp; current.state != CallState.ERROR &amp;&amp; current.state != CallState.DISCARDED &amp;&amp; current.state != CallState.HANGING_UP</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$f.local?.canBeDownloaded == true &amp;&amp; !f.local.isDownloadingActive &amp;&amp; fileBytes &lt;= 15L * 1024L * 1024L &amp;&amp; com.teleflip.app.storage.StorageManager.shouldAutoDownloadMedia(context)</ID>
+    <ID>ComplexCondition:MediaFileInfoFlow.kt$MediaFileInfoFlow$f.local?.canBeDownloaded == true &amp;&amp; !f.local.isDownloadingActive &amp;&amp; fileBytes &lt;= 15L * 1024L * 1024L &amp;&amp; com.teleflip.app.storage.StorageManager.shouldAutoDownloadMedia(context)</ID>
     <ID>ComplexCondition:CallFlow.kt$CallFlow$previous != null &amp;&amp; previous.callId != call.id &amp;&amp; previous.state != CallState.ERROR &amp;&amp; previous.state != CallState.DISCARDED</ID>
     <ID>ComplexCondition:CallFlow.kt$CallFlow$previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate</ID>
     <ID>CyclomaticComplexMethod:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
@@ -72,7 +72,7 @@
     <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
     <ID>CyclomaticComplexMethod:ChatModelFlow.kt$ChatModelFlow$fun addOrUpdateChat(chat: TdApi.Chat)</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractFormatting(content: TdApi.MessageContent?): List&lt;MessageFormatting&gt;</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
+    <ID>CyclomaticComplexMethod:MediaFileInfoFlow.kt$MediaFileInfoFlow$fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractMessageText(content: TdApi.MessageContent?): String</ID>
     <ID>CyclomaticComplexMethod:AuthStateFlow.kt$AuthStateFlow$fun handleAuthState(state: TdApi.AuthorizationState)</ID>
     <ID>CyclomaticComplexMethod:FileUpdateFlow.kt$FileUpdateFlow$fun handleFileUpdate(file: TdApi.File)</ID>
