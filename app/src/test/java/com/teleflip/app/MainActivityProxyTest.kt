@@ -144,14 +144,16 @@ class MainActivityProxyTest {
         setLoginState(activity, AuthState.WaitPasswordRecoveryCode("a***@b.com"), "Offline")
         etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         btnSubmit = activity.findViewById(R.id.btn_login_submit)
+        val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
         btnRetry = activity.findViewById(R.id.btn_retry_connection)
+        val btnResetRecovery = activity.findViewById<Button>(R.id.btn_reset_account)
         btnProxy = activity.findViewById(R.id.btn_login_proxy)
         btnConfig = activity.findViewById(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnResetRecovery, btnProxy, btnConfig))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnRetry, btnResetRecovery, btnProxy, btnConfig))
 
         // 4. Error
         setLoginState(activity, AuthState.Error("Network failed"), "Offline")

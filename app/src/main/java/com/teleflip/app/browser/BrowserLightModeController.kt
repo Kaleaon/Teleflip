@@ -25,6 +25,7 @@ class BrowserLightModeController(
     private val webView: WebView,
     private val context: Context,
     private val announce: (String) -> Unit,
+    private val forceJavaScript: Boolean = false,
     private val onModeReset: () -> Unit = {},
 ) {
     init {
@@ -35,10 +36,10 @@ class BrowserLightModeController(
     }
 
     fun restoreJs() {
-        webView.settings.javaScriptEnabled = BrowserStorage.isJavaScriptEnabled(context)
+        webView.settings.javaScriptEnabled = forceJavaScript || BrowserStorage.isJavaScriptEnabled(context)
     }
 
-    fun isLightMode(): Boolean = !BrowserStorage.isJavaScriptEnabled(context)
+    fun isLightMode(): Boolean = !forceJavaScript && !BrowserStorage.isJavaScriptEnabled(context)
 
     /**
      * Handles `*` link-mode toggle when light mode is active by toggling
@@ -108,12 +109,17 @@ class BrowserLightModeController(
     }
 
     fun toggle() {
+        if (forceJavaScript) {
+            announce(context.getString(R.string.browser_mini_app_requires_javascript))
+            return
+        }
         onModeReset()
         apply(enabled = isLightMode())
     }
 
     /** The light-mode entry for the LSK menu, dynamic label carrying the state. */
     fun addMenuEntry(options: MutableList<MenuOption>) {
+        if (forceJavaScript) return
         options.add(
             MenuOption(options.size + 1, if (isLightMode()) "💡 Light mode: on" else "💡 Light mode: off") {
                 toggle()

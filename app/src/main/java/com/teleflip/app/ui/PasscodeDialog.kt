@@ -37,15 +37,6 @@ class PasscodeDialog(
 
         bindTouchKeypad()
         updateDots()
-
-        setupSoftkeys(
-            left = confirmLabel,
-            center = confirmLabel,
-            right = "Cancel",
-            onLeft = { attemptConfirm() },
-            onCenter = { attemptConfirm() },
-            onRight = { dismiss() },
-        )
     }
 
     override fun getErrorTextView(): TextView? = tvError
@@ -101,6 +92,25 @@ class PasscodeDialog(
         }
         tvDots?.text = dots.toString()
         tvDots?.contentDescription = "${entry.length} of $pinLength digits entered"
+        updateSoftkeys()
+    }
+
+    private fun updateSoftkeys() {
+        val hasDigits = entry.isNotEmpty()
+        setupSoftkeys(
+            left = confirmLabel,
+            center = confirmLabel,
+            right = if (hasDigits) "Clear" else "Cancel",
+            onLeft = { attemptConfirm() },
+            onCenter = { attemptConfirm() },
+            onRight = {
+                if (hasDigits) {
+                    deleteLastDigit()
+                } else {
+                    dismiss()
+                }
+            },
+        )
     }
 
     private fun attemptConfirm() {

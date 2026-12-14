@@ -1,8 +1,10 @@
 package com.teleflip.app.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ImageSpan
@@ -19,10 +21,13 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.Disposable
 import coil.request.ImageRequest
+import coil.size.Scale
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
@@ -876,6 +881,8 @@ class MessageAdapter(
             if (message.reactions.isNotEmpty()) {
                 bindInlineControlFocus(tvReactions, message, visible = true)
             } else {
+                tvReactions?.text = null
+                tvReactions?.tag = null
                 tvReactions?.visibility = View.GONE
                 tvReactions?.setOnClickListener(null)
                 tvReactions?.isFocusable = false
@@ -951,6 +958,8 @@ class MessageAdapter(
 
         fun clearImage() {
             clearReactionDisposables()
+            tvReactions?.text = null
+            tvReactions?.tag = null
             ivPhoto.dispose()
             ivPhoto.setImageDrawable(null)
         }
@@ -972,6 +981,7 @@ class MessageAdapter(
             onReactionsClick?.invoke(message)
         }
         val ssb = SpannableStringBuilder()
+        tvReactions.tag = ssb
         val density = context.resources.displayMetrics.density
         val targetSize = (16 * density).toInt().coerceAtLeast(1)
 
@@ -1024,6 +1034,13 @@ class MessageAdapter(
         val context = tvReactions.context
         val filePath = customEmojiResolver?.invoke(key) ?: TelegramManager.getCustomEmojiFilePath(key)
         if (filePath.isNullOrBlank()) return
+        val memoryCache = context.imageLoader.memoryCache
+        val cacheKey = MemoryCache.Key("custom_emoji_reaction:$filePath:${targetSize}x$targetSize")
+        val cachedBitmap = memoryCache?.get(cacheKey)?.bitmap
+        if (cachedBitmap != null && cachedBitmap.width <= targetSize && cachedBitmap.height <= targetSize) {
+            applyReactionImageSpan(context, ssb, cachedBitmap, startPos, endPos, targetSize)
+            return
+        }
         val request =
             ImageRequest.Builder(context)
                 .data(File(filePath))
@@ -1031,6 +1048,9 @@ class MessageAdapter(
                 // of full sticker size per bind
                 // (perf round 2, Dec 12 2026).
                 .size(targetSize, targetSize)
+                .scale(Scale.FIT)
+                .allowHardware(false)
+                .setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
                 .listener(
                     onError = { _, _ ->
                         com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(filePath)
@@ -1038,31 +1058,78 @@ class MessageAdapter(
                 )
                 .target(
                     onSuccess = { drawable ->
-                        val bitmap =
-                            if (drawable is BitmapDrawable && drawable.bitmap != null) {
-                                drawable.bitmap
-                            } else {
-                                val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else targetSize
-                                val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else targetSize
-                                val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                val canvas = Canvas(bm)
-                                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                                drawable.draw(canvas)
-                                bm
-                            }
-                        val bitmapDrawable =
-                            BitmapDrawable(context.resources, bitmap).apply {
-                                setBounds(0, 0, targetSize, targetSize)
-                            }
-                        val imageSpan = ImageSpan(bitmapDrawable, ImageSpan.ALIGN_BOTTOM)
-                        if (startPos < ssb.length && endPos <= ssb.length) {
-                            ssb.setSpan(imageSpan, startPos, endPos, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (tvReactions.tag !== ssb) return@target
+                        val bitmap = resolveBoundedReactionBitmap(drawable, targetSize, memoryCache, cacheKey)
+                        if (applyReactionImageSpan(context, ssb, bitmap, startPos, endPos, targetSize)) {
                             tvReactions.text = ssb
                         }
                     },
                 )
                 .build()
         reactionDisposables.add(context.imageLoader.enqueue(request))
+    }
+
+    private fun resolveBoundedReactionBitmap(
+        drawable: Drawable,
+        targetSize: Int,
+        memoryCache: MemoryCache?,
+        cacheKey: MemoryCache.Key,
+    ): Bitmap {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            val raw = drawable.bitmap
+            if (raw.width <= targetSize && raw.height <= targetSize) {
+                return raw
+            }
+        }
+        memoryCache?.get(cacheKey)?.bitmap?.let { cached ->
+            if (cached.width <= targetSize && cached.height <= targetSize) {
+                return cached
+            }
+        }
+        val (w, h) = boundedReactionDimensions(drawable.intrinsicWidth, drawable.intrinsicHeight, targetSize)
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bm)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        memoryCache?.set(cacheKey, MemoryCache.Value(bm))
+        return bm
+    }
+
+    private fun boundedReactionDimensions(
+        intrinsicWidth: Int,
+        intrinsicHeight: Int,
+        targetSize: Int,
+    ): Pair<Int, Int> {
+        if (intrinsicWidth <= 0 || intrinsicHeight <= 0) {
+            return targetSize to targetSize
+        }
+        val scale =
+            minOf(
+                targetSize.toFloat() / intrinsicWidth,
+                targetSize.toFloat() / intrinsicHeight,
+                1f,
+            )
+        val w = (intrinsicWidth * scale).toInt().coerceIn(1, targetSize)
+        val h = (intrinsicHeight * scale).toInt().coerceIn(1, targetSize)
+        return w to h
+    }
+
+    private fun applyReactionImageSpan(
+        context: Context,
+        ssb: SpannableStringBuilder,
+        bitmap: Bitmap,
+        startPos: Int,
+        endPos: Int,
+        targetSize: Int,
+    ): Boolean {
+        if (startPos >= ssb.length || endPos > ssb.length) return false
+        val bitmapDrawable =
+            BitmapDrawable(context.resources, bitmap).apply {
+                setBounds(0, 0, targetSize, targetSize)
+            }
+        val imageSpan = ImageSpan(bitmapDrawable, ImageSpan.ALIGN_BOTTOM)
+        ssb.setSpan(imageSpan, startPos, endPos, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return true
     }
 }
 

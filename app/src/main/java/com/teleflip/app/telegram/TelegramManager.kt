@@ -938,10 +938,9 @@ class TelegramManager(
         val restoredMessages = mutableMapOf<Long, List<MessageModel>>()
         try {
             for (chat in models.take(RESTORE_MESSAGE_CHAT_LIMIT)) {
-                val cached = store.loadMessages(chat.id)
+                val cached = store.loadMessagesTail(chat.id, RESTORE_MESSAGE_PER_CHAT_LIMIT)
                 if (cached.isNotEmpty()) {
-                    restoredMessages[chat.id] =
-                        cached.takeLast(RESTORE_MESSAGE_PER_CHAT_LIMIT).map { it.toModel() }
+                    restoredMessages[chat.id] = cached.map { it.toModel() }
                 }
             }
         } catch (_: OutOfMemoryError) {
@@ -982,7 +981,7 @@ class TelegramManager(
         if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
         try {
             val store = chatCacheStore(slot)
-            store.saveChats(chats.map { CachedChat.fromModel(it) })
+            store.saveChats(chats.asSequence().map { CachedChat.fromModel(it) })
             store.enforceLimit()
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedChats = chats
@@ -1014,7 +1013,7 @@ class TelegramManager(
                 val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
                 nextFingerprints[chatId] = fingerprint
                 if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
-                store.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
+                store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
@@ -1714,6 +1713,8 @@ class TelegramManager(
     fun requestQrCodeLogin() = authFlow.requestQrCodeLogin()
 
     fun showPhoneNumberLogin() = authFlow.showPhoneNumberLogin()
+
+    fun showPasswordLogin() = authFlow.showPasswordLogin()
 
     fun checkCode(code: String) = authFlow.checkCode(code)
 
@@ -3048,6 +3049,11 @@ class TelegramManager(
         chatId: Long,
         onProgress: ((loadedCount: Int) -> Unit)? = null,
     ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, onProgress)
+
+    suspend fun forEachCloudMessageBatch(
+        chatId: Long,
+        onBatch: suspend (batch: List<TdApi.Message>, totalLoaded: Int) -> Unit,
+    ): Int = historyFlow.forEachCloudMessageBatch(chatId, onBatch)
 
     suspend fun importChatHistoryFromCloud(
         chatId: Long,

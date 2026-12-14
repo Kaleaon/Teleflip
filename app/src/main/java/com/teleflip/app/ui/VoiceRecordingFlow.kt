@@ -84,8 +84,9 @@ class VoiceRecordingFlow(
             clearPendingVoiceRecording()
         }
 
-        views.layoutCompose()?.visibility = View.GONE
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
+        views.layoutVoiceRecording()?.requestFocus()
+        views.layoutCompose()?.visibility = View.GONE
         views.tvRecordTimer()?.text = "00:00"
         views.tvRecordStatus()?.text = "Recording… (Press OK to Stop)"
 
@@ -136,8 +137,9 @@ class VoiceRecordingFlow(
         }
 
         pendingRecording = recording
-        views.layoutCompose()?.visibility = View.GONE
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
+        views.layoutVoiceRecording()?.requestFocus()
+        views.layoutCompose()?.visibility = View.GONE
         views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
         views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
         views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")

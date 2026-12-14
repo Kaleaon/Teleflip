@@ -95,16 +95,22 @@ class VideoNoteRecordDialog(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        val action = event.action
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
+            return super.dispatchKeyEvent(event)
+        }
+        val isInitialDown = action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val keyCode = event.keyCode
         return when {
-            isCenterKey(event.keyCode) -> {
-                onCenterPressed()
+            isCenterKey(keyCode) -> {
+                if (isInitialDown) onCenterPressed()
                 true
             }
-            isBackOrRightSoftKey(event.keyCode) -> {
-                cancelAndClose()
+            isBackOrRightSoftKey(keyCode) -> {
+                if (isInitialDown) cancelAndClose()
                 true
             }
+            isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL -> true
             else -> super.dispatchKeyEvent(event)
         }
     }

@@ -10,10 +10,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 
 /** A reusable small-screen form: T9 input, LSK submit, OK, and RSK cancel. */
+@Suppress("LongParameterList")
 class KeypadTextDialog(
     context: Context,
     private val title: String,
@@ -23,8 +25,14 @@ class KeypadTextDialog(
     private val submitLabel: String = "OK",
     private val numeric: Boolean = false,
     private val hint: String = "",
+    private val numericProfile: KeypadInputType? = null,
     private val onSubmit: (String) -> Unit,
 ) : BaseDialog(context) {
+    private val effectiveInputType: KeypadInputType
+        get() = numericProfile ?: if (numeric) KeypadInputType.INTEGER else KeypadInputType.TEXT
+
+    private val isNumericMode: Boolean
+        get() = effectiveInputType != KeypadInputType.TEXT
     private lateinit var livInput: LabeledInputView
     private lateinit var input: EditText
     private lateinit var btnSubmit: Button
@@ -64,7 +72,8 @@ class KeypadTextDialog(
 
         livInput.labelText =
             when {
-                numeric -> "Number"
+                effectiveInputType == KeypadInputType.PHONE -> "Phone"
+                isNumericMode -> "Number"
                 secret -> "Password"
                 else -> "Text"
             }
@@ -76,20 +85,29 @@ class KeypadTextDialog(
         input.minHeight = minFieldHeight
         input.setPadding(input.paddingLeft, verticalPad, input.paddingRight, verticalPad)
         input.contentDescription = title
-        input.inputType =
-            when {
-                numeric -> InputType.TYPE_CLASS_NUMBER
-                secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            }
-        input.isSingleLine = numeric || secret
-        input.maxLines = if (numeric || secret) 1 else MULTI_LINE_MAX_LINES
+        input.inputType = resolveInputType()
+        input.isSingleLine = isNumericMode || secret
+        input.maxLines = if (isNumericMode || secret) 1 else MULTI_LINE_MAX_LINES
         if (hint.isNotEmpty()) {
             input.hint = hint
         }
         input.setText(initial)
         input.setSelection(input.text.length)
     }
+
+    private fun resolveInputType(): Int =
+        when (effectiveInputType) {
+            KeypadInputType.PHONE -> InputType.TYPE_CLASS_PHONE
+            KeypadInputType.DECIMAL ->
+                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+            KeypadInputType.INTEGER -> InputType.TYPE_CLASS_NUMBER
+            KeypadInputType.TEXT ->
+                if (secret) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+        }
 
     private fun configureFocusNavigation() {
         val focusChangeListener =
@@ -113,19 +131,28 @@ class KeypadTextDialog(
     }
 
     private fun configureEngine() {
-        if (numeric) {
+        val openSymbols = { SymbolsDialog(context) { engine?.insertSymbol(it) }.show() }
+        if (isNumericMode) {
+            val allowSymbols = effectiveInputType == KeypadInputType.PHONE || effectiveInputType == KeypadInputType.DECIMAL
+            val allowPhonePlus = effectiveInputType == KeypadInputType.PHONE
             livInput.modeView.visibility = View.GONE
-            tvHint.visibility = View.GONE
+            if (allowSymbols) {
+                tvHint.text = if (allowPhonePlus) "0: + • *: Symbols" else "*: Symbols"
+                tvHint.visibility = View.VISIBLE
+            } else {
+                tvHint.visibility = View.GONE
+            }
             engine =
                 KeypadInputEngine(
                     editText = input,
                     modeIndicator = null,
                     timeoutMs = timeoutMs,
-                    onSymbolRequested = null,
+                    onSymbolRequested = if (allowSymbols) openSymbols else null,
                 ).apply {
                     setMode(InputMode.NUMERIC)
                     isModeSwitchingEnabled = false
-                    isSymbolPickerEnabled = false
+                    isSymbolPickerEnabled = allowSymbols
+                    isPhonePlusEnabled = allowPhonePlus
                 }
         } else {
             livInput.modeView.visibility = View.VISIBLE
@@ -135,9 +162,7 @@ class KeypadTextDialog(
                     editText = input,
                     modeIndicator = livInput.modeView,
                     timeoutMs = timeoutMs,
-                    onSymbolRequested = {
-                        SymbolsDialog(context) { engine?.insertSymbol(it) }.show()
-                    },
+                    onSymbolRequested = openSymbols,
                 )
         }
     }

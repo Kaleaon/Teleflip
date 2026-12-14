@@ -10,7 +10,7 @@ import android.view.KeyEvent
 fun Dialog.setupDismissKeys(onDismiss: () -> Unit = { dismiss() }) {
     setOnKeyListener { _, keyCode, event ->
         if (SoftkeyUtils.isBackOrSoftRightKey(keyCode)) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 onDismiss()
             }
             true

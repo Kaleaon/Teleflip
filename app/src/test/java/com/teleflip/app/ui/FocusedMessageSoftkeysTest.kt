@@ -38,6 +38,7 @@ class FocusedMessageSoftkeysTest {
     private var leftLabel: String = ""
     private var centerLabel: String = ""
     private var rightLabel: String = ""
+    private var captureMode: AudioCaptureMode = AudioCaptureMode.NONE
 
     private val chat =
         ChatModel(
@@ -134,6 +135,7 @@ class FocusedMessageSoftkeysTest {
                         etComposeInput = { null },
                     ),
                 host = host,
+                audioCaptureMode = { captureMode },
             )
     }
 
@@ -327,6 +329,29 @@ class FocusedMessageSoftkeysTest {
         assertEquals("Cancel", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(2, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun updateSoftkeysForFocusedMessage_doesNotOverwriteSoftkeysDuringActiveAudioCaptureModes() {
+        val textMsg = message(id = 40L, mediaType = MediaType.NONE)
+        val activeModes =
+            listOf(
+                AudioCaptureMode.VOICE_RECORDING,
+                AudioCaptureMode.VOICE_REVIEW,
+                AudioCaptureMode.DICTATION_RECORDING,
+            )
+        for (mode in activeModes) {
+            captureMode = mode
+            softkeyManager.update(left = "Discard", center = "Play", right = "Send")
+            val priorOverlayUpdates = host.activeCallOverlayUpdates
+
+            softkeys.updateSoftkeysForFocusedMessage(chat, textMsg)
+
+            assertEquals("Discard", leftLabel)
+            assertEquals("Play", centerLabel)
+            assertEquals("Send", rightLabel)
+            assertEquals(priorOverlayUpdates, host.activeCallOverlayUpdates)
+        }
     }
 
     @Test
