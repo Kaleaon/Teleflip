@@ -1,0 +1,400 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.model.MessageEffectPickerPolicy
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PollOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Message-model mapping and patching: TdApi.Message ->
+ * MessageModel (toMessageModel + poll/forward/status helpers),
+ * live content/edited-flag patches, sent-message reconciliation,
+ * and message-effect resolution/choices. Extracted verbatim from
+ * TelegramManager (CODE-01 slice 123); TelegramManager keeps
+ * delegating stubs with the original signatures. The bounded
+ * lastReadOutboxIds/replacedMessageIds/pollMessageIds fields stay
+ * in the manager (cache-bounds tests reflect on them) and arrive
+ * by reference, as do the shared message/chat flows and effect
+ * caches; extractMediaFileInfo/extractLinkPreview stay in the
+ * manager as seams.
+ */
+@Suppress("LongParameterList")
+class MessageModelFlow(
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
+    private val messageExtractFlow: MessageExtractFlow,
+    private val extractMediaFileInfo: (TdApi.MessageContent?) -> Pair<Int, String?>,
+    private val extractLinkPreview: (TdApi.MessageContent?) -> LinkPreviewSummary?,
+    private val downloadedFilePaths: BoundedCache<Int, String>,
+    private val userCache: BoundedCache<Long, TdApi.User>,
+    private val messageEffectCache: BoundedCache<Long, Pair<String, Boolean>>,
+    private val messageEffectPending: MutableSet<Long>,
+    private val lastReadOutboxIds: BoundedCache<Long, Long>,
+    private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val tdClient: () -> Client?,
+    private val resultHandler: Client.ResultHandler,
+    private val getSenderDisplayName: (TdApi.Message) -> String,
+    private val formatTime: (Long) -> String,
+) {
+    fun handleMessageContentUpdated(
+        chatId: Long,
+        messageId: Long,
+        newContent: TdApi.MessageContent?,
+    ) {
+        if (newContent == null) return
+        val newText = messageExtractFlow.extractMessageText(newContent)
+        val newCaption = messageExtractFlow.extractMediaCaption(newContent)
+        val newMediaType = messageExtractFlow.extractMediaType(newContent)
+        val newMediaInfo = extractMediaFileInfo(newContent)
+        val starCount = messageExtractFlow.extractStarCount(newContent)
+        val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
+        val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            current + (
+                chatId to
+                    list.map { old ->
+                        if (old.id != messageId) {
+                            old
+                        } else {
+                            val updatedModel =
+                                messageExtractFlow.applyLocationFields(
+                                    old.copy(
+                                        text = if (newText.isNotBlank()) newText else old.text,
+                                        mediaCaption = newCaption,
+                                        formatting = messageExtractFlow.extractFormatting(newContent),
+                                        mediaType = newMediaType,
+                                        mediaFileId = newMediaInfo.first,
+                                        mediaFilePath =
+                                            newMediaInfo.second
+                                                ?: downloadedFilePaths[newMediaInfo.first]
+                                                ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
+                                        mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
+                                        starCount = starCount,
+                                        isPaidMediaLocked = isLocked,
+                                        transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
+                                        linkPreview = extractLinkPreview(newContent),
+                                        // Live-location and invoice payment status updates arrive as
+                                        // content updates; they are not user text edits.
+                                        isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
+                                    ),
+                                    newContent,
+                                )
+                            messageExtractFlow.applyInvoiceFields(updatedModel, newContent)
+                        }
+                    }
+            )
+        }
+    }
+
+    fun handleMessageEditedFlag(
+        chatId: Long,
+        messageId: Long,
+        editDate: Int,
+    ) {
+        if (editDate <= 0) return
+        val currentMap = messages.value.toMutableMap()
+        val list = (currentMap[chatId] ?: return).toMutableList()
+        val idx = list.indexOfFirst { it.id == messageId }
+        if (idx >= 0) {
+            list[idx] = list[idx].copy(isEdited = true)
+            currentMap[chatId] = list
+            messages.value = currentMap
+        }
+    }
+
+    private data class PollData(
+        val question: String = "",
+        val options: List<PollOption> = emptyList(),
+        val isAnonymous: Boolean = true,
+        val isClosed: Boolean = false,
+        val totalVoters: Int = 0,
+        val isQuiz: Boolean = false,
+        val correctOptionIndex: Int = -1,
+        val explanation: String = "",
+        val allowsMultipleAnswers: Boolean = false,
+    )
+
+    private fun extractPollData(content: TdApi.MessageContent?): PollData {
+        if (content !is TdApi.MessagePoll) return PollData()
+        val poll = content.poll ?: return PollData()
+        val questionText = poll.question?.text ?: ""
+        val optionsList =
+            poll.options?.map { opt ->
+                PollOption(
+                    text = opt.text?.text ?: "",
+                    voterCount = opt.voterCount,
+                    votePercentage = opt.votePercentage,
+                    isChosen = opt.isChosen,
+                )
+            } ?: emptyList()
+
+        var isQuizMode = false
+        var correctIndex = -1
+        var explanationText = ""
+
+        when (val pollType = poll.type) {
+            is TdApi.PollTypeQuiz -> {
+                isQuizMode = true
+                correctIndex = pollType.correctOptionIds?.firstOrNull() ?: -1
+                explanationText = pollType.explanation?.text ?: ""
+            }
+            else -> {}
+        }
+
+        return PollData(
+            question = questionText,
+            options = optionsList,
+            isAnonymous = poll.isAnonymous,
+            isClosed = poll.isClosed,
+            totalVoters = poll.totalVoterCount,
+            isQuiz = isQuizMode,
+            correctOptionIndex = correctIndex,
+            explanation = explanationText,
+            allowsMultipleAnswers = poll.allowsMultipleAnswers,
+        )
+    }
+
+    private fun messageStatus(msg: TdApi.Message): MessageStatus =
+        when {
+            !msg.isOutgoing -> MessageStatus.READ
+            msg.sendingState is TdApi.MessageSendingStatePending -> MessageStatus.SENDING
+            msg.sendingState is TdApi.MessageSendingStateFailed -> MessageStatus.FAILED
+            msg.id <= (lastReadOutboxIds[msg.chatId] ?: 0L) -> MessageStatus.READ
+            else -> MessageStatus.SENT
+        }
+
+    fun reconcileSentMessage(
+        oldMessageId: Long,
+        message: TdApi.Message,
+    ) {
+        if (message.schedulingState != null) return
+        if (oldMessageId != message.id) replacedMessageIds[message.chatId to oldMessageId] = message.id
+        val model = toMessageModel(message)
+        messages.update { current ->
+            val messages = current[message.chatId].orEmpty()
+            val index = messages.indexOfFirst { it.id == oldMessageId || it.id == message.id }
+            val updated = messages.filterNot { it.id == oldMessageId || it.id == message.id }.toMutableList()
+            val resolved = model.copy(mediaFilePath = downloadedFilePaths[model.mediaFileId] ?: model.mediaFilePath)
+            updated.add(if (index < 0) updated.size else index.coerceAtMost(updated.size), resolved)
+            current + (message.chatId to updated)
+        }
+    }
+
+    fun pollOptions(poll: TdApi.Poll): List<PollOption> =
+        poll.options.map { option ->
+            PollOption(option.text.text, option.voterCount, option.votePercentage, option.isChosen)
+        }
+
+    private fun extractForwardedFrom(forwardInfo: TdApi.MessageForwardInfo?): String {
+        val origin = forwardInfo?.origin ?: return ""
+        return when (origin) {
+            is TdApi.MessageOriginUser -> {
+                val user = userCache[origin.senderUserId]
+                if (user != null) {
+                    "${user.firstName} ${user.lastName.orEmpty()}".trim().ifBlank { "User" }
+                } else {
+                    if (origin.senderUserId > 0L) tdClient()?.send(TdApi.GetUser(origin.senderUserId), resultHandler)
+                    "User"
+                }
+            }
+            is TdApi.MessageOriginHiddenUser -> origin.senderName.ifBlank { "Hidden User" }
+            is TdApi.MessageOriginChat -> {
+                chats.value.find { it.id == origin.senderChatId }?.title
+                    ?: origin.authorSignature.ifBlank { "Chat" }
+            }
+            is TdApi.MessageOriginChannel -> {
+                chats.value.find { it.id == origin.chatId }?.title
+                    ?: origin.authorSignature.ifBlank { "Channel" }
+            }
+            else -> ""
+        }
+    }
+
+    fun toMessageModel(msg: TdApi.Message): MessageModel {
+        (msg.content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
+        val mediaType = messageExtractFlow.extractMediaType(msg.content)
+        val mediaInfo = extractMediaFileInfo(msg.content)
+        val stickerInfo = messageExtractFlow.extractStickerInfo(msg.content)
+        val pollData = extractPollData(msg.content)
+        val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
+        val model =
+            MessageModel(
+                id = msg.id,
+                chatId = msg.chatId,
+                senderName = getSenderDisplayName(msg),
+                text = messageExtractFlow.extractMessageTextForMessage(msg),
+                time = formatTime(msg.date.toLong() * 1000),
+                isOutbound = msg.isOutgoing,
+                status = messageStatus(msg),
+                mediaType = mediaType,
+                formatting = messageExtractFlow.extractFormatting(msg.content),
+                hasBotButtons = msg.replyMarkup is TdApi.ReplyMarkupInlineKeyboard || msg.replyMarkup is TdApi.ReplyMarkupShowKeyboard,
+                mediaCaption = messageExtractFlow.extractMediaCaption(msg.content),
+                mediaFilePath = mediaInfo.second,
+                mediaFileId = mediaInfo.first,
+                mediaMimeType = messageExtractFlow.extractMediaMimeType(msg.content),
+                stickerFormat =
+                    when ((msg.content as? TdApi.MessageSticker)?.sticker?.format) {
+                        is TdApi.StickerFormatTgs -> "tgs"
+                        is TdApi.StickerFormatWebm -> "webm"
+                        else -> "webp"
+                    },
+                stickerEmoji = stickerInfo.first,
+                isPremiumSticker = stickerInfo.second,
+                starCount = messageExtractFlow.extractStarCount(msg.content),
+                isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(msg.content),
+                hasSpoiler = messageExtractFlow.extractHasSpoiler(msg.content),
+                transcript = messageExtractFlow.extractVoiceTranscript(msg.content),
+                durationSeconds =
+                    when (val content = msg.content) {
+                        is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
+                        is TdApi.MessageAudio -> content.audio?.duration ?: 0
+                        is TdApi.MessageVideo -> content.video?.duration ?: 0
+                        is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
+                        is TdApi.MessageAnimation -> content.animation?.duration ?: 0
+                        else -> 0
+                    },
+                latitude = messageExtractFlow.extractLatitude(msg.content),
+                longitude = messageExtractFlow.extractLongitude(msg.content),
+                livePeriodSeconds = (msg.content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
+                liveExpiresInSeconds = (msg.content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
+                venueTitle = (msg.content as? TdApi.MessageVenue)?.venue?.title ?: "",
+                venueAddress = (msg.content as? TdApi.MessageVenue)?.venue?.address ?: "",
+                pollQuestion = pollData.question,
+                pollOptions = pollData.options,
+                pollIsAnonymous = pollData.isAnonymous,
+                pollIsClosed = pollData.isClosed,
+                pollTotalVoters = pollData.totalVoters,
+                pollIsQuiz = pollData.isQuiz,
+                pollCorrectOptionIndex = pollData.correctOptionIndex,
+                pollExplanation = pollData.explanation,
+                pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
+                messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
+                replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
+                replyToPreview =
+                    (msg.replyTo as? TdApi.MessageReplyToMessage)?.let { reply ->
+                        reply.quote?.text?.text ?: messageExtractFlow.extractMessageText(reply.content)
+                    }.orEmpty(),
+                forwardedFrom = extractForwardedFrom(msg.forwardInfo),
+                linkPreview = extractLinkPreview(msg.content),
+                selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
+                isEdited = msg.editDate > 0,
+                isPinned = msg.isPinned,
+                reactions = mappedReactions,
+                canGetAddedReactions = canGetAdded,
+                effectId = msg.effectId,
+                effectEmoji = messageEffectCache[msg.effectId]?.first ?: "",
+                effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
+                viewCount = msg.interactionInfo?.viewCount ?: 0,
+                forwardCount = msg.interactionInfo?.forwardCount ?: 0,
+                senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
+            )
+        if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
+            resolveMessageEffect(msg.effectId)
+        }
+
+        return messageExtractFlow.applyInvoiceFields(model, msg.content)
+    }
+
+    /**
+     * Resolve a message effect's emoji/Premium flag (B13) and patch
+     * any already-rendered messages carrying it. Failure leaves the
+     * sparkles-only label; the pending guard is released so a later
+     * load can retry.
+     */
+    private fun resolveMessageEffect(effectId: Long) {
+        if (!messageEffectPending.add(effectId)) return
+        val client = tdClient()
+        if (client == null) {
+            messageEffectPending.remove(effectId)
+            return
+        }
+        client.send(TdApi.GetMessageEffect(effectId)) { result ->
+            messageEffectPending.remove(effectId)
+            val effect = result as? TdApi.MessageEffect ?: return@send
+            val resolved = (effect.emoji ?: "") to effect.isPremium
+            messageEffectCache[effectId] = resolved
+            messages.value =
+                messages.value.mapValues { (_, messages) ->
+                    messages.map { message ->
+                        if (message.effectId == effectId &&
+                            message.effectEmoji != resolved.first
+                        ) {
+                            message.copy(
+                                effectEmoji = resolved.first,
+                                effectIsPremium = resolved.second,
+                            )
+                        } else {
+                            message
+                        }
+                    }
+                }
+        }
+    }
+
+    /**
+     * Resolve the currently available text-sendable effects (B13
+     * slice 2) to picker entries, order preserved. Cached lookups
+     * answer at once; misses go through GetMessageEffect and an
+     * unresolved effect still lists (sparkles label) rather than
+     * vanishing. [onResult] may run on a TDLib thread.
+     */
+    fun messageEffectChoices(onResult: (List<MessageEffectPickerPolicy.Entry>) -> Unit) {
+        val ids = availableMessageEffectIds.value
+        if (ids.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val resolved = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Boolean>>()
+        val remaining = java.util.concurrent.atomic.AtomicInteger(ids.size)
+
+        fun finishOne(
+            id: Long,
+            value: Pair<String, Boolean>,
+        ) {
+            resolved[id] = value
+            if (remaining.decrementAndGet() == 0) {
+                onResult(
+                    ids.map { effectId ->
+                        val pair = resolved[effectId] ?: ("" to false)
+                        MessageEffectPickerPolicy.Entry(
+                            effectId,
+                            pair.first,
+                            pair.second,
+                        )
+                    },
+                )
+            }
+        }
+        for (id in ids) {
+            val cached = messageEffectCache[id]
+            val client = tdClient()
+            if (cached != null || client == null) {
+                finishOne(id, cached ?: ("" to false))
+            } else {
+                client.send(TdApi.GetMessageEffect(id)) { result ->
+                    val effect = result as? TdApi.MessageEffect
+                    val value =
+                        if (effect == null) {
+                            "" to false
+                        } else {
+                            ((effect.emoji ?: "") to effect.isPremium).also {
+                                messageEffectCache[id] = it
+                            }
+                        }
+                    finishOne(id, value)
+                }
+            }
+        }
+    }
+}
