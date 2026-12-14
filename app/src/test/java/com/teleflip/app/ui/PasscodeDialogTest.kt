@@ -233,4 +233,116 @@ class PasscodeDialogTest {
             assertTrue("PIN dots should have positive height on ${widthPx}x$heightPx", tvDots.height > 0)
         }
     }
+
+    @Test
+    fun testRightSoftkeySwitchesToClearAndDeletesSingleDigit() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        val dialog =
+            PasscodeDialog(
+                context = activity,
+                title = "Set 4-Digit Passcode",
+                subtitle = "Enter a new 4-digit PIN",
+                confirmLabel = "Next",
+                onConfirmed = {},
+            )
+        dialog.show()
+
+        val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)!!
+        val tvDots = dialog.findViewById<TextView>(R.id.tv_passcode_dialog_dots)!!
+        assertEquals("Cancel", tvRight.text.toString())
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        assertEquals("Clear", tvRight.text.toString())
+        assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("Clear", tvRight.text.toString())
+        assertEquals("2 of 4 digits entered", tvDots.contentDescription)
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertTrue("Dialog should remain open after deleting one digit", dialog.isShowing)
+        assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+        assertEquals("Clear", tvRight.text.toString())
+    }
+
+    @Test
+    fun testVendorRightSoftkeysDeleteDigitsRestoreCancelAndDismissOnSecondPress() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        for (vendorKeyCode in SoftkeyUtils.VENDOR_SOFT_RIGHT_KEYCODES) {
+            val dialog =
+                PasscodeDialog(
+                    context = activity,
+                    title = "Set 4-Digit Passcode",
+                    subtitle = "Enter a new 4-digit PIN",
+                    confirmLabel = "Next",
+                    onConfirmed = {},
+                )
+            dialog.show()
+
+            val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)!!
+            val tvDots = dialog.findViewById<TextView>(R.id.tv_passcode_dialog_dots)!!
+
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
+            assertEquals("Clear", tvRight.text.toString())
+            assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+            // First press deletes the last digit and restores Cancel
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, vendorKeyCode))
+            assertTrue("Dialog should remain open after clearing last digit for keyCode=$vendorKeyCode", dialog.isShowing)
+            assertEquals("0 of 4 digits entered", tvDots.contentDescription)
+            assertEquals("Cancel", tvRight.text.toString())
+
+            // Second press dismisses the dialog
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, vendorKeyCode))
+            assertFalse("Dialog should dismiss on Cancel press for keyCode=$vendorKeyCode", dialog.isShowing)
+        }
+    }
+
+    @Test
+    fun testValidationErrorResetsRightSoftkeyToCancelAndBackStillDismissesWithDigits() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        val dialog =
+            PasscodeDialog(
+                context = activity,
+                title = "Confirm Passcode",
+                subtitle = "Re-enter your 4-digit PIN",
+                confirmLabel = "Confirm",
+                validate = { pin -> if (pin == "2468") null else "Passcodes do not match" },
+                onConfirmed = {},
+            )
+        dialog.show()
+
+        val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)!!
+        val tvDots = dialog.findViewById<TextView>(R.id.tv_passcode_dialog_dots)!!
+
+        // Short PIN error resets entry and restores Cancel
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        assertEquals("Clear", tvRight.text.toString())
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertTrue(dialog.isShowing)
+        assertEquals("0 of 4 digits entered", tvDots.contentDescription)
+        assertEquals("Cancel", tvRight.text.toString())
+
+        // Mismatch validation error resets entry and restores Cancel
+        for (key in listOf(KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9)) {
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        assertEquals("Clear", tvRight.text.toString())
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(dialog.isShowing)
+        assertEquals("0 of 4 digits entered", tvDots.contentDescription)
+        assertEquals("Cancel", tvRight.text.toString())
+
+        // KEYCODE_BACK still dismisses even when digits are entered
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("Clear", tvRight.text.toString())
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        assertFalse("KEYCODE_BACK should dismiss dialog even with digits entered", dialog.isShowing)
+    }
 }
