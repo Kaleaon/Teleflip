@@ -62,6 +62,14 @@ object ThemeApplier {
      * read is safe before the activity is attached.
      */
     fun applyTheme(activity: Activity) {
-        activity.setTheme(styleResFor(currentPaletteId(activity.applicationContext)))
+        applyTheme(activity, currentPaletteId(activity.applicationContext))
+    }
+
+    /** Apply a specific palette id (e.g., passed across processes via Intent extra). */
+    fun applyTheme(
+        activity: Activity,
+        paletteId: String,
+    ) {
+        activity.setTheme(styleResFor(paletteId))
     }
 }

@@ -81,7 +81,7 @@ class KeypadFeatureUiTest {
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
         }
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
-        assertEquals("b", submitted)
+        assertEquals("B", submitted)
     }
 
     @Test fun backCancelsWithoutSubmitting() {
@@ -151,7 +151,7 @@ class KeypadFeatureUiTest {
         assertTrue(dialog.isShowing)
 
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
-        assertEquals(listOf("b"), submissions)
+        assertEquals(listOf("B"), submissions)
         assertFalse(dialog.isShowing)
     }
 

@@ -25,6 +25,9 @@ class OptionsMenuDialog(
     private val onCancel: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
+    private var recyclerView: RecyclerView? = null
+    private var headerScrollView: MaxHeightScrollView? = null
+    private var headerScrollController: DialogDpadScrollController? = null
     internal var currentPage: Int = initialPage.coerceIn(0, ((options.size - 1).coerceAtLeast(0) / 9))
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
@@ -45,6 +48,7 @@ class OptionsMenuDialog(
 
     private fun updatePage() {
         findViewById<TextView>(R.id.tv_menu_title)?.text = if (pageCount > 1) "$title • ${currentPage + 1}/$pageCount" else title
+        headerScrollController?.resetScroll()
         findViewById<TextView>(R.id.tv_menu_hint)?.text = if (pageCount > 1) "◄/►: Pages • 1–9: Select • RSK: Back" else "1–9: Select • RSK: Back"
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
@@ -58,8 +62,15 @@ class OptionsMenuDialog(
         setContentView(R.layout.dialog_options_menu)
 
         findViewById<TextView>(R.id.tv_menu_title)?.text = title
+        headerScrollView = findViewById(R.id.scroll_menu_title)
+        headerScrollController = headerScrollView?.let { DialogDpadScrollController(it) }
+        applyHeaderMaxHeight(context.resources.displayMetrics.heightPixels)
+        findViewById<View>(R.id.options_menu_root)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            applyHeaderMaxHeight(bottom - top)
+        }
 
         val rv = findViewById<RecyclerView>(R.id.rv_menu_options)
+        recyclerView = rv
         rv?.layoutManager = LinearLayoutManager(context)
         rv?.adapter = MenuAdapter()
 
@@ -95,10 +106,20 @@ class OptionsMenuDialog(
         dismiss()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && handleHeaderScrollKeyDown(event.keyCode)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        if (handleHeaderScrollKeyDown(keyCode)) {
+            return true
+        }
         if (pageCount > 1 && (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR)) {
             if (event.repeatCount == 0) {
                 val step = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND) 1 else -1
@@ -122,8 +143,57 @@ class OptionsMenuDialog(
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun applyHeaderMaxHeight(containerHeightPx: Int) {
+        if (containerHeightPx <= 0) return
+        headerScrollView?.maxHeightPx = ((containerHeightPx * HEADER_MAX_HEIGHT_PERCENT) / 100).coerceAtLeast(1)
+    }
+
+    private fun handleHeaderScrollKeyDown(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()
+            KeyEvent.KEYCODE_DPAD_DOWN -> handleDpadDown()
+            else -> false
+        }
+
+    private fun handleDpadUp(): Boolean {
+        val controller = headerScrollController ?: return false
+        if (controller.isFocused()) {
+            return controller.handleDpadUpWhenFocused()
+        }
+        if (isFirstOptionFocused()) {
+            if (controller.canScroll()) {
+                controller.focus()
+            }
+            return true
+        }
+        return false
+    }
+
+    private fun handleDpadDown(): Boolean {
+        val controller = headerScrollController ?: return false
+        if (!controller.isFocused()) return false
+        return controller.handleDpadDownWhenFocused {
+            focusFirstOption()
+            true
+        }
+    }
+
+    private fun isFirstOptionFocused(): Boolean {
+        val rv = recyclerView ?: return false
+        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
+        val vh = rv.findContainingViewHolder(focused) ?: return false
+        return vh.adapterPosition == 0
+    }
+
+    private fun focusFirstOption(): Boolean {
+        val rv = recyclerView ?: return false
+        val firstItem = rv.findViewHolderForAdapterPosition(0)?.itemView ?: return false
+        return firstItem.requestFocus()
+    }
+
     companion object {
         private const val PAGE_SIZE = 9
+        private const val HEADER_MAX_HEIGHT_PERCENT = 45
     }
 
     inner class MenuAdapter : RecyclerView.Adapter<MenuAdapter.OptionViewHolder>() {

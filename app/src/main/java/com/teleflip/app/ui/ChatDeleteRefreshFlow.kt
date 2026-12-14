@@ -89,6 +89,23 @@ class ChatDeleteRefreshFlow(
         state.messageAdapter()?.submitList(list)
     }
 
+    fun showLogoutConfirmationDialog(
+        onAfterLogout: () -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ) {
+        actions.commitActiveInputEngines()
+        val spec = ChatDeletionPolicy.buildLogoutSpec()
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = {
+                performLogout()
+                onAfterLogout()
+            },
+            onCancel = onCancel,
+        ).show()
+    }
+
     fun performLogout() {
         state.pendingUndoController().commitPendingImmediately()
         state.telegramManager().logOut()

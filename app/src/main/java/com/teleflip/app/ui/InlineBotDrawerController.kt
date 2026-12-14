@@ -256,16 +256,27 @@ class InlineBotDrawerController(
         }
     }
 
-    private fun focusResultAt(position: Int): Boolean {
+    private fun focusResultAt(
+        position: Int,
+        defer: Boolean = false,
+    ): Boolean {
         val rv = rvResults ?: return false
         val count = adapter?.itemCount ?: 0
         if (position !in 0 until count) return false
         rv.scrollToPosition(position)
-        val vh = rv.findViewHolderForAdapterPosition(position)
+        val vh = if (defer || rv.hasPendingAdapterUpdates()) null else rv.findViewHolderForAdapterPosition(position)
         if (vh != null) {
             vh.itemView.requestFocus()
         } else {
-            rv.post { rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+            rv.post {
+                val target = rv.findViewHolderForAdapterPosition(position)
+                if (target != null) {
+                    target.itemView.requestFocus()
+                } else {
+                    rv.scrollToPosition(position)
+                    rv.post { rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+                }
+            }
         }
         return true
     }
@@ -287,6 +298,11 @@ class InlineBotDrawerController(
             }
     }
 
+    private fun isFocusInsideDrawer(): Boolean {
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        return isViewInsideDrawer(focused)
+    }
+
     private fun executePageQuery(
         parsed: ParsedInlineQuery,
         offset: String,
@@ -297,8 +313,15 @@ class InlineBotDrawerController(
         if (!append) {
             showLoading(parsed.username)
         } else {
+            val hadDrawerFocus = isFocusInsideDrawer()
             isLoadingMore = true
             adapter?.submitResults(currentResults, hasMorePages = activeNextOffset.isNotBlank(), isLoadingMore = true)
+            if (hadDrawerFocus) {
+                if (!isFocusInsideDrawer() && adapter?.isLoadMoreRow(currentResults.size) == true) {
+                    focusResultAt(currentResults.size)
+                }
+                bindLoadMoreSoftkeys()
+            }
         }
         telegramManager.inlineBots.queryInlineBot(
             username = parsed.username,
@@ -343,6 +366,7 @@ class InlineBotDrawerController(
         username: String,
         message: String,
     ) {
+        val hadDrawerFocus = isFocusInsideDrawer()
         drawerContainer?.visibility = View.VISIBLE
         tvHeader?.text = "@$username • Error"
         btnSwitchPm?.visibility = View.GONE
@@ -352,6 +376,9 @@ class InlineBotDrawerController(
         currentResults.clear()
         activeNextOffset = ""
         adapter?.submitResults(emptyList(), hasMorePages = false)
+        if (hadDrawerFocus) {
+            etComposeInput?.requestFocus()
+        }
         host.activeChat()?.let { host.updateComposeSoftkeys(it) }
     }
 
@@ -359,6 +386,8 @@ class InlineBotDrawerController(
         page: InlineQueryPage,
         append: Boolean,
     ) {
+        val hadDrawerFocus = isFocusInsideDrawer()
+        val previousCount = currentResults.size
         activeBotUserId = page.botUserId
         activeNextOffset = page.nextOffset
         activeSwitchPm = page.switchPm
@@ -400,7 +429,32 @@ class InlineBotDrawerController(
             rvResults?.visibility = View.VISIBLE
             adapter?.submitResults(currentResults, hasMorePages = activeNextOffset.isNotBlank())
         }
-        host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+        syncFocusAndSoftkeysAfterPage(page, append, hadDrawerFocus, previousCount)
+    }
+
+    private fun syncFocusAndSoftkeysAfterPage(
+        page: InlineQueryPage,
+        append: Boolean,
+        hadDrawerFocus: Boolean,
+        previousCount: Int,
+    ) {
+        if (append && hadDrawerFocus && currentResults.isNotEmpty()) {
+            val targetPos = if (page.items.isNotEmpty()) previousCount else currentResults.lastIndex
+            focusResultAt(targetPos, defer = true)
+            bindResultSoftkeys(currentResults[targetPos])
+            return
+        }
+        if (!hadDrawerFocus && !isFocusInsideDrawer()) {
+            host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+        } else if (currentResults.isEmpty()) {
+            if (page.switchPm != null) {
+                btnSwitchPm?.requestFocus()
+                bindSwitchPmSoftkeys()
+            } else {
+                etComposeInput?.requestFocus()
+                host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+            }
+        }
     }
 
     private fun loadNextPage() {

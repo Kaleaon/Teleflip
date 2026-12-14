@@ -139,6 +139,16 @@ class FallbackMediaResolverTest {
     }
 
     @Test
+    fun testFileTransferLocksHandlesIntMinValueHashCode() {
+        val minHashName = "polygenelubricants"
+        assertEquals(Int.MIN_VALUE, minHashName.hashCode())
+        val lock1 = FileTransferLocks.getLock(minHashName)
+        val lock2 = FileTransferLocks.getLock(minHashName)
+        assertNotNull(lock1)
+        assertSame(lock1, lock2)
+    }
+
+    @Test
     fun testResolveNonExistentFileReturnsTargetOrOriginalPath() {
         val nonExistentPath = "/storage/emulated/0/Android/data/com.teleflip.app/files/Telegram/photos/missing.jpg"
         val resolved = FallbackMediaResolver.resolvePath(context, nonExistentPath)

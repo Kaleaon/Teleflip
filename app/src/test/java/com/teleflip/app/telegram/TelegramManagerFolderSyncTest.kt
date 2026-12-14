@@ -5,7 +5,9 @@ package com.teleflip.app.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import org.drinkless.tdlib.Client
@@ -295,5 +297,82 @@ class TelegramManagerFolderSyncTest {
         Thread.sleep(250)
         assertFalse(m.folderUnreadCounts.value.containsKey(20))
         assertEquals(3, m.folderUnreadCounts.value[10]?.unreadCount)
+    }
+
+    @Test
+    fun toggleChatPinForFolderSendsChatListFolderUpdatesFolderStateAndIsolatesMainList() {
+        val m = manager()
+        val folder = ChatFolderModel(id = 7, title = "Work", pinnedChatIds = listOf(10L))
+        m.setChatFoldersForTesting(listOf(folder))
+        m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, order = 500L)))
+
+        m.toggleChatPin(chatId = 42L, currentPinned = false, chatList = ChatListTarget.Folder(7))
+
+        val pinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
+        assertTrue(pinReq.chatList is TdApi.ChatListFolder)
+        assertEquals(7, (pinReq.chatList as TdApi.ChatListFolder).chatFolderId)
+        assertEquals(42L, pinReq.chatId)
+        assertTrue(pinReq.isPinned)
+
+        val pinnedChat = m.chats.value.first { it.id == 42L }
+        assertFalse("Folder pin must not mutate main-list isPinned", pinnedChat.isPinned)
+        val pos = pinnedChat.folderPositions[7]
+        assertTrue("Folder position must be pinned", pos?.isPinned == true)
+        assertTrue("Fallback order must be non-zero for folder visibility", (pos?.order ?: 0L) > 0L)
+        val updatedFolder = m.chatFolders.value.first { it.id == 7 }
+        assertEquals(listOf(42L, 10L), updatedFolder.pinnedChatIds)
+        assertTrue(ChatFolderPolicy.isChatInFolder(pinnedChat, updatedFolder))
+
+        m.toggleChatPin(chatId = 42L, currentPinned = true, chatList = ChatListTarget.Folder(7))
+
+        val unpinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
+        assertTrue(unpinReq.chatList is TdApi.ChatListFolder)
+        assertEquals(7, (unpinReq.chatList as TdApi.ChatListFolder).chatFolderId)
+        assertFalse(unpinReq.isPinned)
+
+        val unpinnedChat = m.chats.value.first { it.id == 42L }
+        assertFalse(unpinnedChat.isPinned)
+        assertFalse(unpinnedChat.folderPositions[7]?.isPinned == true)
+        assertEquals(listOf(10L), m.chatFolders.value.first { it.id == 7 }.pinnedChatIds)
+    }
+
+    @Test
+    fun toggleChatPinForFolderRollsBackFolderPositionAndPinnedIdsOnError() {
+        val failingClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            if (query is TdApi.ToggleChatIsPinned) {
+                handler?.onResult(TdApi.Error(400, "PIN_LIMIT_EXCEEDED"))
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(failingClient).send(any(), any())
+
+        val m = TelegramManager(mockContext).also { it.setTdClientForTesting(failingClient) }
+        m.setChatFoldersForTesting(listOf(ChatFolderModel(id = 7, title = "Work", pinnedChatIds = listOf(10L))))
+        m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, order = 500L)))
+
+        // Pin with no prior folderPositions entry fails -> synthetic entry removed and pinnedChatIds restored
+        m.toggleChatPin(chatId = 42L, currentPinned = false, chatList = ChatListTarget.Folder(7))
+
+        val rolledBack = m.chats.value.first { it.id == 42L }
+        assertFalse(rolledBack.isPinned)
+        assertFalse("Synthetic folderPosition should be removed on rollback", rolledBack.folderPositions.containsKey(7))
+        assertEquals(listOf(10L), m.chatFolders.value.first { it.id == 7 }.pinnedChatIds)
+
+        // Unpin with existing folderPosition fails -> prior position and pinnedChatIds restored
+        val existingPos = ChatFolderPosition(order = 800L, isPinned = true)
+        m.setChatFoldersForTesting(listOf(ChatFolderModel(id = 7, title = "Work", pinnedChatIds = listOf(42L, 10L))))
+        m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, folderPositions = mapOf(7 to existingPos))))
+
+        m.toggleChatPin(chatId = 42L, currentPinned = true, chatList = ChatListTarget.Folder(7))
+
+        val restored = m.chats.value.first { it.id == 42L }
+        assertFalse(restored.isPinned)
+        assertEquals(existingPos, restored.folderPositions[7])
+        assertEquals(listOf(42L, 10L), m.chatFolders.value.first { it.id == 7 }.pinnedChatIds)
     }
 }
