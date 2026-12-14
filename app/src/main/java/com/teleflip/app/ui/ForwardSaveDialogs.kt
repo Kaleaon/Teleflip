@@ -9,10 +9,21 @@ import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.DownloadDirectory
+import com.teleflip.app.storage.MediaSaveTarget
+import com.teleflip.app.storage.MediaStoreSaver
+import com.teleflip.app.storage.StorageLocationType
+import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Host seams for [ForwardSaveDialogs] that stay in MainActivity. */
@@ -49,7 +60,17 @@ class ForwardSaveDialogs(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val host: ForwardSaveHost,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val pendingSaves = mutableSetOf<Pair<Long, Long>>()
+
+    private data class SaveOutcome(
+        val message: String,
+        val isError: Boolean,
+        val scanPath: String? = null,
+        val logScannedMedia: Boolean = false,
+    )
+
     fun showForwardDialog(msg: MessageModel) {
         val allChats = telegramManager.chats.value
         val targetChats = allChats.filter { it.id != msg.chatId }
@@ -123,16 +144,67 @@ class ForwardSaveDialogs(
 
     fun saveMessageToDevice(msg: MessageModel) {
         if (!ensurePublicDownloadsPermission()) return
-        val path = msg.mediaFilePath
-        if (msg.mediaType != MediaType.NONE && !path.isNullOrBlank() && File(path).exists()) {
-            saveMediaMessageToDevice(msg, File(path))
-        } else if (msg.mediaFileId != 0) {
-            host.withDownloadedMedia(msg) { saveMessageToDevice(it) }
-        } else if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
-            saveTextNoteToDevice(msg)
-        } else {
-            notify("Nothing to save in this message", false)
+        val key = msg.chatId to msg.id
+        if (!pendingSaves.add(key)) return
+        val chatTitle = if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) host.activeChatTitle() else ""
+        activity.lifecycleScope.launch {
+            var needsDownload = false
+            try {
+                needsDownload = executeSave(msg, chatTitle)
+            } finally {
+                pendingSaves.remove(key)
+            }
+            if (needsDownload && !isActivityInactive()) {
+                host.withDownloadedMedia(msg) { saveMessageToDevice(it) }
+            }
         }
+    }
+
+    private suspend fun executeSave(
+        msg: MessageModel,
+        chatTitle: String,
+    ): Boolean {
+        val existingFile = resolveExistingMediaFile(msg)
+        return if (existingFile != null) {
+            saveMediaMessageToDevice(msg, existingFile)
+            false
+        } else if (msg.mediaFileId != 0) {
+            true
+        } else if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
+            saveTextNoteToDevice(msg, chatTitle)
+            false
+        } else {
+            if (!isActivityInactive()) {
+                notify("Nothing to save in this message", false)
+            }
+            false
+        }
+    }
+
+    private suspend fun resolveExistingMediaFile(msg: MessageModel): File? {
+        val path = msg.mediaFilePath
+        if (msg.mediaType == MediaType.NONE || path.isNullOrBlank()) return null
+        return withContext(ioDispatcher) {
+            File(path).takeIf { it.exists() }
+        }
+    }
+
+    private fun isActivityInactive(): Boolean = activity.isFinishing || activity.isDestroyed
+
+    private fun deliverSaveOutcome(outcome: SaveOutcome) {
+        if (isActivityInactive()) return
+        outcome.scanPath?.let { path ->
+            val listener =
+                if (outcome.logScannedMedia) {
+                    MediaScannerConnection.OnScanCompletedListener { scannedPath, _ ->
+                        Log.i("TeleFlip", "Media indexed: $scannedPath")
+                    }
+                } else {
+                    null
+                }
+            MediaScannerConnection.scanFile(activity, arrayOf(path), null, listener)
+        }
+        notify(outcome.message, outcome.isError)
     }
 
     /**
@@ -151,7 +223,7 @@ class ForwardSaveDialogs(
         val granted =
             ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
-        if (!com.teleflip.app.storage.DownloadDirectory.needsStoragePermissionAsk(Build.VERSION.SDK_INT, granted)) {
+        if (!DownloadDirectory.needsStoragePermissionAsk(Build.VERSION.SDK_INT, granted)) {
             return true
         }
         ActivityCompat.requestPermissions(
@@ -165,58 +237,65 @@ class ForwardSaveDialogs(
 
     // MAN-02 split: the media half of saveMessageToDevice, kept apart
     // so the dispatcher stays under the LongMethod gate.
-    private fun saveMediaMessageToDevice(
+    private suspend fun saveMediaMessageToDevice(
         msg: MessageModel,
         sourceFile: File,
     ) {
-        try {
-            val displayName = mediaSaveDisplayName(msg, sourceFile)
-            val useSdCard =
-                com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity) == com.teleflip.app.storage.StorageLocationType.SD_CARD
-            if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // MAN-02: on Android 10+ the raw File write to a public
-                // folder is scoped-storage blocked, so save through
-                // MediaStore instead — same folders as the legacy path
-                // (Pictures/TeleFlip, Music/TeleFlip, ...), already
-                // indexed, no storage permission needed. The SD-card
-                // branch and API 28 and below keep the File path.
-                val target =
-                    com.teleflip.app.storage.MediaSaveTarget.forMedia(
-                        com.teleflip.app.storage.MediaSaveTarget.kindFor(msg.mediaType.name),
-                        sourceFile.extension,
-                        Build.VERSION.SDK_INT,
-                    )
-                val uri =
-                    target?.let {
-                        com.teleflip.app.storage.MediaStoreSaver.saveFile(activity, sourceFile, displayName, it)
-                    }
-                if (uri != null && target != null) {
-                    notify("Saved to ${target.relativePath}/$displayName", false)
-                } else {
-                    notify("Failed to save file", true)
+        val outcome =
+            try {
+                withContext(ioDispatcher) {
+                    performMediaSave(msg, sourceFile)
                 }
-            } else {
-                val publicDir = legacyMediaSaveDir(msg, useSdCard)
-                if (!publicDir.exists()) {
-                    publicDir.mkdirs()
-                }
-                val destFile = File(publicDir, displayName)
-
-                sourceFile.copyTo(destFile, overwrite = true)
-
-                MediaScannerConnection.scanFile(
-                    activity,
-                    arrayOf(destFile.absolutePath),
-                    null,
-                ) { scannedPath, _ ->
-                    Log.i("TeleFlip", "Media indexed: $scannedPath")
-                }
-
-                notify("Saved to ${publicDir.name}/${destFile.name}", false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
+                SaveOutcome("Failed to save file: ${e.message}", isError = true)
             }
-        } catch (e: Exception) {
-            Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
-            notify("Failed to save file: ${e.message}", true)
+        deliverSaveOutcome(outcome)
+    }
+
+    private fun performMediaSave(
+        msg: MessageModel,
+        sourceFile: File,
+    ): SaveOutcome {
+        val displayName = mediaSaveDisplayName(msg, sourceFile)
+        val useSdCard = StorageManager.getSelectedStorageType(activity) == StorageLocationType.SD_CARD
+        return if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // MAN-02: on Android 10+ the raw File write to a public
+            // folder is scoped-storage blocked, so save through
+            // MediaStore instead — same folders as the legacy path
+            // (Pictures/TeleFlip, Music/TeleFlip, ...), already
+            // indexed, no storage permission needed. The SD-card
+            // branch and API 28 and below keep the File path.
+            val target =
+                MediaSaveTarget.forMedia(
+                    MediaSaveTarget.kindFor(msg.mediaType.name),
+                    sourceFile.extension,
+                    Build.VERSION.SDK_INT,
+                )
+            val uri =
+                target?.let {
+                    MediaStoreSaver.saveFile(activity, sourceFile, displayName, it)
+                }
+            if (uri != null && target != null) {
+                SaveOutcome("Saved to ${target.relativePath}/$displayName", isError = false)
+            } else {
+                SaveOutcome("Failed to save file", isError = true)
+            }
+        } else {
+            val publicDir = legacyMediaSaveDir(msg, useSdCard)
+            if (!publicDir.exists()) {
+                publicDir.mkdirs()
+            }
+            val destFile = File(publicDir, displayName)
+            sourceFile.copyTo(destFile, overwrite = true)
+            SaveOutcome(
+                message = "Saved to ${publicDir.name}/${destFile.name}",
+                isError = false,
+                scanPath = destFile.absolutePath,
+                logScannedMedia = true,
+            )
         }
     }
 
@@ -249,7 +328,7 @@ class ForwardSaveDialogs(
         useSdCard: Boolean,
     ): File {
         if (useSdCard) {
-            return com.teleflip.app.storage.StorageManager.getDownloadDirectory(activity)
+            return StorageManager.getDownloadDirectory(activity)
         }
         val targetDirType =
             when (msg.mediaType) {
@@ -262,45 +341,57 @@ class ForwardSaveDialogs(
     }
 
     // MAN-02 split: the text-note half of saveMessageToDevice.
-    private fun saveTextNoteToDevice(msg: MessageModel) {
-        try {
-            val noteName = "TeleFlip_Note_${msg.id}.txt"
-            val noteContent = "Chat: ${host.activeChatTitle()}\nSender: ${msg.senderName}\nTime: ${msg.time}\n\n${msg.text}\n"
-            val useSdCard =
-                com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity) == com.teleflip.app.storage.StorageLocationType.SD_CARD
-            if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // MAN-02: same MediaStore route as the media branch
-                // above — the note lands in the public Downloads folder
-                // on Android 10+, where the File path is blocked.
-                val target = com.teleflip.app.storage.MediaSaveTarget.forTextNote(Build.VERSION.SDK_INT)
-                val uri =
-                    target?.let {
-                        com.teleflip.app.storage.MediaStoreSaver.writeText(activity, noteName, it, noteContent)
-                    }
-                if (uri != null && target != null) {
-                    notify("Saved note to ${target.relativePath}/$noteName", false)
-                } else {
-                    notify("Failed to save note", true)
+    private suspend fun saveTextNoteToDevice(
+        msg: MessageModel,
+        chatTitle: String,
+    ) {
+        val outcome =
+            try {
+                withContext(ioDispatcher) {
+                    performTextNoteSave(msg, chatTitle)
                 }
-            } else {
-                val publicDir = com.teleflip.app.storage.StorageManager.getDownloadDirectory(activity)
-                if (!publicDir.exists()) {
-                    publicDir.mkdirs()
-                }
-                val destFile = File(publicDir, noteName)
-                destFile.writeText(noteContent)
-
-                MediaScannerConnection.scanFile(
-                    activity,
-                    arrayOf(destFile.absolutePath),
-                    null,
-                    null,
-                )
-                notify("Saved note to ${publicDir.name}/${destFile.name}", false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
+                SaveOutcome("Failed to save note: ${e.message}", isError = true)
             }
-        } catch (e: Exception) {
-            Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
-            notify("Failed to save note: ${e.message}", true)
+        deliverSaveOutcome(outcome)
+    }
+
+    private fun performTextNoteSave(
+        msg: MessageModel,
+        chatTitle: String,
+    ): SaveOutcome {
+        val noteName = "TeleFlip_Note_${msg.id}.txt"
+        val noteContent = "Chat: $chatTitle\nSender: ${msg.senderName}\nTime: ${msg.time}\n\n${msg.text}\n"
+        val useSdCard = StorageManager.getSelectedStorageType(activity) == StorageLocationType.SD_CARD
+        return if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // MAN-02: same MediaStore route as the media branch
+            // above — the note lands in the public Downloads folder
+            // on Android 10+, where the File path is blocked.
+            val target = MediaSaveTarget.forTextNote(Build.VERSION.SDK_INT)
+            val uri =
+                target?.let {
+                    MediaStoreSaver.writeText(activity, noteName, it, noteContent)
+                }
+            if (uri != null && target != null) {
+                SaveOutcome("Saved note to ${target.relativePath}/$noteName", isError = false)
+            } else {
+                SaveOutcome("Failed to save note", isError = true)
+            }
+        } else {
+            val publicDir = StorageManager.getDownloadDirectory(activity)
+            if (!publicDir.exists()) {
+                publicDir.mkdirs()
+            }
+            val destFile = File(publicDir, noteName)
+            destFile.writeText(noteContent)
+            SaveOutcome(
+                message = "Saved note to ${publicDir.name}/${destFile.name}",
+                isError = false,
+                scanPath = destFile.absolutePath,
+            )
         }
     }
 
