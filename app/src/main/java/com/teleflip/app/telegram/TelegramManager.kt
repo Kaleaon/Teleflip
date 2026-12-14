@@ -133,6 +133,16 @@ sealed class AuthState {
         val isAlphanumeric: Boolean = false,
     ) : AuthState()
 
+    data class WaitEmailAddress(
+        val errorMessage: String? = null,
+    ) : AuthState()
+
+    data class WaitEmailCode(
+        val emailAddressPattern: String = "",
+        val codeLength: Int = 0,
+        val errorMessage: String? = null,
+    ) : AuthState()
+
     data class WaitPassword(
         val hint: String = "",
         val hasRecoveryEmailAddress: Boolean = false,
@@ -1673,6 +1683,12 @@ class TelegramManager(
     fun checkCode(code: String) = authFlow.checkCode(code)
 
     fun resendAuthenticationCode() = authFlow.resendAuthenticationCode()
+
+    fun setAuthenticationEmailAddress(email: String) = authFlow.setAuthenticationEmailAddress(email)
+
+    fun checkAuthenticationEmailCode(code: String) = authFlow.checkAuthenticationEmailCode(code)
+
+    fun resendEmailAuthenticationCode() = authFlow.resendEmailAuthenticationCode()
 
     fun checkPassword(password: String) = authFlow.checkPassword(password)
 
@@ -4359,9 +4375,29 @@ class TelegramManager(
                 handleFileUpdate(file)
             }
             TdApi.EmailAddressAuthenticationCodeInfo.CONSTRUCTOR -> {
+                clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val info = obj as TdApi.EmailAddressAuthenticationCodeInfo
-                _authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")
+                when (val curr = _authState.value) {
+                    is AuthState.WaitEmailCode -> {
+                        _authState.value =
+                            curr.copy(
+                                emailAddressPattern = info.emailAddressPattern?.ifBlank { curr.emailAddressPattern } ?: curr.emailAddressPattern,
+                                codeLength = if (info.length > 0) info.length else curr.codeLength,
+                                errorMessage = null,
+                            )
+                    }
+                    is AuthState.WaitEmailAddress -> {
+                        _authState.value =
+                            AuthState.WaitEmailCode(
+                                emailAddressPattern = info.emailAddressPattern.orEmpty(),
+                                codeLength = info.length,
+                            )
+                    }
+                    else -> {
+                        _authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")
+                    }
+                }
             }
             TdApi.Ok.CONSTRUCTOR -> {
                 clearAuthTimeoutSafeguard()
@@ -4405,6 +4441,8 @@ class TelegramManager(
                     is AuthState.WaitPhoneNumber -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailAddress -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPasswordRecoveryCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = err.message)
@@ -4573,12 +4611,18 @@ class TelegramManager(
                     )
             }
             TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email address")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Email verification required. Please log in on another device first.")
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email address")
+                _authState.value = AuthState.WaitEmailAddress()
             }
             TdApi.AuthorizationStateWaitEmailCode.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email code")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Email verification code required.")
+                val waitEmailCode = state as TdApi.AuthorizationStateWaitEmailCode
+                val codeInfo = waitEmailCode.codeInfo
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email verification code")
+                _authState.value =
+                    AuthState.WaitEmailCode(
+                        emailAddressPattern = codeInfo?.emailAddressPattern.orEmpty(),
+                        codeLength = codeInfo?.length ?: 0,
+                    )
             }
             TdApi.AuthorizationStateWaitPremiumPurchase.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires premium purchase")
