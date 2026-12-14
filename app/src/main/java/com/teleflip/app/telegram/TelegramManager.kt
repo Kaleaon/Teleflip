@@ -1,14 +1,11 @@
 package com.teleflip.app.telegram
 
-import android.Manifest
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
-import androidx.core.content.ContextCompat
 import com.teleflip.app.calls.AndroidCallAudioSession
 import com.teleflip.app.calls.AndroidCallTonePlayer
 import com.teleflip.app.calls.CallAudioSession
@@ -17,13 +14,10 @@ import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
-import com.teleflip.app.calls.CallTransportController
 import com.teleflip.app.calls.NtgCallTransport
-import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
-import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatListTarget
@@ -65,7 +59,6 @@ import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.cancelMissedCallNotifications
-import com.teleflip.app.notifications.showMissedCallNotification
 import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.DatabaseKeyStore
 import com.teleflip.app.storage.ChatCacheStore
@@ -78,7 +71,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +86,6 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 sealed class AuthState {
@@ -327,19 +318,6 @@ class TelegramManager(
             }
         }
 
-    private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -> Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }
-    private val callAudio by lazy { audioFactory(context) }
-    private val callTonePlayer by lazy { tonePlayerFactory(context) }
-    private var callClock: Job? = null
-    private var acceptingCallId: Int? = null
-    private var connectedAt: Long? = null
-
-    @Volatile private var callAudioPrepared = false
-
-    @Volatile private var callRequestPending = false
-
-    @Volatile private var cancelCallRequest = false
-
     /**
      * Id of the chat currently open on screen (0 = none). Mirrors the
      * TDLib open-chat state MainActivity drives via [openChat] /
@@ -355,90 +333,13 @@ class TelegramManager(
     @androidx.annotation.VisibleForTesting
     internal fun getOpenChatIdForTesting(): Long = openChatId
 
-    val hasOngoingCall: Boolean get() = callRequestPending || _activeCall.value?.state?.let { it != CallState.ERROR && it != CallState.DISCARDED } == true
-    private val callTransportDelegate =
-        lazy {
-            CallTransportController(
-                transportFactory(context),
-                onSignaling = { id, data ->
-                    tdClient?.send(TdApi.SendCallSignalingData(id, data)) { result ->
-                        if (result is TdApi.Error) failCall(id, result.message)
-                    }
-                },
-                onState = { id, state ->
-                    scope.launch(Dispatchers.Main) {
-                        val current = _activeCall.value
-                        if (current?.callId == id && current.state != CallState.ERROR && current.state != CallState.DISCARDED && current.state != CallState.HANGING_UP) {
-                            when (state) {
-                                TransportState.CONNECTED -> {
-                                    _activeCall.value = current.copy(state = CallState.READY)
-                                    if (connectedAt == null) connectedAt = SystemClock.elapsedRealtime()
-                                    if (callClock?.isActive != true) {
-                                        callClock =
-                                            scope.launch {
-                                                while (_activeCall.value?.callId == id) {
-                                                    _activeCall.update {
-                                                        it?.takeIf {
-                                                                call ->
-                                                            call.callId == id
-                                                        }?.copy(durationSec = ((SystemClock.elapsedRealtime() - (connectedAt ?: SystemClock.elapsedRealtime())) / 1000).toInt()) ?: it
-                                                    }
-                                                    delay(1000)
-                                                }
-                                            }
-                                    }
-                                }
-                                TransportState.CONNECTING -> _activeCall.value = current.copy(state = CallState.CONNECTING)
-                                else -> failCall(id, "Call audio connection ended")
-                            }
-                        }
-                    }
-                },
-            )
-        }
+    // Call subsystem lives in CallFlow (CODE-01 slice 113);
+    // these stubs keep the original signatures. _activeCall and
+    // the missed-call state above stay here (tests reflect on
+    // _activeCall) and reach the flow as shared-state seams.
+    val hasOngoingCall: Boolean get() = callFlow.hasOngoingCall
 
-    private val callTransport get() = callTransportDelegate.value
-
-    private fun prepareCallAudio() {
-        check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }
-        callAudio.start { _activeCall.value?.let { failCall(it.callId, "Call audio focus was lost") } }
-        callAudioPrepared = true
-        callAudio.speaker(_activeCall.value?.isSpeakerOn ?: false)
-    }
-
-    private fun stopPreparedCallAudio() {
-        callTonePlayer.stop()
-        callAudioPrepared = false
-        runCatching { callAudio.stop() }
-    }
-
-    private fun releaseCallAudio(id: Int) {
-        callTonePlayer.stop()
-        if (acceptingCallId == id) acceptingCallId = null
-        callClock?.cancel()
-        callClock = null
-        connectedAt = null
-        if (callTransportDelegate.isInitialized()) scope.launch(callDispatcher) { runCatching { callTransport.stop(id) } }
-        stopPreparedCallAudio()
-    }
-
-    fun onCallAudioServiceStopped() {
-        if (callAudioPrepared) _activeCall.value?.let { failCall(it.callId, "Call audio service stopped") }
-    }
-
-    private fun failCall(
-        id: Int,
-        message: String,
-    ) {
-        scope.launch(Dispatchers.Main) {
-            callTonePlayer.stop()
-            if (_activeCall.value?.callId != id || _activeCall.value?.state == CallState.DISCARDED || _activeCall.value?.state == CallState.ERROR) return@launch
-            _activeCall.update { it?.copy(state = CallState.ERROR) }
-            releaseCallAudio(id)
-            reportOperationError(message)
-            tdClient?.send(TdApi.DiscardCall(id, true, "", _activeCall.value?.durationSec ?: 0, false, 0L)) { }
-        }
-    }
+    fun onCallAudioServiceStopped() = callFlow.onCallAudioServiceStopped()
 
     val features = TelegramFeatures(::sendFeatureRequest, ::parseFormattedText)
 
@@ -2784,316 +2685,35 @@ class TelegramManager(
         recordPending: Boolean = true,
     ) = downloadFlow.requestFileDownload(fileId, priority, recordPending)
 
+    // Call API lives in CallFlow (CODE-01 slice 113).
     fun initiateTelegramCall(
         userId: Long,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        val userName =
-            userCache[userId]?.let { u ->
-                if (!u.lastName.isNullOrBlank()) "${u.firstName} ${u.lastName}" else u.firstName
-            } ?: chatMap[userId]?.title ?: "Telegram Call"
-
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(false, "TDLib client is not available")
-            return
-        }
-        if (hasOngoingCall) {
-            onResult?.invoke(false, "Another call is already active")
-            return
-        }
-        try {
-            prepareCallAudio()
-            callRequestPending = true
-            cancelCallRequest = false
-            val protocol = callTransport.protocol()
-            val req = TdApi.CreateCall(userId, protocol, false)
-            client.send(req) { result ->
-                scope.launch(Dispatchers.Main) {
-                    callRequestPending = false
-                    if (result is TdApi.CallId) {
-                        if (cancelCallRequest) {
-                            client.send(TdApi.DiscardCall(result.id, false, "", 0, false, 0L)) { }
-                            stopPreparedCallAudio()
-                            onResult?.invoke(false, "Call canceled")
-                            return@launch
-                        }
-                        if (_activeCall.value?.callId != result.id) {
-                            _activeCall.value =
-                                ActiveCall(
-                                    callId = result.id,
-                                    userId = userId,
-                                    userName = userName,
-                                    isOutgoing = true,
-                                    state = CallState.PENDING,
-                                    durationSec = 0,
-                                )
-                        }
-                        callTonePlayer.startDialTone()
-                        onResult?.invoke(true, "Call initiated (ID: ${result.id})")
-                    } else if (result is TdApi.Error) {
-                        stopPreparedCallAudio()
-                        onResult?.invoke(false, result.message)
-                    } else {
-                        stopPreparedCallAudio()
-                        onResult?.invoke(false, "Call initiation returned unexpected result")
-                    }
-                }
-            }
-        } catch (e: Throwable) {
-            callRequestPending = false
-            if (_activeCall.value == null) stopPreparedCallAudio()
-            Log.e(tag, "Failed to create call: ${e.message}")
-            onResult?.invoke(false, e.message)
-        }
-    }
+    ) = callFlow.initiateTelegramCall(userId, onResult)
 
     fun acceptCall(
         callId: Int,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            onResult?.invoke(false, "TDLib client is not available")
-            return
-        }
-        if (acceptingCallId == callId) {
-            onResult?.invoke(true, "Call acceptance is already in progress")
-            return
-        }
-        if (_activeCall.value?.callId != callId || _activeCall.value?.state != CallState.PENDING) {
-            onResult?.invoke(false, "This call is no longer available")
-            return
-        }
-        val protocol =
-            try {
-                prepareCallAudio()
-                callTransport.protocol()
-            } catch (error: Throwable) {
-                runCatching { callAudio.stop() }
-                onResult?.invoke(false, error.message)
-                reportOperationError(error.message ?: "Unable to start call audio")
-                return
-            }
-        val req =
-            TdApi.AcceptCall().apply {
-                this.callId = callId
-                this.protocol = protocol
-            }
-        acceptingCallId = callId
-        client.send(req) { result ->
-            scope.launch(Dispatchers.Main) {
-                if (_activeCall.value?.callId != callId) return@launch
-                if (result is TdApi.Ok) {
-                    _activeCall.update { if (it?.callId == callId && it.state == CallState.PENDING) it.copy(state = CallState.EXCHANGING_KEYS) else it }
-                    onResult?.invoke(true, "Call accepted")
-                } else if (result is TdApi.Error) {
-                    releaseCallAudio(callId)
-                    onResult?.invoke(false, result.message)
-                } else {
-                    releaseCallAudio(callId)
-                    onResult?.invoke(false, "Failed to accept call")
-                }
-            }
-        }
-    }
+    ) = callFlow.acceptCall(callId, onResult)
 
-    fun endCurrentCall() {
-        callTonePlayer.stop()
-        val call = _activeCall.value
-        if (call != null) {
-            discardCall(call.callId, call.durationSec)
-        } else if (callRequestPending) {
-            cancelCallRequest = true
-            stopPreparedCallAudio()
-        }
-    }
+    fun endCurrentCall() = callFlow.endCurrentCall()
 
-    fun stopDialTone() {
-        callTonePlayer.stop()
-    }
+    fun stopDialTone() = callFlow.stopDialTone()
 
     fun discardCall(
         callId: Int,
         durationSec: Int = 0,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) {
-        if (_activeCall.value?.callId == callId && _activeCall.value?.state in setOf(CallState.HANGING_UP, CallState.DISCARDED, CallState.ERROR)) {
-            onResult?.invoke(true, "Call is already ending")
-            return
-        }
-        val client = tdClient
-        if (_activeCall.value?.callId != callId) {
-            onResult?.invoke(false, "This call is no longer active")
-            return
-        }
-        if (client == null) {
-            releaseCallAudio(callId)
-            _activeCall.update { if (it?.callId == callId) it.copy(state = CallState.DISCARDED) else it }
-            onResult?.invoke(false, "TDLib is not initialized")
-            return
-        }
-        releaseCallAudio(callId)
-        _activeCall.update { if (it?.callId == callId) it.copy(state = CallState.HANGING_UP) else it }
-        val req =
-            TdApi.DiscardCall().apply {
-                this.callId = callId
-                this.isDisconnected = false
-                this.inviteLink = ""
-                this.duration = durationSec
-                this.isVideo = _activeCall.value?.isVideo ?: false
-                this.connectionId = 0L
-            }
-        client.send(req) { result ->
-            scope.launch(Dispatchers.Main) {
-                if (result is TdApi.Ok) {
-                    _activeCall.update { if (it?.callId == callId) it.copy(state = CallState.DISCARDED) else it }
-                    scope.launch {
-                        delay(1200L)
-                        if (_activeCall.value?.callId == callId) _activeCall.value = null
-                    }
-                    onResult?.invoke(true, "Call discarded")
-                } else if (result is TdApi.Error) {
-                    _activeCall.update { if (it?.callId == callId) it.copy(state = CallState.ERROR) else it }
-                    reportOperationError(result.message)
-                    onResult?.invoke(false, result.message)
-                }
-            }
-        }
-    }
+    ) = callFlow.discardCall(callId, durationSec, onResult)
 
     fun updateCallAudioState(
         isMuted: Boolean? = null,
         isSpeakerOn: Boolean? = null,
-    ) {
-        val curr = _activeCall.value ?: return
-        try {
-            if (isSpeakerOn != null) callAudio.speaker(isSpeakerOn)
-            if (isMuted != null && callTransportDelegate.isInitialized()) {
-                scope.launch(callDispatcher) {
-                    try {
-                        callTransport.setMuted(curr.callId, isMuted)
-                    } catch (error: Throwable) {
-                        failCall(curr.callId, error.message ?: "Unable to mute call")
-                    }
-                }
-            }
-        } catch (error: Exception) {
-            reportOperationError(error.message ?: "Unable to change audio output")
-            return
-        }
-        _activeCall.value =
-            curr.copy(
-                isMuted = isMuted ?: curr.isMuted,
-                isSpeakerOn = isSpeakerOn ?: curr.isSpeakerOn,
-            )
-    }
+    ) = callFlow.updateCallAudioState(isMuted, isSpeakerOn)
 
-    fun updateCallDuration(durationSec: Int) {
-        val curr = _activeCall.value ?: return
-        _activeCall.value = curr.copy(durationSec = durationSec)
-    }
+    fun updateCallDuration(durationSec: Int) = callFlow.updateCallDuration(durationSec)
 
-    fun handleCallUpdate(call: TdApi.Call) {
-        val previous = _activeCall.value
-        val terminalUpdate = call.state is TdApi.CallStateDiscarded || call.state is TdApi.CallStateError
-        if (previous?.callId == call.id && (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) && !terminalUpdate) return
-        if (callRequestPending && !call.isOutgoing) {
-            tdClient?.send(TdApi.DiscardCall(call.id, false, "", 0, call.isVideo, 0L)) { }
-            return
-        }
-        if (previous != null && previous.callId != call.id && previous.state != CallState.ERROR && previous.state != CallState.DISCARDED) {
-            tdClient?.send(TdApi.DiscardCall(call.id, false, "", 0, call.isVideo, 0L)) { }
-            return
-        }
-        val state =
-            when (call.state.constructor) {
-                TdApi.CallStatePending.CONSTRUCTOR -> CallState.PENDING
-                TdApi.CallStateExchangingKeys.CONSTRUCTOR -> CallState.EXCHANGING_KEYS
-                TdApi.CallStateReady.CONSTRUCTOR -> if (_activeCall.value?.callId == call.id && _activeCall.value?.state == CallState.READY) CallState.READY else CallState.CONNECTING
-                TdApi.CallStateHangingUp.CONSTRUCTOR -> CallState.HANGING_UP
-                TdApi.CallStateDiscarded.CONSTRUCTOR -> CallState.DISCARDED
-                TdApi.CallStateError.CONSTRUCTOR -> CallState.ERROR
-                else -> CallState.PENDING
-            }
-
-        val userName =
-            userCache[call.userId]?.let { u ->
-                if (!u.lastName.isNullOrBlank()) "${u.firstName} ${u.lastName}" else u.firstName
-            } ?: chatMap[call.userId]?.title ?: "Telegram Call"
-
-        val existing = _activeCall.value?.takeIf { it.callId == call.id }
-        val updated =
-            ActiveCall(
-                callId = call.id,
-                userId = call.userId,
-                userName = userName,
-                isOutgoing = call.isOutgoing,
-                state = state,
-                durationSec = existing?.durationSec ?: 0,
-                verificationEmojis = (call.state as? TdApi.CallStateReady)?.emojis?.toList() ?: existing?.verificationEmojis.orEmpty(),
-                isMuted = existing?.isMuted ?: false,
-                isSpeakerOn = existing?.isSpeakerOn ?: false,
-                isVideo = call.isVideo,
-            )
-        _activeCall.value = updated
-        if (call.isOutgoing) {
-            if ((state == CallState.PENDING || state == CallState.EXCHANGING_KEYS) && call.state !is TdApi.CallStateReady) {
-                callTonePlayer.startDialTone()
-            } else {
-                callTonePlayer.stop()
-                if ((state == CallState.DISCARDED || state == CallState.ERROR) &&
-                    (existing?.state == CallState.PENDING || existing?.state == CallState.EXCHANGING_KEYS || existing?.state == CallState.CONNECTING)
-                ) {
-                    callTonePlayer.playBusyTone()
-                }
-            }
-        } else {
-            if (state == CallState.PENDING) {
-                callTonePlayer.startRingtone()
-            } else {
-                callTonePlayer.stop()
-            }
-        }
-        if (state != CallState.PENDING) {
-            runCatching { (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)?.cancel(900000 + call.id) }
-        }
-        if (call.state is TdApi.CallStateReady) {
-            scope.launch(callDispatcher) {
-                try {
-                    val current = _activeCall.value
-                    if (current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP) return@launch
-                    callTransport.select(call.id)
-                    (call.state as? TdApi.CallStateReady)?.let { ready ->
-                        callTransport.setMuted(call.id, current.isMuted)
-                        callTransport.start(call.id, call.isOutgoing, ready)
-                    }
-                } catch (error: Throwable) {
-                    failCall(call.id, error.message ?: "Unable to start call transport")
-                }
-            }
-        } else if (state == CallState.DISCARDED || state == CallState.ERROR || state == CallState.HANGING_UP) {
-            releaseCallAudio(call.id)
-        }
-        if (!call.isOutgoing && state == CallState.PENDING && backgroundPushEnabled) {
-            NotificationHelper.showIncomingCallNotification(context, call.id, userName, call.isVideo)
-        }
-
-        val discardedReason = (call.state as? TdApi.CallStateDiscarded)?.reason
-        if (!call.isOutgoing && discardedReason is TdApi.CallDiscardReasonMissed && missedNotifiedCallIds.add(call.id)) {
-            _missedCallCount.value += 1
-            NotificationHelper.showMissedCallNotification(context, call.id, userName, call.isVideo)
-        }
-
-        if (state == CallState.DISCARDED || state == CallState.ERROR) {
-            scope.launch {
-                delay(1500L)
-                if (_activeCall.value?.callId == call.id) {
-                    _activeCall.value = null
-                }
-            }
-        }
-    }
+    fun handleCallUpdate(call: TdApi.Call) = callFlow.handleCallUpdate(call)
 
     fun searchCallMessages(
         offset: String = "",
@@ -3257,11 +2877,7 @@ class TelegramManager(
     ) = accountSecurityFlow.unblockUser(userId, onResult)
 
     private fun clearCallSession() {
-        cancelCallRequest = true
-        callRequestPending = false
-        _activeCall.value?.let { releaseCallAudio(it.callId) }
-        if (callAudioPrepared) stopPreparedCallAudio()
-        _activeCall.value = null
+        callFlow.clearCallSession()
         paidMediaQuotes.clear()
     }
 
@@ -3341,19 +2957,7 @@ class TelegramManager(
             }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
-                scope.launch(Dispatchers.Main) {
-                    if (_activeCall.value?.callId != update.callId) return@launch
-                    scope.launch(callDispatcher) {
-                        try {
-                            if (_activeCall.value?.callId == update.callId) {
-                                callTransport.select(update.callId)
-                                callTransport.receiveSignaling(update.callId, update.data)
-                            }
-                        } catch (error: Throwable) {
-                            failCall(update.callId, error.message ?: "Invalid call signaling")
-                        }
-                    }
-                }
+                callFlow.handleCallSignalingData(update.callId, update.data)
             }
             TdApi.UpdateCall.CONSTRUCTOR -> {
                 val updateCall = obj as TdApi.UpdateCall
@@ -6062,6 +5666,26 @@ class TelegramManager(
             setReconnectPending = { value -> reconnectPending = value },
             resultHandler = this,
             start = { start() },
+        )
+    }
+
+    private val callFlow by lazy {
+        CallFlow(
+            context = context,
+            scope = scope,
+            tag = tag,
+            activeCall = _activeCall,
+            missedCallCount = _missedCallCount,
+            missedNotifiedCallIds = missedNotifiedCallIds,
+            userCache = userCache,
+            chatMap = chatMap,
+            tdClient = { tdClient },
+            backgroundPushEnabled = { backgroundPushEnabled },
+            reportOperationError = { message -> reportOperationError(message) },
+            transportFactory = transportFactory,
+            audioFactory = audioFactory,
+            callTaskDispatcher = callTaskDispatcher,
+            tonePlayerFactory = tonePlayerFactory,
         )
     }
 

@@ -23,12 +23,12 @@
     <ID>ComplexCondition:MessageTextFormatter.kt$MessageTextFormatter$entity.offset &lt; 0 || entity.length &lt;= 0 || start &lt; 0 || end &gt; result.length</ID>
     <ID>ComplexCondition:OptionsMenuDialog.kt$OptionsMenuDialog$pageCount &gt; 1 &amp;&amp; (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR)</ID>
     <ID>ComplexCondition:SearchDialog.kt$SearchDialog$focused != null &amp;&amp; focused !== etSearchInput &amp;&amp; focused !== tabChats &amp;&amp; focused !== tabContacts &amp;&amp; focused !== tabMessages</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$(state == CallState.DISCARDED || state == CallState.ERROR) &amp;&amp; (existing?.state == CallState.PENDING || existing?.state == CallState.EXCHANGING_KEYS || existing?.state == CallState.CONNECTING)</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$current?.callId == id &amp;&amp; current.state != CallState.ERROR &amp;&amp; current.state != CallState.DISCARDED &amp;&amp; current.state != CallState.HANGING_UP</ID>
+    <ID>ComplexCondition:CallFlow.kt$CallFlow$(state == CallState.DISCARDED || state == CallState.ERROR) &amp;&amp; (existing?.state == CallState.PENDING || existing?.state == CallState.EXCHANGING_KEYS || existing?.state == CallState.CONNECTING)</ID>
+    <ID>ComplexCondition:CallFlow.kt$CallFlow$current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP</ID>
+    <ID>ComplexCondition:CallFlow.kt$CallFlow$current?.callId == id &amp;&amp; current.state != CallState.ERROR &amp;&amp; current.state != CallState.DISCARDED &amp;&amp; current.state != CallState.HANGING_UP</ID>
     <ID>ComplexCondition:TelegramManager.kt$TelegramManager$f.local?.canBeDownloaded == true &amp;&amp; !f.local.isDownloadingActive &amp;&amp; fileBytes &lt;= 15L * 1024L * 1024L &amp;&amp; com.teleflip.app.storage.StorageManager.shouldAutoDownloadMedia(context)</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$previous != null &amp;&amp; previous.callId != call.id &amp;&amp; previous.state != CallState.ERROR &amp;&amp; previous.state != CallState.DISCARDED</ID>
-    <ID>ComplexCondition:TelegramManager.kt$TelegramManager$previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate</ID>
+    <ID>ComplexCondition:CallFlow.kt$CallFlow$previous != null &amp;&amp; previous.callId != call.id &amp;&amp; previous.state != CallState.ERROR &amp;&amp; previous.state != CallState.DISCARDED</ID>
+    <ID>ComplexCondition:CallFlow.kt$CallFlow$previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate</ID>
     <ID>CyclomaticComplexMethod:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:ChatExportEngine.kt$ChatExportEngine$@OptIn(ExperimentalCoroutinesApi::class) fun exportChatHistory( context: Context, scope: CoroutineScope, telegramManager: TelegramManager, chatId: Long, chatTitle: String, format: ExportFormat, mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate, onProgress: (completedCount: Int) -&gt; Unit, onComplete: (Result&lt;List&lt;ExportedFile&gt;&gt;) -&gt; Unit, ): Job</ID>
     <ID>CyclomaticComplexMethod:ChatExportEngine.kt$ChatExportEngine$fun parseMessage( msg: TdApi.Message, senderName: String, dateFormat: SimpleDateFormat, ): ExportMessage</ID>
@@ -63,7 +63,7 @@
     <ID>CyclomaticComplexMethod:StorageManager.kt$StorageManager$private fun performSdCardDetection(context: Context): File?</ID>
     <ID>CyclomaticComplexMethod:TelegramFeatureMenus.kt$TelegramFeatureMenus$fun buttons(message: MessageModel)</ID>
     <ID>CyclomaticComplexMethod:StickerFlow.kt$StickerFlow$fun fetchCustomEmojiStickers(onResult: (List&lt;StickerItem&gt;) -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$fun handleCallUpdate(call: TdApi.Call)</ID>
+    <ID>CyclomaticComplexMethod:CallFlow.kt$CallFlow$fun handleCallUpdate(call: TdApi.Call)</ID>
     <ID>CyclomaticComplexMethod:ChatProfileFlow.kt$ChatProfileFlow$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ProxyFlow.kt$ProxyFlow$fun parseProxyUri(uri: Uri): ProxyItem?</ID>
     <ID>CyclomaticComplexMethod:ChatResolveFlow.kt$ChatResolveFlow$fun resolveAndCreateChat( query: String, onResult: (ChatModel?, String?) -&gt; Unit, )</ID>
@@ -148,17 +148,19 @@
     <ID>MaxLineLength:TelegramFeatureMenus.kt$TelegramFeatureMenus$passwordOld(true) { old -&gt; api.setPassword(old, "", "") { display(it) { notify("Two-step verification disabled", false) } } }</ID>
     <ID>MaxLineLength:TelegramFeatures.kt$TelegramFeatures$it is TdApi.UserPrivacySettingRuleAllowAll || it is TdApi.UserPrivacySettingRuleAllowContacts || it is TdApi.UserPrivacySettingRuleRestrictAll || it is TdApi.UserPrivacySettingRuleRestrictContacts</ID>
     <ID>MaxLineLength:TelegramFeatures.kt$TelegramFeatures$messages.messages.filterNotNull().sortedBy { m -&gt; (m.schedulingState as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate ?: Int.MAX_VALUE }</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$TdApi.CallStateReady.CONSTRUCTOR -&gt; if (_activeCall.value?.callId == call.id &amp;&amp; _activeCall.value?.state == CallState.READY) CallState.READY else CallState.CONNECTING</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$TdApi.CallStateReady.CONSTRUCTOR -&gt; if (activeCall.value?.callId == call.id &amp;&amp; activeCall.value?.state == CallState.READY) CallState.READY else CallState.CONNECTING</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$current + (updateEdited.chatId to current[updateEdited.chatId].orEmpty().map { if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it })</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$if</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$if (current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP) return@launch</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$if (previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate) return</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -&gt; Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$if</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$if (current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP) return@launch</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$if (previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate) return</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -&gt; Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$val merged = (existing + convertedList).distinctBy { it.id }.map { it.copy(mediaFilePath = downloadedFilePaths[it.mediaFileId] ?: it.mediaFilePath) }.sortedBy { it.id }</ID>
     <ID>MaxLineLength:StickerFlow.kt$StickerFlow$val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$}</ID>
+    <ID>MaxLineLength:CallFlow.kt$CallFlow$}</ID>
     <ID>NestedBlockDepth:AdbReporter.kt$AdbReporter$private fun readTailLines( file: File, maxLines: Int, ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@RequiresApi(Build.VERSION_CODES.TIRAMISU) private fun getDevicePhoneNumberApi33(): String?</ID>
     <ID>NestedBlockDepth:DevicePhoneHelpers.kt$DevicePhoneHelpers$@android.annotation.SuppressLint("NewApi", "InlinedApi") fun getDevicePhoneNumber(): String?</ID>
