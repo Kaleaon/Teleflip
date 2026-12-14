@@ -82,7 +82,7 @@ object MiniAppPolicy {
     // First path segments that are Telegram routes, never a bot
     // username, so t.me/proxy/... etc. stay on their own paths.
     private val RESERVED =
-        setOf("proxy", "socks", "joinchat", "share", "addstickers", "addemoji", "c", "s", "iv", "bg", "setlanguage")
+        setOf("proxy", "socks", "joinchat", "share", "addstickers", "addemoji", "c", "s", "iv", "bg", "setlanguage", "giftcode")
 
     private val NAME = Regex("[A-Za-z0-9_]{1,64}")
     private val START = Regex("[A-Za-z0-9_-]{1,512}")

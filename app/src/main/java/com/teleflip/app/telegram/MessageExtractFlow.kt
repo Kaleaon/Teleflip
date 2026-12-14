@@ -158,6 +158,7 @@ class MessageExtractFlow {
             TdApi.MessageInvoice.CONSTRUCTOR to MediaType.INVOICE,
             TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+            TdApi.MessagePremiumGiftCode.CONSTRUCTOR to MediaType.PREMIUM_GIFT_CODE,
         )
 
     // Refresh coordinates/live state on a content update; other

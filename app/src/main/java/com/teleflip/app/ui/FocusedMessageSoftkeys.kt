@@ -253,6 +253,16 @@ class FocusedMessageSoftkeys(
                     onRight = { host.handleConversationRightSoftkey() },
                 )
             }
+            MediaType.PREMIUM_GIFT_CODE -> {
+                softkeyManager().update(
+                    left = "Options",
+                    center = "Gift Code",
+                    right = rightLabel,
+                    onLeft = { host.showMessageOptionsMenu(msg) },
+                    onCenter = { menus.featureMenus.giftCodes.openFromMessage(msg) },
+                    onRight = { host.handleConversationRightSoftkey() },
+                )
+            }
             else -> {
                 val isReadingAloud = menus.readAloud().isReadingAloud(msg)
                 softkeyManager().update(
@@ -279,6 +289,7 @@ class FocusedMessageSoftkeys(
             MediaType.PAID_MEDIA -> menus.paidMedia().handlePaidMediaAction(msg)
             MediaType.INVOICE -> menus.featureMenus.payments.openInvoice(msg)
             MediaType.PAYMENT_RECEIPT -> menus.featureMenus.payments.showReceipt(msg)
+            MediaType.PREMIUM_GIFT_CODE -> menus.featureMenus.giftCodes.openFromMessage(msg)
             else -> host.showMessageOptionsMenu(msg)
         }
     }

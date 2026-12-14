@@ -28,6 +28,7 @@ class FocusedMessageSoftkeysTest {
     private lateinit var voicePlayer: VoicePlayer
     private lateinit var featureMenus: TelegramFeatureMenus
     private lateinit var paymentMenus: InvoicePaymentMenus
+    private lateinit var giftCodeDialogs: GiftCodeDialogs
     private lateinit var readAloudDialogs: ReadAloudDialogs
     private lateinit var voicePlaybackFlow: VoicePlaybackFlow
     private lateinit var paidMediaDialogs: PaidMediaDialogs
@@ -110,7 +111,9 @@ class FocusedMessageSoftkeysTest {
         voicePlayer = mock(VoicePlayer::class.java)
         featureMenus = mock(TelegramFeatureMenus::class.java)
         paymentMenus = mock(InvoicePaymentMenus::class.java)
+        giftCodeDialogs = mock(GiftCodeDialogs::class.java)
         `when`(featureMenus.payments).thenReturn(paymentMenus)
+        `when`(featureMenus.giftCodes).thenReturn(giftCodeDialogs)
         readAloudDialogs = mock(ReadAloudDialogs::class.java)
         voicePlaybackFlow = mock(VoicePlaybackFlow::class.java)
         paidMediaDialogs = mock(PaidMediaDialogs::class.java)
@@ -329,6 +332,27 @@ class FocusedMessageSoftkeysTest {
         assertEquals("Cancel", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(2, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun premiumGiftCodeSoftkeyAndActionClickOpenGiftCodePreview() {
+        val giftMsg = message(id = 40L, mediaType = MediaType.PREMIUM_GIFT_CODE)
+        host.rightSoftkeyLabel = "Back"
+
+        softkeys.updateSoftkeysForFocusedMessage(chat, giftMsg)
+
+        assertEquals("Options", leftLabel)
+        assertEquals("Gift Code", centerLabel)
+        assertEquals("Back", rightLabel)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(giftMsg), host.optionsMessages)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        verify(giftCodeDialogs).openFromMessage(giftMsg)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertEquals(1, host.rightSoftkeyClicks)
+
+        softkeys.handleMessageActionClick(giftMsg)
+        verify(giftCodeDialogs, org.mockito.Mockito.times(2)).openFromMessage(giftMsg)
     }
 
     @Test
