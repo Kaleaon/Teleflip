@@ -137,23 +137,57 @@ class FocusedMessageSoftkeys(
             }
             MediaType.PHOTO, MediaType.STICKER -> {
                 val isReadingAloud = menus.readAloud().isReadingAloud(msg)
+                val isSpoilerHidden =
+                    msg.mediaType == MediaType.PHOTO &&
+                        msg.hasSpoiler &&
+                        views.messageAdapter()?.isMediaSpoilerRevealed(msg.id) != true
                 softkeyManager().update(
                     left = "Options",
-                    center = if (isReadingAloud) activity.getString(R.string.mcp_tts_stop) else "Zoom/View",
+                    center =
+                        when {
+                            isReadingAloud -> activity.getString(R.string.mcp_tts_stop)
+                            isSpoilerHidden -> "Reveal"
+                            else -> "Zoom/View"
+                        },
                     right = rightLabel,
                     onLeft = { host.showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) menus.readAloud().stopTts(msg) else host.openMediaViewer(msg) },
+                    onCenter = {
+                        when {
+                            isReadingAloud -> menus.readAloud().stopTts(msg)
+                            isSpoilerHidden -> {
+                                views.messageAdapter()?.revealMediaSpoiler(msg.id)
+                                updateSoftkeysForFocusedMessage(chat, msg)
+                            }
+                            else -> host.openMediaViewer(msg)
+                        }
+                    },
                     onRight = { host.handleConversationRightSoftkey() },
                 )
             }
             MediaType.VIDEO, MediaType.ANIMATION -> {
                 val isReadingAloud = menus.readAloud().isReadingAloud(msg)
+                val isSpoilerHidden =
+                    msg.hasSpoiler && views.messageAdapter()?.isMediaSpoilerRevealed(msg.id) != true
                 softkeyManager().update(
                     left = "Options",
-                    center = if (isReadingAloud) activity.getString(R.string.mcp_tts_stop) else "Play",
+                    center =
+                        when {
+                            isReadingAloud -> activity.getString(R.string.mcp_tts_stop)
+                            isSpoilerHidden -> "Reveal"
+                            else -> "Play"
+                        },
                     right = rightLabel,
                     onLeft = { host.showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) menus.readAloud().stopTts(msg) else host.openMediaViewer(msg) },
+                    onCenter = {
+                        when {
+                            isReadingAloud -> menus.readAloud().stopTts(msg)
+                            isSpoilerHidden -> {
+                                views.messageAdapter()?.revealMediaSpoiler(msg.id)
+                                updateSoftkeysForFocusedMessage(chat, msg)
+                            }
+                            else -> host.openMediaViewer(msg)
+                        }
+                    },
                     onRight = { host.handleConversationRightSoftkey() },
                 )
             }

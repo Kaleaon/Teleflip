@@ -1,5 +1,8 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +19,7 @@ import org.drinkless.tdlib.TdApi
  * TelegramManager (CODE-01 slice 95). TelegramManager keeps
  * delegating stubs; the scope, TDLib client provider, chat map
  * (by reference, so synchronized blocks guard the same object),
- * chat/message state flows, chat-list sorter, and
+ * chat/folder/message state flows, chat-list sorter, and
  * operation-error reporting arrive as seams so behaviour is
  * unchanged.
  */
@@ -25,26 +28,129 @@ class PinFlow(
     private val tdClient: () -> Client?,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val chats: MutableStateFlow<List<ChatModel>>,
+    private val chatFolders: MutableStateFlow<List<ChatFolderModel>>,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
     private val reportOperationError: (String) -> Unit,
 ) {
-    fun toggleChatPin(
+    private fun ChatListTarget.toTdApiChatList(): TdApi.ChatList =
+        when (this) {
+            is ChatListTarget.Main -> TdApi.ChatListMain()
+            is ChatListTarget.Archive -> TdApi.ChatListArchive()
+            is ChatListTarget.Folder -> TdApi.ChatListFolder(folderId)
+        }
+
+    private fun applyMainOrArchivePin(
         chatId: Long,
-        currentPinned: Boolean,
-        onResult: ((Boolean) -> Unit)? = null,
+        pinned: Boolean,
     ) {
-        val newValue = !currentPinned
         synchronized(chatMap) {
             val existing = chatMap[chatId]
             if (existing != null) {
-                chatMap[chatId] = existing.copy(isPinned = newValue)
+                chatMap[chatId] = existing.copy(isPinned = pinned)
             }
             val sortedList = sortChatList(chatMap.values.toList())
             chatMap.clear()
             sortedList.forEach { chatMap[it.id] = it }
         }
         chats.value = synchronized(chatMap) { chatMap.values.toList() }
+    }
+
+    private fun applyFolderPin(
+        chatId: Long,
+        folderId: Int,
+        pinned: Boolean,
+    ) {
+        synchronized(chatMap) {
+            val existing = chatMap[chatId]
+            if (existing != null) {
+                val existingPos = existing.folderPositions[folderId]
+                val order =
+                    when {
+                        existingPos != null && existingPos.order > 0L -> existingPos.order
+                        existing.order > 0L -> existing.order
+                        existing.lastMessageDate > 0L -> existing.lastMessageDate
+                        else -> 1L
+                    }
+                val updatedPositions =
+                    existing.folderPositions.toMutableMap().apply {
+                        put(folderId, ChatFolderPosition(order = order, isPinned = pinned))
+                    }
+                chatMap[chatId] = existing.copy(folderPositions = updatedPositions)
+            }
+        }
+        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        chatFolders.update { folders ->
+            folders.map { folder ->
+                if (folder.id == folderId) {
+                    val updatedPinned =
+                        if (pinned) {
+                            if (chatId in folder.pinnedChatIds) folder.pinnedChatIds else listOf(chatId) + folder.pinnedChatIds
+                        } else {
+                            folder.pinnedChatIds.filter { it != chatId }
+                        }
+                    folder.copy(pinnedChatIds = updatedPinned)
+                } else {
+                    folder
+                }
+            }
+        }
+    }
+
+    private fun rollbackFolderPin(
+        chatId: Long,
+        folderId: Int,
+        previousPosition: ChatFolderPosition?,
+        previousPinnedChatIds: List<Long>?,
+    ) {
+        synchronized(chatMap) {
+            val existing = chatMap[chatId]
+            if (existing != null) {
+                val updatedPositions =
+                    existing.folderPositions.toMutableMap().apply {
+                        if (previousPosition != null) {
+                            put(folderId, previousPosition)
+                        } else {
+                            remove(folderId)
+                        }
+                    }
+                chatMap[chatId] = existing.copy(folderPositions = updatedPositions)
+            }
+        }
+        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        if (previousPinnedChatIds != null) {
+            chatFolders.update { folders ->
+                folders.map { folder ->
+                    if (folder.id == folderId) folder.copy(pinnedChatIds = previousPinnedChatIds) else folder
+                }
+            }
+        }
+    }
+
+    fun toggleChatPin(
+        chatId: Long,
+        currentPinned: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val newValue = !currentPinned
+        val previousFolderPosition =
+            if (chatList is ChatListTarget.Folder) {
+                synchronized(chatMap) { chatMap[chatId]?.folderPositions?.get(chatList.folderId) }
+            } else {
+                null
+            }
+        val previousFolderPinnedIds =
+            if (chatList is ChatListTarget.Folder) {
+                chatFolders.value.find { it.id == chatList.folderId }?.pinnedChatIds
+            } else {
+                null
+            }
+
+        when (chatList) {
+            is ChatListTarget.Folder -> applyFolderPin(chatId, chatList.folderId, newValue)
+            is ChatListTarget.Main, is ChatListTarget.Archive -> applyMainOrArchivePin(chatId, newValue)
+        }
 
         val client = tdClient()
         if (client == null) {
@@ -54,25 +160,28 @@ class PinFlow(
 
         val request =
             TdApi.ToggleChatIsPinned().apply {
-                this.chatList = TdApi.ChatListMain()
+                this.chatList = chatList.toTdApiChatList()
                 this.chatId = chatId
                 this.isPinned = newValue
             }
         client.send(request) { result ->
             if (result is TdApi.Error) {
                 reportOperationError(result.message)
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) {
-                        chatMap[chatId] = existing.copy(isPinned = currentPinned)
-                    }
-                    val sortedList = sortChatList(chatMap.values.toList())
-                    chatMap.clear()
-                    sortedList.forEach { chatMap[it.id] = it }
+                when (chatList) {
+                    is ChatListTarget.Folder ->
+                        rollbackFolderPin(chatId, chatList.folderId, previousFolderPosition, previousFolderPinnedIds)
+                    is ChatListTarget.Main, is ChatListTarget.Archive ->
+                        applyMainOrArchivePin(chatId, currentPinned)
                 }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
             }
-            scope.launch(Dispatchers.Main) { onResult?.invoke(if (result is TdApi.Ok) newValue else currentPinned) }
+            if (onResult != null) {
+                val finalPinned = if (result is TdApi.Ok) newValue else currentPinned
+                try {
+                    scope.launch(Dispatchers.Main) { onResult.invoke(finalPinned) }
+                } catch (e: Throwable) {
+                    onResult.invoke(finalPinned)
+                }
+            }
         }
     }
 

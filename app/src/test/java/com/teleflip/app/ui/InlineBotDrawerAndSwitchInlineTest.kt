@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
@@ -10,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
@@ -47,15 +49,14 @@ class InlineBotDrawerAndSwitchInlineTest {
         val root = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, null)
         activity.setContentView(root)
         val softkeyBar = LayoutInflater.from(activity).inflate(R.layout.layout_softkeys, null)
-        val softkeyManager =
-            SoftkeyManager(
-                softkeyBar,
-                softkeyBar.findViewById(R.id.tv_softkey_left),
-                softkeyBar.findViewById(R.id.tv_softkey_center),
-                softkeyBar.findViewById(R.id.tv_softkey_right),
-            )
+        val tvLeft = softkeyBar.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = softkeyBar.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = softkeyBar.findViewById<TextView>(R.id.tv_softkey_right)
+        val softkeyManager = SoftkeyManager(softkeyBar, tvLeft, tvCenter, tvRight)
         var activeReply = replyMsg
         var openedChat: ChatModel? = null
+        var composeOutboundCount = 0
+        var controllerRef: InlineBotDrawerController? = null
         val toasts = mutableListOf<Pair<String, Boolean>>()
         val controller =
             InlineBotDrawerController(
@@ -77,7 +78,14 @@ class InlineBotDrawerAndSwitchInlineTest {
 
                         override fun cancelDraftSync() {}
 
-                        override fun updateComposeSoftkeys(chat: ChatModel) {}
+                        override fun updateComposeSoftkeys(chat: ChatModel) {
+                            softkeyManager.update(
+                                left = "Attach",
+                                center = "Send",
+                                right = if (controllerRef?.isVisible() == true) "Close" else "Back",
+                                onCenter = { composeOutboundCount++ },
+                            )
+                        }
 
                         override fun openChat(chat: ChatModel) {
                             openedChat = chat
@@ -93,6 +101,7 @@ class InlineBotDrawerAndSwitchInlineTest {
                         }
                     },
             )
+        controllerRef = controller
         val etCompose = root.findViewById<EditText>(R.id.et_message_input)
         controller.bind(root, etCompose)
         return TestDrawerFixture(
@@ -100,6 +109,10 @@ class InlineBotDrawerAndSwitchInlineTest {
             etCompose = etCompose,
             controller = controller,
             softkeyManager = softkeyManager,
+            tvSoftkeyLeft = tvLeft,
+            tvSoftkeyCenter = tvCenter,
+            tvSoftkeyRight = tvRight,
+            getComposeOutboundCount = { composeOutboundCount },
             getActiveReply = { activeReply },
             getOpenedChat = { openedChat },
             toasts = toasts,
@@ -111,10 +124,19 @@ class InlineBotDrawerAndSwitchInlineTest {
         val etCompose: EditText,
         val controller: InlineBotDrawerController,
         val softkeyManager: SoftkeyManager,
+        val tvSoftkeyLeft: TextView,
+        val tvSoftkeyCenter: TextView,
+        val tvSoftkeyRight: TextView,
+        val getComposeOutboundCount: () -> Int,
         val getActiveReply: () -> MessageModel?,
         val getOpenedChat: () -> ChatModel?,
         val toasts: MutableList<Pair<String, Boolean>>,
     )
+
+    private fun layoutRecycler(rv: RecyclerView) {
+        rv.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        rv.layout(0, 0, 320, 200)
+    }
 
     @Test
     fun composeInlineQueryDisplaysResultsSendsWithReplyAndClearsDraft() {
@@ -383,4 +405,313 @@ class InlineBotDrawerAndSwitchInlineTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun paginationPreservesFocusSoftkeysAndHandlesEmptyPage() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        var pendingPage2Handler: Client.ResultHandler? = null
+
+        doAnswer { inv ->
+            val req = inv.getArgument<TdApi.Function<*>>(0)
+            val handler = inv.getArgument<Client.ResultHandler>(1)
+            when (req) {
+                is TdApi.SearchPublicChat -> handler.onResult(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(50L) })
+                is TdApi.GetUser -> handler.onResult(inlineBotUser())
+                is TdApi.GetInlineQueryResults ->
+                    when (req.offset) {
+                        "" ->
+                            handler.onResult(
+                                TdApi.InlineQueryResults(
+                                    100L,
+                                    null,
+                                    arrayOf(
+                                        TdApi.InlineQueryResultArticle("r1", "", "One", "", null),
+                                        TdApi.InlineQueryResultArticle("r2", "", "Two", "", null),
+                                    ),
+                                    "p2",
+                                ),
+                            )
+                        "p2" -> pendingPage2Handler = handler
+                        "p3" -> handler.onResult(TdApi.InlineQueryResults(102L, null, emptyArray(), ""))
+                    }
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val fixture = setupHost(activity, manager, testGroupChat())
+        fixture.etCompose.setText("@wiki test")
+        fixture.controller.onComposeTextChanged("@wiki test")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+
+        val rv = fixture.root.findViewById<RecyclerView>(R.id.rv_inline_results)
+        layoutRecycler(rv)
+        val loadMoreVh = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(loadMoreVh)
+        loadMoreVh!!.itemView.requestFocus()
+        assertEquals("Load", fixture.tvSoftkeyCenter.text.toString())
+
+        // Trigger page 2 while focused on Load More; loading state keeps focus and load-more softkeys
+        loadMoreVh.itemView.performClick()
+        layoutRecycler(rv)
+        ShadowLooper.idleMainLooper()
+        assertTrue(rv.findViewHolderForAdapterPosition(2)!!.itemView.hasFocus())
+        assertEquals("Load", fixture.tvSoftkeyCenter.text.toString())
+
+        // Deliver page 2: focus moves to first newly appended row (pos 2) with result softkeys
+        pendingPage2Handler!!.onResult(
+            TdApi.InlineQueryResults(
+                101L,
+                null,
+                arrayOf(
+                    TdApi.InlineQueryResultArticle("r3", "", "Three", "", null),
+                    TdApi.InlineQueryResultArticle("r4", "", "Four", "", null),
+                ),
+                "p3",
+            ),
+        )
+        layoutRecycler(rv)
+        ShadowLooper.idleMainLooper()
+        assertTrue(rv.findViewHolderForAdapterPosition(2)!!.itemView.hasFocus())
+        assertEquals("Options", fixture.tvSoftkeyLeft.text.toString())
+        assertEquals("Send", fixture.tvSoftkeyCenter.text.toString())
+        assertEquals("Close", fixture.tvSoftkeyRight.text.toString())
+
+        // Trigger empty page 3: focus moves to last existing row (pos 3) without OOB
+        rv.scrollToPosition(4)
+        layoutRecycler(rv)
+        rv.findViewHolderForAdapterPosition(4)!!.itemView.apply {
+            requestFocus()
+            performClick()
+        }
+        layoutRecycler(rv)
+        ShadowLooper.idleMainLooper()
+        assertEquals(4, rv.adapter?.itemCount)
+        assertTrue(rv.findViewHolderForAdapterPosition(3)!!.itemView.hasFocus())
+        assertEquals("Options", fixture.tvSoftkeyLeft.text.toString())
+        assertEquals(0, fixture.getComposeOutboundCount())
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun paginationErrorRestoresComposeFocusAndSoftkeys() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        doAnswer { inv ->
+            val req = inv.getArgument<TdApi.Function<*>>(0)
+            val handler = inv.getArgument<Client.ResultHandler>(1)
+            when (req) {
+                is TdApi.SearchPublicChat -> handler.onResult(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(50L) })
+                is TdApi.GetUser -> handler.onResult(inlineBotUser())
+                is TdApi.GetInlineQueryResults ->
+                    if (req.offset.isEmpty()) {
+                        handler.onResult(
+                            TdApi.InlineQueryResults(
+                                200L,
+                                null,
+                                arrayOf(TdApi.InlineQueryResultArticle("r1", "", "One", "", null)),
+                                "p2",
+                            ),
+                        )
+                    } else {
+                        handler.onResult(TdApi.Error(500, "Timeout"))
+                    }
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val fixture = setupHost(activity, manager, testGroupChat())
+        fixture.etCompose.setText("@wiki err")
+        fixture.controller.onComposeTextChanged("@wiki err")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+
+        val rv = fixture.root.findViewById<RecyclerView>(R.id.rv_inline_results)
+        layoutRecycler(rv)
+        rv.findViewHolderForAdapterPosition(1)!!.itemView.apply {
+            requestFocus()
+            performClick()
+        }
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(fixture.etCompose.hasFocus())
+        assertEquals("Attach", fixture.tvSoftkeyLeft.text.toString())
+        assertEquals("Send", fixture.tvSoftkeyCenter.text.toString())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun centerKeyClicksDrawerRowAndDpadDownEntersDrawerFromJumpToBottom() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume()
+        val activity = controller.get()
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        val sentInlineRequests = mutableListOf<TdApi.SendInlineQueryResultMessage>()
+        stubSingleArticleBot(client, sentInlineRequests)
+
+        val chat = testGroupChat()
+        val fixture = setupHost(activity, manager, chat)
+        fixture.etCompose.setText("@wiki go")
+        fixture.controller.onComposeTextChanged("@wiki go")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+
+        val rv = fixture.root.findViewById<RecyclerView>(R.id.rv_inline_results)
+        val btnJump = fixture.root.findViewById<Button>(R.id.btn_jump_to_bottom)
+        val replyBar = fixture.root.findViewById<View>(R.id.layout_reply_edit_bar)
+        layoutRecycler(rv)
+
+        // D-pad Down from btn_jump_to_bottom routes into the drawer when reply bar is hidden
+        btnJump.visibility = View.VISIBLE
+        btnJump.isFocusableInTouchMode = true
+        replyBar.visibility = View.GONE
+        val dpadFlow = buildTestDpadFlow(activity, fixture.controller, fixture.etCompose, replyBar)
+        btnJump.requestFocus()
+        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_DOWN))
+        val rowView = rv.findViewHolderForAdapterPosition(0)!!.itemView
+        assertTrue(rowView.hasFocus())
+
+        // Reply bar still takes precedence when visible
+        replyBar.visibility = View.VISIBLE
+        replyBar.isFocusableInTouchMode = true
+        btnJump.requestFocus()
+        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(replyBar.hasFocus())
+
+        // Center key on focused drawer row dispatches inline result instead of compose outbound
+        rowView.requestFocus()
+        val focusFlow = buildTestFocusFlow(activity, fixture.controller, fixture.softkeyManager, btnJump, replyBar, fixture.etCompose)
+        assertTrue(focusFlow.isCenterClickableView(rowView))
+        val keyFlow = buildTestKeyFlow(activity, manager, chat, fixture.softkeyManager, dpadFlow, focusFlow)
+        assertTrue(keyFlow.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, sentInlineRequests.size)
+        assertEquals("r1", sentInlineRequests[0].resultId)
+        assertEquals(0, fixture.getComposeOutboundCount())
+
+        controller.pause().stop().destroy()
+    }
 }
+
+private fun testGroupChat(): ChatModel {
+    return ChatModel(
+        id = 10L,
+        title = "General",
+        lastMessage = "",
+        time = "",
+        unreadCount = 0,
+        avatarLetters = "G",
+        chatType = ChatType.GROUP,
+    )
+}
+
+private fun inlineBotUser(): TdApi.User {
+    return TdApi.User().apply {
+        id = 50L
+        type = TdApi.UserTypeBot().apply { isInline = true }
+    }
+}
+
+private fun stubSingleArticleBot(
+    client: Client,
+    sentInlineRequests: MutableList<TdApi.SendInlineQueryResultMessage>,
+) {
+    doAnswer { inv ->
+        val req = inv.getArgument<TdApi.Function<*>>(0)
+        val handler = inv.getArgument<Client.ResultHandler>(1)
+        when (req) {
+            is TdApi.SearchPublicChat -> handler.onResult(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(50L) })
+            is TdApi.GetUser -> handler.onResult(inlineBotUser())
+            is TdApi.GetInlineQueryResults ->
+                handler.onResult(
+                    TdApi.InlineQueryResults(300L, null, arrayOf(TdApi.InlineQueryResultArticle("r1", "", "Article", "", null)), ""),
+                )
+            is TdApi.SendInlineQueryResultMessage -> {
+                sentInlineRequests.add(req)
+                handler.onResult(TdApi.Message().apply { id = 1L })
+            }
+        }
+        null
+    }.`when`(client).send(any(), any())
+}
+
+private fun buildTestDpadFlow(
+    activity: AppCompatActivity,
+    drawerController: InlineBotDrawerController,
+    etCompose: EditText,
+    replyBar: View,
+): ConversationDpadFlow =
+    ConversationDpadFlow(
+        activity = activity,
+        inlineBotDrawerController = { drawerController },
+        views = ConversationDpadViews({ null }, { etCompose }, { null }, { null }, { replyBar }, { null }),
+        actions = ConversationDpadActions({ 0 }, { false }, { false }, { _, _ -> }, { false }, { _, _, _, _ -> false }, {}, {}),
+    )
+
+private fun buildTestFocusFlow(
+    activity: AppCompatActivity,
+    drawerController: InlineBotDrawerController,
+    softkeyManager: SoftkeyManager,
+    btnJump: Button,
+    replyBar: View,
+    etCompose: EditText,
+): ConversationFocusFlow =
+    ConversationFocusFlow(
+        views = ConversationFocusViews({ null }, { btnJump }, { replyBar }, { null }, { null }, { etCompose }, { null }, { null }),
+        state =
+            ConversationFocusState(
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                isTabView = { false },
+                isViewInsideDrawer = { drawerController.isViewInsideDrawer(it) },
+                drawerFocusFromAbove = { drawerController.focusFromAbove() },
+                drawerFocusFromCompose = { drawerController.focusFromCompose() },
+                currentFocus = { activity.currentFocus ?: activity.window?.decorView?.findFocus() },
+                clearFocusedMessageId = {},
+            ),
+        actions = ConversationFocusActions({ softkeyManager }, { "Close" }, {}, {}, { _, _ -> }, { false }),
+    )
+
+private fun buildTestKeyFlow(
+    activity: AppCompatActivity,
+    manager: TelegramManager,
+    chat: ChatModel,
+    softkeyManager: SoftkeyManager,
+    dpadFlow: ConversationDpadFlow,
+    focusFlow: ConversationFocusFlow,
+): KeyDispatchFlow =
+    KeyDispatchFlow(
+        views = KeyDispatchViews({ activity.currentFocus }, { activity.window?.decorView?.findFocus() }, { null }, { null }, { null }, { null }, { null }),
+        state =
+            KeyDispatchState(
+                currentScreen = { Screen.CONVERSATION },
+                activeChat = { chat },
+                chatListAdapter = { null },
+                settingsInputEngines = { emptyMap() },
+                loginInputEngine = { null },
+                registerFirstNameEngine = { null },
+                registerLastNameEngine = { null },
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                softkeyManager = { softkeyManager },
+            ),
+        flows =
+            KeyDispatchFlows(
+                telegramManager = { manager },
+                inCallScreen = { mock(InCallScreen::class.java) },
+                focusNavigationFlow = { mock(FocusNavigationFlow::class.java) },
+                conversationDpadFlow = { dpadFlow },
+                conversationKeypadSoftkeyFlow = { mock(ConversationKeypadSoftkeyFlow::class.java) },
+                conversationFocusFlow = { focusFlow },
+                overlaySoftkeySync = { mock(OverlaySoftkeySync::class.java) },
+                chatListTabFilter = { mock(ChatListTabFilter::class.java) },
+            ),
+        actions = KeyDispatchActions({ _, _ -> false }, {}, {}, {}, {}, {}, {}, {}, { false }),
+        callsScreen = { mock(CallsScreen::class.java) },
+        showCallsScreen = {},
+    )

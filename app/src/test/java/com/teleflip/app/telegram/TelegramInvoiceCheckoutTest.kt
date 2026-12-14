@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.StarSubscriptionPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -258,7 +259,7 @@ class TelegramInvoiceCheckoutTest {
     }
 
     @Test
-    fun fiatAndSubscriptionFormsReturnItemizedUnsupportedQuote() {
+    fun fiatFormReturnsItemizedUnsupportedQuote() {
         val fiatInvoice =
             TdApi.Invoice().apply {
                 currency = "USD"
@@ -279,19 +280,173 @@ class TelegramInvoiceCheckoutTest {
         assertEquals(1500L, unsupportedFiat.details.totalAmount)
         assertEquals(2, unsupportedFiat.details.priceParts.size)
         assertTrue(requests.none { it is TdApi.SendPaymentForm })
+    }
 
+    @Test
+    fun starSubscriptionInvoiceQuotesPaysOnceRefreshesInvoiceAndCachesReceipt() {
+        val unpaidInvoice =
+            TdApi.Message().apply {
+                id = 31L
+                chatId = 10L
+                date = 1_700_000_000
+                content =
+                    TdApi.MessageInvoice(
+                        TdApi.ProductInfo("VIP Subscription", TdApi.FormattedText("Monthly access", emptyArray()), null),
+                        "XTR",
+                        100L,
+                        "",
+                        false,
+                        false,
+                        0L,
+                        null,
+                        null,
+                    )
+            }
+        manager.onResult(TdApi.UpdateNewMessage(unpaidInvoice))
+
+        val paidInvoice =
+            TdApi.Message().apply {
+                id = 31L
+                chatId = 10L
+                date = 1_700_000_000
+                content =
+                    TdApi.MessageInvoice(
+                        TdApi.ProductInfo("VIP Subscription", TdApi.FormattedText("Monthly access", emptyArray()), null),
+                        "XTR",
+                        100L,
+                        "",
+                        false,
+                        false,
+                        32L,
+                        null,
+                        null,
+                    )
+            }
+        val receiptMessage =
+            TdApi.Message().apply {
+                id = 32L
+                chatId = 10L
+                date = 1_700_000_005
+                content = TdApi.MessagePaymentSuccessful(10L, 31L, "XTR", 100L, 0, true, true, "VIP Subscription")
+            }
+        getMessageResponses[31L] = paidInvoice
+        getMessageResponses[32L] = receiptMessage
         paymentFormResponse =
             TdApi.PaymentForm(
                 889L,
                 TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(30 * 86_400, 100L)),
                 777L,
-                TdApi.ProductInfo("VIP Subscription", TdApi.FormattedText("", emptyArray()), null),
+                TdApi.ProductInfo("VIP Subscription", TdApi.FormattedText("Monthly access", emptyArray()), null),
             )
+
         var subQuote: TelegramManager.InvoiceQuote? = null
-        manager.quoteInvoice(10L, 31L) { q, _ -> subQuote = q }
-        val unsupportedSub = subQuote as TelegramManager.InvoiceQuote.Unsupported
-        assertTrue(unsupportedSub.details.isStarSubscription)
-        assertEquals(100L, unsupportedSub.details.totalAmount)
+        manager.quoteInvoice(10L, 31L) { q, err ->
+            assertEquals(null, err)
+            subQuote = q
+        }
+        val starsQuote = subQuote as TelegramManager.InvoiceQuote.Stars
+        assertEquals(100L, starsQuote.stars)
+        assertEquals(889L, starsQuote.formId)
+        assertEquals(30 * 86_400, starsQuote.subscriptionPeriodSeconds)
+
+        var paid = false
+        manager.purchaseInvoice(starsQuote) { ok, err ->
+            assertEquals(null, err)
+            paid = ok
+        }
+        assertTrue(paid)
+
+        var duplicatePaid = true
+        manager.purchaseInvoice(starsQuote) { ok, _ -> duplicatePaid = ok }
+        assertFalse(duplicatePaid)
+        assertEquals(1, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+
+        val updatedMessages = manager.messages.value[10L].orEmpty()
+        assertEquals(32L, updatedMessages.find { it.id == 31L }?.invoiceReceiptMessageId)
+        assertNotNull(updatedMessages.find { it.id == 32L && it.mediaType == MediaType.PAYMENT_RECEIPT })
+    }
+
+    @Test
+    fun starSubscriptionInvoiceDefaultsNonPositivePeriodAndRejectsInvalidPricing() {
+        paymentFormResponse =
+            TdApi.PaymentForm(
+                890L,
+                TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(0, 75L)),
+                777L,
+                TdApi.ProductInfo("VIP Bot", TdApi.FormattedText("", emptyArray()), null),
+            )
+        var defaultedQuote: TelegramManager.InvoiceQuote? = null
+        manager.quoteInvoice(10L, 33L) { q, err ->
+            assertEquals(null, err)
+            defaultedQuote = q
+        }
+        val starsQuote = defaultedQuote as TelegramManager.InvoiceQuote.Stars
+        assertEquals(75L, starsQuote.stars)
+        assertEquals(StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS, starsQuote.subscriptionPeriodSeconds)
+
+        for (invalidForm in listOf(
+            TdApi.PaymentFormTypeStarSubscription(null),
+            TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(30 * 86_400, 0L)),
+            TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(30 * 86_400, -10L)),
+        )) {
+            paymentFormResponse =
+                TdApi.PaymentForm(
+                    891L,
+                    invalidForm,
+                    777L,
+                    TdApi.ProductInfo("Broken Sub", TdApi.FormattedText("", emptyArray()), null),
+                )
+            var quote: TelegramManager.InvoiceQuote? = starsQuote
+            var error: String? = null
+            manager.quoteInvoice(10L, 34L) { q, err ->
+                quote = q
+                error = err
+            }
+            assertEquals(null, quote)
+            assertTrue(!error.isNullOrBlank())
+        }
+        assertTrue(requests.none { it is TdApi.SendPaymentForm })
+    }
+
+    @Test
+    fun starSubscriptionInvoiceExpiresAfterTtlAndPreservesQuoteOnInsufficientStars() {
+        paymentFormResponse =
+            TdApi.PaymentForm(
+                892L,
+                TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(7 * 86_400, 50L)),
+                777L,
+                TdApi.ProductInfo("Weekly Alerts", TdApi.FormattedText("", emptyArray()), null),
+            )
+        sendPaymentResponse = TdApi.Error(400, "INSUFFICIENT_STARS")
+
+        var quote: TelegramManager.InvoiceQuote.Stars? = null
+        manager.quoteInvoice(10L, 35L) { q, _ -> quote = q as? TelegramManager.InvoiceQuote.Stars }
+        assertNotNull(quote)
+        assertEquals(7 * 86_400, quote?.subscriptionPeriodSeconds)
+
+        var lowResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(quote!!) { lowResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.INSUFFICIENT_STARS,
+            (lowResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+
+        sendPaymentResponse = TdApi.PaymentResult(true, "")
+        var retryResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(quote!!) { retryResult = it }
+        assertTrue(retryResult is TelegramManager.StarsPurchaseResult.Success)
+        assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
+
+        var expiringQuote: TelegramManager.InvoiceQuote.Stars? = null
+        manager.quoteInvoice(10L, 35L) { q, _ -> expiringQuote = q as? TelegramManager.InvoiceQuote.Stars }
+        nowMs += InvoicePaymentPolicy.QUOTE_TTL_MS + 1L
+        var expiredResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(expiringQuote!!) { expiredResult = it }
+        assertEquals(
+            TelegramManager.StarsPaymentErrorKind.QUOTE_EXPIRED,
+            (expiredResult as TelegramManager.StarsPurchaseResult.Failure).kind,
+        )
+        assertEquals(2, requests.filterIsInstance<TdApi.SendPaymentForm>().size)
     }
 
     @Test

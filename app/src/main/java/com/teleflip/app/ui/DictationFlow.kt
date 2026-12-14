@@ -23,10 +23,14 @@ import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.storage.McpStorage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Host seams back into `MainActivity` for [DictationFlow]. */
 interface DictationHost {
@@ -83,7 +87,13 @@ class DictationFlow(
     private var dictationConfig: McpConfig? = null
     private var dictationEngine: DictationEnginePolicy.Engine? = null
     private var pcmRecorder: PcmRecorder? = null
+    private val sttLock = Any()
     private var deviceStt: DeviceStt? = null
+    private var idleReleaseJob: Job? = null
+
+    internal var idleReleaseDelayMs: Long = DEFAULT_IDLE_RELEASE_MS
+    internal var releaseDispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var deviceSttFactory: (File) -> DeviceStt = ::DeviceStt
 
     /** True while a dictation recording is live (key routing check). */
     fun isDictating(): Boolean = dictationEngine != null
@@ -103,13 +113,53 @@ class DictationFlow(
         return true
     }
 
-    /** Release the on-device speech engine (activity teardown). */
+    /**
+     * Release the on-device speech engine without blocking the main
+     * thread (idle timeout, activity stop/destroy, or memory trim).
+     */
     fun shutdownDeviceStt() {
-        deviceStt?.shutdown()
-        deviceStt = null
+        val stt =
+            synchronized(sttLock) {
+                idleReleaseJob?.cancel()
+                idleReleaseJob = null
+                val current = deviceStt
+                deviceStt = null
+                current
+            }
+        if (stt != null) {
+            CoroutineScope(releaseDispatcher).launch {
+                stt.shutdown()
+            }
+        }
+    }
+
+    internal fun getOrCreateDeviceStt(modelDir: File): DeviceStt =
+        synchronized(sttLock) {
+            deviceStt ?: deviceSttFactory(modelDir).also { deviceStt = it }
+        }
+
+    private fun hasDeviceStt(): Boolean = synchronized(sttLock) { deviceStt != null }
+
+    private fun cancelIdleReleaseTimer() {
+        synchronized(sttLock) {
+            idleReleaseJob?.cancel()
+            idleReleaseJob = null
+        }
+    }
+
+    internal fun scheduleIdleRelease() {
+        synchronized(sttLock) {
+            idleReleaseJob?.cancel()
+            idleReleaseJob =
+                activity.lifecycleScope.launch {
+                    delay(idleReleaseDelayMs)
+                    shutdownDeviceStt()
+                }
+        }
     }
 
     fun startDictationFlow(chat: ChatModel) {
+        cancelIdleReleaseTimer()
         if (dictationJob?.isActive == true) {
             notify("Already transcribing…", false)
             return
@@ -203,6 +253,7 @@ class DictationFlow(
     }
 
     fun stopAndTranscribe(chat: ChatModel) {
+        cancelIdleReleaseTimer()
         val engine = dictationEngine ?: return
         val config = dictationConfig
         dictationEngine = null
@@ -224,24 +275,30 @@ class DictationFlow(
         dictationJob?.cancel()
         dictationJob =
             activity.lifecycleScope.launch {
-                val outcome =
-                    withContext(Dispatchers.IO) {
-                        if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                            val modelDir =
-                                java.io.File(
-                                    activity.filesDir,
-                                    "${DictationEnginePolicy.MODEL_DIR}/${DictationEnginePolicy.MODEL_NAME}",
+                try {
+                    val outcome =
+                        withContext(Dispatchers.IO) {
+                            if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
+                                val modelDir =
+                                    File(
+                                        activity.filesDir,
+                                        "${DictationEnginePolicy.MODEL_DIR}/${DictationEnginePolicy.MODEL_NAME}",
+                                    )
+                                val stt = getOrCreateDeviceStt(modelDir)
+                                McpVoiceInputHelper.transcribeClipOffline(stt, recording.file)
+                            } else {
+                                McpVoiceInputHelper.transcribeClip(
+                                    McpClient(HttpUrlConnectionTransport(), config!!),
+                                    recording.file,
                                 )
-                            val stt = deviceStt ?: DeviceStt(modelDir).also { deviceStt = it }
-                            McpVoiceInputHelper.transcribeClipOffline(stt, recording.file)
-                        } else {
-                            McpVoiceInputHelper.transcribeClip(
-                                McpClient(HttpUrlConnectionTransport(), config!!),
-                                recording.file,
-                            )
+                            }
                         }
+                    insertDictationOutcome(outcome)
+                } finally {
+                    if (engine == DictationEnginePolicy.Engine.ON_DEVICE && hasDeviceStt()) {
+                        scheduleIdleRelease()
                     }
-                insertDictationOutcome(outcome)
+                }
             }
     }
 
@@ -277,5 +334,9 @@ class DictationFlow(
     private fun cancelDictationUI(chat: ChatModel) {
         host.cancelActiveVoiceOperations(chat)
         notify("Recording discarded", false)
+    }
+
+    companion object {
+        internal const val DEFAULT_IDLE_RELEASE_MS: Long = 60_000L
     }
 }
