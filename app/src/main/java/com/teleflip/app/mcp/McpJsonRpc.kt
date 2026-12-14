@@ -1,5 +1,8 @@
 package com.teleflip.app.mcp
 
+import java.io.FilterOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.Base64
 
 /*
@@ -231,6 +234,100 @@ fun buildDescribeArguments(
     imageBase64: String,
     mimeType: String,
 ): String = """{"image_base64":${jsonString(imageBase64)},"mime_type":${jsonString(mimeType)}}"""
+
+/**
+ * Stream a `tools/call` JSON-RPC request for `transcribe_audio` directly to [out],
+ * Base64-encoding [audioInput] on the fly without buffering the full payload in memory.
+ * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
+ * [McpJsonRpc.buildTranscribeArguments].
+ */
+fun writeTranscribeToolsCall(
+    out: OutputStream,
+    id: Int,
+    audioInput: InputStream,
+    mimeType: String,
+    language: String?,
+) {
+    val languagePart = if (language.isNullOrBlank()) "" else ""","language":${jsonString(language)}"""
+    val trailing = ""","mime_type":${jsonString(mimeType)}$languagePart"""
+    writeBase64ToolsCall(
+        out = out,
+        id = id,
+        toolName = McpJsonRpc.TOOL_TRANSCRIBE_AUDIO,
+        base64FieldName = "audio_base64",
+        rawInput = audioInput,
+        trailingArgumentsJson = trailing,
+    )
+}
+
+/**
+ * Stream a `tools/call` JSON-RPC request for `describe_image` directly to [out],
+ * Base64-encoding [imageInput] on the fly without buffering the full payload in memory.
+ * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
+ * [buildDescribeArguments].
+ */
+fun writeDescribeToolsCall(
+    out: OutputStream,
+    id: Int,
+    imageInput: InputStream,
+    mimeType: String,
+) {
+    val trailing = ""","mime_type":${jsonString(mimeType)}"""
+    writeBase64ToolsCall(
+        out = out,
+        id = id,
+        toolName = McpJsonRpc.TOOL_DESCRIBE_IMAGE,
+        base64FieldName = "image_base64",
+        rawInput = imageInput,
+        trailingArgumentsJson = trailing,
+    )
+}
+
+private const val STREAM_BUFFER_BYTES = 16 * 1024
+
+private fun writeBase64ToolsCall(
+    out: OutputStream,
+    id: Int,
+    toolName: String,
+    base64FieldName: String,
+    rawInput: InputStream,
+    trailingArgumentsJson: String,
+) {
+    val prefix =
+        """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":""" +
+            """{"name":${jsonString(toolName)},"arguments":{"$base64FieldName":""""
+    val suffix = """"$trailingArgumentsJson}}}"""
+    out.write(prefix.toByteArray(Charsets.UTF_8))
+    // Base64 uses only ASCII characters that need no JSON escaping; wrap a
+    // non-closing stream so closing the encoder flushes trailing '=' padding
+    // before the JSON suffix is written.
+    Base64.getEncoder().wrap(NonClosingOutputStream(out)).use { base64Out ->
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        while (true) {
+            val read = rawInput.read(buffer)
+            if (read == -1) break
+            base64Out.write(buffer, 0, read)
+        }
+    }
+    out.write(suffix.toByteArray(Charsets.UTF_8))
+    out.flush()
+}
+
+private class NonClosingOutputStream(
+    out: OutputStream,
+) : FilterOutputStream(out) {
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        out.write(b, off, len)
+    }
+
+    override fun close() {
+        out.flush()
+    }
+}
 
 /**
  * Read a `tools/call` result for `describe_image`: one `text` content
@@ -509,16 +606,60 @@ private class JsonParser(
 
     private fun parseString(): String {
         pos++
-        val out = StringBuilder()
+        val start = pos
         while (pos < text.length) {
-            val ch = text[pos++]
-            when (ch) {
-                '"' -> return out.toString()
-                '\\' -> out.append(parseEscape())
-                else -> {
-                    if (ch.code < 0x20) throw McpProtocolException("Unescaped control character in JSON string")
-                    out.append(ch)
+            val ch = text[pos]
+            when {
+                ch == '"' -> {
+                    val value = text.substring(start, pos)
+                    pos++
+                    return value
                 }
+                ch == '\\' -> return parseEscapedString(start, pos)
+                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
+                else -> pos++
+            }
+        }
+        throw McpProtocolException("Unterminated JSON string")
+    }
+
+    private fun parseEscapedString(
+        start: Int,
+        firstEscape: Int,
+    ): String {
+        val endQuote = findClosingQuote(firstEscape)
+        val out = StringBuilder(endQuote - start)
+        if (firstEscape > start) {
+            out.append(text, start, firstEscape)
+        }
+        pos = firstEscape
+        var runStart = pos
+        while (pos < endQuote) {
+            val ch = text[pos]
+            if (ch == '\\') {
+                if (pos > runStart) out.append(text, runStart, pos)
+                pos++
+                out.append(parseEscape())
+                runStart = pos
+            } else {
+                if (ch.code < 0x20) throw McpProtocolException("Unescaped control character in JSON string")
+                pos++
+            }
+        }
+        if (pos > runStart) out.append(text, runStart, pos)
+        pos = endQuote + 1
+        return out.toString()
+    }
+
+    private fun findClosingQuote(from: Int): Int {
+        var i = from
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                ch == '"' -> return i
+                ch == '\\' -> i += 2
+                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
+                else -> i++
             }
         }
         throw McpProtocolException("Unterminated JSON string")
