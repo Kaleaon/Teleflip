@@ -69,7 +69,7 @@
     <ID>CyclomaticComplexMethod:ChatResolveFlow.kt$ChatResolveFlow$fun resolveAndCreateChat( query: String, onResult: (ChatModel?, String?) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ContactManagementFlow.kt$ContactManagementFlow$fun syncContacts( force: Boolean = false, onComplete: ((Boolean, Int) -&gt; Unit)? = null, )</ID>
     <ID>CyclomaticComplexMethod:UserCacheFlow.kt$UserCacheFlow$fun updateUserCache(user: TdApi.User)</ID>
-    <ID>CyclomaticComplexMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
+    <ID>CyclomaticComplexMethod:UpdateDispatchFlow.kt$UpdateDispatchFlow$fun onResult(obj: TdApi.Object?)</ID>
     <ID>CyclomaticComplexMethod:ChatModelFlow.kt$ChatModelFlow$fun addOrUpdateChat(chat: TdApi.Chat)</ID>
     <ID>CyclomaticComplexMethod:MessageExtractFlow.kt$MessageExtractFlow$fun extractFormatting(content: TdApi.MessageContent?): List&lt;MessageFormatting&gt;</ID>
     <ID>CyclomaticComplexMethod:MediaFileInfoFlow.kt$MediaFileInfoFlow$fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair&lt;Int, String?&gt;</ID>
@@ -104,7 +104,7 @@
     <ID>LongMethod:MessageAdapter.kt$MessageAdapter.MessageViewHolder$fun bind(message: MessageModel)</ID>
     <ID>LongMethod:SearchDialog.kt$SearchDialog$override fun onKeyDown( keyCode: Int, event: KeyEvent, ): Boolean</ID>
     <ID>LongMethod:ChatProfileFlow.kt$ChatProfileFlow$fun loadChatProfile( chatId: Long, onResult: (ChatProfile) -&gt; Unit, )</ID>
-    <ID>LongMethod:TelegramManager.kt$TelegramManager$override fun onResult(obj: TdApi.Object?)</ID>
+    <ID>LongMethod:UpdateDispatchFlow.kt$UpdateDispatchFlow$fun onResult(obj: TdApi.Object?)</ID>
     <ID>LongMethod:ChatModelFlow.kt$ChatModelFlow$fun addOrUpdateChat(chat: TdApi.Chat)</ID>
     <ID>LongMethod:AuthStateFlow.kt$AuthStateFlow$fun handleAuthState(state: TdApi.AuthorizationState)</ID>
     <ID>LongParameterList:ChatExportEngine.kt$ChatExportEngine$( context: Context, scope: CoroutineScope, telegramManager: TelegramManager, chatId: Long, chatTitle: String, format: ExportFormat, mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate, onProgress: (completedCount: Int) -&gt; Unit, onComplete: (Result&lt;List&lt;ExportedFile&gt;&gt;) -&gt; Unit, )</ID>
@@ -150,13 +150,13 @@
     <ID>MaxLineLength:TelegramFeatures.kt$TelegramFeatures$messages.messages.filterNotNull().sortedBy { m -&gt; (m.schedulingState as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate ?: Int.MAX_VALUE }</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$TdApi.CallStateReady.CONSTRUCTOR -&gt; if (activeCall.value?.callId == call.id &amp;&amp; activeCall.value?.state == CallState.READY) CallState.READY else CallState.CONNECTING</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$current + (updateEdited.chatId to current[updateEdited.chatId].orEmpty().map { if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it })</ID>
+    <ID>MaxLineLength:UpdateDispatchFlow.kt$UpdateDispatchFlow$current + (updateEdited.chatId to current[updateEdited.chatId].orEmpty().map { if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it })</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$if</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$if</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$if (current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP) return@launch</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$if (previous?.callId == call.id &amp;&amp; (previous.state == CallState.ERROR || previous.state == CallState.DISCARDED || previous.state == CallState.HANGING_UP) &amp;&amp; !terminalUpdate) return</ID>
     <ID>MaxLineLength:CallFlow.kt$CallFlow$private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -&gt; Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }</ID>
-    <ID>MaxLineLength:TelegramManager.kt$TelegramManager$synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }</ID>
+    <ID>MaxLineLength:UpdateDispatchFlow.kt$UpdateDispatchFlow$synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$val merged = (existing + convertedList).distinctBy { it.id }.map { it.copy(mediaFilePath = downloadedFilePaths[it.mediaFileId] ?: it.mediaFilePath) }.sortedBy { it.id }</ID>
     <ID>MaxLineLength:StickerFlow.kt$StickerFlow$val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)</ID>
     <ID>MaxLineLength:TelegramManager.kt$TelegramManager$}</ID>

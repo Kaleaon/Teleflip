@@ -1,0 +1,520 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatThemeOption
+import com.teleflip.app.model.ChatThemePolicy
+import com.teleflip.app.model.MessageEffectPickerPolicy
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.TdlibErrorPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+
+/**
+ * The TDLib update dispatch: onResult routes every TdApi.Object
+ * (updates, auth/connection state, chat/message/file results,
+ * errors) to its handler. Extracted verbatim from
+ * TelegramManager (CODE-01 slice 128); TelegramManager keeps
+ * the override stub delegating here (SubscriberCacheTest calls
+ * manager.onResult directly). State stays owned by
+ * TelegramManager and arrives by reference; branch handlers
+ * arrive as lambdas; the manager itself arrives as
+ * resultHandler for the UpdateChatPhoto GetChat re-fetch.
+ */
+@Suppress("LongParameterList")
+class UpdateDispatchFlow(
+    private val scope: CoroutineScope,
+    private val tag: String,
+    private val authState: MutableStateFlow<AuthState>,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val activeLiveShares: MutableStateFlow<List<com.teleflip.app.model.ActiveLiveShare>>,
+    private val emojiChatThemes: MutableStateFlow<List<ChatThemeOption>>,
+    private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val pendingChats: MutableMap<Long, ChatModel>,
+    private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val lastReadOutboxIds: BoundedCache<Long, Long>,
+    private val tdClient: () -> Client?,
+    private val resultHandler: Client.ResultHandler,
+    private val setAuthQueryInProgress: (Boolean) -> Unit,
+    private val applySupergroupForumState: (TdApi.Supergroup) -> Unit,
+    private val getChatIdForSupergroup: (Long) -> Long,
+    private val updateSlowModeStateFromSupergroupInfo: (
+        chatId: Long,
+        delaySeconds: Int,
+        expiresInSeconds: Double,
+    ) -> Unit,
+    private val applyForumTopicInfo: (TdApi.ForumTopicInfo) -> Unit,
+    private val applyForumTopicPin: (TdApi.UpdateForumTopic) -> Unit,
+    private val handleCallSignalingData: (Int, ByteArray) -> Unit,
+    private val handleCallUpdate: (TdApi.Call) -> Unit,
+    private val applyChatActiveStories: (TdApi.ChatActiveStories) -> Unit,
+    private val updateUserCache: (TdApi.User) -> Unit,
+    private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
+    private val handleAuthState: (TdApi.AuthorizationState) -> Unit,
+    private val handleConnectionState: (TdApi.ConnectionState) -> Unit,
+    private val addOrUpdateChat: (TdApi.Chat) -> Unit,
+    private val updateChatLastMessage: (Long, TdApi.Message?, Array<TdApi.ChatPosition>?) -> Unit,
+    private val updateChatPosition: (Long, TdApi.ChatPosition) -> Unit,
+    private val applyChatTitle: (Long, String) -> Unit,
+    private val handleChatDraftUpdated: (Long, String) -> Unit,
+    private val handleChatActionUpdate: (TdApi.UpdateChatAction) -> Unit,
+    private val handleChatMessageAutoDeleteTimeUpdated: (Long, Int) -> Unit,
+    private val handleChatNotificationSettingsUpdated: (Long, TdApi.ChatNotificationSettings) -> Unit,
+    private val handleScopeNotificationSettingsUpdated: (
+        TdApi.NotificationSettingsScope,
+        TdApi.ScopeNotificationSettings,
+    ) -> Unit,
+    private val handleIncomingMessage: (TdApi.Message) -> Unit,
+    private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
+    private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
+    private val pollOptions: (TdApi.Poll) -> List<PollOption>,
+    private val handleMessageContentUpdated: (Long, Long, TdApi.MessageContent?) -> Unit,
+    private val handleMessageEditedFlag: (Long, Long, Int) -> Unit,
+    private val reconcileSentMessage: (Long, TdApi.Message) -> Unit,
+    private val reportOperationError: (String) -> Unit,
+    private val handleChatsResult: (TdApi.Chats) -> Unit,
+    private val clearLoadInFlight: () -> Unit,
+    private val handleUpdateChatFolders: (Array<TdApi.ChatFolderInfo>?, Int) -> Unit,
+    private val handleChatFolderReceived: (TdApi.ChatFolder) -> Unit,
+    private val handleUpdateUnreadChatCount: (TdApi.UpdateUnreadChatCount) -> Unit,
+    private val handleMessagesList: (Array<TdApi.Message>) -> Unit,
+    private val handleFileUpdate: (TdApi.File) -> Unit,
+    private val clearAuthTimeoutSafeguard: () -> Unit,
+    private val retryConnection: () -> Unit,
+) {
+    fun onResult(obj: TdApi.Object?) {
+        if (obj == null) return
+
+        when (obj.constructor) {
+            TdApi.UpdateSupergroup.CONSTRUCTOR -> {
+                applySupergroupForumState((obj as TdApi.UpdateSupergroup).supergroup)
+            }
+            TdApi.Supergroup.CONSTRUCTOR -> {
+                applySupergroupForumState(obj as TdApi.Supergroup)
+            }
+            TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateSupergroupFullInfo
+                val fullInfo = update.supergroupFullInfo
+                if (fullInfo != null) {
+                    val chatId = getChatIdForSupergroup(update.supergroupId)
+                    if (chatId != 0L) {
+                        updateSlowModeStateFromSupergroupInfo(
+                            chatId,
+                            fullInfo.slowModeDelay,
+                            fullInfo.slowModeDelayExpiresIn,
+                        )
+                    }
+                }
+            }
+            TdApi.UpdateForumTopicInfo.CONSTRUCTOR -> {
+                applyForumTopicInfo((obj as TdApi.UpdateForumTopicInfo).info)
+            }
+            TdApi.UpdateForumTopic.CONSTRUCTOR -> {
+                applyForumTopicPin(obj as TdApi.UpdateForumTopic)
+            }
+            TdApi.UpdateChatIsMarkedAsUnread.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatIsMarkedAsUnread
+                synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }
+                synchronized(chatMap) {
+                    val existing = chatMap[update.chatId]
+                    if (existing != null) chatMap[update.chatId] = existing.copy(isMarkedUnread = update.isMarkedAsUnread)
+                }
+                chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            }
+            TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateNewCallSignalingData
+                handleCallSignalingData(update.callId, update.data)
+            }
+            TdApi.UpdateCall.CONSTRUCTOR -> {
+                val updateCall = obj as TdApi.UpdateCall
+                scope.launch(Dispatchers.Main) { handleCallUpdate(updateCall.call) }
+            }
+            TdApi.UpdateChatActiveStories.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatActiveStories
+                update.activeStories?.let { applyChatActiveStories(it) }
+            }
+            TdApi.UpdateUser.CONSTRUCTOR -> {
+                val updateUser = obj as TdApi.UpdateUser
+                updateUserCache(updateUser.user)
+            }
+            TdApi.UpdateUserStatus.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateUserStatus
+                applyUserStatus(update.userId, update.status)
+            }
+            TdApi.User.CONSTRUCTOR -> {
+                val user = obj as TdApi.User
+                updateUserCache(user)
+            }
+            TdApi.UpdateAuthorizationState.CONSTRUCTOR -> {
+                val auth = (obj as TdApi.UpdateAuthorizationState).authorizationState
+                handleAuthState(auth)
+            }
+            TdApi.UpdateConnectionState.CONSTRUCTOR -> {
+                val conn = (obj as TdApi.UpdateConnectionState).state
+                handleConnectionState(conn)
+            }
+            TdApi.UpdateNewChat.CONSTRUCTOR -> {
+                val updateChat = (obj as TdApi.UpdateNewChat).chat
+                addOrUpdateChat(updateChat)
+            }
+            TdApi.UpdateChatLastMessage.CONSTRUCTOR -> {
+                val updateLast = obj as TdApi.UpdateChatLastMessage
+                updateChatLastMessage(updateLast.chatId, updateLast.lastMessage, updateLast.positions)
+            }
+            TdApi.UpdateChatPosition.CONSTRUCTOR -> {
+                val updatePosition = obj as TdApi.UpdateChatPosition
+                updateChatPosition(updatePosition.chatId, updatePosition.position)
+            }
+            TdApi.UpdateChatTitle.CONSTRUCTOR -> {
+                // C1: a title changed here or on another client
+                // refreshes the chat list without a reload.
+                val update = obj as TdApi.UpdateChatTitle
+                applyChatTitle(update.chatId, update.title)
+            }
+            TdApi.UpdateChatPhoto.CONSTRUCTOR -> {
+                val updatePhoto = obj as TdApi.UpdateChatPhoto
+                // A photo change carries no new file data — re-fetch
+                // the chat so addOrUpdateChat re-resolves photo.small,
+                // requests the download, and updates the model. The
+                // TdApi.Chat case below routes the GetChat response
+                // back here. Without this, a changed profile photo
+                // was silently dropped and the stale avatar survived
+                // until the next full chat-list reload (Joe-reported
+                // pic bug, Dec 4 2026).
+                tdClient()?.send(TdApi.GetChat(updatePhoto.chatId), resultHandler)
+            }
+            TdApi.UpdateChatDraftMessage.CONSTRUCTOR -> {
+                val updateDraft = obj as TdApi.UpdateChatDraftMessage
+                val draftText = (updateDraft.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
+                handleChatDraftUpdated(updateDraft.chatId, draftText)
+            }
+            TdApi.UpdateChatAction.CONSTRUCTOR -> {
+                handleChatActionUpdate(obj as TdApi.UpdateChatAction)
+            }
+            TdApi.UpdateChatMessageAutoDeleteTime.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatMessageAutoDeleteTime
+                handleChatMessageAutoDeleteTimeUpdated(update.chatId, update.messageAutoDeleteTime)
+            }
+            TdApi.UpdateChatNotificationSettings.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatNotificationSettings
+                handleChatNotificationSettingsUpdated(update.chatId, update.notificationSettings)
+            }
+            TdApi.UpdateScopeNotificationSettings.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateScopeNotificationSettings
+                handleScopeNotificationSettingsUpdated(update.scope, update.notificationSettings)
+            }
+            TdApi.UpdateNewMessage.CONSTRUCTOR -> {
+                val updateMsg = obj as TdApi.UpdateNewMessage
+                handleIncomingMessage(updateMsg.message)
+            }
+            TdApi.UpdateActiveLiveLocationMessages.CONSTRUCTOR -> {
+                // B3 step 2: TDLib's list of Joe's own running shares.
+                // expiresIn is seconds left at receipt; pin it to a
+                // wall-clock expiry so the refresh loop and the stop
+                // option can reason about it later.
+                val update = obj as TdApi.UpdateActiveLiveLocationMessages
+                val now = System.currentTimeMillis()
+                activeLiveShares.value =
+                    update.messages.orEmpty().mapNotNull { message ->
+                        val content = message.content as? TdApi.MessageLiveLocation
+                        val expiresIn = content?.expiresIn ?: 0
+                        if (expiresIn <= 0) {
+                            null
+                        } else {
+                            com.teleflip.app.model.ActiveLiveShare(
+                                chatId = message.chatId,
+                                messageId = message.id,
+                                expiresAtMillis = now + expiresIn * 1000L,
+                            )
+                        }
+                    }
+            }
+            TdApi.UpdateChatBackground.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatBackground
+                recordChatWallpaper(update.chatId, update.background)
+            }
+            TdApi.UpdateChatTheme.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatTheme
+                recordChatTheme(update.chatId, update.theme)
+            }
+            TdApi.UpdateEmojiChatThemes.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateEmojiChatThemes
+                emojiChatThemes.value =
+                    ChatThemePolicy.pickerOptions(
+                        update.chatThemes.orEmpty().map { theme ->
+                            ChatThemeOption(
+                                name = theme.name.orEmpty(),
+                                lightAccent = theme.lightSettings?.accentColor ?: 0,
+                                darkAccent = theme.darkSettings?.accentColor ?: 0,
+                            )
+                        },
+                    )
+            }
+            TdApi.UpdateAvailableMessageEffects.CONSTRUCTOR -> {
+                // B13 slice 2: reaction ids are the text-sendable
+                // effects; sticker ids belong to sticker sends.
+                val update = obj as TdApi.UpdateAvailableMessageEffects
+                availableMessageEffectIds.value =
+                    MessageEffectPickerPolicy
+                        .usableIds(update.reactionEffectIds)
+            }
+            TdApi.UpdatePoll.CONSTRUCTOR -> {
+                val poll = (obj as TdApi.UpdatePoll).poll
+                messages.update { current ->
+                    current.mapValues { (chatId, messages) ->
+                        messages.map { message ->
+                            if (pollMessageIds[chatId to message.id] == poll.id) {
+                                message.copy(
+                                    pollQuestion = poll.question.text,
+                                    pollOptions = pollOptions(poll),
+                                    pollIsAnonymous = poll.isAnonymous,
+                                    pollIsClosed = poll.isClosed,
+                                    pollTotalVoters = poll.totalVoterCount,
+                                )
+                            } else {
+                                message
+                            }
+                        }
+                    }
+                }
+            }
+            TdApi.UpdateMessageIsPinned.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateMessageIsPinned
+                messages.update { current ->
+                    current + (
+                        update.chatId to
+                            current[update.chatId].orEmpty().map {
+                                if (it.id == update.messageId) it.copy(isPinned = update.isPinned) else it
+                            }
+                    )
+                }
+                // Mirror into the chat model's pinned-message ids (the
+                // list the pinned banner reads), so a pin/unpin from
+                // another device or a server sync reaches the banner
+                // too — the row flag alone never got there.
+                var pinnedIdsChanged = false
+                synchronized(chatMap) {
+                    val existing = chatMap[update.chatId]
+                    if (existing != null) {
+                        val currentIds = existing.getEffectivePinnedMessageIds()
+                        val newIds = applyMessagePin(currentIds, update.messageId, update.isPinned)
+                        if (newIds != currentIds) {
+                            chatMap[update.chatId] =
+                                existing.copy(
+                                    pinnedMessageIds = newIds,
+                                    pinnedMessageId = newIds.lastOrNull() ?: 0L,
+                                )
+                            pinnedIdsChanged = true
+                        }
+                    }
+                }
+                if (pinnedIdsChanged) {
+                    chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                }
+            }
+            TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {
+                // C7 + reactions: live view/forward counts and structured reactions.
+                val update = obj as TdApi.UpdateMessageInteractionInfo
+                val views = update.interactionInfo?.viewCount ?: 0
+                val forwards = update.interactionInfo?.forwardCount ?: 0
+                val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(update.interactionInfo)
+                messages.update { current ->
+                    val existing = current[update.chatId] ?: return@update current
+                    val needsUpdate =
+                        existing.any {
+                            val countsChanged = it.viewCount != views || it.forwardCount != forwards
+                            val reactionsChanged = it.reactions != mappedReactions || it.canGetAddedReactions != canGetAdded
+                            it.id == update.messageId && (countsChanged || reactionsChanged)
+                        }
+                    if (!needsUpdate) {
+                        current
+                    } else {
+                        current + (
+                            update.chatId to
+                                existing.map {
+                                    if (it.id == update.messageId) {
+                                        it.copy(
+                                            viewCount = views,
+                                            forwardCount = forwards,
+                                            reactions = mappedReactions,
+                                            canGetAddedReactions = canGetAdded,
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                        )
+                    }
+                }
+            }
+            TdApi.UpdateDeleteMessages.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateDeleteMessages
+                if (update.isPermanent) {
+                    val deleted = update.messageIds.toSet()
+                    messages.update { current -> current + (update.chatId to current[update.chatId].orEmpty().filterNot { it.id in deleted }) }
+                }
+            }
+            TdApi.UpdateMessageContent.CONSTRUCTOR -> {
+                val updateContent = obj as TdApi.UpdateMessageContent
+                handleMessageContentUpdated(updateContent.chatId, updateContent.messageId, updateContent.newContent)
+            }
+            TdApi.UpdateMessageEdited.CONSTRUCTOR -> {
+                val updateEdited = obj as TdApi.UpdateMessageEdited
+                handleMessageEditedFlag(updateEdited.chatId, updateEdited.messageId, updateEdited.editDate)
+                val hasButtons = updateEdited.replyMarkup is TdApi.ReplyMarkupInlineKeyboard || updateEdited.replyMarkup is TdApi.ReplyMarkupShowKeyboard
+                messages.update {
+                        current ->
+                    current + (updateEdited.chatId to current[updateEdited.chatId].orEmpty().map { if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it })
+                }
+            }
+            TdApi.UpdateChatReadOutbox.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateChatReadOutbox
+                lastReadOutboxIds[update.chatId] = update.lastReadOutboxMessageId
+                messages.update { current ->
+                    val existing = current[update.chatId] ?: return@update current
+                    if (existing.none { it.isOutbound && it.status == MessageStatus.SENT && it.id <= update.lastReadOutboxMessageId }) {
+                        current
+                    } else {
+                        current + (
+                            update.chatId to
+                                existing.map { message ->
+                                    if (message.isOutbound && message.status == MessageStatus.SENT && message.id <= update.lastReadOutboxMessageId) {
+                                        message.copy(status = MessageStatus.READ)
+                                    } else {
+                                        message
+                                    }
+                                }
+                        )
+                    }
+                }
+            }
+            TdApi.UpdateMessageSendSucceeded.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateMessageSendSucceeded
+                reconcileSentMessage(update.oldMessageId, update.message)
+            }
+            TdApi.UpdateMessageSendFailed.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateMessageSendFailed
+                reconcileSentMessage(update.oldMessageId, update.message)
+                reportOperationError("Message failed to send: ${update.error.message}")
+            }
+            TdApi.Chats.CONSTRUCTOR -> {
+                handleChatsResult(obj as TdApi.Chats)
+            }
+            TdApi.Chat.CONSTRUCTOR -> {
+                addOrUpdateChat(obj as TdApi.Chat)
+            }
+            TdApi.UpdateChatFolders.CONSTRUCTOR -> {
+                val updateFolders = obj as TdApi.UpdateChatFolders
+                handleUpdateChatFolders(updateFolders.chatFolders, updateFolders.mainChatListPosition)
+            }
+            TdApi.ChatFolder.CONSTRUCTOR -> {
+                val folder = obj as TdApi.ChatFolder
+                handleChatFolderReceived(folder)
+            }
+            TdApi.UpdateUnreadChatCount.CONSTRUCTOR -> {
+                handleUpdateUnreadChatCount(obj as TdApi.UpdateUnreadChatCount)
+            }
+            TdApi.Messages.CONSTRUCTOR -> {
+                val msgs = (obj as TdApi.Messages).messages
+                handleMessagesList(msgs)
+            }
+            TdApi.UpdateFile.CONSTRUCTOR -> {
+                val fileUpdate = obj as TdApi.UpdateFile
+                handleFileUpdate(fileUpdate.file)
+            }
+            TdApi.File.CONSTRUCTOR -> {
+                val file = obj as TdApi.File
+                handleFileUpdate(file)
+            }
+            TdApi.EmailAddressAuthenticationCodeInfo.CONSTRUCTOR -> {
+                clearAuthTimeoutSafeguard()
+                setAuthQueryInProgress(false)
+                val info = obj as TdApi.EmailAddressAuthenticationCodeInfo
+                when (val curr = authState.value) {
+                    is AuthState.WaitEmailCode -> {
+                        authState.value =
+                            curr.copy(
+                                emailAddressPattern = info.emailAddressPattern?.ifBlank { curr.emailAddressPattern } ?: curr.emailAddressPattern,
+                                codeLength = if (info.length > 0) info.length else curr.codeLength,
+                                errorMessage = null,
+                            )
+                    }
+                    is AuthState.WaitEmailAddress -> {
+                        authState.value =
+                            AuthState.WaitEmailCode(
+                                emailAddressPattern = info.emailAddressPattern.orEmpty(),
+                                codeLength = info.length,
+                            )
+                    }
+                    else -> {
+                        authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")
+                    }
+                }
+            }
+            TdApi.Ok.CONSTRUCTOR -> {
+                clearAuthTimeoutSafeguard()
+                setAuthQueryInProgress(false)
+            }
+            TdApi.Error.CONSTRUCTOR -> {
+                // A failed GetChats must not wedge pagination: clear the
+                // in-flight flag so the next scroll can retry the load.
+                // (Merged here: this `when` is exclusive, so a separate
+                // Error branch above used to swallow every TdApi.Error
+                // and the auth error mapping below never ran — 2FA/login
+                // errors never reached the auth screen, CI 730.)
+                clearLoadInFlight()
+                clearAuthTimeoutSafeguard()
+                setAuthQueryInProgress(false)
+                val err = obj as TdApi.Error
+                val msg = err.message ?: ""
+                // Expected user-facing errors (no admin rights, no
+                // write access, stale target, rate limit) are not
+                // bugs: local log + a popup the user can act on,
+                // never an ERROR bug report (triage Dec 10 18:39).
+                // The popup only fires once logged in; during auth
+                // the errorMessage mapping below owns the surface.
+                if (TdlibErrorPolicy.shouldReport(TdlibErrorPolicy.classify(err.code, err.message))) {
+                    com.teleflip.app.report.AdbReporter.reportError(tag, "TDLib Server Error [Code: ${err.code}]: ${err.message}")
+                } else {
+                    com.teleflip.app.report.AdbReporter.reportWarning(tag, "Expected TDLib error [Code: ${err.code}]: ${err.message}")
+                    if (authState.value is AuthState.Ready && msg.isNotBlank()) {
+                        reportOperationError(msg)
+                    }
+                }
+                if (msg.contains("lock file", ignoreCase = true) || msg.contains("already in use", ignoreCase = true)) {
+                    com.teleflip.app.report.AdbReporter.reportWarning(tag, "Database lock contention detected. Attempting clean retry after release...")
+                    scope.launch(Dispatchers.IO) {
+                        delay(1500L)
+                        retryConnection()
+                    }
+                    return
+                }
+                when (val curr = authState.value) {
+                    is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailAddress -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailCode -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitPasswordRecoveryCode -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = err.message)
+                    else -> {
+                        if (authState.value !is AuthState.Ready && authState.value !is AuthState.Initial && authState.value !is AuthState.WaitParameters) {
+                            authState.value = AuthState.WaitPhoneNumber(errorMessage = err.message)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
