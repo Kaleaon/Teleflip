@@ -4426,111 +4426,9 @@ class TelegramManager(
         )
     }
 
-    private fun handleMessagesList(msgs: Array<TdApi.Message>) {
-        if (msgs.isEmpty()) return
-        val chatId = msgs.first().chatId
-        val existing = _messages.value[chatId].orEmpty()
-        val existingMap = existing.associateBy { it.id }
-        val chat = _chats.value.find { it.id == chatId }
-        val pinnedIds = chat?.getEffectivePinnedMessageIds() ?: emptyList()
-
-        val list =
-            msgs.reversed()
-                .filterNot { it.schedulingState != null || replacedMessageIds.containsKey(it.chatId to it.id) }
-                .map { msg ->
-                    val model = toMessageModel(msg)
-                    val wasPinned = existingMap[msg.id]?.isPinned == true || pinnedIds.contains(msg.id) || msg.isPinned
-                    if (wasPinned) model.copy(isPinned = true) else model
-                }
-
-        val fetchedOldestId = list.minOfOrNull { it.id }
-        val fetchedNewestId = list.maxOfOrNull { it.id }
-        val unresolvedReplyIds = mutableSetOf<Long>()
-        _messages.update { current ->
-            val currentExisting = current[chatId].orEmpty()
-            val existingOldestId = currentExisting.firstOrNull()?.id
-            val existingNewestId = currentExisting.lastOrNull()?.id
-            val rawMerged = (currentExisting + list).distinctBy { it.id }.sortedBy { it.id }
-            val byId = rawMerged.associateBy { it.id }
-            val merged =
-                rawMerged.map { item ->
-                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
-                    val resolvedPreview =
-                        if (item.replyToMessageId != 0L && item.replyToPreview.isBlank()) {
-                            val target = byId[item.replyToMessageId]
-                            if (target != null) {
-                                val snippet = target.text.ifBlank { target.mediaCaption }.replace('\n', ' ').trim().take(40)
-                                "${target.senderName}: $snippet"
-                            } else {
-                                unresolvedReplyIds.add(item.replyToMessageId)
-                                item.replyToPreview
-                            }
-                        } else {
-                            item.replyToPreview
-                        }
-                    copyIfResolved(item, resolvedPath, resolvedPreview)
-                }
-            val anchor =
-                LiveMessageRetentionPolicy.anchorForMergedPage(
-                    existingOldestId = existingOldestId,
-                    fetchedOldestId = fetchedOldestId,
-                    existingNewestId = existingNewestId,
-                    fetchedNewestId = fetchedNewestId,
-                    isActiveChat = chatId == openChatId,
-                )
-            applyLiveMessageRetention(
-                current = current,
-                chatId = chatId,
-                updatedMessages = merged,
-                anchor = anchor,
-            )
-        }
-
-        syncPinnedMessagesToChat(chatId, chat)
-
-        unresolvedReplyIds.forEach { replyId ->
-            resolveReplyPreviewAsync(chatId, replyId)
-        }
-    }
-
-    /**
-     * Perf round 2: only copy when something actually resolved —
-     * the history merge maps over the chat's whole retained
-     * history per page, and copying every model each time is
-     * pure allocation churn on the 48 MiB heap.
-     */
-    private fun copyIfResolved(
-        item: MessageModel,
-        resolvedPath: String?,
-        resolvedPreview: String,
-    ): MessageModel =
-        if (resolvedPath == item.mediaFilePath && resolvedPreview == item.replyToPreview) {
-            item
-        } else {
-            item.copy(mediaFilePath = resolvedPath, replyToPreview = resolvedPreview)
-        }
-
-    private fun syncPinnedMessagesToChat(
-        chatId: Long,
-        chat: ChatModel?,
-    ) {
-        if (chat == null) return
-        val allPinnedMsgIds = _messages.value[chatId].orEmpty().filter { it.isPinned }.map { it.id }
-        if (allPinnedMsgIds.isNotEmpty()) {
-            val updatedPinnedIds = (chat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
-            if (updatedPinnedIds != chat.pinnedMessageIds) {
-                synchronized(chatMap) {
-                    val existingChat = chatMap[chatId] ?: chat
-                    chatMap[chatId] =
-                        existingChat.copy(
-                            pinnedMessageIds = updatedPinnedIds,
-                            pinnedMessageId = updatedPinnedIds.lastOrNull() ?: existingChat.pinnedMessageId,
-                        )
-                }
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-            }
-        }
-    }
+    // Messages-list merge lives in MessageListFlow (CODE-01
+    // slice 115); stub keeps the original signature.
+    private fun handleMessagesList(msgs: Array<TdApi.Message>) = messageListFlow.handleMessagesList(msgs)
 
     private fun removeDownloadProgress(fileId: Int) {
         lastProgressEmittedAtMs.remove(fileId)
@@ -5182,6 +5080,24 @@ class TelegramManager(
     }
 
     private val messageExtractFlow = MessageExtractFlow()
+
+    private val messageListFlow by lazy {
+        MessageListFlow(
+            messages = _messages,
+            chats = _chats,
+            chatMap = chatMap,
+            replacedMessageIds = replacedMessageIds,
+            downloadedFilePaths = downloadedFilePaths,
+            openChatId = { openChatId },
+            toMessageModel = { msg -> toMessageModel(msg) },
+            applyLiveMessageRetention = { current, chatId, updated, anchor ->
+                applyLiveMessageRetention(current, chatId, updated, anchor)
+            },
+            resolveReplyPreviewAsync = { chatId, replyToId ->
+                resolveReplyPreviewAsync(chatId, replyToId)
+            },
+        )
+    }
 
     private val chatCacheFlow by lazy {
         ChatCacheFlow(

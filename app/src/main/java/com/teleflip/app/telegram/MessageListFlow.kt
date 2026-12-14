@@ -1,0 +1,144 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.LiveMessageRetentionPolicy
+import com.teleflip.app.model.MessageModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Messages-list merge: folds a fetched page into the live
+ * message state (dedupe, reply-preview/path resolution,
+ * retention anchor), then syncs pinned ids back to the chat
+ * model. Extracted verbatim from TelegramManager (CODE-01
+ * slice 115); TelegramManager keeps a delegating stub with
+ * the original signature. The messages/chats state flows,
+ * chat map and caches arrive as shared-state seams (the
+ * replaced-message cache stays in the manager, where tests
+ * reflect on it); openChatId, toMessageModel,
+ * applyLiveMessageRetention and resolveReplyPreviewAsync
+ * arrive as lambda seams.
+ */
+@Suppress("LongParameterList")
+class MessageListFlow(
+    private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val chatMap: MutableMap<Long, ChatModel>,
+    private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val downloadedFilePaths: BoundedCache<Int, String>,
+    private val openChatId: () -> Long,
+    private val toMessageModel: (TdApi.Message) -> MessageModel,
+    private val applyLiveMessageRetention: (
+        Map<Long, List<MessageModel>>,
+        Long,
+        List<MessageModel>,
+        LiveMessageRetentionPolicy.TrimAnchor,
+    ) -> Map<Long, List<MessageModel>>,
+    private val resolveReplyPreviewAsync: (Long, Long) -> Unit,
+) {
+    fun handleMessagesList(msgs: Array<TdApi.Message>) {
+        if (msgs.isEmpty()) return
+        val chatId = msgs.first().chatId
+        val existing = messages.value[chatId].orEmpty()
+        val existingMap = existing.associateBy { it.id }
+        val chat = chats.value.find { it.id == chatId }
+        val pinnedIds = chat?.getEffectivePinnedMessageIds() ?: emptyList()
+
+        val list =
+            msgs.reversed()
+                .filterNot { it.schedulingState != null || replacedMessageIds.containsKey(it.chatId to it.id) }
+                .map { msg ->
+                    val model = toMessageModel(msg)
+                    val wasPinned = existingMap[msg.id]?.isPinned == true || pinnedIds.contains(msg.id) || msg.isPinned
+                    if (wasPinned) model.copy(isPinned = true) else model
+                }
+
+        val fetchedOldestId = list.minOfOrNull { it.id }
+        val fetchedNewestId = list.maxOfOrNull { it.id }
+        val unresolvedReplyIds = mutableSetOf<Long>()
+        messages.update { current ->
+            val currentExisting = current[chatId].orEmpty()
+            val existingOldestId = currentExisting.firstOrNull()?.id
+            val existingNewestId = currentExisting.lastOrNull()?.id
+            val rawMerged = (currentExisting + list).distinctBy { it.id }.sortedBy { it.id }
+            val byId = rawMerged.associateBy { it.id }
+            val merged =
+                rawMerged.map { item ->
+                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
+                    val resolvedPreview =
+                        if (item.replyToMessageId != 0L && item.replyToPreview.isBlank()) {
+                            val target = byId[item.replyToMessageId]
+                            if (target != null) {
+                                val snippet = target.text.ifBlank { target.mediaCaption }.replace('\n', ' ').trim().take(40)
+                                "${target.senderName}: $snippet"
+                            } else {
+                                unresolvedReplyIds.add(item.replyToMessageId)
+                                item.replyToPreview
+                            }
+                        } else {
+                            item.replyToPreview
+                        }
+                    copyIfResolved(item, resolvedPath, resolvedPreview)
+                }
+            val anchor =
+                LiveMessageRetentionPolicy.anchorForMergedPage(
+                    existingOldestId = existingOldestId,
+                    fetchedOldestId = fetchedOldestId,
+                    existingNewestId = existingNewestId,
+                    fetchedNewestId = fetchedNewestId,
+                    isActiveChat = chatId == openChatId(),
+                )
+            // Positional: named arguments are prohibited for the
+            // function-type seam (order: current, chatId,
+            // updatedMessages, anchor).
+            applyLiveMessageRetention(current, chatId, merged, anchor)
+        }
+
+        syncPinnedMessagesToChat(chatId, chat)
+
+        unresolvedReplyIds.forEach { replyId ->
+            resolveReplyPreviewAsync(chatId, replyId)
+        }
+    }
+
+    /**
+     * Perf round 2: only copy when something actually resolved —
+     * the history merge maps over the chat's whole retained
+     * history per page, and copying every model each time is
+     * pure allocation churn on the 48 MiB heap.
+     */
+    private fun copyIfResolved(
+        item: MessageModel,
+        resolvedPath: String?,
+        resolvedPreview: String,
+    ): MessageModel =
+        if (resolvedPath == item.mediaFilePath && resolvedPreview == item.replyToPreview) {
+            item
+        } else {
+            item.copy(mediaFilePath = resolvedPath, replyToPreview = resolvedPreview)
+        }
+
+    private fun syncPinnedMessagesToChat(
+        chatId: Long,
+        chat: ChatModel?,
+    ) {
+        if (chat == null) return
+        val allPinnedMsgIds = messages.value[chatId].orEmpty().filter { it.isPinned }.map { it.id }
+        if (allPinnedMsgIds.isNotEmpty()) {
+            val updatedPinnedIds = (chat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
+            if (updatedPinnedIds != chat.pinnedMessageIds) {
+                synchronized(chatMap) {
+                    val existingChat = chatMap[chatId] ?: chat
+                    chatMap[chatId] =
+                        existingChat.copy(
+                            pinnedMessageIds = updatedPinnedIds,
+                            pinnedMessageId = updatedPinnedIds.lastOrNull() ?: existingChat.pinnedMessageId,
+                        )
+                }
+                chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            }
+        }
+    }
+}
