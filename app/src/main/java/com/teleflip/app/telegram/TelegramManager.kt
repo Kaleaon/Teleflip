@@ -2712,44 +2712,30 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = accountSecurityFlow.unblockUser(userId, onResult)
 
-    private fun clearCallSession() {
-        callFlow.clearCallSession()
-        paymentsFlow.clearPaidMediaQuotes()
-    }
+    // Session teardown lives in SessionTeardownFlow
+    // (CODE-01 slice 131); stubs keep the original signatures.
+    private fun clearCallSession() = sessionTeardownFlow.clearCallSession()
 
-    fun logOut() {
-        clearCallSession()
-        // B12 slice 2: the slot keeps its (now signed-out)
-        // database, but its account-list name goes with the login.
-        com.teleflip.app.storage.AccountSlots.clearLabel(
-            context,
-            com.teleflip.app.storage.AccountSlots.activeSlot(context),
+    fun logOut() = sessionTeardownFlow.logOut()
+
+    fun close() = sessionTeardownFlow.close()
+
+    private val sessionTeardownFlow: SessionTeardownFlow by lazy {
+        SessionTeardownFlow(
+            context = context,
+            scope = scope,
+            tag = tag,
+            tdClient = { tdClient },
+            resultHandler = this,
+            clientLock = clientLock,
+            isClosingClient = { isClosingClient },
+            setIsClosingClient = { closing -> isClosingClient = closing },
+            setReconnectPending = { pending -> reconnectPending = pending },
+            currentUser = _currentUser,
+            clearCallFlowSession = { callFlow.clearCallSession() },
+            clearPaidMediaQuotes = { paymentsFlow.clearPaidMediaQuotes() },
+            clearAllChatActions = { clearAllChatActions() },
         )
-        _currentUser.value = null
-        clearAllChatActions()
-        synchronized(clientLock) {
-            reconnectPending = false
-        }
-        tdClient?.send(TdApi.LogOut(), this)
-    }
-
-    fun close() {
-        clearCallSession()
-        val client: Client?
-        synchronized(clientLock) {
-            reconnectPending = false
-            client = tdClient
-            if (client == null || isClosingClient) return
-            isClosingClient = true
-        }
-        scope.launch(Dispatchers.IO) {
-            try {
-                com.teleflip.app.report.AdbReporter.reportInfo(tag, "Closing TDLib client gracefully...")
-                client?.send(TdApi.Close(), this@TelegramManager)
-            } catch (e: Throwable) {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "Error during native close: ${e.message}")
-            }
-        }
     }
 
     // TDLib update dispatch lives in UpdateDispatchFlow
