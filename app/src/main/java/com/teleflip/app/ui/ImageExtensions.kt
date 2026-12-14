@@ -59,8 +59,7 @@ fun ImageView.loadCircularAvatarOrFallback(
     }
 
     try {
-        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, path) ?: path
-        val file = File(resolvedPath)
+        val file = File(path)
         visibility = View.VISIBLE
         load(file) {
             // 40dp slot: cap the decode instead of letting Coil
@@ -75,6 +74,7 @@ fun ImageView.loadCircularAvatarOrFallback(
                     fallbackTextView?.visibility = View.GONE
                 },
                 onError = { _, _ ->
+                    com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
                     visibility = View.GONE
                     fallbackTextView?.visibility = View.VISIBLE
                     fallbackTextView?.text = fallbackLetters ?: ""
@@ -82,6 +82,7 @@ fun ImageView.loadCircularAvatarOrFallback(
             )
         }
     } catch (_: Throwable) {
+        com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
         visibility = View.GONE
         fallbackTextView?.visibility = View.VISIBLE
         fallbackTextView?.text = fallbackLetters ?: ""
@@ -116,8 +117,7 @@ fun ImageView.loadMediaFromFile(
     }
 
     try {
-        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, path) ?: path
-        val file = File(resolvedPath)
+        val file = File(path)
         visibility = View.VISIBLE
         load(file) {
             // Largest row slot is 160x120dp; cap decode at 3x that
@@ -129,11 +129,13 @@ fun ImageView.loadMediaFromFile(
                     visibility = View.VISIBLE
                 },
                 onError = { _, _ ->
+                    com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
                     showMediaLoadFailed(errorTextView)
                 },
             )
         }
     } catch (_: Throwable) {
+        com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
         showMediaLoadFailed(errorTextView)
     }
 }

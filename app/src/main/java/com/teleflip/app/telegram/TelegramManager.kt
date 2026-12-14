@@ -5011,6 +5011,8 @@ class TelegramManager(
 
         val path = localFilePath(file)
         if (path != null) {
+            com.teleflip.app.storage.FallbackMediaResolver.clearNegativeCache()
+            com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
             pausedDownloadIds.remove(file.id)
             downloadedFilePaths[file.id] = path
             downloadProgressSizes.remove(file.id)

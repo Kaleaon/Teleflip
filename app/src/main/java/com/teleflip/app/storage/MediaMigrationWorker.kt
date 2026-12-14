@@ -90,29 +90,7 @@ class MediaMigrationWorker(
 
                     val relPath = file.relativeTo(sourceDir).path
                     val destFile = File(targetDir, relPath)
-                    val lock = FileTransferLocks.getLock(file.name)
-
-                    val success =
-                        synchronized(lock) {
-                            try {
-                                destFile.parentFile?.mkdirs()
-                                if (!destFile.exists() || destFile.length() != file.length()) {
-                                    val tempFile = File(destFile.parentFile, "${destFile.name}.tmp")
-                                    file.copyTo(tempFile, overwrite = true)
-                                    tempFile.renameTo(destFile)
-                                }
-                                // Verify transfer before deleting source file
-                                if (destFile.exists() && destFile.length() == file.length()) {
-                                    file.delete()
-                                    true
-                                } else {
-                                    false
-                                }
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Failed migrating file ${file.name}: ${e.message}")
-                                false
-                            }
-                        }
+                    val success = migrateSingleFile(file, destFile)
 
                     if (success) {
                         migratedCount++
@@ -137,6 +115,45 @@ class MediaMigrationWorker(
                 }
             }
         }
+
+    private fun migrateSingleFile(
+        file: File,
+        destFile: File,
+    ): Boolean {
+        val migrationKey = destFile.absolutePath
+        if (!FallbackMediaResolver.inFlightMigrations.add(migrationKey)) {
+            return false
+        }
+        return try {
+            destFile.parentFile?.mkdirs()
+            if (!destFile.exists() || destFile.length() != file.length()) {
+                val uniqueSuffix = "${Thread.currentThread().id}_${System.nanoTime()}"
+                val tempFile = File(destFile.parentFile, "${destFile.name}.$uniqueSuffix.tmp")
+                try {
+                    file.copyTo(tempFile, overwrite = true)
+                    if (!tempFile.renameTo(destFile)) {
+                        tempFile.delete()
+                    }
+                } catch (e: Exception) {
+                    tempFile.delete()
+                    throw e
+                }
+            }
+            // Verify transfer before deleting source file
+            if (destFile.exists() && destFile.length() == file.length()) {
+                file.delete()
+                FallbackMediaResolver.invalidatePath(file.absolutePath)
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed migrating file ${file.name}: ${e.message}")
+            false
+        } finally {
+            FallbackMediaResolver.inFlightMigrations.remove(migrationKey)
+        }
+    }
 
     private fun isPathOnSdCard(dir: File): Boolean {
         val sdDir = StorageManager.detectSdCardDirectory(applicationContext) ?: return false

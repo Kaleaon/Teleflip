@@ -768,8 +768,7 @@ class MessageAdapter(
                     ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
                     ivPhoto.visibility = View.VISIBLE
                 } else if (!message.mediaFilePath.isNullOrEmpty()) {
-                    val resolvedMedia = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, message.mediaFilePath)
-                    ivPhoto.loadMediaFromFile(resolvedMedia, tvMedia)
+                    ivPhoto.loadMediaFromFile(message.mediaFilePath, tvMedia)
                 } else if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
                     ivPhoto.dispose()
                     ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
@@ -808,10 +807,7 @@ class MessageAdapter(
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .joinToString(": ")
-                val resolved =
-                    com.teleflip.app.storage.FallbackMediaResolver
-                        .resolvePath(context, preview.photoFilePath)
-                ivPhoto.loadMediaFromFile(resolved)
+                ivPhoto.loadMediaFromFile(preview.photoFilePath)
                 tvStarBadge?.visibility = View.GONE
             } else {
                 ivPhoto.dispose()
@@ -1038,9 +1034,8 @@ class MessageAdapter(
         val context = tvReactions.context
         val filePath = customEmojiResolver?.invoke(key) ?: TelegramManager.getCustomEmojiFilePath(key)
         if (filePath.isNullOrBlank()) return
-        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, filePath) ?: filePath
         val memoryCache = context.imageLoader.memoryCache
-        val cacheKey = MemoryCache.Key("custom_emoji_reaction:$resolvedPath:${targetSize}x$targetSize")
+        val cacheKey = MemoryCache.Key("custom_emoji_reaction:$filePath:${targetSize}x$targetSize")
         val cachedBitmap = memoryCache?.get(cacheKey)?.bitmap
         if (cachedBitmap != null && cachedBitmap.width <= targetSize && cachedBitmap.height <= targetSize) {
             applyReactionImageSpan(context, ssb, cachedBitmap, startPos, endPos, targetSize)
@@ -1048,7 +1043,7 @@ class MessageAdapter(
         }
         val request =
             ImageRequest.Builder(context)
-                .data(File(resolvedPath))
+                .data(File(filePath))
                 // 16dp slot: cap the decode instead
                 // of full sticker size per bind
                 // (perf round 2, Dec 12 2026).
@@ -1056,6 +1051,11 @@ class MessageAdapter(
                 .scale(Scale.FIT)
                 .allowHardware(false)
                 .setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
+                .listener(
+                    onError = { _, _ ->
+                        com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(filePath)
+                    },
+                )
                 .target(
                     onSuccess = { drawable ->
                         if (tvReactions.tag !== ssb) return@target

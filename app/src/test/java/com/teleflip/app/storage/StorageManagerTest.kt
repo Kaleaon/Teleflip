@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,7 +17,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -28,6 +32,14 @@ class StorageManagerTest {
         context = ApplicationProvider.getApplicationContext()
         StorageManager.invalidateCache()
         StorageManager.timeProvider = System::currentTimeMillis
+        StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
+    }
+
+    @After
+    fun tearDown() {
+        StorageManager.timeProvider = System::currentTimeMillis
+        StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
+        StorageManager.invalidateCache()
     }
 
     @Test
@@ -325,5 +337,98 @@ class StorageManagerTest {
 
         srcDir.deleteRecursively()
         dstDir.deleteRecursively()
+    }
+
+    @Test
+    fun testExpiredSdCardCacheReturnsStaleImmediatelyAndRefreshesAsynchronously() {
+        var nowMs = 50_000L
+        StorageManager.timeProvider = { nowMs }
+
+        val fakeSdDir1 = File(context.cacheDir, "fake_sd_1_${System.nanoTime()}").apply { mkdirs() }
+        val fakeSdDir2 = File(context.cacheDir, "fake_sd_2_${System.nanoTime()}").apply { mkdirs() }
+        val originalDetector = StorageManager.sdCardDetector
+        val detectCalls = AtomicInteger(0)
+        val asyncStarted = CountDownLatch(1)
+        val allowAsyncFinish = CountDownLatch(1)
+        val refreshDone = CountDownLatch(1)
+        val asyncThreadName = AtomicReference<String?>()
+        val callingThreadName = Thread.currentThread().name
+
+        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-sd-refresh-io") }
+        val dispatcher = executor.asCoroutineDispatcher()
+        StorageManager.sdRefreshDispatcher = dispatcher
+        StorageManager.sdCardDetector = {
+            val call = detectCalls.incrementAndGet()
+            if (call == 1) {
+                fakeSdDir1
+            } else {
+                asyncThreadName.set(Thread.currentThread().name)
+                asyncStarted.countDown()
+                allowAsyncFinish.await(5, TimeUnit.SECONDS)
+                refreshDone.countDown()
+                fakeSdDir2
+            }
+        }
+
+        try {
+            // Cold populate
+            assertEquals(fakeSdDir1, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+            assertEquals(1, detectCalls.get())
+
+            // Expire TTL
+            nowMs += StorageManager.DEFAULT_CACHE_TTL_MS + 1_000L
+
+            // Must return stale fakeSdDir1 immediately without blocking on the second detection
+            val startNs = System.nanoTime()
+            val staleDir = StorageManager.detectSdCardDirectory(context, forceRefresh = false)
+            val staleAvailable = StorageManager.isSdCardAvailable(context, forceRefresh = false)
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertEquals(fakeSdDir1, staleDir)
+            assertTrue(staleAvailable)
+            assertTrue("Expired cache read blocked synchronously (${elapsedMs}ms)", elapsedMs < 500L)
+
+            // Wait for deduplicated background refresh to start and finish
+            assertTrue("Async refresh did not start", asyncStarted.await(5, TimeUnit.SECONDS))
+            assertEquals("Only one deduplicated refresh should run", 2, detectCalls.get())
+            assertNotEquals(callingThreadName, asyncThreadName.get())
+
+            allowAsyncFinish.countDown()
+            assertTrue("Async refresh did not finish", refreshDone.await(5, TimeUnit.SECONDS))
+
+            // Wait briefly for sdCardCache publication
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (StorageManager.detectSdCardDirectory(context, forceRefresh = false) != fakeSdDir2 &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(10L)
+            }
+            assertEquals(fakeSdDir2, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+        } finally {
+            allowAsyncFinish.countDown()
+            StorageManager.sdCardDetector = originalDetector
+            dispatcher.close()
+            executor.shutdownNow()
+            fakeSdDir1.deleteRecursively()
+            fakeSdDir2.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testGetFilesDirectoryForTypeCachesVerifiedDirectory() {
+        val dir1 = StorageManager.getFilesDirectoryForType(context, StorageLocationType.INTERNAL)
+        assertTrue(dir1.exists())
+
+        // Remove directory without invalidating cache; cached lookup must not re-run mkdirs()
+        assertTrue(dir1.delete())
+        val dir2 = StorageManager.getFilesDirectoryForType(context, StorageLocationType.INTERNAL)
+        assertEquals(dir1, dir2)
+        assertFalse("Cached directory lookup should not call mkdirs() again", dir2.exists())
+
+        // After invalidateCache(), directory is verified and re-created
+        StorageManager.invalidateCache()
+        val dir3 = StorageManager.getFilesDirectoryForType(context, StorageLocationType.INTERNAL)
+        assertEquals(dir1, dir3)
+        assertTrue(dir3.exists())
     }
 }

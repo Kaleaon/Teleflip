@@ -9,6 +9,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.media.addTeleFlipMediaResolver
+import com.teleflip.app.storage.FallbackMediaResolver
+import com.teleflip.app.storage.StorageManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -20,6 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class ImageExtensionsTest {
@@ -35,6 +40,9 @@ class ImageExtensionsTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        StorageManager.invalidateCache()
+        FallbackMediaResolver.applicationContext = context
+        FallbackMediaResolver.onResolvePathInvoked = null
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
         val layout = LinearLayout(activity)
@@ -48,6 +56,7 @@ class ImageExtensionsTest {
         val imageLoader =
             coil.ImageLoader.Builder(activity)
                 .components {
+                    addTeleFlipMediaResolver()
                     add(
                         coil.intercept.Interceptor { chain ->
                             val data = chain.request.data
@@ -81,6 +90,11 @@ class ImageExtensionsTest {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         sampleImagePath = imageFile.absolutePath
+    }
+
+    @After
+    fun tearDown() {
+        FallbackMediaResolver.onResolvePathInvoked = null
     }
 
     @Test
@@ -216,5 +230,29 @@ class ImageExtensionsTest {
             }
         assertEquals(1, calculateInSampleSize(options, 0, 500))
         assertEquals(1, calculateInSampleSize(options, 500, -10))
+    }
+
+    @Test
+    fun loadMediaAndAvatar_doNotInvokeFallbackMediaResolverOnMainThread() {
+        val ioLoader =
+            coil.ImageLoader.Builder(activity)
+                .components {
+                    addTeleFlipMediaResolver()
+                }
+                .build()
+        coil.Coil.setImageLoader(ioLoader)
+
+        val mainThread = Thread.currentThread()
+        val mainThreadResolveCount = AtomicInteger(0)
+        FallbackMediaResolver.onResolvePathInvoked = {
+            if (Thread.currentThread() === mainThread) {
+                mainThreadResolveCount.incrementAndGet()
+            }
+        }
+
+        imageView.loadCircularAvatarOrFallback(sampleImagePath, "AB", textView)
+        imageView.loadMediaFromFile(sampleImagePath, textView)
+
+        assertEquals(0, mainThreadResolveCount.get())
     }
 }
