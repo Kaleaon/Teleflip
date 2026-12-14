@@ -97,4 +97,33 @@ class BoundedCacheTest {
     fun `non-positive cap is rejected`() {
         BoundedCache<Long, String>(0)
     }
+
+    @Test
+    fun `bounded set add reports first insert and evicts least recently used`() {
+        val set = BoundedSet<Long>(2)
+        org.junit.Assert.assertTrue(set.add(1L))
+        org.junit.Assert.assertTrue(set.add(2L))
+        org.junit.Assert.assertFalse(set.add(1L))
+        org.junit.Assert.assertTrue(set.add(3L))
+        org.junit.Assert.assertTrue(1L in set)
+        org.junit.Assert.assertFalse(2L in set)
+        org.junit.Assert.assertTrue(3L in set)
+        assertEquals(2, set.size())
+    }
+
+    @Test
+    fun `bounded set clear empties all entries`() {
+        val set = BoundedSet<Long>(2)
+        set.add(1L)
+        set.add(2L)
+        set.clear()
+        assertEquals(0, set.size())
+        org.junit.Assert.assertFalse(1L in set)
+        org.junit.Assert.assertTrue(set.add(1L))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `bounded set rejects non-positive cap`() {
+        BoundedSet<Long>(0)
+    }
 }

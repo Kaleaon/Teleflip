@@ -23,6 +23,7 @@ import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BatchChatFetchPolicy
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
@@ -283,7 +284,7 @@ class TelegramManager(
     // Supergroups already asked about forum state this session, so
     // addOrUpdateChat does not re-query GetSupergroup on every
     // chat refresh. UpdateSupergroup keeps the state current.
-    private val forumCheckedSupergroups = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
+    private val forumCheckedSupergroups = BoundedSet<Long>(USER_SIDE_CACHE_LIMIT)
 
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -1137,14 +1138,12 @@ class TelegramManager(
 
         // Heap slice 6: was an unbounded static ConcurrentHashMap;
         // every registered custom emoji stayed resident for the
-        // process life. Defaults are re-seeded here and also fall
-        // back via DEFAULT_CUSTOM_EMOJIS on read, so eviction of a
-        // default is harmless; a registered sticker evicted under
-        // pressure simply re-registers on its next use.
+        // process life. Defaults fall back via DEFAULT_CUSTOM_EMOJIS
+        // on read so they do not consume cache slots; a registered
+        // sticker evicted under pressure simply re-registers on its
+        // next use.
         private val customEmojiCache =
-            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT).apply {
-                DEFAULT_CUSTOM_EMOJIS.forEach { (key, item) -> this[key] = item }
-            }
+            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT)
 
         @Volatile
         private var instance: TelegramManager? = null
@@ -1633,6 +1632,13 @@ class TelegramManager(
         chatNotificationSettingsCache.clear()
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
+        downloadedFilePaths.clear()
+        customEmojiCache.clear()
+        messageAppendFlow.clearRequestedReplyPreviews()
+        pinnedSeedRequested.clear()
+        lastReadOutboxIds.clear()
+        replacedMessageIds.clear()
+        pollMessageIds.clear()
         lastSavedChats = null
         lastSavedMessages = emptyMap()
         chatCacheRestored = false
@@ -2803,7 +2809,7 @@ class TelegramManager(
      * session (once per open). Heap slice 6: LRU-bounded — an
      * evicted chat just re-seeds once on its next open.
      */
-    private val pinnedSeedRequested = BoundedCache<Long, Boolean>(PINNED_SEED_CACHE_LIMIT)
+    private val pinnedSeedRequested = BoundedSet<Long>(PINNED_SEED_CACHE_LIMIT)
 
     fun loadMessages(
         chatId: Long,
@@ -2853,7 +2859,7 @@ class TelegramManager(
      */
     private fun requestPinnedMessageSeed(chatId: Long) {
         val client = tdClient ?: return
-        val firstTime = pinnedSeedRequested.add(chatId, true)
+        val firstTime = pinnedSeedRequested.add(chatId)
         if (!firstTime) return
         val req =
             TdApi.SearchChatMessages().apply {
@@ -4747,7 +4753,7 @@ class TelegramManager(
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
             supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
             if (!supergroupType.isChannel &&
-                forumCheckedSupergroups.add(supergroupType.supergroupId, true)
+                forumCheckedSupergroups.add(supergroupType.supergroupId)
             ) {
                 tdClient?.send(TdApi.GetSupergroup(supergroupType.supergroupId), this)
             }

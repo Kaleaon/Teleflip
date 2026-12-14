@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -69,13 +70,17 @@ class MessageAppendFlow(
     // an evicted entry only risks one repeat GetMessage if that old
     // reply row re-renders with a blank preview.
     private val requestedReplyPreviews =
-        BoundedCache<Pair<Long, Long>, Boolean>(TelegramManager.REPLY_PREVIEW_CACHE_LIMIT)
+        BoundedSet<Pair<Long, Long>>(TelegramManager.REPLY_PREVIEW_CACHE_LIMIT)
+
+    fun clearRequestedReplyPreviews() {
+        requestedReplyPreviews.clear()
+    }
 
     fun resolveReplyPreviewAsync(
         chatId: Long,
         replyToId: Long,
     ) {
-        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId, true)) return
+        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId)) return
         tdClient()?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
             val msg = result as? TdApi.Message ?: return@send
             val sender = getSenderDisplayName(msg)
