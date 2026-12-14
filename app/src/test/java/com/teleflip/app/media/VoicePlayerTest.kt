@@ -19,7 +19,9 @@ import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -27,6 +29,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
+import java.io.IOException
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -582,6 +585,57 @@ class VoicePlayerTest {
         playerWithFallbackContext.sdkVersion = Build.VERSION_CODES.O
         assertTrue(playerWithFallbackContext.requestAudioFocus())
         verify(fallbackContext).getSystemService(Context.AUDIO_SERVICE)
+    }
+
+    @Test
+    fun testVoicePlayerReleasesMediaPlayerWhenSetDataSourceThrows() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        doThrow(IOException("Unreadable source")).`when`(mockMediaPlayer).setDataSource(anyString())
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        var errorCalled = false
+        val started =
+            player.play(
+                path = "/fake/unreadable.m4a",
+                onError = { errorCalled = true },
+                onCompletion = {},
+            )
+
+        assertFalse(started)
+        assertTrue(errorCalled)
+        assertNull(player.mediaPlayer)
+        assertEquals(PlayerState.IDLE, player.currentState)
+        verify(mockMediaPlayer).setOnPreparedListener(null)
+        verify(mockMediaPlayer).setOnCompletionListener(null)
+        verify(mockMediaPlayer).setOnErrorListener(null)
+        verify(mockMediaPlayer).release()
+    }
+
+    @Test
+    fun testVoicePlayerReleasesMediaPlayerWhenPrepareAsyncThrows() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        doThrow(IllegalStateException("prepareAsync failed")).`when`(mockMediaPlayer).prepareAsync()
+        doThrow(IllegalStateException("stop before prepared")).`when`(mockMediaPlayer).stop()
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        var errorCalled = false
+        val started =
+            player.play(
+                path = "/fake/prepare-fail.m4a",
+                onError = { errorCalled = true },
+                onCompletion = {},
+            )
+
+        assertFalse(started)
+        assertTrue(errorCalled)
+        assertNull(player.mediaPlayer)
+        assertEquals(PlayerState.IDLE, player.currentState)
+        verify(mockMediaPlayer).setOnPreparedListener(null)
+        verify(mockMediaPlayer).setOnCompletionListener(null)
+        verify(mockMediaPlayer).setOnErrorListener(null)
+        verify(mockMediaPlayer).release()
     }
 
     private fun preparedMockMediaPlayer(): MediaPlayer {

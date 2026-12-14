@@ -41,15 +41,21 @@ data class VideoNoteRecording(
  */
 @Suppress("DEPRECATION")
 class VideoNoteRecorder(private val context: Context) {
-    private var camera: Camera? = null
-    private var recorder: MediaRecorder? = null
-    private var currentFile: File? = null
+    internal var camera: Camera? = null
+    internal var recorder: MediaRecorder? = null
+    internal var currentFile: File? = null
     private var length: Int = 0
     private var orientationHint: Int = 0
     private var startTimeMillis: Long = 0
     private var recording = false
     private var onTick: ((Long) -> Unit)? = null
     private var onAutoStop: ((VideoNoteRecording?) -> Unit)? = null
+
+    internal var cameraCountProvider: () -> Int = { Camera.getNumberOfCameras() }
+    internal var cameraInfoProvider: (Int, Camera.CameraInfo) -> Unit = { id, info -> Camera.getCameraInfo(id, info) }
+    internal var cameraOpener: (Int) -> Camera = { id -> Camera.open(id) }
+    internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
+    internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, "video_notes") }
 
     private val handler = Handler(Looper.getMainLooper())
     private val ticker =
@@ -80,18 +86,20 @@ class VideoNoteRecorder(private val context: Context) {
     ): Boolean {
         if (recording) return false
         val opened = openCamera() ?: return false
-        val side = chooseLength(opened)
-        if (side == null) {
-            Log.w(TAG, "camera offers no usable square video size")
-            opened.release()
-            return false
-        }
+        camera = opened
         return try {
-            beginRecording(opened, side, preview)
-            this.onTick = onTick
-            this.onAutoStop = onAutoStop
-            handler.post(ticker)
-            true
+            val side = chooseLength(opened)
+            if (side == null) {
+                Log.w(TAG, "camera offers no usable square video size")
+                cancelRecording()
+                false
+            } else {
+                beginRecording(opened, side, preview)
+                this.onTick = onTick
+                this.onAutoStop = onAutoStop
+                handler.post(ticker)
+                true
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start video note: ${e.message}")
             cancelRecording()
@@ -120,15 +128,17 @@ class VideoNoteRecorder(private val context: Context) {
     private fun openCamera(): Camera? {
         val id = preferredCameraId()
         if (id < 0) return null
+        var cam: Camera? = null
         return try {
-            Camera.open(id).also { cam ->
-                val info = Camera.CameraInfo()
-                Camera.getCameraInfo(id, info)
-                cam.setDisplayOrientation(info.orientation)
-                orientationHint = info.orientation
-            }
+            cam = cameraOpener(id)
+            val info = Camera.CameraInfo()
+            cameraInfoProvider(id, info)
+            cam.setDisplayOrientation(info.orientation)
+            orientationHint = info.orientation
+            cam
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open camera: ${e.message}")
+            runCatching { cam?.release() }
             null
         }
     }
@@ -136,8 +146,8 @@ class VideoNoteRecorder(private val context: Context) {
     private fun preferredCameraId(): Int {
         var back = -1
         val info = Camera.CameraInfo()
-        for (id in 0 until Camera.getNumberOfCameras()) {
-            Camera.getCameraInfo(id, info)
+        for (id in 0 until cameraCountProvider()) {
+            cameraInfoProvider(id, info)
             if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) return id
             if (back < 0) back = id
         }
@@ -154,31 +164,31 @@ class VideoNoteRecorder(private val context: Context) {
         side: Int,
         preview: Surface,
     ) {
-        val dir = StorageManager.getCacheSubdirectory(context, "video_notes")
+        val dir = outputDirProvider()
         val file = File(dir, "videonote_${System.currentTimeMillis()}.mp4")
-        cam.unlock()
-        recorder =
-            createMediaRecorder().apply {
-                setCamera(cam)
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setVideoSource(MediaRecorder.VideoSource.CAMERA)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setVideoSize(side, side)
-                setVideoEncodingBitRate(VideoNoteSpec.VIDEO_BIT_RATE)
-                setVideoFrameRate(VideoNoteSpec.VIDEO_FRAME_RATE)
-                setAudioEncodingBitRate(AUDIO_BIT_RATE)
-                setAudioSamplingRate(AUDIO_SAMPLE_RATE)
-                setMaxDuration(VideoNoteSpec.MAX_DURATION_SECONDS * 1000)
-                setOrientationHint(orientationHint)
-                setPreviewDisplay(preview)
-                setOutputFile(file.absolutePath)
-                prepare()
-                start()
-            }
-        camera = cam
         currentFile = file
+        cam.unlock()
+        val mediaRecorder = mediaRecorderFactory()
+        recorder = mediaRecorder
+        mediaRecorder.apply {
+            setCamera(cam)
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setVideoSource(MediaRecorder.VideoSource.CAMERA)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setVideoSize(side, side)
+            setVideoEncodingBitRate(VideoNoteSpec.VIDEO_BIT_RATE)
+            setVideoFrameRate(VideoNoteSpec.VIDEO_FRAME_RATE)
+            setAudioEncodingBitRate(AUDIO_BIT_RATE)
+            setAudioSamplingRate(AUDIO_SAMPLE_RATE)
+            setMaxDuration(VideoNoteSpec.MAX_DURATION_SECONDS * 1000)
+            setOrientationHint(orientationHint)
+            setPreviewDisplay(preview)
+            setOutputFile(file.absolutePath)
+            prepare()
+            start()
+        }
         length = side
         recording = true
         startTimeMillis = System.currentTimeMillis()

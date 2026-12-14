@@ -187,71 +187,71 @@ class VoicePlayer(context: Context) {
             currentOnProgress = onProgress
             val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(appContext, path) ?: path
             val file = File(resolvedPath)
-            val player =
-                mediaPlayerFactory().apply {
-                    if (file.exists()) {
-                        setDataSource(appContext, Uri.fromFile(file))
-                    } else {
-                        setDataSource(resolvedPath)
-                    }
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .build(),
-                    )
-                    setOnPreparedListener { mp ->
-                        try {
-                            if (!requestAudioFocus()) {
-                                Log.e(tag, "Audio focus request denied")
-                                currentState = PlayerState.ERROR
-                                onStateChanged?.invoke(PlayerState.ERROR)
-                                stop()
-                                onError?.invoke()
-                                return@setOnPreparedListener
-                            }
-                            mp.start()
-                            applyPlaybackSpeed()
-                            currentState = PlayerState.PLAYING
-                            onStateChanged?.invoke(PlayerState.PLAYING)
-                            startProgressTimer(onProgress)
-                        } catch (e: Exception) {
-                            Log.e(tag, "Failed to start playback after prepare: ${e.message}")
+            val player = mediaPlayerFactory()
+            mediaPlayer = player
+            player.apply {
+                if (file.exists()) {
+                    setDataSource(appContext, Uri.fromFile(file))
+                } else {
+                    setDataSource(resolvedPath)
+                }
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build(),
+                )
+                setOnPreparedListener { mp ->
+                    try {
+                        if (!requestAudioFocus()) {
+                            Log.e(tag, "Audio focus request denied")
                             currentState = PlayerState.ERROR
                             onStateChanged?.invoke(PlayerState.ERROR)
                             stop()
                             onError?.invoke()
+                            return@setOnPreparedListener
                         }
-                    }
-                    setOnCompletionListener { mp ->
-                        if (mediaPlayer !== mp) {
-                            releaseMediaPlayer(mp, stopBeforeRelease = false)
-                            return@setOnCompletionListener
-                        }
-                        stopProgressTimer()
-                        mediaPlayer = null
-                        currentPlayingPath = null
-                        currentOnProgress = null
-                        currentOnStateChanged = null
-                        releaseMediaPlayer(mp, stopBeforeRelease = false)
-                        currentState = PlayerState.COMPLETED
-                        onStateChanged?.invoke(PlayerState.COMPLETED)
-                        abandonAudioFocus()
-                        onCompletion()
-                    }
-                    setOnErrorListener { _, what, extra ->
-                        Log.e(tag, "MediaPlayer error: what=$what, extra=$extra")
-                        stopProgressTimer()
+                        mp.start()
+                        applyPlaybackSpeed()
+                        currentState = PlayerState.PLAYING
+                        onStateChanged?.invoke(PlayerState.PLAYING)
+                        startProgressTimer(onProgress)
+                    } catch (e: Exception) {
+                        Log.e(tag, "Failed to start playback after prepare: ${e.message}")
                         currentState = PlayerState.ERROR
                         onStateChanged?.invoke(PlayerState.ERROR)
                         stop()
                         onError?.invoke()
-                        true
                     }
-                    prepareAsync()
                 }
+                setOnCompletionListener { mp ->
+                    if (mediaPlayer !== mp) {
+                        releaseMediaPlayer(mp, stopBeforeRelease = false)
+                        return@setOnCompletionListener
+                    }
+                    stopProgressTimer()
+                    mediaPlayer = null
+                    currentPlayingPath = null
+                    currentOnProgress = null
+                    currentOnStateChanged = null
+                    releaseMediaPlayer(mp, stopBeforeRelease = false)
+                    currentState = PlayerState.COMPLETED
+                    onStateChanged?.invoke(PlayerState.COMPLETED)
+                    abandonAudioFocus()
+                    onCompletion()
+                }
+                setOnErrorListener { _, what, extra ->
+                    Log.e(tag, "MediaPlayer error: what=$what, extra=$extra")
+                    stopProgressTimer()
+                    currentState = PlayerState.ERROR
+                    onStateChanged?.invoke(PlayerState.ERROR)
+                    stop()
+                    onError?.invoke()
+                    true
+                }
+                prepareAsync()
+            }
 
-            mediaPlayer = player
             currentPlayingPath = path
             return true
         } catch (e: Exception) {
