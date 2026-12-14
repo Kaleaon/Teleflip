@@ -45,6 +45,8 @@ class GifStickerPickerDialog(
     private val initialIsGif: Boolean = true,
     private val onSendSticker: ((StickerItem) -> Unit)? = null,
     private val onSendGif: ((SavedGifItem) -> Unit)? = null,
+    private val replyToMessageId: Long = 0L,
+    private val onReplyConsumed: () -> Unit = {},
 ) : BaseDialog(context) {
     internal val packs = mutableListOf<PickerPack>()
     internal var currentPackIndex: Int = 0
@@ -445,6 +447,7 @@ class GifStickerPickerDialog(
     private fun sendItem(item: PickerItem) {
         dismiss()
         if (item.isGif) sendGifItem(item) else sendStickerItem(item)
+        if (replyToMessageId != 0L) onReplyConsumed()
     }
 
     private fun sendGifItem(item: PickerItem) {
@@ -465,6 +468,7 @@ class GifStickerPickerDialog(
                     chat.id,
                     item.rawGif?.queryId ?: 0L,
                     item.rawGif?.resultId.orEmpty(),
+                    replyToMessageId = replyToMessageId,
                 )
             MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
                 telegramManager.sendSavedAnimation(
@@ -472,11 +476,12 @@ class GifStickerPickerDialog(
                     item.fileId,
                     item.rawGif?.durationSeconds ?: 0,
                     item.title,
+                    replyToMessageId = replyToMessageId,
                 )
             MediaSearchPolicy.GifSendRoute.DOCUMENT ->
-                telegramManager.sendDocument(chat.id, item.filePath.orEmpty(), item.title)
+                telegramManager.sendDocument(chat.id, item.filePath.orEmpty(), item.title, replyToMessageId = replyToMessageId)
             MediaSearchPolicy.GifSendRoute.TEXT ->
-                telegramManager.sendMessage(chat.id, "🎞️ [${item.title}]")
+                telegramManager.sendMessage(chat.id, "🎞️ [${item.title}]", replyToMessageId = replyToMessageId)
         }
     }
 
@@ -484,13 +489,13 @@ class GifStickerPickerDialog(
         if (onSendSticker != null) {
             onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
         } else if (item.fileId > 0) {
-            telegramManager.sendSticker(chat.id, item.fileId, item.emoji)
+            telegramManager.sendSticker(chat.id, item.fileId, item.emoji, replyToMessageId = replyToMessageId)
         } else if (item.emoji.isNotBlank()) {
-            telegramManager.sendStickerEmoji(chat.id, item.emoji)
+            telegramManager.sendStickerEmoji(chat.id, item.emoji, replyToMessageId = replyToMessageId)
         } else if (!item.filePath.isNullOrBlank()) {
-            telegramManager.sendLocalSticker(chat.id, item.filePath)
+            telegramManager.sendLocalSticker(chat.id, item.filePath, replyToMessageId)
         } else {
-            telegramManager.sendMessage(chat.id, item.title)
+            telegramManager.sendMessage(chat.id, item.title, replyToMessageId = replyToMessageId)
         }
     }
 

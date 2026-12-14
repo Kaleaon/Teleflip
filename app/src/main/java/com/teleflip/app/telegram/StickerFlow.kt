@@ -53,6 +53,7 @@ class StickerFlow(
         stickerEmoji: String,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) {
         if (stickerEmoji.isBlank()) return
         val client = tdClient()
@@ -63,7 +64,7 @@ class StickerFlow(
         client.send(TdApi.GetStickers(TdApi.StickerTypeRegular(), stickerEmoji, 1, chatId)) { result ->
             val sticker = (result as? TdApi.Stickers)?.stickers?.firstOrNull()
             if (sticker != null) {
-                sendSticker(chatId, sticker.sticker.id, stickerEmoji, disableNotification, schedulingState)
+                sendSticker(chatId, sticker.sticker.id, stickerEmoji, disableNotification, schedulingState, replyToMessageId)
             } else {
                 reportOperationError((result as? TdApi.Error)?.message ?: "No Telegram sticker found for $stickerEmoji")
             }
@@ -73,6 +74,7 @@ class StickerFlow(
     fun sendLocalSticker(
         chatId: Long,
         filePath: String,
+        replyToMessageId: Long = 0L,
     ) {
         scope.launch {
             try {
@@ -100,6 +102,9 @@ class StickerFlow(
                     TdApi.SendMessage().apply {
                         this.chatId = chatId
                         this.options = createSendOptions(false, null)
+                        if (replyToMessageId != 0L) {
+                            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+                        }
                         inputMessageContent =
                             TdApi.InputMessageSticker().apply {
                                 sticker =
@@ -124,6 +129,7 @@ class StickerFlow(
         emoji: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputSticker =
@@ -141,11 +147,18 @@ class StickerFlow(
                     this.inputMessageContent = content
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
-            dispatchMessage(req)
+            dispatchMessage(req.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send sticker via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
         }
+    }
+
+    private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
+        if (replyToMessageId != 0L) {
+            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+        }
+        return this
     }
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {

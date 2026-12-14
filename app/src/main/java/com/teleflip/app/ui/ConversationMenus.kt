@@ -30,6 +30,12 @@ interface ConversationMenusHost {
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     )
+
+    /** Active reply target id, 0 when not replying; media sends carry it. */
+    fun activeReplyMessageId(): Long = 0L
+
+    /** Clear reply mode after a media send consumed the reply target. */
+    fun clearReplyOrEditMode() {}
 }
 
 /**
@@ -206,12 +212,19 @@ class ConversationMenus(
             options.add(
                 MenuOption(options.size + 1, label) {
                     if (isSticker) {
-                        telegramManager.sendLocalSticker(chat.id, file.absolutePath)
+                        telegramManager.sendLocalSticker(chat.id, file.absolutePath, host.activeReplyMessageId())
+                        if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
                     } else if (isPhoto) {
                         showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
                         return@MenuOption
                     } else {
-                        telegramManager.sendDocument(chat.id, file.absolutePath, caption)
+                        telegramManager.sendDocument(
+                            chat.id,
+                            file.absolutePath,
+                            caption,
+                            replyToMessageId = host.activeReplyMessageId(),
+                        )
+                        if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
                         notify("Sending document: ${file.name}", false)
                     }
                     if (caption.isNotEmpty()) {
@@ -232,7 +245,14 @@ class ConversationMenus(
         caption: String,
     ) {
         val sendPhotoWithSpoiler = { hasSpoiler: Boolean ->
-            telegramManager.sendPhoto(chat.id, filePath, caption, hasSpoiler = hasSpoiler)
+            telegramManager.sendPhoto(
+                chat.id,
+                filePath,
+                caption,
+                hasSpoiler = hasSpoiler,
+                replyToMessageId = host.activeReplyMessageId(),
+            )
+            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
             notify(
                 if (hasSpoiler) "Sending spoiler photo: $fileName" else "Sending photo: $fileName",
                 false,
@@ -259,16 +279,24 @@ class ConversationMenus(
             chat = chat,
             telegramManager = telegramManager,
             initialIsGif = initialIsGif,
+            replyToMessageId = host.activeReplyMessageId(),
+            onReplyConsumed = { host.clearReplyOrEditMode() },
         ).show()
     }
 
     internal fun showStickerPickerMenu(chat: ChatModel) {
-        val picker = MediaPickerBottomSheetDialog.newInstance(chat.id)
+        val picker =
+            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
+                host.clearReplyOrEditMode()
+            }
         picker.show(activity.supportFragmentManager, "media_picker")
     }
 
     internal fun showGifPickerMenu(chat: ChatModel) {
-        val picker = MediaPickerBottomSheetDialog.newInstance(chat.id)
+        val picker =
+            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
+                host.clearReplyOrEditMode()
+            }
         picker.show(activity.supportFragmentManager, "media_picker")
     }
 

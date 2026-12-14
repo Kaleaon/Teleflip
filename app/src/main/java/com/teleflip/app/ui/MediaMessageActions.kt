@@ -34,6 +34,8 @@ class MediaMessageActions(
     private val showOptionsDialog: (String, List<MenuOption>, Int) -> Unit = { title, options, initialPage ->
         OptionsMenuDialog(activity, title, options, initialPage = initialPage).show()
     },
+    private val activeReplyMessageId: () -> Long = { 0L },
+    private val clearReplyOrEditMode: () -> Unit = {},
 ) {
     fun openMediaViewer(
         msg: MessageModel,
@@ -292,7 +294,15 @@ class MediaMessageActions(
             context = activity,
             chatTitle = chat.title,
             onSend = { recording ->
-                telegramManager.sendVideoNote(chat.id, recording.file.absolutePath, recording.durationSeconds, recording.length)
+                val replyId = activeReplyMessageId()
+                telegramManager.sendVideoNote(
+                    chat.id,
+                    recording.file.absolutePath,
+                    recording.durationSeconds,
+                    recording.length,
+                    replyToMessageId = replyId,
+                )
+                if (replyId != 0L) clearReplyOrEditMode()
                 notify("Sending video note (${recording.durationSeconds}s)…", false)
             },
             onStatus = { message, isError -> notify(message, isError) },

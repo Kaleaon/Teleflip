@@ -1476,7 +1476,8 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
-    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
+        replyToMessageId: Long = 0L,
+    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler, replyToMessageId)
 
     fun sendDocument(
         chatId: Long,
@@ -1484,19 +1485,22 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = mediaSendFlow.sendDocument(chatId, filePath, caption, disableNotification, schedulingState)
+        replyToMessageId: Long = 0L,
+    ) = mediaSendFlow.sendDocument(chatId, filePath, caption, disableNotification, schedulingState, replyToMessageId)
 
     fun sendStickerEmoji(
         chatId: Long,
         stickerEmoji: String,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = stickerFlow.sendStickerEmoji(chatId, stickerEmoji, disableNotification, schedulingState)
+        replyToMessageId: Long = 0L,
+    ) = stickerFlow.sendStickerEmoji(chatId, stickerEmoji, disableNotification, schedulingState, replyToMessageId)
 
     fun sendLocalSticker(
         chatId: Long,
         filePath: String,
-    ) = stickerFlow.sendLocalSticker(chatId, filePath)
+        replyToMessageId: Long = 0L,
+    ) = stickerFlow.sendLocalSticker(chatId, filePath, replyToMessageId)
 
     fun sendSticker(
         chatId: Long,
@@ -1504,7 +1508,8 @@ class TelegramManager(
         emoji: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = stickerFlow.sendSticker(chatId, stickerFileId, emoji, disableNotification, schedulingState)
+        replyToMessageId: Long = 0L,
+    ) = stickerFlow.sendSticker(chatId, stickerFileId, emoji, disableNotification, schedulingState, replyToMessageId)
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) = stickerFlow.loadInstalledStickers(onResult)
 
@@ -1629,6 +1634,7 @@ class TelegramManager(
         onComplete,
     )
 
+    @Suppress("LongParameterList")
     fun sendSavedAnimation(
         chatId: Long,
         animFileId: Int,
@@ -1637,6 +1643,7 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) = mediaSendFlow.sendSavedAnimation(
         chatId,
         animFileId,
@@ -1645,8 +1652,10 @@ class TelegramManager(
         disableNotification,
         schedulingState,
         hasSpoiler,
+        replyToMessageId,
     )
 
+    @Suppress("LongParameterList")
     fun sendVideo(
         chatId: Long,
         filePath: String,
@@ -1655,6 +1664,7 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1663,6 +1673,7 @@ class TelegramManager(
         disableNotification,
         schedulingState,
         hasSpoiler,
+        replyToMessageId,
     )
 
     fun sendAnimation(
@@ -1672,7 +1683,16 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
-    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
+        replyToMessageId: Long = 0L,
+    ) = mediaSendFlow.sendAnimation(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        hasSpoiler,
+        replyToMessageId,
+    )
 
     fun sendPoll(
         chatId: Long,
@@ -2110,12 +2130,14 @@ class TelegramManager(
         durationSeconds: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) = mediaNoteFlow.sendVoiceNote(
         chatId,
         filePath,
         durationSeconds,
         disableNotification,
         schedulingState,
+        replyToMessageId,
     )
 
     fun sendVideoNote(
@@ -2125,6 +2147,7 @@ class TelegramManager(
         length: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) = mediaNoteFlow.sendVideoNote(
         chatId,
         filePath,
@@ -2132,6 +2155,7 @@ class TelegramManager(
         length,
         disableNotification,
         schedulingState,
+        replyToMessageId,
     )
 
     fun recognizeSpeech(

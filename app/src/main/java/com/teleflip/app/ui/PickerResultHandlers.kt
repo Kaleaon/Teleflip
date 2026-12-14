@@ -73,7 +73,7 @@ class PickerResultHandlers(
         result: ActivityResult,
         ext: String,
         successToast: String,
-        sendAction: (chatId: Long, path: String, caption: String) -> Unit,
+        sendAction: (chatId: Long, path: String, caption: String, replyToMessageId: Long) -> Unit,
     ) {
         if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) return
         val uri = result.data?.data ?: return
@@ -88,7 +88,9 @@ class PickerResultHandlers(
             }
             if (tempFile.exists() && tempFile.length() > 0L) {
                 val caption = host.composeInput()?.text?.toString()?.trim().orEmpty()
-                sendAction(chat.id, tempFile.absolutePath, caption)
+                val replyId = host.activeReplyMessageId()
+                sendAction(chat.id, tempFile.absolutePath, caption, replyId)
+                if (replyId != 0L) host.clearReplyOrEditMode()
                 if (successToast.isNotEmpty()) {
                     notify(successToast, false)
                 }

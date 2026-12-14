@@ -27,6 +27,8 @@ import org.drinkless.tdlib.TdApi
 
 class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private var chatId: Long = 0L
+    private var replyToMessageId: Long = 0L
+    private var onReplyConsumed: (() -> Unit)? = null
     private var telegramManager: TelegramManager? = null
 
     private lateinit var tabLayoutMedia: TabLayout
@@ -56,6 +58,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         chatId = arguments?.getLong(ARG_CHAT_ID, 0L) ?: 0L
+        replyToMessageId = arguments?.getLong(ARG_REPLY_TO_ID, 0L) ?: 0L
         telegramManager = TelegramManager.getInstance(requireContext())
     }
 
@@ -195,7 +198,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_STICKERS)
         rvMediaGrid.adapter =
             StickerGridAdapter(pack.stickers) { item ->
-                telegramManager?.sendSticker(chatId, item.fileId, item.emoji)
+                telegramManager?.sendSticker(chatId, item.fileId, item.emoji, replyToMessageId = replyToMessageId)
+                consumeReply()
                 Toast.makeText(requireContext(), "Sticker sent", Toast.LENGTH_SHORT).show()
                 dismiss()
             }
@@ -281,12 +285,24 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         rvMediaGrid.adapter =
             GifGridAdapter(gifs) { item ->
                 if (item.queryId != 0L && item.resultId.isNotEmpty()) {
-                    telegramManager?.sendInlineQueryResult(chatId, item.queryId, item.resultId)
+                    telegramManager?.sendInlineQueryResult(
+                        chatId,
+                        item.queryId,
+                        item.resultId,
+                        replyToMessageId = replyToMessageId,
+                    )
                 } else if (item.filePath != null || item.fileId > MIN_ANIMATION_FILE_ID) {
-                    telegramManager?.sendSavedAnimation(chatId, item.fileId, item.durationSeconds, item.caption)
+                    telegramManager?.sendSavedAnimation(
+                        chatId,
+                        item.fileId,
+                        item.durationSeconds,
+                        item.caption,
+                        replyToMessageId = replyToMessageId,
+                    )
                 } else {
-                    telegramManager?.sendMessage(chatId, "🎞️ [${item.caption}]")
+                    telegramManager?.sendMessage(chatId, "🎞️ [${item.caption}]", replyToMessageId = replyToMessageId)
                 }
+                consumeReply()
                 Toast.makeText(requireContext(), "GIF sent", Toast.LENGTH_SHORT).show()
                 dismiss()
             }
@@ -310,13 +326,18 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_EMOJIS)
         rvMediaGrid.adapter =
             SymbolGridAdapter(symbols) { symbol ->
-                telegramManager?.sendStickerEmoji(chatId, symbol)
+                telegramManager?.sendStickerEmoji(chatId, symbol, replyToMessageId = replyToMessageId)
+                consumeReply()
                 Toast.makeText(requireContext(), "Emoji $symbol sent", Toast.LENGTH_SHORT).show()
                 dismiss()
             }
         rvMediaGrid.post {
             rvMediaGrid.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
         }
+    }
+
+    private fun consumeReply() {
+        if (replyToMessageId != 0L) onReplyConsumed?.invoke()
     }
 
     private fun updateCurrentGridAdapter() {
@@ -446,6 +467,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
     companion object {
         private const val ARG_CHAT_ID = "arg_chat_id"
+        private const val ARG_REPLY_TO_ID = "arg_reply_to_id"
         private const val TAB_STICKERS = 0
         private const val TAB_GIFS = 1
         private const val TAB_EMOJIS = 2
@@ -455,13 +477,19 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         private const val GRID_SPAN_EMOJIS = 4
         private const val MIN_ANIMATION_FILE_ID = 10
 
-        fun newInstance(chatId: Long): MediaPickerBottomSheetDialog {
+        fun newInstance(
+            chatId: Long,
+            replyToMessageId: Long = 0L,
+            onReplyConsumed: (() -> Unit)? = null,
+        ): MediaPickerBottomSheetDialog {
             val dialog = MediaPickerBottomSheetDialog()
             val args =
                 Bundle().apply {
                     putLong(ARG_CHAT_ID, chatId)
+                    putLong(ARG_REPLY_TO_ID, replyToMessageId)
                 }
             dialog.arguments = args
+            dialog.onReplyConsumed = onReplyConsumed
             return dialog
         }
     }

@@ -1643,6 +1643,12 @@ class MainActivity : AppCompatActivity() {
                     override fun launchVideoPicker() {
                         videoPickerLauncher.launch(pickerIntent("video/*"))
                     }
+
+                    override fun activeReplyMessageId(): Long = activeReplyMessage?.id ?: 0L
+
+                    override fun clearReplyOrEditMode() {
+                        this@MainActivity.clearReplyOrEditMode()
+                    }
                 },
         )
     }
@@ -2296,8 +2302,8 @@ class MainActivity : AppCompatActivity() {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds ->
-                telegramManager.sendVoiceNote(chatId, path, durationSeconds)
+            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId ->
+                telegramManager.sendVoiceNote(chatId, path, durationSeconds, replyToMessageId = replyToMessageId)
             },
             views =
                 VoiceRecordingViews(
@@ -2325,6 +2331,12 @@ class MainActivity : AppCompatActivity() {
                         action: org.drinkless.tdlib.TdApi.ChatAction,
                     ) {
                         telegramManager.sendChatAction(chat.id, action, chat.activeTopicId)
+                    }
+
+                    override fun activeReplyMessageId(): Long = activeReplyMessage?.id ?: 0L
+
+                    override fun clearReplyOrEditMode() {
+                        this@MainActivity.clearReplyOrEditMode()
                     }
                 },
         )
@@ -2644,6 +2656,8 @@ class MainActivity : AppCompatActivity() {
             requestVideoNotePermissions = {
                 ActivityCompat.requestPermissions(this, VideoNoteRecorder.requiredPermissions, REQ_VIDEO_NOTE_PERM)
             },
+            activeReplyMessageId = { activeReplyMessage?.id ?: 0L },
+            clearReplyOrEditMode = { clearReplyOrEditMode() },
         )
     }
 
@@ -2828,6 +2842,12 @@ class MainActivity : AppCompatActivity() {
                         onResult: (Boolean, String?) -> Unit,
                     ) {
                         inCallScreen.initiateAudioCall(userId, onResult)
+                    }
+
+                    override fun activeReplyMessageId(): Long = activeReplyMessage?.id ?: 0L
+
+                    override fun clearReplyOrEditMode() {
+                        this@MainActivity.clearReplyOrEditMode()
                     }
                 },
         )
@@ -3055,29 +3075,29 @@ class MainActivity : AppCompatActivity() {
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption ->
-                telegramManager.sendPhoto(id, path, caption)
+            pickerResultHandlers.handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption, replyId ->
+                telegramManager.sendPhoto(id, path, caption, replyToMessageId = replyId)
             }
         }
 
     private val videoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "mp4", "Sending video…") { id, path, caption ->
-                telegramManager.sendVideo(id, path, 0, caption)
+            pickerResultHandlers.handlePickerResult(result, "mp4", "Sending video…") { id, path, caption, replyId ->
+                telegramManager.sendVideo(id, path, 0, caption, replyToMessageId = replyId)
             }
         }
 
     private val documentPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "bin", "Sending file…") { id, path, caption ->
-                telegramManager.sendDocument(id, path, caption)
+            pickerResultHandlers.handlePickerResult(result, "bin", "Sending file…") { id, path, caption, replyId ->
+                telegramManager.sendDocument(id, path, caption, replyToMessageId = replyId)
             }
         }
 
     private val stickerPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "webp", "") { id, path, _ ->
-                telegramManager.sendLocalSticker(id, path)
+            pickerResultHandlers.handlePickerResult(result, "webp", "") { id, path, _, replyId ->
+                telegramManager.sendLocalSticker(id, path, replyId)
             }
         }
 

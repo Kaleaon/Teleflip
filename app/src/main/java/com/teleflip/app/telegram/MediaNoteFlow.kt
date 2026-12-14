@@ -33,6 +33,7 @@ class MediaNoteFlow(
         durationSeconds: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) {
         // Live TDLib Send Voice Note
         try {
@@ -53,7 +54,7 @@ class MediaNoteFlow(
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVoiceNote(0))
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send voice note via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
@@ -67,6 +68,7 @@ class MediaNoteFlow(
         length: Int,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) {
         // Live TDLib Send Video Note (parity queue A3, step 1; shapes
         // verified by javap against tdlib-android core 0.1.3).
@@ -89,11 +91,18 @@ class MediaNoteFlow(
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVideoNote(0))
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send video note via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
         }
+    }
+
+    private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
+        if (replyToMessageId != 0L) {
+            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+        }
+        return this
     }
 
     fun recognizeSpeech(

@@ -29,6 +29,12 @@ interface SendOptionsHost {
     fun clearDraft()
 
     fun launchVideoPicker()
+
+    /** Active reply target id, 0 when not replying; media sends carry it. */
+    fun activeReplyMessageId(): Long = 0L
+
+    /** Clear reply mode after a media send consumed the reply target. */
+    fun clearReplyOrEditMode() {}
 }
 
 /**
@@ -274,18 +280,32 @@ class SendOptionsDialogs(
     ) {
         val dispatch = { hasSpoiler: Boolean ->
             if (isGif) {
-                telegramManager.sendAnimation(chat.id, filePath, caption, hasSpoiler = hasSpoiler)
+                telegramManager.sendAnimation(
+                    chat.id,
+                    filePath,
+                    caption,
+                    hasSpoiler = hasSpoiler,
+                    replyToMessageId = host.activeReplyMessageId(),
+                )
                 notify(
                     if (hasSpoiler) "Sending spoiler GIF: $fileName" else "Sending GIF: $fileName",
                     false,
                 )
             } else {
-                telegramManager.sendVideo(chat.id, filePath, 0, caption, hasSpoiler = hasSpoiler)
+                telegramManager.sendVideo(
+                    chat.id,
+                    filePath,
+                    0,
+                    caption,
+                    hasSpoiler = hasSpoiler,
+                    replyToMessageId = host.activeReplyMessageId(),
+                )
                 notify(
                     if (hasSpoiler) "Sending spoiler video: $fileName" else "Sending video: $fileName",
                     false,
                 )
             }
+            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
             if (caption.isNotEmpty()) {
                 host.clearDraft()
             }

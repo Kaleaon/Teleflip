@@ -33,6 +33,12 @@ interface VoiceRecordingHost {
         chat: ChatModel,
         action: TdApi.ChatAction,
     ) {}
+
+    /** Active reply target id, 0 when not replying; media sends carry it. */
+    fun activeReplyMessageId(): Long = 0L
+
+    /** Clear reply mode after a media send consumed the reply target. */
+    fun clearReplyOrEditMode() {}
 }
 
 /**
@@ -63,7 +69,7 @@ class VoiceRecordingFlow(
     private val voiceRecorder: () -> VoiceRecorder,
     private val voicePlayer: () -> VoicePlayer,
     private val softkeyManager: () -> SoftkeyManager,
-    private val sendVoiceNote: (Long, String, Int) -> Unit,
+    private val sendVoiceNote: (Long, String, Int, Long) -> Unit,
     private val views: VoiceRecordingViews,
     private val host: VoiceRecordingHost,
 ) {
@@ -275,7 +281,9 @@ class VoiceRecordingFlow(
         views.layoutCompose()?.visibility = View.VISIBLE
 
         if (recording.file.exists() && recording.file.length() > 0L) {
-            sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds)
+            val replyId = host.activeReplyMessageId()
+            sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds, replyId)
+            if (replyId != 0L) host.clearReplyOrEditMode()
             notify("Sending voice note (${recording.durationSeconds}s)…", false)
         } else {
             recording.file.delete()

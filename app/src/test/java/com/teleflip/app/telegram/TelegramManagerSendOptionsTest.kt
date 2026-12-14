@@ -242,6 +242,33 @@ class TelegramManagerSendOptionsTest {
     }
 
     @Test
+    fun testSendMediaCarriesReplyTo() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.sendAnimation(chatId = 10L, filePath = "/tmp/c.gif", replyToMessageId = 4242L)
+        manager.sendSavedAnimation(chatId = 10L, animFileId = 77, replyToMessageId = 4242L)
+        manager.sendPhoto(chatId = 10L, filePath = "/tmp/a.jpg", replyToMessageId = 4242L)
+        manager.sendVideo(chatId = 10L, filePath = "/tmp/b.mp4", replyToMessageId = 4242L)
+        manager.sendDocument(chatId = 10L, filePath = "/tmp/d.bin", replyToMessageId = 4242L)
+        manager.sendSticker(chatId = 10L, stickerFileId = 55, replyToMessageId = 4242L)
+        manager.sendVoiceNote(chatId = 10L, filePath = "/tmp/v.ogg", durationSeconds = 3, replyToMessageId = 4242L)
+        manager.sendVideoNote(chatId = 10L, filePath = "/tmp/n.mp4", durationSeconds = 3, length = 240, replyToMessageId = 4242L)
+        manager.sendAnimation(chatId = 10L, filePath = "/tmp/plain.gif")
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val sendReqs = captor.allValues.filterIsInstance<TdApi.SendMessage>()
+        assertEquals(9, sendReqs.size)
+        sendReqs.dropLast(1).forEach { req ->
+            val replyTo = req.replyTo as TdApi.InputMessageReplyToMessage
+            assertEquals(4242L, replyTo.messageId)
+        }
+        assertNull(sendReqs.last().replyTo)
+    }
+
+    @Test
     fun testExtractHasSpoilerMapsPhotoVideoAndAnimation() {
         val manager = TelegramManager(mockContext)
 

@@ -44,6 +44,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputPhoto =
@@ -63,7 +64,7 @@ class MediaSendFlow(
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingPhoto(0))
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send photo via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
@@ -76,6 +77,7 @@ class MediaSendFlow(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputDoc =
@@ -94,7 +96,7 @@ class MediaSendFlow(
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingDocument(0))
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send document via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
@@ -196,6 +198,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputAnim =
@@ -215,7 +218,7 @@ class MediaSendFlow(
                     this.inputMessageContent = content
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
-            dispatchMessage(req)
+            dispatchMessage(req.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send saved animation via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
@@ -230,6 +233,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputVideo =
@@ -250,7 +254,7 @@ class MediaSendFlow(
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVideo(0))
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send video via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
@@ -264,6 +268,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
+        replyToMessageId: Long = 0L,
     ) {
         try {
             val inputAnim =
@@ -282,10 +287,17 @@ class MediaSendFlow(
                     this.inputMessageContent = animContent
                     this.options = createSendOptions(disableNotification, schedulingState)
                 }
-            dispatchMessage(sendReq)
+            dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
             Log.e(tag, "Failed to send GIF via TDLib: ${e.message}")
             reportOperationError(e.message ?: "Could not send message")
         }
+    }
+
+    private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
+        if (replyToMessageId != 0L) {
+            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+        }
+        return this
     }
 }
