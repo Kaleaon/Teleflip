@@ -247,7 +247,7 @@ class CustomFolderTabDpadTest {
                         focusedMessageId = { null },
                         setFocusedMessageId = {},
                         pendingVoiceRecording = { null },
-                        isVoiceRecording = { false },
+                        audioCaptureMode = { AudioCaptureMode.NONE },
                     ),
                 views =
                     OverlaySoftkeyViews(
@@ -272,6 +272,8 @@ class CustomFolderTabDpadTest {
                             chat: ChatModel,
                             isPlaying: Boolean,
                         ) {}
+
+                        override fun updateDictationSoftkeys(chat: ChatModel) {}
 
                         override fun updateSoftkeysForFocusedMessage(
                             chat: ChatModel,

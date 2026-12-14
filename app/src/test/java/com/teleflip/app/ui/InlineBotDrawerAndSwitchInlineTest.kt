@@ -12,7 +12,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
-import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
@@ -668,7 +667,7 @@ private fun buildTestFocusFlow(
         views = ConversationFocusViews({ null }, { btnJump }, { replyBar }, { null }, { null }, { etCompose }, { null }, { null }),
         state =
             ConversationFocusState(
-                isVoiceRecording = { false },
+                audioCaptureMode = { AudioCaptureMode.NONE },
                 isTabView = { false },
                 isViewInsideDrawer = { drawerController.isViewInsideDrawer(it) },
                 drawerFocusFromAbove = { drawerController.focusFromAbove() },
@@ -689,11 +688,21 @@ private fun buildTestKeyFlow(
 ): KeyDispatchFlow =
     KeyDispatchFlow(
         views = KeyDispatchViews({ activity.currentFocus }, { activity.window?.decorView?.findFocus() }, { null }, { null }, { null }, { null }, { null }),
-        state = KeyDispatchState({ Screen.CONVERSATION }, { chat }, { null }, { emptyMap() }, { null }, { null }, { null }, { null }, { softkeyManager }),
+        state =
+            KeyDispatchState(
+                currentScreen = { Screen.CONVERSATION },
+                activeChat = { chat },
+                chatListAdapter = { null },
+                settingsInputEngines = { emptyMap() },
+                loginInputEngine = { null },
+                registerFirstNameEngine = { null },
+                registerLastNameEngine = { null },
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                softkeyManager = { softkeyManager },
+            ),
         flows =
             KeyDispatchFlows(
                 telegramManager = { manager },
-                voiceRecorder = { mock(VoiceRecorder::class.java) },
                 inCallScreen = { mock(InCallScreen::class.java) },
                 focusNavigationFlow = { mock(FocusNavigationFlow::class.java) },
                 conversationDpadFlow = { dpadFlow },

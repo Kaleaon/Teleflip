@@ -19,9 +19,7 @@ import com.teleflip.app.model.MessageModel
  * so constructing this holder forces nothing early.
  */
 class ConversationKeypadState(
-    val isVoiceRecording: () -> Boolean,
-    val hasPendingVoiceRecording: () -> Boolean,
-    val isDictating: () -> Boolean,
+    val audioCaptureMode: () -> AudioCaptureMode,
     val etComposeInput: () -> EditText?,
     val composeInputEngine: () -> KeypadInputEngine?,
     val inlineDrawerVisible: () -> Boolean,
@@ -44,7 +42,7 @@ class ConversationKeypadSoftkeyFlow(
     private val state: ConversationKeypadState,
     private val actions: ConversationKeypadActions,
 ) {
-    private fun isVoiceCaptureOrReviewActive(): Boolean = state.isVoiceRecording() || state.hasPendingVoiceRecording() || state.isDictating()
+    private fun isVoiceCaptureOrReviewActive(): Boolean = state.audioCaptureMode() != AudioCaptureMode.NONE
 
     private fun isConversationKeypadKey(keyCode: Int): Boolean =
         (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
@@ -94,7 +92,7 @@ class ConversationKeypadSoftkeyFlow(
     }
 
     fun updateComposeSoftkeys(chat: ChatModel) {
-        if (state.isVoiceRecording()) return
+        if (isVoiceCaptureOrReviewActive()) return
         actions.softkeyManager().update(
             left = "Attach",
             center = "Send",
@@ -109,7 +107,7 @@ class ConversationKeypadSoftkeyFlow(
         msg: MessageModel,
         controlId: Int,
     ) {
-        if (state.isVoiceRecording()) return
+        if (isVoiceCaptureOrReviewActive()) return
         val (centerLabel, onCenter) =
             when (controlId) {
                 R.id.tv_reply_quote ->
