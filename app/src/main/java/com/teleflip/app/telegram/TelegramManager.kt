@@ -9,8 +9,6 @@ import android.util.Log
 import com.teleflip.app.calls.AndroidCallAudioSession
 import com.teleflip.app.calls.AndroidCallTonePlayer
 import com.teleflip.app.calls.CallAudioSession
-import com.teleflip.app.calls.CallLabels
-import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
@@ -2601,70 +2599,24 @@ class TelegramManager(
 
     fun handleCallUpdate(call: TdApi.Call) = callFlow.handleCallUpdate(call)
 
+    // Call-history log lives in CallLogFlow (CODE-01
+    // slice 129); this stub keeps the original signature
+    // and defaults (CallsScreen + TelegramCallHistoryTest).
     fun searchCallMessages(
         offset: String = "",
         limit: Int = 30,
         onlyMissed: Boolean = false,
         onResult: (CallLogPage?, String?) -> Unit,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            scope.launch(Dispatchers.Main) {
-                onResult(null, "Not connected to Telegram")
-            }
-            return
-        }
-        client.send(TdApi.SearchCallMessages(offset, limit, onlyMissed)) { result ->
-            when (result) {
-                is TdApi.FoundMessages -> {
-                    val entries = result.messages?.mapNotNull { mapCallLogMessage(it) }.orEmpty()
-                    val page =
-                        CallLogPage(
-                            entries = entries,
-                            nextOffset = result.nextOffset.orEmpty(),
-                            totalCount = result.totalCount,
-                        )
-                    scope.launch(Dispatchers.Main) { onResult(page, null) }
-                }
-                is TdApi.Error -> {
-                    scope.launch(Dispatchers.Main) { onResult(null, result.message) }
-                }
-                else -> {
-                    scope.launch(Dispatchers.Main) { onResult(null, "Unexpected call history response") }
-                }
-            }
-        }
-    }
+    ) = callLogFlow.searchCallMessages(offset, limit, onlyMissed, onResult)
 
-    private fun mapCallLogMessage(msg: TdApi.Message): CallLogEntry? {
-        val call = msg.content as? TdApi.MessageCall ?: return null
-        val chat = chatMap[msg.chatId]
-        val userId = getDirectChatUserId(msg.chatId) ?: msg.chatId
-        val user = userCache[userId]
-        val peerName =
-            chat?.title?.takeIf { it.isNotBlank() }
-                ?: user?.let { u ->
-                    if (!u.lastName.isNullOrBlank()) "${u.firstName} ${u.lastName}" else u.firstName
-                }?.takeIf { it.isNotBlank() }
-                ?: "Chat #${msg.chatId}"
-        val avatarLetters =
-            chat?.avatarLetters?.takeIf { it.isNotBlank() }
-                ?: peerName.split(" ").mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString("").ifBlank { "TG" }
-        val outcome = CallLabels.outcomeFor(msg.isOutgoing, call.discardReason, call.duration)
-        val dateMillis = msg.date.toLong() * 1000L
-        return CallLogEntry(
-            messageId = msg.id,
-            chatId = msg.chatId,
-            userId = userId,
-            peerName = peerName,
-            avatarLetters = avatarLetters,
-            avatarFilePath = chat?.avatarPath,
-            isOutgoing = msg.isOutgoing,
-            isVideo = call.isVideo,
-            outcome = outcome,
-            durationSec = call.duration,
-            dateSec = msg.date,
-            timeLabel = formatTime(dateMillis),
+    private val callLogFlow: CallLogFlow by lazy {
+        CallLogFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            chatMap = chatMap,
+            userCache = userCache,
+            getDirectChatUserId = { chatId -> getDirectChatUserId(chatId) },
+            formatTime = { millis -> formatTime(millis) },
         )
     }
 
