@@ -1,0 +1,498 @@
+package com.teleflip.app.telegram
+
+import com.teleflip.app.calls.CallLabels
+import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.GiveawayBoostPolicy
+import com.teleflip.app.model.InvoicePaymentPolicy
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageFormatting
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.VenuePolicy
+import org.drinkless.tdlib.TdApi
+
+/**
+ * Pure message-content extraction: sticker/transcript/formatting/
+ * mime/caption/star/spoiler fields, location and invoice field
+ * application, media-type mapping, and the message-text labels
+ * (incl. invoice, giveaway and gift rows), extracted verbatim
+ * from TelegramManager (CODE-01 slice 106). No state and no
+ * seams: every helper is a pure function of its TDLib content.
+ * TelegramManager keeps delegating stubs with the original
+ * signatures and visibility.
+ */
+class MessageExtractFlow {
+    fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> {
+        if (content == null) return Pair("", false)
+        if (content.constructor == TdApi.MessageSticker.CONSTRUCTOR) {
+            val sticker = (content as TdApi.MessageSticker).sticker
+            if (sticker != null) {
+                val emoji = sticker.emoji ?: ""
+                val isPremium = sticker.fullType?.javaClass?.simpleName?.contains("Premium") == true
+                return Pair(emoji, isPremium)
+            }
+        }
+        return Pair("", false)
+    }
+
+    fun extractVoiceTranscript(content: TdApi.MessageContent?): String {
+        if (content is TdApi.MessageVoiceNote) {
+            val result = content.voiceNote?.speechRecognitionResult ?: return ""
+            return when (result.constructor) {
+                TdApi.SpeechRecognitionResultText.CONSTRUCTOR -> {
+                    (result as TdApi.SpeechRecognitionResultText).text ?: ""
+                }
+                TdApi.SpeechRecognitionResultPending.CONSTRUCTOR -> {
+                    (result as TdApi.SpeechRecognitionResultPending).partialText ?: ""
+                }
+                else -> ""
+            }
+        }
+        return ""
+    }
+
+    fun extractFormatting(content: TdApi.MessageContent?): List<MessageFormatting> {
+        val formatted =
+            when (content) {
+                is TdApi.MessageText -> content.text
+                is TdApi.MessagePhoto -> content.caption
+                is TdApi.MessageVideo -> content.caption
+                is TdApi.MessageAnimation -> content.caption
+                is TdApi.MessageDocument -> content.caption
+                is TdApi.MessageAudio -> content.caption
+                is TdApi.MessageVoiceNote -> content.caption
+                is TdApi.MessagePaidMedia -> content.caption
+                else -> null
+            }
+        return formatted?.entities.orEmpty().mapNotNull { entity ->
+            val kind =
+                when (entity.type) {
+                    is TdApi.TextEntityTypeBold -> "bold"
+                    is TdApi.TextEntityTypeItalic -> "italic"
+                    is TdApi.TextEntityTypeUnderline -> "underline"
+                    is TdApi.TextEntityTypeStrikethrough -> "strike"
+                    is TdApi.TextEntityTypeCode, is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode -> "code"
+                    is TdApi.TextEntityTypeSpoiler -> "spoiler"
+                    is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> "url"
+                    is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> "mention"
+                    else -> return@mapNotNull null
+                }
+            val start = entity.offset.toLong()
+            val end = start + entity.length
+            if (start < 0 || entity.length <= 0 || end > formatted!!.text.length) return@mapNotNull null
+            val url = (entity.type as? TdApi.TextEntityTypeTextUrl)?.url ?: if (kind == "url") formatted!!.text.substring(entity.offset, end.toInt()) else ""
+            MessageFormatting(entity.offset, entity.length, kind, url)
+        }
+    }
+
+    fun extractMediaMimeType(content: TdApi.MessageContent?): String =
+        when (content) {
+            is TdApi.MessageDocument -> content.document.mimeType.orEmpty()
+            is TdApi.MessageAudio -> content.audio.mimeType.orEmpty()
+            is TdApi.MessageVideo -> content.video.mimeType.orEmpty()
+            is TdApi.MessageAnimation -> content.animation.mimeType.orEmpty()
+            is TdApi.MessagePaidMedia ->
+                when (val paid = content.media.firstOrNull()) {
+                    is TdApi.PaidMediaVideo -> paid.video.mimeType.orEmpty().ifBlank { "video/mp4" }
+                    else -> ""
+                }
+            else -> ""
+        }
+
+    fun extractStarCount(content: TdApi.MessageContent?): Long {
+        if (content == null) return 0L
+        return if (content.constructor == TdApi.MessagePaidMedia.CONSTRUCTOR) {
+            (content as TdApi.MessagePaidMedia).starCount
+        } else {
+            0L
+        }
+    }
+
+    fun extractIsPaidMediaLocked(content: TdApi.MessageContent?): Boolean {
+        if (content == null) return false
+        if (content.constructor == TdApi.MessagePaidMedia.CONSTRUCTOR) {
+            val paidMedia = content as TdApi.MessagePaidMedia
+            if (paidMedia.media.isEmpty()) return true
+            return paidMedia.media.any { it.constructor == TdApi.PaidMediaPreview.CONSTRUCTOR }
+        }
+        return false
+    }
+
+    fun extractHasSpoiler(content: TdApi.MessageContent?): Boolean =
+        when (content) {
+            is TdApi.MessagePhoto -> content.hasSpoiler
+            is TdApi.MessageVideo -> content.hasSpoiler
+            is TdApi.MessageAnimation -> content.hasSpoiler
+            else -> false
+        }
+
+    fun extractMediaCaption(content: TdApi.MessageContent?): String {
+        val formattedText =
+            when (content) {
+                is TdApi.MessagePhoto -> content.caption
+                is TdApi.MessageDocument -> content.caption
+                is TdApi.MessageVideo -> content.caption
+                is TdApi.MessageAnimation -> content.caption
+                is TdApi.MessageAudio -> content.caption
+                is TdApi.MessagePaidMedia -> content.caption
+                else -> null
+            }
+        return formattedText?.text.orEmpty()
+    }
+
+    private val mediaTypeByConstructor =
+        mapOf(
+            TdApi.MessageContact.CONSTRUCTOR to MediaType.CONTACT,
+            TdApi.MessageVoiceNote.CONSTRUCTOR to MediaType.VOICE,
+            TdApi.MessageAudio.CONSTRUCTOR to MediaType.AUDIO,
+            TdApi.MessageLocation.CONSTRUCTOR to MediaType.LOCATION,
+            TdApi.MessageLiveLocation.CONSTRUCTOR to MediaType.LOCATION,
+            TdApi.MessageVenue.CONSTRUCTOR to MediaType.LOCATION,
+            TdApi.MessagePhoto.CONSTRUCTOR to MediaType.PHOTO,
+            TdApi.MessageDocument.CONSTRUCTOR to MediaType.DOCUMENT,
+            TdApi.MessageSticker.CONSTRUCTOR to MediaType.STICKER,
+            TdApi.MessageVideo.CONSTRUCTOR to MediaType.VIDEO,
+            TdApi.MessageVideoNote.CONSTRUCTOR to MediaType.VIDEO,
+            TdApi.MessageAnimation.CONSTRUCTOR to MediaType.ANIMATION,
+            TdApi.MessagePoll.CONSTRUCTOR to MediaType.POLL,
+            TdApi.MessagePaidMedia.CONSTRUCTOR to MediaType.PAID_MEDIA,
+            TdApi.MessageInvoice.CONSTRUCTOR to MediaType.INVOICE,
+            TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+            TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
+        )
+
+    // Refresh coordinates/live state on a content update; other
+    // content types keep the row's existing location fields.
+    fun applyLocationFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel =
+        when (content) {
+            is TdApi.MessageLocation ->
+                model.copy(latitude = extractLatitude(content), longitude = extractLongitude(content))
+            is TdApi.MessageVenue ->
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    venueTitle = content.venue?.title ?: model.venueTitle,
+                    venueAddress = content.venue?.address ?: model.venueAddress,
+                )
+            is TdApi.MessageLiveLocation ->
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
+                    liveExpiresInSeconds = content.expiresIn,
+                )
+            else -> model
+        }
+
+    // Static pin and live share carry coordinates in different
+    // TDLib types (MessageLocation vs MessageLiveLocation.location).
+    fun extractLatitude(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.latitude ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.latitude ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.latitude ?: 0.0
+            else -> 0.0
+        }
+
+    fun extractLongitude(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.longitude ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.longitude ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.longitude ?: 0.0
+            else -> 0.0
+        }
+
+    fun applyInvoiceFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel =
+        when (content) {
+            is TdApi.MessageInvoice ->
+                model.copy(
+                    invoiceTitle = content.productInfo?.title.orEmpty(),
+                    invoiceDescription = content.productInfo?.description?.text.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    invoiceIsTest = content.isTest,
+                    invoiceReceiptMessageId = content.receiptMessageId,
+                )
+            is TdApi.MessagePaymentSuccessful ->
+                model.copy(
+                    invoiceTitle = content.invoiceName.orEmpty(),
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptInvoiceChatId = content.invoiceChatId,
+                    paymentReceiptInvoiceMessageId = content.invoiceMessageId,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            is TdApi.MessagePaymentSuccessfulBot ->
+                model.copy(
+                    invoiceCurrency = content.currency.orEmpty(),
+                    invoiceTotalAmount = content.totalAmount,
+                    paymentReceiptIsRecurring = content.isRecurring,
+                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                )
+            else -> model
+        }
+
+    fun isNonEditContentUpdate(content: TdApi.MessageContent): Boolean =
+        when (content) {
+            is TdApi.MessageLiveLocation,
+            is TdApi.MessageInvoice,
+            is TdApi.MessagePaymentSuccessful,
+            is TdApi.MessagePaymentSuccessfulBot,
+            -> true
+            else -> false
+        }
+
+    fun extractMediaType(content: TdApi.MessageContent?): MediaType {
+        if (content == null) return MediaType.NONE
+        return mediaTypeByConstructor[content.constructor] ?: MediaType.NONE
+    }
+
+    private fun invoiceOrReceiptText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageInvoice.CONSTRUCTOR -> {
+                val invoice = content as TdApi.MessageInvoice
+                InvoicePaymentPolicy.formatInvoiceText(
+                    InvoicePaymentPolicy.InvoiceDisplay(
+                        title = invoice.productInfo?.title.orEmpty(),
+                        description = invoice.productInfo?.description?.text.orEmpty(),
+                        currency = invoice.currency.orEmpty(),
+                        totalAmount = invoice.totalAmount,
+                        isTest = invoice.isTest,
+                        isPaid = invoice.receiptMessageId != 0L,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessful.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessful
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = payment.invoiceName.orEmpty(),
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR -> {
+                val payment = content as TdApi.MessagePaymentSuccessfulBot
+                InvoicePaymentPolicy.formatReceiptText(
+                    InvoicePaymentPolicy.ReceiptDisplay(
+                        invoiceName = "",
+                        currency = payment.currency.orEmpty(),
+                        totalAmount = payment.totalAmount,
+                        isRecurring = payment.isRecurring,
+                        isFirstRecurring = payment.isFirstRecurring,
+                    ),
+                )
+            }
+            else -> null
+        }
+
+    /**
+     * C13: giveaway, gift-code, gifted-Premium/Stars and
+     * chat-boost message rows; null for other content.
+     */
+    private fun giveawayBoostText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageGiveaway.CONSTRUCTOR -> {
+                val giveaway = content as TdApi.MessageGiveaway
+                GiveawayBoostPolicy.giveawayLabel(
+                    GiveawayBoostPolicy.Giveaway(
+                        winnerCount = giveaway.winnerCount,
+                        monthCount =
+                            (
+                                giveaway.prize as?
+                                    TdApi.GiveawayPrizePremium
+                            )
+                                ?.monthCount ?: 0,
+                        starCount =
+                            (
+                                giveaway.prize as?
+                                    TdApi.GiveawayPrizeStars
+                            )
+                                ?.starCount ?: 0,
+                        winnersSelectionDate =
+                            giveaway.parameters?.winnersSelectionDate ?: 0,
+                        prizeDescription =
+                            giveaway.parameters?.prizeDescription.orEmpty(),
+                        onlyNewMembers =
+                            giveaway.parameters?.onlyNewMembers ?: false,
+                    ),
+                )
+            }
+            TdApi.MessageGiveawayWinners.CONSTRUCTOR -> {
+                val winners = content as TdApi.MessageGiveawayWinners
+                GiveawayBoostPolicy.winnersLabel(
+                    GiveawayBoostPolicy.Winners(
+                        winnerCount = winners.winnerCount,
+                        monthCount =
+                            (
+                                winners.prize as?
+                                    TdApi.GiveawayPrizePremium
+                            )
+                                ?.monthCount ?: 0,
+                        starCount =
+                            (
+                                winners.prize as?
+                                    TdApi.GiveawayPrizeStars
+                            )
+                                ?.starCount ?: 0,
+                        unclaimedPrizeCount = winners.unclaimedPrizeCount,
+                        wasRefunded = winners.wasRefunded,
+                        prizeDescription = winners.prizeDescription.orEmpty(),
+                    ),
+                )
+            }
+            TdApi.MessageGiveawayCompleted.CONSTRUCTOR -> {
+                val done = content as TdApi.MessageGiveawayCompleted
+                GiveawayBoostPolicy.completedLabel(
+                    done.winnerCount,
+                    done.isStarGiveaway,
+                    done.unclaimedPrizeCount,
+                )
+            }
+            TdApi.MessageGiveawayCreated.CONSTRUCTOR -> {
+                val created = content as TdApi.MessageGiveawayCreated
+                if (created.starCount > 0) {
+                    "🎁 [Stars giveaway created: ${created.starCount} Stars]"
+                } else {
+                    "🎁 [Giveaway created]"
+                }
+            }
+            TdApi.MessageGiveawayPrizeStars.CONSTRUCTOR -> {
+                val prize = content as TdApi.MessageGiveawayPrizeStars
+                GiveawayBoostPolicy.starsLabel(
+                    prize.starCount,
+                    wonInGiveaway = true,
+                    isUnclaimed = prize.isUnclaimed,
+                )
+            }
+            else -> null
+        }
+
+    private fun giftBoostText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessagePremiumGiftCode.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessagePremiumGiftCode
+                GiveawayBoostPolicy.giftCodeLabel(
+                    gift.monthCount,
+                    gift.dayCount,
+                    gift.isFromGiveaway,
+                    gift.isUnclaimed,
+                )
+            }
+            TdApi.MessageGiftedPremium.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessageGiftedPremium
+                GiveawayBoostPolicy.giftedPremiumLabel(
+                    gift.monthCount,
+                    gift.dayCount,
+                )
+            }
+            TdApi.MessageGiftedStars.CONSTRUCTOR ->
+                GiveawayBoostPolicy.starsLabel(
+                    (content as TdApi.MessageGiftedStars).starCount,
+                    wonInGiveaway = false,
+                )
+            TdApi.MessageChatBoost.CONSTRUCTOR ->
+                GiveawayBoostPolicy.boostLabel(
+                    (content as TdApi.MessageChatBoost).boostCount,
+                )
+            else -> null
+        }
+
+    fun extractMessageTextForMessage(msg: TdApi.Message?): String {
+        if (msg == null) return ""
+        val call = msg.content as? TdApi.MessageCall
+        if (call != null) {
+            return CallLabels.inlineCallMessageText(
+                isOutgoing = msg.isOutgoing,
+                isVideo = call.isVideo,
+                discardReason = call.discardReason,
+                durationSec = call.duration,
+            )
+        }
+        return extractMessageText(msg.content)
+    }
+
+    fun extractMessageText(content: TdApi.MessageContent?): String {
+        if (content == null) return ""
+        giveawayBoostText(content)?.let { return it }
+        giftBoostText(content)?.let { return it }
+        invoiceOrReceiptText(content)?.let { return it }
+        return when (content.constructor) {
+            TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
+            TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
+            TdApi.MessageContact.CONSTRUCTOR -> {
+                val c = (content as TdApi.MessageContact).contact
+                "Contact: ${c.firstName} ${c.lastName}\n${c.phoneNumber}".trim()
+            }
+            TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
+            TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
+            TdApi.MessageVenue.CONSTRUCTOR -> {
+                val venue = (content as TdApi.MessageVenue).venue
+                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "")
+            }
+            TdApi.MessageLiveLocation.CONSTRUCTOR ->
+                if ((content as TdApi.MessageLiveLocation).expiresIn > 0) {
+                    "📍 [Live location]"
+                } else {
+                    "📍 [Live location ended]"
+                }
+            TdApi.MessageAudio.CONSTRUCTOR -> "🎵 [Audio]"
+            TdApi.MessageVideo.CONSTRUCTOR -> "📹 [Video] " + (content as TdApi.MessageVideo).caption.text
+            TdApi.MessageVideoNote.CONSTRUCTOR -> "📹 [Video]"
+            TdApi.MessageAnimation.CONSTRUCTOR -> "🎞️ [GIF] " + (content as TdApi.MessageAnimation).caption.text
+            TdApi.MessagePoll.CONSTRUCTOR -> "📊 [Poll]"
+            TdApi.MessageDocument.CONSTRUCTOR -> "📄 " + (content as TdApi.MessageDocument).document.fileName
+            TdApi.MessageSticker.CONSTRUCTOR -> {
+                val emoji = (content as TdApi.MessageSticker).sticker?.emoji ?: ""
+                if (emoji.isNotBlank()) "🎨 [Sticker $emoji]" else "🎨 [Sticker]"
+            }
+            TdApi.MessagePaidMedia.CONSTRUCTOR -> {
+                val paid = content as TdApi.MessagePaidMedia
+                val isLocked = extractIsPaidMediaLocked(content)
+                val lockTag = if (isLocked) "🔒 Locked" else "🔓 Unlocked"
+                val cap = paid.caption.text
+                val base = "⭐ ${paid.starCount} Stars • $lockTag"
+                if (cap.isNotBlank()) "$base • $cap" else base
+            }
+            TdApi.MessageCall.CONSTRUCTOR -> {
+                val call = content as TdApi.MessageCall
+                CallLabels.inlineCallMessageText(
+                    isOutgoing = false,
+                    isVideo = call.isVideo,
+                    discardReason = call.discardReason,
+                    durationSec = call.duration,
+                )
+            }
+            TdApi.MessagePinMessage.CONSTRUCTOR -> "📌 [Pinned a message]"
+            TdApi.MessageChatAddMembers.CONSTRUCTOR -> "👥 [Added member(s)]"
+            TdApi.MessageChatJoinByLink.CONSTRUCTOR -> "👥 [Joined via invite link]"
+            TdApi.MessageChatJoinByRequest.CONSTRUCTOR -> "👥 [Joined the chat]"
+            TdApi.MessageChatDeleteMember.CONSTRUCTOR -> "👤 [Left the chat]"
+            TdApi.MessageChatChangeTitle.CONSTRUCTOR -> "✏️ [Changed title to \"${(content as TdApi.MessageChatChangeTitle).title}\"]"
+            TdApi.MessageChatChangePhoto.CONSTRUCTOR -> "🖼️ [Changed chat photo]"
+            TdApi.MessageChatDeletePhoto.CONSTRUCTOR -> "🖼️ [Removed chat photo]"
+            TdApi.MessageScreenshotTaken.CONSTRUCTOR -> "📸 [Took a screenshot]"
+            TdApi.MessageAnimatedEmoji.CONSTRUCTOR -> (content as TdApi.MessageAnimatedEmoji).emoji.ifBlank { "✨ [Emoji]" }
+            TdApi.MessageDice.CONSTRUCTOR -> {
+                val dice = content as TdApi.MessageDice
+                DiceGamePolicy.resultLabel(dice.emoji, dice.value)
+            }
+            TdApi.MessageForumTopicCreated.CONSTRUCTOR -> "🧵 [Topic created: ${(content as TdApi.MessageForumTopicCreated).name}]"
+            TdApi.MessageForumTopicEdited.CONSTRUCTOR -> "🧵 [Topic edited]"
+            TdApi.MessageForumTopicIsClosedToggled.CONSTRUCTOR -> "🧵 [Topic status updated]"
+            TdApi.MessageBasicGroupChatCreate.CONSTRUCTOR -> "👥 [Group created]"
+            TdApi.MessageSupergroupChatCreate.CONSTRUCTOR -> "👥 [Chat created]"
+            TdApi.MessageCustomServiceAction.CONSTRUCTOR -> (content as TdApi.MessageCustomServiceAction).text.ifBlank { "ℹ️ [Service message]" }
+            else -> "[Message]"
+        }
+    }
+}
