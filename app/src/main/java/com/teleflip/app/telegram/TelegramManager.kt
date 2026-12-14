@@ -23,9 +23,11 @@ import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BatchChatFetchPolicy
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemeOption
@@ -43,6 +45,7 @@ import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageFormatting
@@ -132,6 +135,16 @@ sealed class AuthState {
         val isAlphanumeric: Boolean = false,
     ) : AuthState()
 
+    data class WaitEmailAddress(
+        val errorMessage: String? = null,
+    ) : AuthState()
+
+    data class WaitEmailCode(
+        val emailAddressPattern: String = "",
+        val codeLength: Int = 0,
+        val errorMessage: String? = null,
+    ) : AuthState()
+
     data class WaitPassword(
         val hint: String = "",
         val hasRecoveryEmailAddress: Boolean = false,
@@ -217,6 +230,7 @@ class TelegramManager(
 
     private val _messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
     val messages: StateFlow<Map<Long, List<MessageModel>>> = _messages.asStateFlow()
+    private val recentMessageChatOrder = LinkedHashSet<Long>()
 
     // B3 step 2: Joe's own running live shares, as TDLib reports them
     // via UpdateActiveLiveLocationMessages. The UI reads this to offer
@@ -272,7 +286,7 @@ class TelegramManager(
     // Supergroups already asked about forum state this session, so
     // addOrUpdateChat does not re-query GetSupergroup on every
     // chat refresh. UpdateSupergroup keeps the state current.
-    private val forumCheckedSupergroups = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
+    private val forumCheckedSupergroups = BoundedSet<Long>(USER_SIDE_CACHE_LIMIT)
 
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -721,6 +735,19 @@ class TelegramManager(
     }
 
     @androidx.annotation.VisibleForTesting
+    internal fun appendMessageForTesting(
+        chatId: Long,
+        message: MessageModel,
+    ) {
+        appendMessage(chatId, message)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun snapshotMessagesForTesting() {
+        snapshotMessages()
+    }
+
+    @androidx.annotation.VisibleForTesting
     internal fun setActiveCallForTesting(call: ActiveCall?) {
         _activeCall.value = call
     }
@@ -837,7 +864,7 @@ class TelegramManager(
     private var chatCacheRestored = false
     private var chatCacheCollectorsStarted = false
     private var lastSavedChats: List<ChatModel>? = null
-    private var lastSavedMessages: Map<Long, List<MessageModel>> = emptyMap()
+    private var lastSavedMessageFingerprints: Map<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint> = emptyMap()
 
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
@@ -882,9 +909,16 @@ class TelegramManager(
                     val restoredMessages = restoreBoundedMessages(store, models)
                     if (restoredMessages.isNotEmpty() && _messages.value.isEmpty()) {
                         _messages.value = restoredMessages
+                        synchronized(recentMessageChatOrder) {
+                            recentMessageChatOrder.clear()
+                            for (chatId in restoredMessages.keys.reversed()) {
+                                recentMessageChatOrder.add(chatId)
+                            }
+                        }
                     }
                     lastSavedChats = models
-                    lastSavedMessages = restoredMessages
+                    lastSavedMessageFingerprints =
+                        restoredMessages.mapValues { (_, list) -> LiveMessageRetentionPolicy.fingerprintOf(list) }
                 }
             }
         }
@@ -973,20 +1007,23 @@ class TelegramManager(
         val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         val current = _messages.value
         if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
+        val nextFingerprints = HashMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>(current.size)
         try {
             val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
-                if (messages == lastSavedMessages[chatId]) continue
+                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
+                nextFingerprints[chatId] = fingerprint
+                if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
                 store.saveMessages(chatId, messages.map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedMessages = current
+                lastSavedMessageFingerprints = nextFingerprints
             }
         } catch (e: OutOfMemoryError) {
             // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedMessages = current
+                lastSavedMessageFingerprints = nextFingerprints
             }
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
@@ -999,10 +1036,10 @@ class TelegramManager(
         const val DEFAULT_CHAT_BATCH_SIZE = 10
 
         /** Chats whose cached messages restore at startup (see restoreChatCache). */
-        const val RESTORE_MESSAGE_CHAT_LIMIT = 15
+        const val RESTORE_MESSAGE_CHAT_LIMIT = LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS
 
         /** Cached messages restored per chat at startup (the tail). */
-        const val RESTORE_MESSAGE_PER_CHAT_LIMIT = 50
+        const val RESTORE_MESSAGE_PER_CHAT_LIMIT = LiveMessageRetentionPolicy.INACTIVE_CHAT_MESSAGE_LIMIT
 
         /** Delay before the automatic contact sync after Ready. */
         const val AUTO_CONTACT_SYNC_DELAY_MS = 30_000L
@@ -1126,14 +1163,12 @@ class TelegramManager(
 
         // Heap slice 6: was an unbounded static ConcurrentHashMap;
         // every registered custom emoji stayed resident for the
-        // process life. Defaults are re-seeded here and also fall
-        // back via DEFAULT_CUSTOM_EMOJIS on read, so eviction of a
-        // default is harmless; a registered sticker evicted under
-        // pressure simply re-registers on its next use.
+        // process life. Defaults fall back via DEFAULT_CUSTOM_EMOJIS
+        // on read so they do not consume cache slots; a registered
+        // sticker evicted under pressure simply re-registers on its
+        // next use.
         private val customEmojiCache =
-            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT).apply {
-                DEFAULT_CUSTOM_EMOJIS.forEach { (key, item) -> this[key] = item }
-            }
+            BoundedCache<String, StickerItem>(CUSTOM_EMOJI_CACHE_LIMIT)
 
         @Volatile
         private var instance: TelegramManager? = null
@@ -1143,6 +1178,9 @@ class TelegramManager(
                 instance ?: TelegramManager(context.applicationContext ?: context).also { instance = it }
             }
         }
+
+        /** Non-allocating instance getter for memory-pressure callbacks such as `onTrimMemory`. */
+        fun getInstanceOrNull(): TelegramManager? = instance
 
         @androidx.annotation.VisibleForTesting
         internal fun resetInstance() {
@@ -1622,8 +1660,16 @@ class TelegramManager(
         chatNotificationSettingsCache.clear()
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
+        downloadedFilePaths.clear()
+        customEmojiCache.clear()
+        messageAppendFlow.clearRequestedReplyPreviews()
+        pinnedSeedRequested.clear()
+        lastReadOutboxIds.clear()
+        replacedMessageIds.clear()
+        pollMessageIds.clear()
         lastSavedChats = null
-        lastSavedMessages = emptyMap()
+        lastSavedMessageFingerprints = emptyMap()
+        synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
         chatCacheRestored = false
     }
 
@@ -1672,6 +1718,12 @@ class TelegramManager(
     fun checkCode(code: String) = authFlow.checkCode(code)
 
     fun resendAuthenticationCode() = authFlow.resendAuthenticationCode()
+
+    fun setAuthenticationEmailAddress(email: String) = authFlow.setAuthenticationEmailAddress(email)
+
+    fun checkAuthenticationEmailCode(code: String) = authFlow.checkAuthenticationEmailCode(code)
+
+    fun resendEmailAuthenticationCode() = authFlow.resendEmailAuthenticationCode()
 
     fun checkPassword(password: String) = authFlow.checkPassword(password)
 
@@ -1817,8 +1869,9 @@ class TelegramManager(
     fun toggleChatPin(
         chatId: Long,
         currentPinned: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
-    ) = pinFlow.toggleChatPin(chatId, currentPinned, onResult)
+    ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -1867,7 +1920,8 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState)
+        hasSpoiler: Boolean = false,
+    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
 
     fun sendDocument(
         chatId: Long,
@@ -2027,6 +2081,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) = mediaSendFlow.sendSavedAnimation(
         chatId,
         animFileId,
@@ -2034,6 +2089,7 @@ class TelegramManager(
         caption,
         disableNotification,
         schedulingState,
+        hasSpoiler,
     )
 
     fun sendVideo(
@@ -2043,6 +2099,7 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -2050,6 +2107,7 @@ class TelegramManager(
         caption,
         disableNotification,
         schedulingState,
+        hasSpoiler,
     )
 
     fun sendAnimation(
@@ -2058,7 +2116,8 @@ class TelegramManager(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
-    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState)
+        hasSpoiler: Boolean = false,
+    ) = mediaSendFlow.sendAnimation(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler)
 
     fun sendPoll(
         chatId: Long,
@@ -2479,6 +2538,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun openDirectChat(
+        userId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.openDirectChat(userId, onResult)
+
     fun createGroupOrChannel(
         title: String,
         isChannel: Boolean,
@@ -2605,130 +2669,22 @@ class TelegramManager(
         chatId: Long,
         messageId: Long,
         newStatus: MessageStatus,
-    ) {
-        val currentMap = _messages.value.toMutableMap()
-        val chatMsgs = (currentMap[chatId] ?: emptyList()).toMutableList()
-        val index = chatMsgs.indexOfFirst { it.id == messageId }
-        if (index >= 0) {
-            val oldMsg = chatMsgs[index]
-            chatMsgs[index] = oldMsg.copy(status = newStatus)
-            currentMap[chatId] = chatMsgs
-            _messages.value = currentMap
-        }
-    }
+    ) = messageAppendFlow.updateMessageStatus(chatId, messageId, newStatus)
 
     fun resendMessage(
         chatId: Long,
         messageId: Long,
-    ) {
-        val client = tdClient
-        if (client == null) {
-            reportOperationError("Cannot retry message: TDLib is not initialized")
-            return
-        }
-        client.send(
-            TdApi.ResendMessages().apply {
-                this.chatId = chatId
-                messageIds = longArrayOf(messageId)
-            },
-        ) { result ->
-            if (result is TdApi.Error) reportOperationError(result.message)
-        }
-    }
-
-    // Heap slice 5: dedupe set for reply-preview fetches, LRU-bounded;
-    // an evicted entry only risks one repeat GetMessage if that old
-    // reply row re-renders with a blank preview.
-    private val requestedReplyPreviews =
-        BoundedCache<Pair<Long, Long>, Boolean>(REPLY_PREVIEW_CACHE_LIMIT)
+    ) = messageAppendFlow.resendMessage(chatId, messageId)
 
     private fun resolveReplyPreviewAsync(
         chatId: Long,
         replyToId: Long,
-    ) {
-        if (replyToId == 0L || !requestedReplyPreviews.add(chatId to replyToId, true)) return
-        tdClient?.send(TdApi.GetMessage(chatId, replyToId)) { result ->
-            val msg = result as? TdApi.Message ?: return@send
-            val sender = getSenderDisplayName(msg)
-            val snippet = extractMessageTextForMessage(msg).replace('\n', ' ').trim().take(40)
-            val preview = if (snippet.isNotBlank()) "$sender: $snippet" else sender
-            if (preview.isNotBlank()) {
-                _messages.update { current ->
-                    val existing = current[chatId] ?: return@update current
-                    if (existing.none { it.replyToMessageId == replyToId && it.replyToPreview.isBlank() }) {
-                        current
-                    } else {
-                        current + (
-                            chatId to
-                                existing.map { m ->
-                                    if (m.replyToMessageId == replyToId && m.replyToPreview.isBlank()) {
-                                        m.copy(replyToPreview = preview)
-                                    } else {
-                                        m
-                                    }
-                                }
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ) = messageAppendFlow.resolveReplyPreviewAsync(chatId, replyToId)
 
     private fun appendMessage(
         chatId: Long,
         message: MessageModel,
-    ) {
-        var needAsyncReplyLookup = false
-        _messages.update { current ->
-            val messages = current[chatId].orEmpty()
-            val index = messages.indexOfFirst { it.id == message.id }
-            val updated = messages.toMutableList()
-            val replyTarget =
-                if (message.replyToMessageId != 0L && message.replyToPreview.isBlank()) {
-                    messages.find { it.id == message.replyToMessageId }
-                } else {
-                    null
-                }
-            val resolvedPreview =
-                if (replyTarget != null) {
-                    val snippet = replyTarget.text.ifBlank { replyTarget.mediaCaption }.replace('\n', ' ').trim().take(40)
-                    "${replyTarget.senderName}: $snippet"
-                } else {
-                    if (message.replyToMessageId != 0L && message.replyToPreview.isBlank()) {
-                        needAsyncReplyLookup = true
-                    }
-                    message.replyToPreview
-                }
-            val resolved =
-                message.copy(
-                    mediaFilePath = downloadedFilePaths[message.mediaFileId] ?: message.mediaFilePath,
-                    replyToPreview = resolvedPreview,
-                )
-            if (index < 0) updated.add(resolved) else updated[index] = resolved
-            current + (chatId to updated)
-        }
-        if (needAsyncReplyLookup) {
-            resolveReplyPreviewAsync(chatId, message.replyToMessageId)
-        }
-
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null && message.id >= existing.lastMessageId) {
-                val nowSec = System.currentTimeMillis() / 1000L
-                chatMap[chatId] =
-                    existing.copy(
-                        lastMessage = message.text,
-                        time = message.time,
-                        lastMessageId = message.id,
-                        lastMessageDate = maxOf(existing.lastMessageDate, nowSec),
-                    )
-                val sortedList = sortChatList(chatMap.values.toList())
-                chatMap.clear()
-                sortedList.forEach { chatMap[it.id] = it }
-            }
-        }
-        _chats.value = synchronized(chatMap) { chatMap.values.toList() }
-    }
+    ) = messageAppendFlow.appendMessage(chatId, message)
 
     fun loadChats(limit: Int = 30) {
         val client = tdClient ?: return
@@ -2882,7 +2838,7 @@ class TelegramManager(
      * session (once per open). Heap slice 6: LRU-bounded — an
      * evicted chat just re-seeds once on its next open.
      */
-    private val pinnedSeedRequested = BoundedCache<Long, Boolean>(PINNED_SEED_CACHE_LIMIT)
+    private val pinnedSeedRequested = BoundedSet<Long>(PINNED_SEED_CACHE_LIMIT)
 
     fun loadMessages(
         chatId: Long,
@@ -2932,7 +2888,7 @@ class TelegramManager(
      */
     private fun requestPinnedMessageSeed(chatId: Long) {
         val client = tdClient ?: return
-        val firstTime = pinnedSeedRequested.add(chatId, true)
+        val firstTime = pinnedSeedRequested.add(chatId)
         if (!firstTime) return
         val req =
             TdApi.SearchChatMessages().apply {
@@ -3093,6 +3049,11 @@ class TelegramManager(
         onProgress: ((loadedCount: Int) -> Unit)? = null,
     ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, onProgress)
 
+    suspend fun forEachCloudMessageBatch(
+        chatId: Long,
+        onBatch: suspend (batch: List<TdApi.Message>, totalLoaded: Int) -> Unit,
+    ): Int = historyFlow.forEachCloudMessageBatch(chatId, onBatch)
+
     suspend fun importChatHistoryFromCloud(
         chatId: Long,
         autoDownloadMedia: Boolean = true,
@@ -3177,8 +3138,56 @@ class TelegramManager(
     // Telegram API ToS §1.4 Compliance: Chat open/close lifecycle
     // Required so that last-seen/online statuses are reported correctly
     // =========================================================================
+    private fun touchMessageChat(chatId: Long) {
+        synchronized(recentMessageChatOrder) {
+            recentMessageChatOrder.remove(chatId)
+            recentMessageChatOrder.add(chatId)
+        }
+    }
+
+    internal fun applyLiveMessageRetention(
+        current: Map<Long, List<MessageModel>>,
+        chatId: Long,
+        updatedMessages: List<MessageModel>,
+        anchor: LiveMessageRetentionPolicy.TrimAnchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+    ): Map<Long, List<MessageModel>> {
+        val trimmed =
+            LiveMessageRetentionPolicy.trimMessages(
+                messages = updatedMessages,
+                isActiveChat = chatId == openChatId,
+                anchor = anchor,
+            )
+        val recentOrder =
+            synchronized(recentMessageChatOrder) {
+                recentMessageChatOrder.remove(chatId)
+                recentMessageChatOrder.add(chatId)
+                recentMessageChatOrder.toList()
+            }
+        val unchanged =
+            current.containsKey(chatId) &&
+                current[chatId] == trimmed &&
+                current.size <= LiveMessageRetentionPolicy.MAX_RESIDENT_CHATS
+        if (unchanged) return current
+
+        val withUpdated = current + (chatId to trimmed)
+        val bounded =
+            LiveMessageRetentionPolicy.enforceChatLimit(
+                messagesByChat = withUpdated,
+                recentChatOrder = recentOrder,
+                pinnedChatId = openChatId,
+            )
+        if (bounded.size < withUpdated.size) {
+            synchronized(recentMessageChatOrder) {
+                recentMessageChatOrder.retainAll(bounded.keys)
+            }
+            lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in bounded }
+        }
+        return bounded
+    }
+
     fun openChat(chatId: Long) {
         openChatId = chatId
+        touchMessageChat(chatId)
         if (synchronized(chatMap) { chatMap[chatId]?.isMarkedUnread == true }) markChatUnread(chatId, false) { }
         tdClient?.send(TdApi.OpenChat(chatId), this)
     }
@@ -3186,7 +3195,52 @@ class TelegramManager(
     fun closeChat(chatId: Long) {
         if (openChatId == chatId) openChatId = 0L
         cancelTypingAction(chatId)
+        _messages.update { current ->
+            val existing = current[chatId]
+            val updated =
+                if (existing != null) {
+                    val trimmed =
+                        LiveMessageRetentionPolicy.trimMessages(
+                            messages = existing,
+                            isActiveChat = false,
+                            anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                        )
+                    if (trimmed.size == existing.size) current else current + (chatId to trimmed)
+                } else {
+                    current
+                }
+            val recentOrder = synchronized(recentMessageChatOrder) { recentMessageChatOrder.toList() }
+            val bounded =
+                LiveMessageRetentionPolicy.enforceChatLimit(
+                    messagesByChat = updated,
+                    recentChatOrder = recentOrder,
+                    pinnedChatId = openChatId,
+                )
+            if (bounded.size < updated.size) {
+                synchronized(recentMessageChatOrder) {
+                    recentMessageChatOrder.retainAll(bounded.keys)
+                }
+                lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in bounded }
+            }
+            bounded
+        }
         tdClient?.send(TdApi.CloseChat(chatId), this)
+    }
+
+    fun onTrimMemory(level: Int) {
+        if (!LiveMessageRetentionPolicy.shouldDropInactiveChatsOnTrim(level)) return
+        _messages.update { current ->
+            LiveMessageRetentionPolicy.applyTrimMemory(
+                messagesByChat = current,
+                openChatId = openChatId,
+                level = level,
+            )
+        }
+        val retainedKeys = _messages.value.keys
+        synchronized(recentMessageChatOrder) {
+            recentMessageChatOrder.retainAll(retainedKeys)
+        }
+        lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in retainedKeys }
     }
 
     data class ChatMessageSearchParams(
@@ -4454,9 +4508,29 @@ class TelegramManager(
                 handleFileUpdate(file)
             }
             TdApi.EmailAddressAuthenticationCodeInfo.CONSTRUCTOR -> {
+                clearAuthTimeoutSafeguard()
                 isAuthQueryInProgress = false
                 val info = obj as TdApi.EmailAddressAuthenticationCodeInfo
-                _authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")
+                when (val curr = _authState.value) {
+                    is AuthState.WaitEmailCode -> {
+                        _authState.value =
+                            curr.copy(
+                                emailAddressPattern = info.emailAddressPattern?.ifBlank { curr.emailAddressPattern } ?: curr.emailAddressPattern,
+                                codeLength = if (info.length > 0) info.length else curr.codeLength,
+                                errorMessage = null,
+                            )
+                    }
+                    is AuthState.WaitEmailAddress -> {
+                        _authState.value =
+                            AuthState.WaitEmailCode(
+                                emailAddressPattern = info.emailAddressPattern.orEmpty(),
+                                codeLength = info.length,
+                            )
+                    }
+                    else -> {
+                        _authState.value = AuthState.WaitPasswordRecoveryCode(recoveryEmailPattern = info.emailAddressPattern ?: "")
+                    }
+                }
             }
             TdApi.Ok.CONSTRUCTOR -> {
                 clearAuthTimeoutSafeguard()
@@ -4500,6 +4574,8 @@ class TelegramManager(
                     is AuthState.WaitPhoneNumber -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitOtherDeviceConfirmation -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitCode -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailAddress -> _authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitEmailCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPassword -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitPasswordRecoveryCode -> _authState.value = curr.copy(errorMessage = err.message)
                     is AuthState.WaitRegistration -> _authState.value = curr.copy(errorMessage = err.message)
@@ -4668,12 +4744,18 @@ class TelegramManager(
                     )
             }
             TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email address")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Email verification required. Please log in on another device first.")
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email address")
+                _authState.value = AuthState.WaitEmailAddress()
             }
             TdApi.AuthorizationStateWaitEmailCode.CONSTRUCTOR -> {
-                com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires email code")
-                _authState.value = AuthState.WaitPhoneNumber(errorMessage = "Email verification code required.")
+                val waitEmailCode = state as TdApi.AuthorizationStateWaitEmailCode
+                val codeInfo = waitEmailCode.codeInfo
+                com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib requires email verification code")
+                _authState.value =
+                    AuthState.WaitEmailCode(
+                        emailAddressPattern = codeInfo?.emailAddressPattern.orEmpty(),
+                        codeLength = codeInfo?.length ?: 0,
+                    )
             }
             TdApi.AuthorizationStateWaitPremiumPurchase.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportWarning(tag, "TDLib requires premium purchase")
@@ -4798,7 +4880,7 @@ class TelegramManager(
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
             supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
             if (!supergroupType.isChannel &&
-                forumCheckedSupergroups.add(supergroupType.supergroupId, true)
+                forumCheckedSupergroups.add(supergroupType.supergroupId)
             ) {
                 tdClient?.send(TdApi.GetSupergroup(supergroupType.supergroupId), this)
             }
@@ -5031,6 +5113,17 @@ class TelegramManager(
                     val old = chatMap[chatId]
                     if (old != null) {
                         chatMap[chatId] = old.copy(order = position.order, isPinned = position.isPinned)
+                    }
+                }
+                scheduleChatListFlush()
+            }
+            is TdApi.ChatListArchive -> {
+                synchronized(chatMap) {
+                    val old = chatMap[chatId]
+                    if (old != null && position.order > 0L) {
+                        chatMap[chatId] = old.copy(isArchived = true, order = position.order, isPinned = position.isPinned)
+                    } else if (old != null && old.isArchived && position.order == 0L) {
+                        chatMap[chatId] = old.copy(isArchived = false)
                     }
                 }
                 scheduleChatListFlush()
@@ -5373,6 +5466,7 @@ class TelegramManager(
                 isPremiumSticker = stickerInfo.second,
                 starCount = extractStarCount(msg.content),
                 isPaidMediaLocked = extractIsPaidMediaLocked(msg.content),
+                hasSpoiler = extractHasSpoiler(msg.content),
                 transcript = extractVoiceTranscript(msg.content),
                 durationSeconds =
                     when (val content = msg.content) {
@@ -5416,6 +5510,7 @@ class TelegramManager(
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
+                senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
@@ -5662,9 +5757,13 @@ class TelegramManager(
                     if (wasPinned) model.copy(isPinned = true) else model
                 }
 
+        val fetchedOldestId = list.minOfOrNull { it.id }
+        val fetchedNewestId = list.maxOfOrNull { it.id }
         val unresolvedReplyIds = mutableSetOf<Long>()
         _messages.update { current ->
             val currentExisting = current[chatId].orEmpty()
+            val existingOldestId = currentExisting.firstOrNull()?.id
+            val existingNewestId = currentExisting.lastOrNull()?.id
             val rawMerged = (currentExisting + list).distinctBy { it.id }.sortedBy { it.id }
             val byId = rawMerged.associateBy { it.id }
             val merged =
@@ -5685,7 +5784,20 @@ class TelegramManager(
                         }
                     copyIfResolved(item, resolvedPath, resolvedPreview)
                 }
-            if (merged == currentExisting) current else current + (chatId to merged)
+            val anchor =
+                LiveMessageRetentionPolicy.anchorForMergedPage(
+                    existingOldestId = existingOldestId,
+                    fetchedOldestId = fetchedOldestId,
+                    existingNewestId = existingNewestId,
+                    fetchedNewestId = fetchedNewestId,
+                    isActiveChat = chatId == openChatId,
+                )
+            applyLiveMessageRetention(
+                current = current,
+                chatId = chatId,
+                updatedMessages = merged,
+                anchor = anchor,
+            )
         }
 
         syncPinnedMessagesToChat(chatId, chat)
@@ -5893,6 +6005,14 @@ class TelegramManager(
         return false
     }
 
+    internal fun extractHasSpoiler(content: TdApi.MessageContent?): Boolean =
+        when (content) {
+            is TdApi.MessagePhoto -> content.hasSpoiler
+            is TdApi.MessageVideo -> content.hasSpoiler
+            is TdApi.MessageAnimation -> content.hasSpoiler
+            else -> false
+        }
+
     internal var elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
 
     enum class StarsPaymentErrorKind {
@@ -5927,6 +6047,7 @@ class TelegramManager(
             val description: String,
             val sellerBotUserId: Long,
             val createdAt: Long,
+            val subscriptionPeriodSeconds: Int = 0,
         ) : InvoiceQuote()
 
         data class Unsupported(
@@ -6055,66 +6176,81 @@ class TelegramManager(
                 callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
                 return@send
             }
-            val title = form.productInfo?.title.orEmpty()
-            val description = form.productInfo?.description?.text.orEmpty()
             when (val formType = form.type) {
                 is TdApi.PaymentFormTypeStars -> {
                     if (formType.starCount <= 0L) {
                         callback(null, "Invalid Stars price returned by server")
                         return@send
                     }
-                    val now = elapsedRealtimeMs()
-                    invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
-                    val quote =
-                        InvoiceQuote.Stars(
-                            token = java.util.UUID.randomUUID().toString(),
-                            chatId = chatId,
-                            messageId = messageId,
-                            formId = form.id,
-                            stars = formType.starCount,
-                            title = title,
-                            description = description,
-                            sellerBotUserId = form.sellerBotUserId,
-                            createdAt = now,
-                        )
-                    invoiceQuotes[quote.token] = quote
-                    callback(quote, null)
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, formType.starCount), null)
                 }
                 is TdApi.PaymentFormTypeRegular -> {
-                    val invoice = formType.invoice
-                    val parts =
-                        invoice?.priceParts?.map {
-                            InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
-                        }.orEmpty()
-                    val details =
-                        InvoicePaymentPolicy.UnsupportedCheckout(
-                            title = title,
-                            description = description,
-                            currency = invoice?.currency.orEmpty(),
-                            totalAmount = parts.sumOf { it.amount },
-                            priceParts = parts,
-                            isTest = invoice?.isTest ?: false,
-                            subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
-                            isStarSubscription = false,
-                        )
-                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                    callback(buildUnsupportedInvoiceQuote(chatId, messageId, form, formType), null)
                 }
                 is TdApi.PaymentFormTypeStarSubscription -> {
                     val pricing = formType.pricing
-                    val details =
-                        InvoicePaymentPolicy.UnsupportedCheckout(
-                            title = title,
-                            description = description,
-                            currency = InvoicePaymentPolicy.STARS_CURRENCY,
-                            totalAmount = pricing?.starCount ?: 0L,
-                            subscriptionPeriodSeconds = pricing?.period ?: 0,
-                            isStarSubscription = true,
-                        )
-                    callback(InvoiceQuote.Unsupported(chatId, messageId, details), null)
+                    if (pricing == null || pricing.starCount <= 0L) {
+                        callback(null, "Invalid Stars price returned by server")
+                        return@send
+                    }
+                    val periodSeconds =
+                        pricing.period.takeIf { it > 0 }
+                            ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, pricing.starCount, periodSeconds), null)
                 }
                 else -> callback(null, "Unsupported payment form type")
             }
         }
+    }
+
+    private fun buildUnsupportedInvoiceQuote(
+        chatId: Long,
+        messageId: Long,
+        form: TdApi.PaymentForm,
+        formType: TdApi.PaymentFormTypeRegular,
+    ): InvoiceQuote.Unsupported {
+        val invoice = formType.invoice
+        val parts =
+            invoice?.priceParts?.map {
+                InvoicePaymentPolicy.PricePart(it.label.orEmpty(), it.amount)
+            }.orEmpty()
+        val details =
+            InvoicePaymentPolicy.UnsupportedCheckout(
+                title = form.productInfo?.title.orEmpty(),
+                description = form.productInfo?.description?.text.orEmpty(),
+                currency = invoice?.currency.orEmpty(),
+                totalAmount = parts.sumOf { it.amount },
+                priceParts = parts,
+                isTest = invoice?.isTest ?: false,
+                subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
+            )
+        return InvoiceQuote.Unsupported(chatId, messageId, details)
+    }
+
+    private fun cacheStarsInvoiceQuote(
+        chatId: Long,
+        messageId: Long,
+        form: TdApi.PaymentForm,
+        stars: Long,
+        subscriptionPeriodSeconds: Int = 0,
+    ): InvoiceQuote.Stars {
+        val now = elapsedRealtimeMs()
+        invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
+        val quote =
+            InvoiceQuote.Stars(
+                token = java.util.UUID.randomUUID().toString(),
+                chatId = chatId,
+                messageId = messageId,
+                formId = form.id,
+                stars = stars,
+                title = form.productInfo?.title.orEmpty(),
+                description = form.productInfo?.description?.text.orEmpty(),
+                sellerBotUserId = form.sellerBotUserId,
+                createdAt = now,
+                subscriptionPeriodSeconds = subscriptionPeriodSeconds,
+            )
+        invoiceQuotes[quote.token] = quote
+        return quote
     }
 
     fun purchaseInvoice(
@@ -7313,6 +7449,7 @@ class TelegramManager(
             tdClient = { tdClient },
             chatMap = chatMap,
             chats = _chats,
+            chatFolders = _chatFolders,
             messages = _messages,
             sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },
@@ -7377,6 +7514,36 @@ class TelegramManager(
             activeChatCacheStore = { activeChatCacheStore() },
             sortChatList = { chats -> sortChatList(chats) },
             reportOperationError = { message -> reportOperationError(message) },
+            applyMessageRetention = { current, chatId, updated ->
+                applyLiveMessageRetention(
+                    current = current,
+                    chatId = chatId,
+                    updatedMessages = updated,
+                    anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                )
+            },
+        )
+    }
+
+    private val messageAppendFlow by lazy {
+        MessageAppendFlow(
+            tdClient = { tdClient },
+            messages = _messages,
+            chats = _chats,
+            chatMap = chatMap,
+            downloadedFilePaths = downloadedFilePaths,
+            getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
+            extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },
+            sortChatList = { chats -> sortChatList(chats) },
+            reportOperationError = { message -> reportOperationError(message) },
+            applyMessageRetention = { current, chatId, updated ->
+                applyLiveMessageRetention(
+                    current = current,
+                    chatId = chatId,
+                    updatedMessages = updated,
+                    anchor = LiveMessageRetentionPolicy.TrimAnchor.NEWEST_TAIL,
+                )
+            },
         )
     }
 

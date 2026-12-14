@@ -325,14 +325,10 @@ class KeypadInputEngine(
             InputMode.UPPER -> charStr.uppercase()
             InputMode.LOWER -> charStr.lowercase()
             InputMode.CAP_FIRST -> {
-                if (charIndex == 0) {
-                    val rawStart = editText.selectionStart.coerceIn(0, editText.text.length)
-                    val targetIndex = if (isReplacement) rawStart - 1 else rawStart
-                    if (isSentenceBoundary(editText.text, targetIndex)) {
-                        charStr.uppercase()
-                    } else {
-                        charStr.lowercase()
-                    }
+                val rawStart = editText.selectionStart.coerceIn(0, editText.text.length)
+                val targetIndex = if (isReplacement) rawStart - 1 else rawStart
+                if (isSentenceBoundary(editText.text, targetIndex)) {
+                    charStr.uppercase()
                 } else {
                     charStr.lowercase()
                 }

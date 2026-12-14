@@ -92,3 +92,27 @@ class BoundedCache<K, V>(
     @Synchronized
     fun size(): Int = entries.size
 }
+
+/**
+ * Least-recently-used bounded set backed by [BoundedCache].
+ *
+ * Thread-safe via [BoundedCache]'s synchronization: [add] returns
+ * `true` only when [element] was absent (preserving deduplication
+ * semantics) while refreshing present entries and evicting the
+ * least-recently-used entries past [maxEntries].
+ */
+class BoundedSet<E>(
+    maxEntries: Int,
+) {
+    private val cache = BoundedCache<E, Unit>(maxEntries)
+
+    fun add(element: E): Boolean = cache.add(element, Unit)
+
+    operator fun contains(element: E): Boolean = cache.containsKey(element)
+
+    fun clear() {
+        cache.clear()
+    }
+
+    fun size(): Int = cache.size()
+}

@@ -73,6 +73,21 @@ class StarsTopUpRecoveryFlowsTest {
             invoiceTotalAmount = 75L,
         )
 
+    private val botSubscriptionInvoiceMessage =
+        MessageModel(
+            id = 2003L,
+            chatId = 1001L,
+            senderName = "ShopBot",
+            text = "VIP Bot Plan",
+            time = "10:01",
+            isOutbound = false,
+            status = MessageStatus.SENT,
+            mediaType = MediaType.INVOICE,
+            invoiceTitle = "VIP Bot Plan",
+            invoiceCurrency = "XTR",
+            invoiceTotalAmount = 100L,
+        )
+
     @Before
     fun setUp() {
         ShadowToast.reset()
@@ -164,20 +179,37 @@ class StarsTopUpRecoveryFlowsTest {
         }
 
     private fun paymentFormFor(request: TdApi.GetPaymentForm): TdApi.PaymentForm =
-        if (request.inputInvoice is TdApi.InputInvoiceTelegram) {
-            TdApi.PaymentForm(
-                888L,
-                TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(2_592_000, 120L)),
-                0L,
-                null,
-            )
-        } else {
-            TdApi.PaymentForm(
-                777L,
-                TdApi.PaymentFormTypeStars(75L),
-                1001L,
-                TdApi.ProductInfo("Theme Pack", TdApi.FormattedText("Retro theme", emptyArray()), null),
-            )
+        when (val input = request.inputInvoice) {
+            is TdApi.InputInvoiceTelegram ->
+                TdApi.PaymentForm(
+                    888L,
+                    TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(2_592_000, 120L)),
+                    0L,
+                    null,
+                )
+            is TdApi.InputInvoiceMessage ->
+                if (input.messageId == botSubscriptionInvoiceMessage.id) {
+                    TdApi.PaymentForm(
+                        778L,
+                        TdApi.PaymentFormTypeStarSubscription(TdApi.StarSubscriptionPricing(2_592_000, 100L)),
+                        1001L,
+                        TdApi.ProductInfo("VIP Bot Plan", TdApi.FormattedText("Monthly alerts", emptyArray()), null),
+                    )
+                } else {
+                    TdApi.PaymentForm(
+                        777L,
+                        TdApi.PaymentFormTypeStars(75L),
+                        1001L,
+                        TdApi.ProductInfo("Theme Pack", TdApi.FormattedText("Retro theme", emptyArray()), null),
+                    )
+                }
+            else ->
+                TdApi.PaymentForm(
+                    777L,
+                    TdApi.PaymentFormTypeStars(75L),
+                    1001L,
+                    TdApi.ProductInfo("Theme Pack", TdApi.FormattedText("Retro theme", emptyArray()), null),
+                )
         }
 
     private fun featureMenus(): TelegramFeatureMenus {
@@ -345,5 +377,76 @@ class StarsTopUpRecoveryFlowsTest {
         val botSearch = requests.filterIsInstance<TdApi.SearchPublicChat>().single()
         assertEquals(TelegramManager.PREMIUM_BOT_USERNAME, botSearch.username)
         assertEquals(botChatId, activity.activeChat?.id)
+    }
+
+    @Test
+    fun botStarSubscriptionInsufficientStarsRecoversViaPremiumBotAndRetriesPreservedQuote() {
+        activity.activeChat = sourceChat
+        featureMenus().payments.openInvoice(botSubscriptionInvoiceMessage)
+        ShadowLooper.idleMainLooper()
+
+        val confirmMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        confirmMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        ShadowLooper.idleMainLooper()
+
+        val recoveryDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        assertTrue(recoveryDialog.isShowing)
+        val body = recoveryDialog.findViewById<TextView>(R.id.tv_prompt_message)?.text?.toString().orEmpty()
+        assertTrue(body.contains("subscribe to VIP Bot Plan"))
+        assertTrue(body.contains("100 Stars"))
+
+        recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(botChatId, activity.activeChat?.id)
+
+        paymentResponse = TdApi.PaymentResult(true, "")
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(sourceChat.id, activity.activeChat?.id)
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        assertTrue(retryDialog.isShowing)
+        val retryMessage = retryDialog.findViewById<TextView>(R.id.tv_prompt_message)?.text?.toString().orEmpty()
+        assertTrue(retryMessage.contains("100 Stars / month"))
+        assertTrue(retryMessage.contains("subscribe to VIP Bot Plan"))
+        assertEquals("Pay 100 Stars / month", retryDialog.findViewById<Button>(R.id.btn_prompt_positive).text.toString())
+
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val payments = requests.filterIsInstance<TdApi.SendPaymentForm>()
+        assertEquals(2, payments.size)
+        assertEquals(778L, payments.last().paymentFormId)
+    }
+
+    @Test
+    fun botStarSubscriptionQuoteExpiredDuringRecoveryRetryRequotesAutomatically() {
+        activity.activeChat = sourceChat
+        featureMenus().payments.openInvoice(botSubscriptionInvoiceMessage)
+        ShadowLooper.idleMainLooper()
+
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog)
+            .dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        ShadowLooper.idleMainLooper()
+
+        (ShadowDialog.getLatestDialog() as PromptDialog)
+            .findViewById<Button>(R.id.btn_prompt_positive)
+            .performClick()
+        ShadowLooper.idleMainLooper()
+
+        nowMs += InvoicePaymentPolicy.QUOTE_TTL_MS + 1L
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+
+        val retryDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        retryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(2, requests.filterIsInstance<TdApi.GetPaymentForm>().size)
+        val refreshedConfirm = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(refreshedConfirm)
+        assertTrue(refreshedConfirm!!.isShowing)
+        val refreshedTitle = refreshedConfirm.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString().orEmpty()
+        assertTrue(refreshedTitle.contains("100 Stars / month"))
     }
 }

@@ -140,11 +140,7 @@ class ConversationMenus(
                 // Downloads pictures get previews too.
                 scanEntries = { ImageBrowserDialog.scanDeviceImages(activity) },
                 onPickImage = { entry ->
-                    telegramManager.sendPhoto(chat.id, entry.path, caption)
-                    notify("Sending photo: ${entry.name}", false)
-                    if (caption.isNotEmpty()) {
-                        views.etComposeInput()?.setText("")
-                    }
+                    showPhotoSendOptions(chat, entry.path, entry.name, caption)
                 },
                 onBrowseSystem = {
                     try {
@@ -212,8 +208,8 @@ class ConversationMenus(
                     if (isSticker) {
                         telegramManager.sendLocalSticker(chat.id, file.absolutePath)
                     } else if (isPhoto) {
-                        telegramManager.sendPhoto(chat.id, file.absolutePath, caption)
-                        notify("Sending photo: ${file.name}", false)
+                        showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
+                        return@MenuOption
                     } else {
                         telegramManager.sendDocument(chat.id, file.absolutePath, caption)
                         notify("Sending document: ${file.name}", false)
@@ -227,6 +223,30 @@ class ConversationMenus(
 
         val title = if (isPhoto) "Send Photo / Image" else "Send File / Document"
         OptionsMenuDialog(activity, title, options).show()
+    }
+
+    private fun showPhotoSendOptions(
+        chat: ChatModel,
+        filePath: String,
+        fileName: String,
+        caption: String,
+    ) {
+        val sendPhotoWithSpoiler = { hasSpoiler: Boolean ->
+            telegramManager.sendPhoto(chat.id, filePath, caption, hasSpoiler = hasSpoiler)
+            notify(
+                if (hasSpoiler) "Sending spoiler photo: $fileName" else "Sending photo: $fileName",
+                false,
+            )
+            if (caption.isNotEmpty()) {
+                views.etComposeInput()?.setText("")
+            }
+        }
+        val sendOptions =
+            listOf(
+                MenuOption(1, "📷 Send Photo") { sendPhotoWithSpoiler(false) },
+                MenuOption(2, "🙈 Send as Spoiler") { sendPhotoWithSpoiler(true) },
+            )
+        OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
     }
 
     fun showGifStickerPickerDialog(

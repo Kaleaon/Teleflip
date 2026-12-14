@@ -86,6 +86,17 @@ class MediaViewerKeyGuardTest {
         assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_CALL)))
         assertEquals(2.0f, dialog.zoomLevel)
 
+        // D-pad arrow moves once on ACTION_DOWN and swallows ACTION_UP without moving again
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_zoom_out).isFocused)
+
+        // '*' toggles to stage mode once on initial press and swallows repeats and ACTION_UP
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 0)))
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 1)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_STAR)))
+        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_zoom_out).isFocused)
+
         dialog.dismiss()
     }
 

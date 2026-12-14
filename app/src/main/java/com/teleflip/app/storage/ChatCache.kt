@@ -205,6 +205,8 @@ data class CachedMessage(
     val venueTitle: String = "",
     val venueAddress: String = "",
     val canGetAddedReactions: Boolean = false,
+    val hasSpoiler: Boolean = false,
+    val senderUserId: Long = 0L,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -253,6 +255,8 @@ data class CachedMessage(
             effectIsPremium = effectIsPremium,
             venueTitle = venueTitle,
             venueAddress = venueAddress,
+            hasSpoiler = hasSpoiler,
+            senderUserId = senderUserId,
         )
 
     companion object {
@@ -303,6 +307,8 @@ data class CachedMessage(
                 venueTitle = model.venueTitle,
                 venueAddress = model.venueAddress,
                 canGetAddedReactions = model.canGetAddedReactions,
+                hasSpoiler = model.hasSpoiler,
+                senderUserId = model.senderUserId,
             )
     }
 }
@@ -795,6 +801,7 @@ object ChatCacheCodec {
         w.longField("id", message.id)
         w.longField("chatId", message.chatId)
         w.stringField("senderName", message.senderName)
+        w.longField("senderUserId", message.senderUserId)
         w.stringField("text", message.text)
         w.stringField("time", message.time)
         w.booleanField("isOutbound", message.isOutbound)
@@ -837,6 +844,7 @@ object ChatCacheCodec {
         w.booleanField("effectIsPremium", message.effectIsPremium)
         w.stringField("venueTitle", message.venueTitle)
         w.stringField("venueAddress", message.venueAddress)
+        w.booleanField("hasSpoiler", message.hasSpoiler)
         return w.build()
     }
 
@@ -858,6 +866,7 @@ object ChatCacheCodec {
             id = fieldLong(fields, "id", 0L),
             chatId = fieldLong(fields, "chatId", 0L),
             senderName = fieldString(fields, "senderName", ""),
+            senderUserId = fieldLong(fields, "senderUserId", 0L),
             text = fieldString(fields, "text", ""),
             time = fieldString(fields, "time", ""),
             isOutbound = fieldBoolean(fields, "isOutbound", false),
@@ -900,6 +909,7 @@ object ChatCacheCodec {
             effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
             venueTitle = fieldString(fields, "venueTitle", ""),
             venueAddress = fieldString(fields, "venueAddress", ""),
+            hasSpoiler = fieldBoolean(fields, "hasSpoiler", false),
         )
     }
 }

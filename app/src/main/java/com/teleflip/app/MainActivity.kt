@@ -28,9 +28,11 @@ import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.security.PasscodeManager
@@ -1036,7 +1038,11 @@ class MainActivity : AppCompatActivity() {
                 ),
             shutdown =
                 LifecycleShutdown(
-                    shutdownDeviceStt = { dictationFlow.shutdownDeviceStt() },
+                    shutdownDeviceStt = {
+                        if (dictationFlowLazy.isInitialized()) {
+                            dictationFlow.shutdownDeviceStt()
+                        }
+                    },
                     cleanupInCallAudio = { inCallScreen.cleanupInCallAudio() },
                     commitPendingUndo = { pendingUndoController.commitPendingImmediately() },
                 ),
@@ -2066,6 +2072,10 @@ class MainActivity : AppCompatActivity() {
                             override fun startEditing(msg: MessageModel) = startEditingMessage(msg)
 
                             override fun currentChat(): ChatModel? = activeChat
+
+                            override fun openConversation(chat: ChatModel) {
+                                this@MainActivity.openConversation(chat)
+                            }
                         },
                     assist =
                         object : MessageAssistHost {
@@ -2099,6 +2109,15 @@ class MainActivity : AppCompatActivity() {
                             ) {
                                 voicePlayer.setPlaybackSpeed(speed)
                                 messageAdapter?.setPlaybackSpeed(speed)
+                                activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
+
+                            override fun isMediaSpoilerRevealed(messageId: Long): Boolean {
+                                return messageAdapter?.isMediaSpoilerRevealed(messageId) == true
+                            }
+
+                            override fun revealMediaSpoiler(msg: MessageModel) {
+                                messageAdapter?.revealMediaSpoiler(msg.id)
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                             }
                         },
@@ -2151,7 +2170,7 @@ class MainActivity : AppCompatActivity() {
 
                             override fun showMcpTest() = showMcpTestDialog()
 
-                            override fun performLogout() = this@MainActivity.performLogout()
+                            override fun showLogoutConfirmation() = showLogoutConfirmationDialog()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -2160,6 +2179,8 @@ class MainActivity : AppCompatActivity() {
                             }
 
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
+
+                            override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                 ),
@@ -2503,7 +2524,9 @@ class MainActivity : AppCompatActivity() {
                     showAskQuestionDialog = { showAskQuestionDialog() },
                     showChatListScreen = { showChatListScreen() },
                     showLoginScreen = { showLoginScreen(it) },
-                    performLogout = { performLogout() },
+                    showLogoutConfirmation = { onAfterLogout, onCancel ->
+                        showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
+                    },
                     updateActiveCallOverlay = { updateActiveCallOverlay() },
                 ),
             actionsB =
@@ -2742,6 +2765,8 @@ class MainActivity : AppCompatActivity() {
                     override fun openLinks(msg: MessageModel) {
                         featureMenus.links(msg)
                     }
+
+                    override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
                 },
         )
     }
@@ -2830,44 +2855,46 @@ class MainActivity : AppCompatActivity() {
     }
 
     // CODE-01 slice 21: dictation, extracted into ui/DictationFlow.
-    private val dictationFlow by lazy {
-        DictationFlow(
-            activity = this,
-            notify = { text, error -> showToast(text, error) },
-            keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
-            reqAudioPerm = REQ_AUDIO_PERM,
-            voiceRecorder = { voiceRecorder },
-            softkeyManager = { softkeyManager },
-            views =
-                DictationViews(
-                    layoutCompose = { layoutCompose },
-                    layoutVoiceRecording = { layoutVoiceRecording },
-                    tvRecordTimer = { tvRecordTimer },
-                    tvRecordStatus = { tvRecordStatus },
-                    etComposeInput = { etComposeInput },
-                    composeInputEngine = { composeInputEngine },
-                ),
-            host =
-                object : DictationHost {
-                    override fun handleVoiceRecordingError(
-                        chat: ChatModel,
-                        error: VoiceRecorderError,
-                    ) {
-                        this@MainActivity.handleVoiceRecordingError(chat, error)
-                    }
+    private val dictationFlowLazy =
+        lazy {
+            DictationFlow(
+                activity = this,
+                notify = { text, error -> showToast(text, error) },
+                keypadTimeoutMs = { telegramManager.keypadTimeoutMs },
+                reqAudioPerm = REQ_AUDIO_PERM,
+                voiceRecorder = { voiceRecorder },
+                softkeyManager = { softkeyManager },
+                views =
+                    DictationViews(
+                        layoutCompose = { layoutCompose },
+                        layoutVoiceRecording = { layoutVoiceRecording },
+                        tvRecordTimer = { tvRecordTimer },
+                        tvRecordStatus = { tvRecordStatus },
+                        etComposeInput = { etComposeInput },
+                        composeInputEngine = { composeInputEngine },
+                    ),
+                host =
+                    object : DictationHost {
+                        override fun handleVoiceRecordingError(
+                            chat: ChatModel,
+                            error: VoiceRecorderError,
+                        ) {
+                            this@MainActivity.handleVoiceRecordingError(chat, error)
+                        }
 
-                    override fun cancelActiveVoiceOperations(chat: ChatModel) {
-                        this@MainActivity.cancelActiveVoiceOperations(chat)
-                    }
+                        override fun cancelActiveVoiceOperations(chat: ChatModel) {
+                            this@MainActivity.cancelActiveVoiceOperations(chat)
+                        }
 
-                    override fun restoreConversationSoftkeys(chat: ChatModel) {
-                        this@MainActivity.restoreConversationSoftkeys(chat)
-                    }
+                        override fun restoreConversationSoftkeys(chat: ChatModel) {
+                            this@MainActivity.restoreConversationSoftkeys(chat)
+                        }
 
-                    override fun mcpFailureLine(failure: McpFailure): String = readAloudDialogs.mcpFailureLine(failure)
-                },
-        )
-    }
+                        override fun mcpFailureLine(failure: McpFailure): String = readAloudDialogs.mcpFailureLine(failure)
+                    },
+            )
+        }
+    private val dictationFlow: DictationFlow by dictationFlowLazy
 
     // CODE-01 slice 22: picker-result handlers (attach, group /
     // profile photo, photo album), extracted into
@@ -3380,6 +3407,13 @@ class MainActivity : AppCompatActivity() {
         lifecycleFlow.onStop()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (ImageCachePolicy.shouldClearOnTrim(level) && dictationFlowLazy.isInitialized()) {
+            dictationFlow.shutdownDeviceStt()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         lifecycleFlow.onDestroy()
@@ -3830,6 +3864,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshVisibleChats(): Unit = chatDeleteRefreshFlow.refreshVisibleChats()
 
     private fun refreshVisibleConversationMessages(chatId: Long): Unit = chatDeleteRefreshFlow.refreshVisibleConversationMessages(chatId)
+
+    private fun showLogoutConfirmationDialog(
+        onAfterLogout: () -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ): Unit = chatDeleteRefreshFlow.showLogoutConfirmationDialog(onAfterLogout, onCancel)
 
     private fun performLogout(): Unit = chatDeleteRefreshFlow.performLogout()
 

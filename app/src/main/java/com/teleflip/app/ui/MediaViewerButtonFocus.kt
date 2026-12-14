@@ -307,12 +307,15 @@ class MediaViewerButtonFocus(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        val action = event.action
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
         if (keyCode == KeyEvent.KEYCODE_STAR) {
-            if (event.repeatCount == 0) toggle()
+            if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggle()
             return true
         }
         if (handleCenterKey(keyCode, event)) return true
-        return buttonMode && move(keyCode)
+        if (!buttonMode || keyCode !in ARROW_KEYS) return false
+        return if (action == KeyEvent.ACTION_DOWN) move(keyCode) else visibleRows().isNotEmpty()
     }
 
     /**

@@ -8,19 +8,26 @@ import android.media.PlaybackParams
 import android.os.Build
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class VoicePlayerTest {
@@ -349,6 +356,243 @@ class VoicePlayerTest {
         assertFalse(player.isPlayingPath("/fake/path.m4a"))
         assertFalse(player.isPausedPath("/fake/path.m4a"))
         assertFalse(player.isActivePath("/fake/path.m4a"))
+    }
+
+    @Test
+    fun testVoicePlayerCachesProgressHandler() {
+        val player = VoicePlayer(dummyContext())
+        val first = player.getHandler()
+        val second = player.getHandler()
+
+        assertNotNull(first)
+        assertSame(first, second)
+    }
+
+    @Test
+    fun testVoicePlayerStopRemovesQueuedProgressCallbacks() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = preparedMockMediaPlayer()
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        var progressCalls = 0
+        assertTrue(
+            player.play(
+                path = "/fake/stop-timer.m4a",
+                onProgress = { _, _ -> progressCalls++ },
+                onCompletion = {},
+            ),
+        )
+
+        val preparedCaptor = ArgumentCaptor.forClass(MediaPlayer.OnPreparedListener::class.java)
+        verify(mockMediaPlayer).setOnPreparedListener(preparedCaptor.capture())
+        preparedCaptor.value.onPrepared(mockMediaPlayer)
+
+        val mainLooper = ShadowLooper.shadowMainLooper()
+        mainLooper.runOneTask()
+        assertEquals(1, progressCalls)
+        assertNotEquals(
+            "Expected a 500ms delayed progress runnable to be queued",
+            Duration.ZERO,
+            mainLooper.nextScheduledTaskTime,
+        )
+
+        player.stop()
+        assertEquals(
+            "stop() must cancel all queued progress runnables",
+            Duration.ZERO,
+            mainLooper.nextScheduledTaskTime,
+        )
+
+        mainLooper.idleFor(Duration.ofSeconds(2))
+        assertEquals(1, progressCalls)
+    }
+
+    @Test
+    fun testVoicePlayerPauseRemovesQueuedProgressCallbacks() {
+        val player = VoicePlayer(dummyContext())
+        val mockMediaPlayer = preparedMockMediaPlayer()
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        var progressCalls = 0
+        assertTrue(
+            player.play(
+                path = "/fake/pause-timer.m4a",
+                onProgress = { _, _ -> progressCalls++ },
+                onCompletion = {},
+            ),
+        )
+
+        val preparedCaptor = ArgumentCaptor.forClass(MediaPlayer.OnPreparedListener::class.java)
+        verify(mockMediaPlayer).setOnPreparedListener(preparedCaptor.capture())
+        preparedCaptor.value.onPrepared(mockMediaPlayer)
+
+        val mainLooper = ShadowLooper.shadowMainLooper()
+        mainLooper.runOneTask()
+        assertEquals(1, progressCalls)
+        assertNotEquals(
+            "Expected a 500ms delayed progress runnable to be queued",
+            Duration.ZERO,
+            mainLooper.nextScheduledTaskTime,
+        )
+
+        player.pause()
+        assertEquals(PlayerState.PAUSED, player.currentState)
+        assertEquals(
+            "pause() must cancel all queued progress runnables",
+            Duration.ZERO,
+            mainLooper.nextScheduledTaskTime,
+        )
+
+        mainLooper.idleFor(Duration.ofSeconds(2))
+        assertEquals(1, progressCalls)
+    }
+
+    @Test
+    fun testVoicePlayerCompletionReleasesMediaPlayerAndClearsCallbacks() {
+        val player = VoicePlayer(dummyContext())
+        player.sdkVersion = Build.VERSION_CODES.O
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
+            .thenReturn(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        player.audioManager = mockAudioManager
+
+        val mockMediaPlayer = preparedMockMediaPlayer()
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        val events = mutableListOf<String>()
+        var stateAtCompletion: PlayerState? = null
+        var mediaPlayerAtCompletion: MediaPlayer? = mockMediaPlayer
+        var audioFocusAtCompletion: AudioFocusRequest? = null
+
+        assertTrue(
+            player.play(
+                path = "/fake/complete.m4a",
+                onProgress = { _, _ -> },
+                onStateChanged = { state -> events.add("state:$state") },
+                onCompletion = {
+                    stateAtCompletion = player.currentState
+                    mediaPlayerAtCompletion = player.mediaPlayer
+                    audioFocusAtCompletion = player.audioFocusRequest
+                    events.add("completion")
+                },
+            ),
+        )
+
+        val preparedCaptor = ArgumentCaptor.forClass(MediaPlayer.OnPreparedListener::class.java)
+        val completionCaptor = ArgumentCaptor.forClass(MediaPlayer.OnCompletionListener::class.java)
+        verify(mockMediaPlayer).setOnPreparedListener(preparedCaptor.capture())
+        verify(mockMediaPlayer).setOnCompletionListener(completionCaptor.capture())
+
+        preparedCaptor.value.onPrepared(mockMediaPlayer)
+        val mainLooper = ShadowLooper.shadowMainLooper()
+        mainLooper.runOneTask()
+        assertNotEquals(Duration.ZERO, mainLooper.nextScheduledTaskTime)
+
+        completionCaptor.value.onCompletion(mockMediaPlayer)
+
+        assertEquals(
+            "Completion must cancel queued progress runnables",
+            Duration.ZERO,
+            mainLooper.nextScheduledTaskTime,
+        )
+        assertEquals(PlayerState.COMPLETED, stateAtCompletion)
+        assertNull(mediaPlayerAtCompletion)
+        assertNull(audioFocusAtCompletion)
+        assertNull(player.mediaPlayer)
+        assertFalse(player.isActivePath("/fake/complete.m4a"))
+        assertEquals(listOf("state:PLAYING", "state:COMPLETED", "completion"), events)
+
+        verify(mockMediaPlayer).setOnPreparedListener(null)
+        verify(mockMediaPlayer).setOnCompletionListener(null)
+        verify(mockMediaPlayer).setOnErrorListener(null)
+        verify(mockMediaPlayer, never()).stop()
+        verify(mockMediaPlayer, times(1)).release()
+        verify(mockAudioManager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+
+        // Subsequent stop() should not double-release or notify cleared onStateChanged.
+        player.stop()
+        verify(mockMediaPlayer, times(1)).release()
+        assertEquals(listOf("state:PLAYING", "state:COMPLETED", "completion"), events)
+    }
+
+    @Test
+    fun testVoicePlayerCompletionSupportsReentrantPlayAndIgnoresStaleCallback() {
+        val player = VoicePlayer(dummyContext())
+        val firstPlayer = preparedMockMediaPlayer()
+        val secondPlayer = preparedMockMediaPlayer()
+        val players = ArrayDeque(listOf(firstPlayer, secondPlayer))
+        player.mediaPlayerFactory = { players.removeFirst() }
+
+        assertTrue(
+            player.play(
+                path = "/fake/first.m4a",
+                onCompletion = {
+                    assertTrue(
+                        player.play(
+                            path = "/fake/second.m4a",
+                            onCompletion = {},
+                        ),
+                    )
+                },
+            ),
+        )
+
+        val completionCaptor = ArgumentCaptor.forClass(MediaPlayer.OnCompletionListener::class.java)
+        verify(firstPlayer).setOnCompletionListener(completionCaptor.capture())
+        val firstCompletionListener = completionCaptor.value
+
+        firstCompletionListener.onCompletion(firstPlayer)
+
+        assertSame(secondPlayer, player.mediaPlayer)
+        assertTrue(player.isActivePath("/fake/second.m4a"))
+        verify(firstPlayer, times(1)).release()
+        verify(secondPlayer, never()).release()
+
+        // A stale completion callback for firstPlayer must not disturb secondPlayer.
+        firstCompletionListener.onCompletion(firstPlayer)
+        assertSame(secondPlayer, player.mediaPlayer)
+        assertTrue(player.isActivePath("/fake/second.m4a"))
+        verify(secondPlayer, never()).release()
+    }
+
+    @Test
+    fun testVoicePlayerUsesApplicationContextWhenAvailableAndFallsBackWhenNull() {
+        val activityContext = mock(Context::class.java)
+        val appContext = mock(Context::class.java)
+        val appAudioManager = mock(AudioManager::class.java)
+        `when`(activityContext.applicationContext).thenReturn(appContext)
+        `when`(appContext.getSystemService(Context.AUDIO_SERVICE)).thenReturn(appAudioManager)
+        `when`(appAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
+            .thenReturn(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+        val playerWithAppContext = VoicePlayer(activityContext)
+        playerWithAppContext.sdkVersion = Build.VERSION_CODES.O
+        assertTrue(playerWithAppContext.requestAudioFocus())
+        verify(appContext).getSystemService(Context.AUDIO_SERVICE)
+        verify(activityContext, never()).getSystemService(Context.AUDIO_SERVICE)
+
+        val fallbackContext = mock(Context::class.java)
+        val fallbackAudioManager = mock(AudioManager::class.java)
+        `when`(fallbackContext.applicationContext).thenReturn(null)
+        `when`(fallbackContext.getSystemService(Context.AUDIO_SERVICE)).thenReturn(fallbackAudioManager)
+        `when`(fallbackAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
+            .thenReturn(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+        val playerWithFallbackContext = VoicePlayer(fallbackContext)
+        playerWithFallbackContext.sdkVersion = Build.VERSION_CODES.O
+        assertTrue(playerWithFallbackContext.requestAudioFocus())
+        verify(fallbackContext).getSystemService(Context.AUDIO_SERVICE)
+    }
+
+    private fun preparedMockMediaPlayer(): MediaPlayer {
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockMediaPlayer.isPlaying).thenReturn(true)
+        `when`(mockMediaPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        `when`(mockMediaPlayer.currentPosition).thenReturn(1_000)
+        `when`(mockMediaPlayer.duration).thenReturn(10_000)
+        return mockMediaPlayer
     }
 
     private fun dummyContext(): Context {

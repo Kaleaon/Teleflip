@@ -11,8 +11,10 @@ import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -51,6 +53,8 @@ class HistoryFlow(
     private val activeChatCacheStore: () -> ChatCacheStore,
     private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
     private val reportOperationError: (String) -> Unit,
+    private val applyMessageRetention: (Map<Long, List<MessageModel>>, Long, List<MessageModel>) -> Map<Long, List<MessageModel>> =
+        { current, chatId, updated -> current + (chatId to updated) },
 ) {
     suspend fun fetchAllCloudMessages(
         chatId: Long,
@@ -89,6 +93,44 @@ class HistoryFlow(
         return allMessages
     }
 
+    suspend fun forEachCloudMessageBatch(
+        chatId: Long,
+        onBatch: suspend (batch: List<TdApi.Message>, totalLoaded: Int) -> Unit,
+    ): Int {
+        val client = tdClient() ?: return 0
+        var fromMessageId = 0L
+        var totalLoaded = 0
+
+        while (currentCoroutineContext().isActive) {
+            val batch =
+                suspendCancellableCoroutine<Array<TdApi.Message>?> { cont ->
+                    client.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, 100, false)) { result ->
+                        if (result is TdApi.Messages) {
+                            cont.resume(result.messages)
+                        } else {
+                            cont.resume(null)
+                        }
+                    }
+                }
+
+            if (batch.isNullOrEmpty() || !currentCoroutineContext().isActive) {
+                break
+            }
+
+            val batchList = batch.toList()
+            totalLoaded += batchList.size
+            onBatch(batchList, totalLoaded)
+
+            val oldest = batchList.last()
+            if (oldest.id == fromMessageId || batchList.size < 100) {
+                break
+            }
+            fromMessageId = oldest.id
+        }
+
+        return totalLoaded
+    }
+
     suspend fun importChatHistoryFromCloud(
         chatId: Long,
         autoDownloadMedia: Boolean = true,
@@ -105,15 +147,15 @@ class HistoryFlow(
                     toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
                 }
 
-            val currentMap = messages.value.toMutableMap()
-            val existing = currentMap[chatId] ?: emptyList()
-            val merged =
-                (existing + convertedList).distinctBy { it.id }.map { item ->
-                    val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
-                    if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
-                }.sortedBy { it.id }
-            currentMap[chatId] = merged
-            messages.value = currentMap
+            messages.update { current ->
+                val existing = current[chatId].orEmpty()
+                val merged =
+                    (existing + convertedList).distinctBy { it.id }.map { item ->
+                        val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
+                        if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
+                    }.sortedBy { it.id }
+                applyMessageRetention(current, chatId, merged)
+            }
 
             var queuedMediaCount = 0
             if (autoDownloadMedia) {
@@ -144,38 +186,65 @@ class HistoryFlow(
                 ),
             )
 
-            val rawMessages =
-                if (tdClient() != null) {
-                    fetchAllCloudMessages(chatId) { count ->
-                        onProgress?.invoke(
-                            ChatExportProgress(
-                                stage = com.teleflip.app.storage.ExportStage.FETCHING_CLOUD_HISTORY,
-                                messagesProcessed = count,
-                                totalMessages = count,
-                                statusText = "Loaded  cloud messages...",
-                            ),
-                        )
-                    }
-                } else {
-                    emptyList()
-                }
+            if (tdClient() == null) {
+                val cached = messages.value[chatId] ?: emptyList()
+                return@withContext ChatExportManager.exportChat(
+                    context = context,
+                    chatId = chatId,
+                    chatTitle = chatTitle,
+                    messages = cached,
+                    options = options,
+                    fileDownloader = { fileId -> downloadFileSuspending(fileId) },
+                    onProgress = onProgress,
+                )
+            }
 
-            val messagesToExport =
-                if (rawMessages.isNotEmpty()) {
-                    rawMessages.reversed().map { msg -> toMessageModel(msg).copy(senderName = getSenderDisplayName(msg)) }
-                } else {
-                    messages.value[chatId] ?: emptyList()
-                }
+            var cloudCount = 0
+            val streamResult =
+                ChatExportManager.exportChatStreaming(
+                    context = context,
+                    chatId = chatId,
+                    chatTitle = chatTitle,
+                    options = options,
+                    batchProducer = { onBatch ->
+                        cloudCount =
+                            forEachCloudMessageBatch(chatId) { rawBatch, totalLoaded ->
+                                onProgress?.invoke(
+                                    ChatExportProgress(
+                                        stage = com.teleflip.app.storage.ExportStage.FETCHING_CLOUD_HISTORY,
+                                        messagesProcessed = totalLoaded,
+                                        totalMessages = totalLoaded,
+                                        statusText = "Loaded $totalLoaded cloud messages...",
+                                    ),
+                                )
+                                val mappedBatch =
+                                    rawBatch.map { msg ->
+                                        toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
+                                    }
+                                onBatch(mappedBatch)
+                            }
+                    },
+                    fileDownloader = { fileId -> downloadFileSuspending(fileId) },
+                    onProgress = onProgress,
+                )
 
-            ChatExportManager.exportChat(
-                context = context,
-                chatId = chatId,
-                chatTitle = chatTitle,
-                messages = messagesToExport,
-                options = options,
-                fileDownloader = { fileId -> downloadFileSuspending(fileId) },
-                onProgress = onProgress,
-            )
+            if (streamResult.isSuccess && cloudCount == 0) {
+                val cached = messages.value[chatId].orEmpty()
+                if (cached.isNotEmpty()) {
+                    streamResult.getOrNull()?.deleteRecursively()
+                    return@withContext ChatExportManager.exportChat(
+                        context = context,
+                        chatId = chatId,
+                        chatTitle = chatTitle,
+                        messages = cached,
+                        options = options,
+                        fileDownloader = { fileId -> downloadFileSuspending(fileId) },
+                        onProgress = onProgress,
+                    )
+                }
+            }
+
+            streamResult
         }
 
     fun deleteChatHistory(

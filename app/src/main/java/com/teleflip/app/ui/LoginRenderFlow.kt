@@ -17,6 +17,7 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
+import com.teleflip.app.telegram.AuthFlow
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
@@ -256,6 +257,12 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 actionsA.renderWaitCodeState(state, livLoginInput, tvStatus, btnSubmit, btnResendCode, btnEditPhone)
             }
+            is AuthState.WaitEmailAddress -> {
+                renderWaitEmailAddressState(state, view, livLoginInput, tvStatus, btnSubmit)
+            }
+            is AuthState.WaitEmailCode -> {
+                renderWaitEmailCodeState(state, view, livLoginInput, tvStatus, btnSubmit)
+            }
             is AuthState.WaitPassword -> {
                 livLoginInput?.let { liv ->
                     liv.visibility = View.VISIBLE
@@ -398,6 +405,15 @@ class LoginRenderFlow(
                             }
                         }
                     }
+                    if (currentAuth is AuthState.WaitEmailAddress && !AuthFlow.isValidEmailAddress(text)) {
+                        val errMsg = "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}"
+                        tvStatus.text = errMsg
+                        tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                        tvStatus.announceForAccessibility(AuthFlow.INVALID_EMAIL_MESSAGE)
+                        actionsA.showToast(AuthFlow.INVALID_EMAIL_MESSAGE, true)
+                        stateA.etLoginInput()?.requestFocus()
+                        return@doSubmit
+                    }
                     btnSubmit.isEnabled = false
                     btnSubmit.text = "Sending..."
                     tvStatus.text = "Contacting Telegram servers..."
@@ -407,6 +423,8 @@ class LoginRenderFlow(
                         when (currentAuth) {
                             is AuthState.WaitPhoneNumber -> "phone"
                             is AuthState.WaitCode -> "code"
+                            is AuthState.WaitEmailAddress -> "email-address"
+                            is AuthState.WaitEmailCode -> "email-code"
                             is AuthState.WaitPassword -> "password"
                             is AuthState.WaitPasswordRecoveryCode -> "recovery-code"
                             else -> "other"
@@ -419,6 +437,8 @@ class LoginRenderFlow(
                                 stateC.selectedLoginCountry()?.callingCode,
                             )
                         is AuthState.WaitCode -> stateA.telegramManager().checkCode(text)
+                        is AuthState.WaitEmailAddress -> stateA.telegramManager().setAuthenticationEmailAddress(text)
+                        is AuthState.WaitEmailCode -> stateA.telegramManager().checkAuthenticationEmailCode(text)
                         is AuthState.WaitPassword -> stateA.telegramManager().checkPassword(text)
                         is AuthState.WaitPasswordRecoveryCode -> stateA.telegramManager().recoverPassword(text)
                         else -> {
@@ -430,6 +450,8 @@ class LoginRenderFlow(
                     val hint =
                         when (stateA.telegramManager().authState.value) {
                             is AuthState.WaitCode -> "Please enter verification code"
+                            is AuthState.WaitEmailAddress -> "Please enter an email address"
+                            is AuthState.WaitEmailCode -> "Please enter email verification code"
                             is AuthState.WaitPassword -> "Please enter password"
                             is AuthState.WaitPasswordRecoveryCode -> "Please enter recovery code"
                             else -> "Please enter a phone number"
@@ -461,6 +483,7 @@ class LoginRenderFlow(
             val (digitsOnly, allowLeadingPlus) =
                 when (val currentAuth = stateA.telegramManager().authState.value) {
                     is AuthState.WaitCode -> (!currentAuth.isAlphanumeric) to false
+                    is AuthState.WaitEmailCode -> true to false
                     is AuthState.WaitPasswordRecoveryCode -> true to false
                     is AuthState.WaitPhoneNumber -> true to true
                     else -> false to false
@@ -479,9 +502,14 @@ class LoginRenderFlow(
         actionsB.updateLoginProgressState(stateA.telegramManager().isAuthQueryInProgress)
 
         val isPasswordScreen = state is AuthState.WaitPassword
+        val isEmailAddressScreen = state is AuthState.WaitEmailAddress
         val isRegistrationScreen = state is AuthState.WaitRegistration
+        val isBackToPhoneScreen =
+            state is AuthState.WaitCode ||
+                state is AuthState.WaitEmailAddress ||
+                state is AuthState.WaitEmailCode
         val onLeftSoftkey: () -> Unit = {
-            if (isPasswordScreen) {
+            if (isPasswordScreen || isEmailAddressScreen) {
                 actionsA.showSymbolsDialog { symbol -> stateB.loginInputEngine()?.insertSymbol(symbol) }
             } else if (isRegistrationScreen) {
                 val activeEngine =
@@ -498,13 +526,13 @@ class LoginRenderFlow(
         val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
             val (centerLabel, centerAction) = actionsB.loginCenterSoftkeyForView(focusedView, state, doSubmit)
             stateA.softkeyManager().update(
-                left = if (isPasswordScreen || isRegistrationScreen) "Symbols" else "Settings",
+                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Settings",
                 center = centerLabel,
-                right = if (state is AuthState.WaitCode) "Back" else "Exit",
+                right = if (isBackToPhoneScreen) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
                 onCenter = centerAction,
                 onRight = {
-                    if (state is AuthState.WaitCode) {
+                    if (isBackToPhoneScreen) {
                         if (!stateA.telegramManager().isAuthQueryInProgress) {
                             stateA.telegramManager().showPhoneNumberLogin()
                         }
@@ -534,5 +562,116 @@ class LoginRenderFlow(
             }
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
+    }
+
+    private fun renderWaitEmailAddressState(
+        state: AuthState.WaitEmailAddress,
+        view: View,
+        livLoginInput: LabeledInputView?,
+        tvStatus: TextView,
+        btnSubmit: Button,
+    ) {
+        livLoginInput?.let { liv ->
+            liv.visibility = View.VISIBLE
+            liv.labelText = "Email Address:"
+            liv.modeView.visibility = View.VISIBLE
+        }
+        view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
+        btnSubmit.visibility = View.VISIBLE
+        view.findViewById<Button>(R.id.btn_qr_login)?.visibility = View.GONE
+        view.findViewById<Button>(R.id.btn_use_sim_number)?.visibility = View.GONE
+        val tf = stateA.etLoginInput()?.typeface
+        stateA.etLoginInput()?.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        stateA.etLoginInput()?.typeface = tf
+        stateA.etLoginInput()?.hint = "name@example.com"
+        stateB.loginInputEngine()?.isModeSwitchingEnabled = true
+        stateB.loginInputEngine()?.isSymbolPickerEnabled = true
+        stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.LOWER)
+        btnSubmit.text = "Send Code"
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else {
+            tvStatus.text = "Enter your email address to receive a login code"
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+        }
+
+        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
+        btnEditPhone?.visibility = View.VISIBLE
+        btnEditPhone?.setOnClickListener {
+            if (!stateA.telegramManager().isAuthQueryInProgress) {
+                stateA.telegramManager().showPhoneNumberLogin()
+            }
+        }
+    }
+
+    private fun renderWaitEmailCodeState(
+        state: AuthState.WaitEmailCode,
+        view: View,
+        livLoginInput: LabeledInputView?,
+        tvStatus: TextView,
+        btnSubmit: Button,
+    ) {
+        livLoginInput?.let { liv ->
+            liv.visibility = View.VISIBLE
+            liv.labelText = "Email Verification Code (numbers only):"
+            liv.modeView.visibility = View.GONE
+        }
+        view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
+        btnSubmit.visibility = View.VISIBLE
+        view.findViewById<Button>(R.id.btn_qr_login)?.visibility = View.GONE
+        view.findViewById<Button>(R.id.btn_use_sim_number)?.visibility = View.GONE
+        val tf = stateA.etLoginInput()?.typeface
+        stateA.etLoginInput()?.inputType = InputType.TYPE_CLASS_NUMBER
+        stateA.etLoginInput()?.typeface = tf
+        stateA.etLoginInput()?.hint =
+            if (state.codeLength > 0) {
+                (1..state.codeLength.coerceAtMost(8)).joinToString("")
+            } else {
+                "123456"
+            }
+        stateA.etLoginInput()?.setText("")
+        stateB.loginInputEngine()?.isModeSwitchingEnabled = false
+        stateB.loginInputEngine()?.isSymbolPickerEnabled = false
+        stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
+        btnSubmit.text = "Verify Code"
+
+        if (state.errorMessage != null) {
+            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            tvStatus.text = errorMessage
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.announceForAccessibility(errorMessage)
+        } else {
+            tvStatus.text =
+                if (state.emailAddressPattern.isNotBlank()) {
+                    "Code sent to ${state.emailAddressPattern}"
+                } else {
+                    "Enter code sent to your email"
+                }
+            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+        }
+
+        val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
+        btnResendCode?.visibility = View.VISIBLE
+        btnResendCode?.text = "Resend Code"
+        btnResendCode?.isEnabled = !stateA.telegramManager().isAuthQueryInProgress
+        btnResendCode?.setOnClickListener {
+            if (!stateA.telegramManager().isAuthQueryInProgress) {
+                actionsA.showToast("Requesting new email code...", false)
+                actionsB.updateLoginProgressState(true)
+                stateA.telegramManager().resendEmailAuthenticationCode()
+            }
+        }
+
+        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
+        btnEditPhone?.visibility = View.VISIBLE
+        btnEditPhone?.setOnClickListener {
+            if (!stateA.telegramManager().isAuthQueryInProgress) {
+                stateA.telegramManager().showPhoneNumberLogin()
+            }
+        }
     }
 }
