@@ -21,7 +21,6 @@ import com.teleflip.app.calls.CallTransportController
 import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
-import com.teleflip.app.model.BatchChatFetchPolicy
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallState
@@ -74,7 +73,6 @@ import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.ui.ChatNotificationGate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,11 +84,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -101,7 +96,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 sealed class AuthState {
     object Initial : AuthState()
@@ -196,12 +190,6 @@ class TelegramManager(
 
     internal val chatMap = java.util.Collections.synchronizedMap(LinkedHashMap<Long, ChatModel>())
 
-    // Chat ids TDLib answered "Chat not found" for in a batch fetch:
-    // pagination keeps re-asking for the loaded prefix, and without
-    // this every page re-spends GetChat slots (and used to file a
-    // bug report) on ids that will never load. Capped via
-    // BatchChatFetchPolicy.MAX_DEAD_CHAT_IDS.
-    private val deadChatIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val _chats = MutableStateFlow<List<ChatModel>>(emptyList())
     val chats: StateFlow<List<ChatModel>> = _chats.asStateFlow()
 
@@ -897,98 +885,13 @@ class TelegramManager(
             }
         }
 
+    // Batch chat fetching lives in ChatBatchFlow (CODE-01 slice
+    // 109); this stub keeps the original signature and default.
     fun dispatchChatBatches(
         chatIds: LongArray,
         batchSize: Int = chatBatchSize,
         skipKnown: Boolean = false,
-    ) {
-        if (chatIds.isEmpty()) return
-        val effectiveBatchSize = batchSize.coerceAtLeast(1)
-        val semaphore = Semaphore(effectiveBatchSize)
-        // Failure accounting for ONE coalesced summary (triage #1+#2):
-        // timeouts and stale ids used to file a bug report per chat.
-        val timeouts = AtomicInteger(0)
-        val chatNotFound = AtomicInteger(0)
-        val unexpected = AtomicInteger(0)
-        val firstUnexpected = java.util.concurrent.atomic.AtomicReference<String?>(null)
-        scope.launch {
-            val jobs =
-                chatIds.asList().mapNotNull { id ->
-                    // Pagination re-asks for the whole loaded prefix every
-                    // page: re-fetching chats already in the map wastes the
-                    // GetChat slots the tail needs on a slow phone, so the
-                    // Chats handler skips them (their updates still arrive
-                    // via updateNewChat / updateChatPosition). Ids TDLib
-                    // already called not-found are skipped the same way.
-                    if (deadChatIds.contains(id)) return@mapNotNull null
-                    if (skipKnown && synchronized(chatMap) { chatMap.containsKey(id) }) {
-                        return@mapNotNull null
-                    }
-                    launch {
-                        semaphore.withPermit {
-                            fetchChatInBatch(id, timeouts, chatNotFound, unexpected, firstUnexpected)
-                        }
-                    }
-                }
-            jobs.joinAll()
-            val summary =
-                BatchChatFetchPolicy.summaryReport(
-                    timeouts.get(),
-                    chatNotFound.get(),
-                    unexpected.get(),
-                    firstUnexpected.get(),
-                )
-            if (summary != null) {
-                com.teleflip.app.report.AdbReporter.reportError(tag, summary)
-            } else if (timeouts.get() > 0 || chatNotFound.get() > 0) {
-                Log.w(
-                    tag,
-                    "Batch chat fetch: ${timeouts.get()} timeout(s), " +
-                        "${chatNotFound.get()} chat-not-found (local only)",
-                )
-            }
-        }
-    }
-
-    private suspend fun fetchChatInBatch(
-        id: Long,
-        timeouts: AtomicInteger,
-        chatNotFound: AtomicInteger,
-        unexpected: AtomicInteger,
-        firstUnexpected: java.util.concurrent.atomic.AtomicReference<String?>,
-    ) {
-        try {
-            val result =
-                withTimeoutOrNull(10000L) {
-                    sendQuery(TdApi.GetChat(id))
-                }
-            if (result is TdApi.Chat) {
-                addOrUpdateChat(result)
-            } else if (result == null) {
-                timeouts.incrementAndGet()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            when (BatchChatFetchPolicy.classifyError(e.message)) {
-                BatchChatFetchPolicy.Failure.CHAT_NOT_FOUND -> {
-                    chatNotFound.incrementAndGet()
-                    synchronized(deadChatIds) {
-                        if (BatchChatFetchPolicy.shouldRememberDead(deadChatIds.size)) {
-                            deadChatIds.add(id)
-                        }
-                    }
-                }
-                BatchChatFetchPolicy.Failure.EXPECTED,
-                BatchChatFetchPolicy.Failure.TIMEOUT,
-                -> Unit
-                BatchChatFetchPolicy.Failure.UNEXPECTED -> {
-                    unexpected.incrementAndGet()
-                    firstUnexpected.compareAndSet(null, e.message)
-                }
-            }
-        }
-    }
+    ) = chatBatchFlow.dispatchChatBatches(chatIds, batchSize, skipKnown)
 
     // Telegram API credentials (SEC-04): stored encrypted under a
     // Keystore-held wrapping key via CredentialStore; a plaintext
@@ -1281,7 +1184,7 @@ class TelegramManager(
     private fun clearAccountScopedState() {
         synchronized(chatMap) { chatMap.clear() }
         synchronized(pendingChats) { pendingChats.clear() }
-        deadChatIds.clear()
+        chatBatchFlow.clearDeadChatIds()
         _chats.value = emptyList()
         _messages.value = emptyMap()
         _currentUser.value = null
@@ -6292,6 +6195,16 @@ class TelegramManager(
             userCache = userCache,
             sendQuery = { query -> sendQuery(query) },
             updateUserCache = { user -> updateUserCache(user) },
+            tag = tag,
+        )
+    }
+
+    private val chatBatchFlow by lazy {
+        ChatBatchFlow(
+            scope = scope,
+            chatMap = chatMap,
+            sendQuery = { query -> sendQuery(query) },
+            addOrUpdateChat = { chat -> addOrUpdateChat(chat) },
             tag = tag,
         )
     }
