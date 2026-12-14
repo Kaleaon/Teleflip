@@ -1,0 +1,128 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.browser
+
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.teleflip.app.AppProcess
+import com.teleflip.app.storage.BrowserStorage
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * WebView lifecycle, memory-trim, and full teardown helper for [BrowserActivity].
+ *
+ * Kept outside [BrowserActivity] so the Activity stays under Detekt's
+ * `LargeClass` threshold and lifecycle behavior is directly unit-testable.
+ */
+object BrowserWebViewLifecycle {
+    /** Matches [com.teleflip.app.model.ImageCachePolicy.TRIM_CLEAR_LEVEL]. */
+    const val TRIM_CLEAR_LEVEL: Int = ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+
+    fun onPause(webView: WebView?) {
+        webView?.onPause()
+        webView?.pauseTimers()
+    }
+
+    fun onResume(webView: WebView?) {
+        webView?.resumeTimers()
+        webView?.onResume()
+    }
+
+    fun shouldClearCacheOnTrim(level: Int): Boolean = level >= TRIM_CLEAR_LEVEL
+
+    fun onTrimMemory(
+        webView: WebView?,
+        level: Int,
+    ) {
+        if (webView != null && shouldClearCacheOnTrim(level)) {
+            webView.clearCache(false)
+        }
+    }
+
+    /**
+     * Full WebView teardown: stops loading, detaches all Activity-capturing
+     * callbacks, loads `about:blank`, clears history and RAM cache, removes
+     * from its container, removes child views, and destroys the WebView.
+     */
+    fun destroy(
+        container: ViewGroup,
+        webView: WebView,
+    ) {
+        webView.stopLoading()
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = null
+        webView.setDownloadListener(null)
+        webView.loadUrl("about:blank")
+        webView.clearHistory()
+        webView.clearCache(false)
+        container.removeView(webView)
+        webView.removeAllViews()
+        webView.destroy()
+    }
+}
+
+/**
+ * Coordinates clean `:browser` process shutdown once all [BrowserActivity]
+ * instances are destroyed and no download is active.
+ *
+ * Flushes pending [BrowserStorage] edits synchronously before scheduling
+ * process termination on the main looper so `super.onDestroy()` finishes
+ * cleanly. Never terminates outside the `:browser` process.
+ */
+object BrowserProcessTerminator {
+    private val activeActivities = AtomicInteger(0)
+
+    internal var isBrowserProcessProvider: () -> Boolean = { AppProcess.isBrowserProcess() }
+    internal var flushStorage: (Context) -> Unit = { context -> BrowserStorage.flush(context) }
+    internal var scheduleOnMain: (() -> Unit) -> Unit = { task ->
+        Handler(Looper.getMainLooper()).post(task)
+    }
+    internal var terminateProcess: () -> Unit = { Process.killProcess(Process.myPid()) }
+
+    fun onActivityCreated() {
+        activeActivities.incrementAndGet()
+    }
+
+    fun onActivityDestroyed(
+        context: Context,
+        hasActiveDownload: Boolean,
+    ) {
+        val remaining = activeActivities.decrementAndGet().coerceAtLeast(0)
+        if (remaining == 0) {
+            activeActivities.set(0)
+            if (!hasActiveDownload) {
+                flushAndTerminateIfIdle(context.applicationContext)
+            }
+        }
+    }
+
+    fun onDownloadIdleAfterDestroy(context: Context) {
+        if (activeActivities.get() == 0) {
+            flushAndTerminateIfIdle(context.applicationContext)
+        }
+    }
+
+    private fun flushAndTerminateIfIdle(appContext: Context) {
+        flushStorage(appContext)
+        if (!isBrowserProcessProvider()) return
+        scheduleOnMain {
+            if (activeActivities.get() == 0 && isBrowserProcessProvider()) {
+                terminateProcess()
+            }
+        }
+    }
+
+    internal fun resetForTest() {
+        activeActivities.set(0)
+        isBrowserProcessProvider = { AppProcess.isBrowserProcess() }
+        flushStorage = { context -> BrowserStorage.flush(context) }
+        scheduleOnMain = { task -> Handler(Looper.getMainLooper()).post(task) }
+        terminateProcess = { Process.killProcess(Process.myPid()) }
+    }
+}

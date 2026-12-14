@@ -51,6 +51,9 @@ class TelegramFeatureMenus(
     // Star channel subscriptions: paid invite checkout + Settings renewal management.
     val starSubscriptions by lazy { StarSubscriptionMenus(activity, manager, { api }, ::confirm, notify, openChat, starsTopUpRecovery) }
 
+    // Seen by / Read Info: on-demand group viewers and private chat read dates.
+    val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
+
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,

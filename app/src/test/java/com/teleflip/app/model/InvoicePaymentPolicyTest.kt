@@ -111,19 +111,28 @@ class InvoicePaymentPolicyTest {
     }
 
     @Test
-    fun formatUnsupportedCheckoutLinesHandlesStarSubscriptions() {
+    fun formatStarsPriceHandlesOneTimeAndRecurringSubscriptions() {
+        assertEquals("⭐ 50 Stars (XTR)", InvoicePaymentPolicy.formatStarsPrice(50L))
+        assertEquals("⭐ 1 Star (XTR)", InvoicePaymentPolicy.formatStarsPrice(1L, 0))
+        assertEquals("⭐ 100 Stars / month (XTR)", InvoicePaymentPolicy.formatStarsPrice(100L, 30 * 86_400))
+        assertEquals("⭐ 1 Star / day (XTR)", InvoicePaymentPolicy.formatStarsPrice(1L, 86_400))
+        assertEquals("⭐ 25 Stars / 7 days (XTR)", InvoicePaymentPolicy.formatStarsPrice(25L, 7 * 86_400))
+    }
+
+    @Test
+    fun formatUnsupportedCheckoutLinesHandlesRecurringFiatInvoices() {
         val lines =
             InvoicePaymentPolicy.formatUnsupportedCheckoutLines(
                 InvoicePaymentPolicy.UnsupportedCheckout(
-                    title = "VIP Channel",
-                    description = "Monthly access",
-                    currency = "XTR",
-                    totalAmount = 100L,
+                    title = "Pro Plan",
+                    description = "Monthly fiat billing",
+                    currency = "USD",
+                    totalAmount = 999L,
                     subscriptionPeriodSeconds = 30 * 86_400,
-                    isStarSubscription = true,
                 ),
             )
-        assertTrue(lines.any { it.contains("100 Stars (XTR)") && it.contains("30 days") })
+        assertTrue(lines.any { it.contains("Total: USD 9.99") })
+        assertTrue(lines.any { it.contains("Recurring / 30 days") })
         assertTrue(lines.last().contains("official Telegram"))
     }
 

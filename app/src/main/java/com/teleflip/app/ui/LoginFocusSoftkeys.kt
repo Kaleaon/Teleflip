@@ -64,7 +64,8 @@ class LoginFocusSoftkeys(
 
     private fun loginSubmitSoftkeyLabel(state: AuthState): String =
         when (state) {
-            is AuthState.WaitCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
+            is AuthState.WaitCode, is AuthState.WaitEmailCode, is AuthState.WaitPasswordRecoveryCode -> "Verify"
+            is AuthState.WaitEmailAddress -> "Send"
             is AuthState.WaitPassword -> "Submit"
             is AuthState.WaitRegistration -> "Register"
             is AuthState.WaitOtherDeviceConfirmation -> "Phone Login"

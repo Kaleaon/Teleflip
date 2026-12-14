@@ -43,6 +43,7 @@ class MediaSendFlow(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) {
         try {
             val inputPhoto =
@@ -53,6 +54,7 @@ class MediaSendFlow(
                 TdApi.InputMessagePhoto().apply {
                     this.photo = inputPhoto
                     this.caption = parseFormattedText(caption)
+                    this.hasSpoiler = hasSpoiler
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -193,6 +195,7 @@ class MediaSendFlow(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) {
         try {
             val inputAnim =
@@ -204,6 +207,7 @@ class MediaSendFlow(
                 TdApi.InputMessageAnimation().apply {
                     this.animation = inputAnim
                     this.caption = parseFormattedText(caption)
+                    this.hasSpoiler = hasSpoiler
                 }
             val req =
                 TdApi.SendMessage().apply {
@@ -225,6 +229,7 @@ class MediaSendFlow(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) {
         try {
             val inputVideo =
@@ -236,6 +241,7 @@ class MediaSendFlow(
                 TdApi.InputMessageVideo().apply {
                     this.video = inputVideo
                     this.caption = parseFormattedText(caption)
+                    this.hasSpoiler = hasSpoiler
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -257,6 +263,7 @@ class MediaSendFlow(
         caption: String = "",
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        hasSpoiler: Boolean = false,
     ) {
         try {
             val inputAnim =
@@ -267,6 +274,7 @@ class MediaSendFlow(
                 TdApi.InputMessageAnimation().apply {
                     this.animation = inputAnim
                     this.caption = parseFormattedText(caption)
+                    this.hasSpoiler = hasSpoiler
                 }
             val sendReq =
                 TdApi.SendMessage().apply {

@@ -196,6 +196,7 @@ class LifecycleFlow(
         // foreground crash (Dec 13, 2026 1.1.7 triage).
         recordMarkerState(CleanShutdownMarker.STATE_BACKGROUND)
         teardown.cancelActiveVoiceOperations()
+        shutdown.shutdownDeviceStt()
         PasscodeManager.onAppBackgrounded()
         // The conversation is no longer on screen: close the TDLib chat
         // so its open state — and the read marking that rides on it —

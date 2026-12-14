@@ -4,21 +4,26 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Pin persistence wiring (Joe-reported 1.0.7 bug, Dec 3 2026): pins must
@@ -206,5 +211,90 @@ class ChatPinPersistenceTest {
     fun loadMessagesWithoutClientDoesNotCrash() {
         val manager = manager()
         manager.loadMessages(100L)
+    }
+
+    @Test
+    fun toggleChatPinForArchiveSendsChatListArchiveAndRollsBackOnError() {
+        val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
+        var shouldFail = false
+        val mockClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            if (query is TdApi.ToggleChatIsPinned && shouldFail) {
+                handler?.onResult(TdApi.Error(400, "PIN_LIMIT_EXCEEDED"))
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        val manager = manager().also { it.setTdClientForTesting(mockClient) }
+        val archivedChat =
+            ChatModel(
+                id = 501L,
+                title = "Archived Group",
+                lastMessage = "Hi",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.GROUP,
+                avatarLetters = "AG",
+                isPinned = false,
+                isArchived = true,
+                order = 50L,
+            )
+        manager.setChatsForTesting(listOf(archivedChat))
+
+        manager.toggleChatPin(chatId = 501L, currentPinned = false, chatList = ChatListTarget.Archive)
+
+        val pinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
+        assertTrue(pinReq.chatList is TdApi.ChatListArchive)
+        assertEquals(501L, pinReq.chatId)
+        assertTrue(pinReq.isPinned)
+        assertTrue(manager.chats.value.first { it.id == 501L }.isPinned)
+
+        shouldFail = true
+        manager.toggleChatPin(chatId = 501L, currentPinned = true, chatList = ChatListTarget.Archive)
+
+        val unpinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
+        assertTrue(unpinReq.chatList is TdApi.ChatListArchive)
+        assertFalse(unpinReq.isPinned)
+        assertTrue("Archive pin must roll back on TdApi.Error", manager.chats.value.first { it.id == 501L }.isPinned)
+    }
+
+    @Test
+    fun updateChatPositionPersistsArchivePinAndOrder() {
+        val manager = manager()
+        val archivedChat =
+            ChatModel(
+                id = 502L,
+                title = "Archived Chat",
+                lastMessage = "Hello",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "AC",
+                isPinned = false,
+                isArchived = true,
+                order = 50L,
+            )
+        manager.setChatsForTesting(listOf(archivedChat))
+
+        manager.onResult(TdApi.UpdateChatPosition(502L, TdApi.ChatPosition(TdApi.ChatListArchive(), 900L, true, null)))
+        Thread.sleep(400)
+
+        val pinned = manager.chats.value.first { it.id == 502L }
+        assertTrue(pinned.isArchived)
+        assertTrue(pinned.isPinned)
+        assertEquals(900L, pinned.order)
+
+        manager.onResult(TdApi.UpdateChatPosition(502L, TdApi.ChatPosition(TdApi.ChatListArchive(), 120L, false, null)))
+        Thread.sleep(400)
+
+        val unpinned = manager.chats.value.first { it.id == 502L }
+        assertTrue(unpinned.isArchived)
+        assertFalse(unpinned.isPinned)
+        assertEquals(120L, unpinned.order)
     }
 }

@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.imageLoader
 import coil.memory.MemoryCache
 import coil.request.Disposable
@@ -88,6 +89,9 @@ class MessageAdapter(
 
     /** Latest download progress by file id; written on Main by MainActivity. */
     var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
+
+    /** Message IDs whose spoiler media has been revealed in this session. */
+    private val revealedMediaSpoilerIds = mutableSetOf<Long>()
 
     private var attachedRecyclerView: RecyclerView? = null
 
@@ -206,6 +210,17 @@ class MessageAdapter(
         val activePos = getPositionForMessageId(activeId)
         if (activePos != -1) {
             notifyItemChanged(activePos, PAYLOAD_PLAYBACK_STATE)
+        }
+    }
+
+    fun isMediaSpoilerRevealed(messageId: Long): Boolean = messageId in revealedMediaSpoilerIds
+
+    fun revealMediaSpoiler(messageId: Long) {
+        if (revealedMediaSpoilerIds.add(messageId)) {
+            val pos = getPositionForMessageId(messageId)
+            if (pos != -1) {
+                notifyItemChanged(pos)
+            }
         }
     }
 
@@ -543,6 +558,8 @@ class MessageAdapter(
                 bindInlineControlFocus(tvReplyQuote, message, visible = false)
             }
 
+            val isMediaSpoilerHidden = isUnrevealedMediaSpoiler(message, isMediaSpoilerRevealed(message.id))
+
             // Media attachment preview
             when (message.mediaType) {
                 MediaType.VOICE, MediaType.AUDIO -> {
@@ -600,7 +617,12 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    tvMedia.text = "📷 [Photo • OK to Zoom]"
+                    tvMedia.text =
+                        if (isMediaSpoilerHidden) {
+                            formatSpoilerMediaLabel(message)
+                        } else {
+                            "📷 [Photo • OK to Zoom]"
+                        }
                 }
                 MediaType.DOCUMENT -> {
                     ViewCompat.setStateDescription(tvMedia, null)
@@ -625,10 +647,10 @@ class MessageAdapter(
                     tvMedia.visibility = View.VISIBLE
                     val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
                     tvMedia.text =
-                        if (message.mediaCaption.isNotBlank()) {
-                            mediaTextWithCaption("📹 [Video$dur] ", message)
-                        } else {
-                            "📹 [Video$dur] ▶ Press OK to Play"
+                        when {
+                            isMediaSpoilerHidden -> formatSpoilerMediaLabel(message)
+                            message.mediaCaption.isNotBlank() -> mediaTextWithCaption("📹 [Video$dur] ", message)
+                            else -> "📹 [Video$dur] ▶ Press OK to Play"
                         }
                 }
                 MediaType.ANIMATION -> {
@@ -636,10 +658,10 @@ class MessageAdapter(
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
                     tvMedia.text =
-                        if (message.mediaCaption.isNotBlank()) {
-                            mediaTextWithCaption("🎞️ [GIF] ", message)
-                        } else {
-                            "🎞️ [GIF] ▶ Press OK to Play"
+                        when {
+                            isMediaSpoilerHidden -> formatSpoilerMediaLabel(message)
+                            message.mediaCaption.isNotBlank() -> mediaTextWithCaption("🎞️ [GIF] ", message)
+                            else -> "🎞️ [GIF] ▶ Press OK to Play"
                         }
                 }
                 MediaType.POLL -> {
@@ -707,27 +729,26 @@ class MessageAdapter(
                 }
             }
 
-            // Photo, Sticker, GIF, Paid Media, and Invoice product photo display with accessibility contentDescription
-            val isVisualMedia =
-                message.mediaType == MediaType.PHOTO ||
-                    message.mediaType == MediaType.STICKER ||
-                    message.mediaType == MediaType.ANIMATION ||
-                    message.mediaType == MediaType.PAID_MEDIA ||
-                    message.mediaType == MediaType.INVOICE
+            // Photo, Sticker, GIF, Paid Media, Invoice, and masked spoiler media display with accessibility contentDescription
+            val isVisualMedia = isVisualMediaSlot(message.mediaType, isMediaSpoilerHidden)
             if (isVisualMedia) {
                 ivPhoto.contentDescription =
-                    when (message.mediaType) {
-                        MediaType.STICKER -> StickerEffectDecorator.formatStickerContentDescription(message)
-                        MediaType.ANIMATION -> "GIF Animation"
-                        MediaType.PAID_MEDIA -> {
-                            if (message.isPaidMediaLocked) {
-                                "Paid Media post, ${message.starCount} Stars"
-                            } else {
-                                "Unlocked Paid Media"
+                    if (isMediaSpoilerHidden) {
+                        spoilerMediaContentDescription(message.mediaType)
+                    } else {
+                        when (message.mediaType) {
+                            MediaType.STICKER -> StickerEffectDecorator.formatStickerContentDescription(message)
+                            MediaType.ANIMATION -> "GIF Animation"
+                            MediaType.PAID_MEDIA -> {
+                                if (message.isPaidMediaLocked) {
+                                    "Paid Media post, ${message.starCount} Stars"
+                                } else {
+                                    "Unlocked Paid Media"
+                                }
                             }
+                            MediaType.INVOICE -> "Product photo: ${message.invoiceTitle.ifBlank { "Invoice" }}"
+                            else -> ContentDescriptionFormatter.getPhotoDescription(context, message.mediaCaption)
                         }
-                        MediaType.INVOICE -> "Product photo: ${message.invoiceTitle.ifBlank { "Invoice" }}"
-                        else -> ContentDescriptionFormatter.getPhotoDescription(context, message.mediaCaption)
                     }
                 val density = context.resources.displayMetrics.density
                 val lp = ivPhoto.layoutParams
@@ -742,13 +763,19 @@ class MessageAdapter(
                 }
                 ivPhoto.layoutParams = lp
 
-                if (!message.mediaFilePath.isNullOrEmpty()) {
+                if (isMediaSpoilerHidden) {
+                    ivPhoto.dispose()
+                    ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
+                    ivPhoto.visibility = View.VISIBLE
+                } else if (!message.mediaFilePath.isNullOrEmpty()) {
                     val resolvedMedia = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, message.mediaFilePath)
                     ivPhoto.loadMediaFromFile(resolvedMedia, tvMedia)
                 } else if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
+                    ivPhoto.dispose()
                     ivPhoto.setImageResource(R.drawable.bg_inbound_bubble)
                     ivPhoto.visibility = View.VISIBLE
                 } else {
+                    ivPhoto.dispose()
                     ivPhoto.setImageDrawable(null)
                     ivPhoto.visibility = View.GONE
                 }
@@ -787,6 +814,7 @@ class MessageAdapter(
                 ivPhoto.loadMediaFromFile(resolved)
                 tvStarBadge?.visibility = View.GONE
             } else {
+                ivPhoto.dispose()
                 ivPhoto.setImageDrawable(null)
                 ivPhoto.visibility = View.GONE
                 tvStarBadge?.visibility = View.GONE
@@ -936,6 +964,7 @@ class MessageAdapter(
             clearReactionDisposables()
             tvReactions?.text = null
             tvReactions?.tag = null
+            ivPhoto.dispose()
             ivPhoto.setImageDrawable(null)
         }
     }
@@ -1103,3 +1132,46 @@ class MessageAdapter(
         return true
     }
 }
+
+private fun isSpoilerMediaType(mediaType: MediaType): Boolean {
+    return mediaType == MediaType.PHOTO || mediaType == MediaType.VIDEO || mediaType == MediaType.ANIMATION
+}
+
+private fun isUnrevealedMediaSpoiler(
+    message: MessageModel,
+    isRevealed: Boolean,
+): Boolean = message.hasSpoiler && isSpoilerMediaType(message.mediaType) && !isRevealed
+
+private fun isVisualMediaSlot(
+    mediaType: MediaType,
+    isMediaSpoilerHidden: Boolean,
+): Boolean =
+    when (mediaType) {
+        MediaType.PHOTO,
+        MediaType.STICKER,
+        MediaType.ANIMATION,
+        MediaType.PAID_MEDIA,
+        MediaType.INVOICE,
+        -> true
+        MediaType.VIDEO -> isMediaSpoilerHidden
+        else -> false
+    }
+
+private fun formatSpoilerMediaLabel(message: MessageModel): String =
+    when (message.mediaType) {
+        MediaType.PHOTO -> "🙈 [Spoiler Photo • Press OK to Reveal]"
+        MediaType.VIDEO -> {
+            val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
+            "🙈 [Spoiler Video$dur • Press OK to Reveal]"
+        }
+        MediaType.ANIMATION -> "🙈 [Spoiler GIF • Press OK to Reveal]"
+        else -> "🙈 [Spoiler Media • Press OK to Reveal]"
+    }
+
+private fun spoilerMediaContentDescription(mediaType: MediaType): String =
+    when (mediaType) {
+        MediaType.PHOTO -> "Spoiler photo, press OK to reveal"
+        MediaType.VIDEO -> "Spoiler video, press OK to reveal"
+        MediaType.ANIMATION -> "Spoiler GIF, press OK to reveal"
+        else -> "Spoiler media, press OK to reveal"
+    }

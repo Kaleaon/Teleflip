@@ -317,4 +317,29 @@ class SettingsSoftkeyFocusTest {
         }
         assertEquals("Edit", tvCenter.text.toString())
     }
+
+    @Test
+    fun testLogoutButtonOpensConfirmationDialogAndCancelStaysOnSettings() {
+        val activity = openSettingsActivity()
+        val btnLogout = activity.findViewById<Button>(R.id.btn_logout)
+        assertTrue(btnLogout.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        btnLogout.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("Clicking Log Out must open DestructiveActionDialog", dialog)
+        assertTrue(dialog!!.isShowing)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_destructive_cancel)
+        assertTrue("Initial focus must be on Cancel", btnCancel.hasFocus())
+
+        // Pressing Center on Cancel dismisses the dialog without leaving Settings
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertTrue("Cancelling logout must restore focus to btn_logout", btnLogout.hasFocus())
+    }
 }

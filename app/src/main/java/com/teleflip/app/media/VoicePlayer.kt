@@ -14,21 +14,24 @@ import java.io.File
 
 enum class PlayerState { IDLE, PLAYING, PAUSED, COMPLETED, ERROR }
 
-class VoicePlayer(private val context: Context) {
+class VoicePlayer(context: Context) {
+    private val appContext: Context = context.applicationContext ?: context
     private val tag = "VoicePlayer"
     internal var mediaPlayer: MediaPlayer? = null
+    internal var mediaPlayerFactory: () -> MediaPlayer = { MediaPlayer() }
     private var currentPlayingPath: String? = null
 
     var currentState: PlayerState = PlayerState.IDLE
         private set
 
+    private var progressHandler: Handler? = null
     private var progressRunnable: Runnable? = null
     private var currentOnStateChanged: ((PlayerState) -> Unit)? = null
     private var currentOnProgress: ((currentMs: Int, totalMs: Int) -> Unit)? = null
 
     internal var audioManager: AudioManager? = null
     private val activeAudioManager: AudioManager?
-        get() = audioManager ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+        get() = audioManager ?: (appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
 
     internal var audioFocusRequest: AudioFocusRequest? = null
     internal var sdkVersion: Int = Build.VERSION.SDK_INT
@@ -127,10 +130,11 @@ class VoicePlayer(private val context: Context) {
         }
     }
 
-    private fun getHandler(): Handler? {
+    internal fun getHandler(): Handler? {
+        progressHandler?.let { return it }
         return try {
             val looper = Looper.getMainLooper()
-            if (looper != null) Handler(looper) else null
+            if (looper != null) Handler(looper).also { progressHandler = it } else null
         } catch (_: Throwable) {
             null
         }
@@ -152,7 +156,9 @@ class VoicePlayer(private val context: Context) {
                         } catch (e: Exception) {
                             Log.e(tag, "Error reading progress: ${e.message}")
                         }
-                        getHandler()?.postDelayed(this, 500L)
+                        if (progressRunnable === this) {
+                            h.postDelayed(this, 500L)
+                        }
                     }
                 }
             }
@@ -179,12 +185,12 @@ class VoicePlayer(private val context: Context) {
             stop()
             currentOnStateChanged = onStateChanged
             currentOnProgress = onProgress
-            val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, path) ?: path
+            val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(appContext, path) ?: path
             val file = File(resolvedPath)
             val player =
-                MediaPlayer().apply {
+                mediaPlayerFactory().apply {
                     if (file.exists()) {
-                        setDataSource(context, Uri.fromFile(file))
+                        setDataSource(appContext, Uri.fromFile(file))
                     } else {
                         setDataSource(resolvedPath)
                     }
@@ -217,9 +223,17 @@ class VoicePlayer(private val context: Context) {
                             onError?.invoke()
                         }
                     }
-                    setOnCompletionListener {
+                    setOnCompletionListener { mp ->
+                        if (mediaPlayer !== mp) {
+                            releaseMediaPlayer(mp, stopBeforeRelease = false)
+                            return@setOnCompletionListener
+                        }
                         stopProgressTimer()
+                        mediaPlayer = null
                         currentPlayingPath = null
+                        currentOnProgress = null
+                        currentOnStateChanged = null
+                        releaseMediaPlayer(mp, stopBeforeRelease = false)
                         currentState = PlayerState.COMPLETED
                         onStateChanged?.invoke(PlayerState.COMPLETED)
                         abandonAudioFocus()
@@ -327,19 +341,28 @@ class VoicePlayer(private val context: Context) {
         currentOnStateChanged = null
 
         if (player != null) {
-            try {
-                player.setOnPreparedListener(null)
-                player.setOnCompletionListener(null)
-                player.setOnErrorListener(null)
+            releaseMediaPlayer(player, stopBeforeRelease = true)
+        }
+    }
+
+    private fun releaseMediaPlayer(
+        player: MediaPlayer,
+        stopBeforeRelease: Boolean,
+    ) {
+        try {
+            player.setOnPreparedListener(null)
+            player.setOnCompletionListener(null)
+            player.setOnErrorListener(null)
+            if (stopBeforeRelease) {
                 player.stop()
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Error stopping mediaPlayer: ${e.message}")
+        } finally {
+            try {
+                player.release()
             } catch (e: Exception) {
-                Log.e(tag, "Error stopping mediaPlayer: ${e.message}")
-            } finally {
-                try {
-                    player.release()
-                } catch (e: Exception) {
-                    Log.e(tag, "Error releasing mediaPlayer: ${e.message}")
-                }
+                Log.e(tag, "Error releasing mediaPlayer: ${e.message}")
             }
         }
     }
