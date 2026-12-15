@@ -9,7 +9,7 @@ import com.teleflip.app.ui.MenuOption
  * The browser's mode toggles (desktop mode, images on/off,
  * homepage, save page, private mode, ad-block,
  * translate page, share page,
- * clear browsing data) behind one holder, so [BrowserActivity] carries a
+ * clear browsing data, view page source) behind one holder, so [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
  * new toggle controller otherwise costs it three lines.
@@ -41,6 +41,8 @@ class BrowserModeControllers(
         BrowserSharePageController(webView, context, announce, allowShare = allowModes)
     private val clearDataController =
         BrowserClearDataController(webView, context, announce, allowClearData = allowModes)
+    private val viewSourceController =
+        BrowserViewSourceController(webView, announce, allowViewSource = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -53,6 +55,7 @@ class BrowserModeControllers(
         translateController.addMenuEntry(options)
         sharePageController.addMenuEntries(options)
         clearDataController.addMenuEntry(options)
+        viewSourceController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
@@ -62,6 +65,12 @@ class BrowserModeControllers(
         isForMainFrame: Boolean,
     ): WebResourceResponse? = adBlockController.adBlockResponse(url, pageUrl, isForMainFrame)
 
-    /** Whether a finished page may be written to history (private mode + mini-apps excluded). */
-    fun shouldRecordHistory(miniAppSession: Boolean): Boolean = privateModeController.shouldRecordHistory(miniAppSession)
+    /**
+     * Whether a finished page may be written to history
+     * (private mode, mini-apps, and view-source excluded).
+     */
+    fun shouldRecordHistory(
+        miniAppSession: Boolean,
+        url: String? = null,
+    ): Boolean = privateModeController.shouldRecordHistory(miniAppSession) && !BrowserViewSource.isViewSource(url)
 }
