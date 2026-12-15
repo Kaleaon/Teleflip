@@ -775,6 +775,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted cache mode (the WebSettings constant
+     * itself). Default -1 — LOAD_DEFAULT, the
+     * behaviour TeleFlip has always shipped; the
+     * prefer-saved step keeps pages readable on a
+     * slow or flaky signal.
+     */
+    @Synchronized
+    fun cacheMode(context: Context): Int = getPrefs(context).getInt(PREF_CACHE_MODE, -1)
+
+    @Synchronized
+    fun setCacheMode(
+        context: Context,
+        mode: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_CACHE_MODE, mode).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -908,6 +926,7 @@ private const val PREF_SCROLL_BAR_FADING_ENABLED = "pref_browser_scroll_bar_fadi
 private const val PREF_SCROLL_BAR_FADE_DELAY_MS = "pref_browser_scroll_bar_fade_delay_ms"
 private const val PREF_SCROLL_BAR_FADE_DURATION_MS = "pref_browser_scroll_bar_fade_duration_ms"
 private const val PREF_SCROLL_BAR_SIZE_DP = "pref_browser_scroll_bar_size_dp"
+private const val PREF_CACHE_MODE = "pref_browser_cache_mode"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

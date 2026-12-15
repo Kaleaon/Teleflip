@@ -12,7 +12,7 @@ import com.teleflip.app.ui.MenuOption
  * clear browsing data, view page source, night mode,
  * open in other app, keep screen on, cookies, third-party
  * cookies, DOM storage, media autoplay, safe browsing,
- * mixed content, offline mode, pop-up windows,
+ * mixed content, offline mode, cache mode, pop-up windows,
  * content access, text encoding, minimum font size,
  * default font size, fixed font size, minimum logical
  * font size, standard font family, fixed font
@@ -46,7 +46,7 @@ class BrowserModeControllers(
     private val screenshotController =
         BrowserScreenshotController(webView, context, announce, allowScreenshot = allowModes)
     private val privateModeController =
-        BrowserPrivateModeController(webView, announce, allowPrivateMode = allowModes)
+        BrowserPrivateModeController(webView, context, announce, allowPrivateMode = allowModes)
     private val adBlockController =
         BrowserAdBlockController(webView, context, announce, allowAdBlock = allowModes)
     private val translateController =
@@ -77,6 +77,14 @@ class BrowserModeControllers(
         BrowserMixedContentController(webView, context, announce, allowMixedContentToggle = allowModes)
     private val offlineModeController =
         BrowserOfflineModeController(webView, context, announce, allowOfflineToggle = allowModes)
+    private val cacheModeController =
+        BrowserCacheModeController(
+            webView,
+            context,
+            announce,
+            isPrivateModeOn = { privateModeController.isPrivateMode },
+            allowCacheChoice = allowModes,
+        )
     private val popupsController =
         BrowserPopupsController(webView, context, announce, allowPopupsToggle = allowModes)
     private val contentAccessController =
@@ -147,6 +155,7 @@ class BrowserModeControllers(
         safeBrowsingController.addMenuEntry(options)
         mixedContentController.addMenuEntry(options)
         offlineModeController.addMenuEntry(options)
+        cacheModeController.addMenuEntry(options)
         popupsController.addMenuEntry(options)
         contentAccessController.addMenuEntry(options)
         textEncodingController.addMenuEntry(options)
