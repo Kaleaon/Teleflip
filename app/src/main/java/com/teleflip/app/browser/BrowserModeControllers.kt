@@ -17,7 +17,8 @@ import com.teleflip.app.ui.MenuOption
  * default font size, fixed font size, minimum logical
  * font size, standard font family, fixed font
  * family, serif font family, sans-serif font
- * family, cursive font family) behind one holder, so
+ * family, cursive font family, fantasy font
+ * family) behind one holder, so
  * [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
@@ -98,6 +99,8 @@ class BrowserModeControllers(
         BrowserSansSerifFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
     private val cursiveFontFamilyController =
         BrowserCursiveFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+    private val fantasyFontFamilyController =
+        BrowserFantasyFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -134,6 +137,7 @@ class BrowserModeControllers(
         serifFontFamilyController.addMenuEntry(options)
         sansSerifFontFamilyController.addMenuEntry(options)
         cursiveFontFamilyController.addMenuEntry(options)
+        fantasyFontFamilyController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
