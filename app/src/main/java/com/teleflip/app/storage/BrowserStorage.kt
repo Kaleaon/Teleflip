@@ -124,6 +124,21 @@ object BrowserStorage {
         getPrefs(context).edit().putBoolean(PREF_DESKTOP_MODE_ENABLED, enabled).apply()
     }
 
+    /**
+     * Persisted images setting (Via parity). Default on —
+     * pages load images until Joe turns them off to save data.
+     */
+    @Synchronized
+    fun isImagesEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_IMAGES_ENABLED, true)
+
+    @Synchronized
+    fun setImagesEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_IMAGES_ENABLED, enabled).apply()
+    }
+
     @Synchronized
     fun addBookmark(
         context: Context,
@@ -206,6 +221,7 @@ private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
 private const val PREF_JAVASCRIPT_ENABLED = "pref_browser_javascript_enabled"
 private const val PREF_SEARCH_ENGINE = "pref_browser_search_engine"
 private const val PREF_DESKTOP_MODE_ENABLED = "pref_browser_desktop_mode_enabled"
+private const val PREF_IMAGES_ENABLED = "pref_browser_images_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

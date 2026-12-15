@@ -135,7 +135,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var zoomController: BrowserZoomController
     private lateinit var findController: BrowserFindController
     private lateinit var lightModeController: BrowserLightModeController
-    private lateinit var desktopModeController: BrowserDesktopModeController
+    private lateinit var modeControllers: BrowserModeControllers
     private var readerMode = false
     private var currentTitle = ""
     private var linkCollectToken = 0
@@ -307,7 +307,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         // Persisted text zoom (phase107 zoom keys): restored once per
         // WebView; textZoom survives reloads and navigations.
-        desktopModeController = BrowserDesktopModeController(webView, this, ::announce, allowDesktopMode = !miniAppSession)
+        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession)
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -873,7 +873,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
         options.add(MenuOption(options.size + 1, "🔎 Search: ${BrowserStorage.getSearchEngine(this).label}") { BrowserSearchEnginePicker.show(this) })
-        desktopModeController.addMenuEntry(options)
+        modeControllers.addMenuEntries(options)
         options.add(
             MenuOption(options.size + 1, "📑 Bookmarks") {
                 showBookmarks()
