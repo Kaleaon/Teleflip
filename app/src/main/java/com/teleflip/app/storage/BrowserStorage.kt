@@ -609,6 +609,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted offscreen pre-raster setting.
+     * Default off — the platform default; pages
+     * draw as Joe scrolls unless he turns
+     * pre-rendering on for smoother scrolling at
+     * the cost of more memory.
+     */
+    @Synchronized
+    fun isOffscreenPreRasterEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, false)
+
+    @Synchronized
+    fun setOffscreenPreRasterEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -733,6 +751,7 @@ private const val PREF_SANS_SERIF_FONT_FAMILY = "pref_browser_sans_serif_font_fa
 private const val PREF_CURSIVE_FONT_FAMILY = "pref_browser_cursive_font_family"
 private const val PREF_FANTASY_FONT_FAMILY = "pref_browser_fantasy_font_family"
 private const val PREF_LAYOUT_ALGORITHM = "pref_browser_layout_algorithm"
+private const val PREF_OFFSCREEN_PRE_RASTER_ENABLED = "pref_browser_offscreen_pre_raster_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
