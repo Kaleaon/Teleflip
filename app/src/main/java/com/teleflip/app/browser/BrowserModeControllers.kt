@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.webkit.GeolocationPermissions
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.teleflip.app.ui.MenuOption
@@ -149,6 +150,10 @@ class BrowserModeControllers(
             allowBackgroundChoice = allowModes,
         )
 
+    // Not a mode toggle: location requests prompt in
+    // every session, mini-apps included.
+    private val geolocationController = BrowserGeolocationController(webView, context, announce)
+
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
         desktopModeController.addMenuEntry(options)
@@ -200,6 +205,15 @@ class BrowserModeControllers(
         softwareRenderingController.addMenuEntry(options)
         pageBackgroundController.addMenuEntry(options)
     }
+
+    /** A page asked for Joe's location: prompt, or refuse at once. */
+    fun onGeolocationPrompt(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) = geolocationController.onShowPrompt(origin, callback)
+
+    /** The page withdrew its location request. */
+    fun onGeolocationPromptHidden() = geolocationController.onHidePrompt()
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(

@@ -100,6 +100,12 @@
     <string name="browser_render_gone_killed_reloading">The page was closed to save memory — reloading it</string>
     <string name="browser_render_gone_title">Page stopped working</string>
     <string name="browser_render_gone_detail">This page keeps stopping, so TeleFlip didn\'t reload it again.</string>
+    <string name="browser_geolocation_prompt">%1$s wants your location</string>
+    <string name="browser_geolocation_deny">Don\'t share</string>
+    <string name="browser_geolocation_allow_once">Share my location this once</string>
+    <string name="browser_geolocation_shared">Location shared with %1$s this once</string>
+    <string name="browser_geolocation_not_shared">Location not shared with %1$s</string>
+    <string name="browser_geolocation_no_permission">This page asked for your location, but TeleFlip doesn\'t have location permission</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

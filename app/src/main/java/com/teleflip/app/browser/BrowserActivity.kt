@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -418,6 +419,13 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     tvProgress.text = if (newProgress < 100) "$newProgress%" else ""
                 }
+
+                override fun onGeolocationPermissionsShowPrompt(
+                    origin: String,
+                    callback: GeolocationPermissions.Callback,
+                ) = modeControllers.onGeolocationPrompt(origin, callback)
+
+                override fun onGeolocationPermissionsHidePrompt() = modeControllers.onGeolocationPromptHidden()
 
                 override fun onReceivedTitle(
                     view: WebView,
