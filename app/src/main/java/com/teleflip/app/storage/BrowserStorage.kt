@@ -721,6 +721,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted scroll-bar fade delay in
+     * milliseconds. Default 300 — the platform
+     * default; longer delays keep the bars up
+     * after scrolling so the reading position
+     * stays glanceable.
+     */
+    @Synchronized
+    fun scrollBarFadeDelayMs(context: Context): Int = getPrefs(context).getInt(PREF_SCROLL_BAR_FADE_DELAY_MS, 300)
+
+    @Synchronized
+    fun setScrollBarFadeDelayMs(
+        context: Context,
+        delayMs: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_SCROLL_BAR_FADE_DELAY_MS, delayMs).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -851,6 +869,7 @@ private const val PREF_EDGE_GLOW_ENABLED = "pref_browser_edge_glow_enabled"
 private const val PREF_SCROLL_BAR_STYLE = "pref_browser_scroll_bar_style"
 private const val PREF_SCROLL_BAR_SIDE = "pref_browser_scroll_bar_side"
 private const val PREF_SCROLL_BAR_FADING_ENABLED = "pref_browser_scroll_bar_fading_enabled"
+private const val PREF_SCROLL_BAR_FADE_DELAY_MS = "pref_browser_scroll_bar_fade_delay_ms"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
