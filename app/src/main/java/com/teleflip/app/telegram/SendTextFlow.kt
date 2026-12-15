@@ -47,7 +47,9 @@ internal class SendTextFlow(
         if (customParser == null && tdClient() == null) {
             return TdApi.FormattedText(text, emptyArray())
         }
-        val request = TdApi.ParseTextEntities(text, TdApi.TextParseModeMarkdown(2))
+        // Underscores after "app" stay literal, never italic (Joe, Dec 15 2026).
+        val guarded = AppUnderscoreLiteral.escapeForMarkdownV2(text)
+        val request = TdApi.ParseTextEntities(guarded, TdApi.TextParseModeMarkdown(2))
         val result =
             try {
                 customParser?.invoke(request) ?: Client.execute(request)
@@ -58,3 +60,4 @@ internal class SendTextFlow(
         return result as? TdApi.FormattedText ?: TdApi.FormattedText(text, emptyArray())
     }
 }
+
