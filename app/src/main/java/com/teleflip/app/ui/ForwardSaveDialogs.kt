@@ -78,11 +78,37 @@ class ForwardSaveDialogs(
             notify("No other chats available to forward to", false)
             return
         }
+        // Joe, Dec 15 2026: choose the kind of target first —
+        // personal, groups, channels or bots — so a bot is never
+        // mistaken for a person in one mixed list. Only categories
+        // that have chats are offered; Back from a category list
+        // returns here.
+        val types = targetChats.map { it.chatType }
+        val options =
+            ForwardTargetCategory.available(types).mapIndexed { index, category ->
+                MenuOption(
+                    index + 1,
+                    category.menuLabel(ForwardTargetCategory.countIn(category, types)),
+                ) {
+                    showForwardCategoryPicker(msg, targetChats, category)
+                }
+            }
+        OptionsMenuDialog(activity, "Forward To...", options).show()
+    }
+
+    private fun showForwardCategoryPicker(
+        msg: MessageModel,
+        targetChats: List<ChatModel>,
+        category: ForwardTargetCategory,
+    ) {
         host.showChatPickerDialog(
-            title = "Forward Message To...",
-            chats = targetChats,
+            title = "Forward Message To... — ${category.menuName}",
+            chats = targetChats.filter { category.matches(it.chatType) },
             onChatChosen = { chat -> showForwardCustomizationDialog(msg, chat) },
-            rowLabel = { chat -> "↪ ${chat.title} (${chat.chatType})" },
+            onCancel = { showForwardDialog(msg) },
+            rowLabel = { chat ->
+                ForwardTargetCategory.rowLabel(chat.title, chat.chatType, chat.isSecretChat)
+            },
         )
     }
 
