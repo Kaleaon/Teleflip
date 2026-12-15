@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Message
+import android.view.View
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -12,6 +13,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.widget.FrameLayout
 import com.teleflip.app.ui.MenuOption
 
 /**
@@ -44,6 +46,8 @@ class BrowserModeControllers(
     activity: Activity,
     announce: (String) -> Unit,
     allowModes: Boolean = true,
+    container: FrameLayout,
+    onFullscreenChanged: () -> Unit,
 ) {
     private val desktopModeController =
         BrowserDesktopModeController(webView, activity, announce, allowDesktopMode = allowModes)
@@ -166,6 +170,8 @@ class BrowserModeControllers(
     private val fileChooserController = BrowserFileChooserController(activity, announce)
     private val jsDialogController = BrowserJsDialogController(activity)
     private val newWindowController = BrowserNewWindowController(webView, activity, announce)
+    private val fullscreenController =
+        BrowserFullscreenVideoController(activity, container, webView, announce, onFullscreenChanged)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -281,6 +287,32 @@ class BrowserModeControllers(
 
     /** The page closed itself: Back to the page that opened it. */
     fun onCloseWindow() = newWindowController.onCloseWindow()
+
+    /** A page asked for fullscreen video: its view fills the page area. */
+    fun onShowCustomView(
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ) = fullscreenController.onShowCustomView(view, callback)
+
+    /** The page left fullscreen itself: take its view down. */
+    fun onHideCustomView() = fullscreenController.onHideCustomView()
+
+    /** Whether fullscreen video is showing; Back and keys route by it. */
+    val isFullscreen: Boolean get() = fullscreenController.isShowing
+
+    /** Back while fullscreen leaves fullscreen; true when it did. */
+    fun exitFullscreenForBack(): Boolean = fullscreenController.exitForBack()
+
+    /** WebView teardown/rebuild: no dead fullscreen view left covering. */
+    fun destroyFullscreen() = fullscreenController.destroy()
+
+    /** Browser-owned key: fullscreen video swallows it, else handle it. */
+    fun dispatchBrowserKey(
+        isInitialDown: Boolean,
+        handle: () -> Unit,
+    ) {
+        if (!isFullscreen && isInitialDown) handle()
+    }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(

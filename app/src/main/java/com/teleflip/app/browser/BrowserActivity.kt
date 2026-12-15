@@ -151,7 +151,7 @@ class BrowserActivity : AppCompatActivity() {
     internal lateinit var webViewContainer: FrameLayout
     internal lateinit var webView: WebView
     internal lateinit var addressBar: LabeledInputView
-    private lateinit var tvTitle: TextView
+    internal lateinit var tvTitle: TextView
     internal lateinit var tvProgress: TextView
     private lateinit var softkeyManager: SoftkeyManager
 
@@ -279,6 +279,7 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
+            if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
@@ -313,13 +314,16 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         if (isBrowserOwnedKey(keyCode, controller.mode) && isDownOrUp) {
-            if (isInitialDown) handleBrowserKey(keyCode)
+            modeControllers.dispatchBrowserKey(isInitialDown) { handleBrowserKey(keyCode) }
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
     internal fun setupWebView() {
+        // Renderer-death rebuild: the old fullscreen view
+        // must not cover the fresh WebView built below.
+        if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
@@ -345,7 +349,7 @@ class BrowserActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
         }
         // Persisted text zoom: restored once per WebView.
-        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession)
+        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession, webViewContainer, ::updateSoftkeys)
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -394,7 +398,7 @@ class BrowserActivity : AppCompatActivity() {
                     showErrorPage(
                         request.url.toString(),
                         getString(R.string.browser_error_load_title),
-                        errorDetailFor(error.errorCode),
+                        renderRecovery.errorDetailFor(error.errorCode),
                     )
                 }
 
@@ -510,6 +514,13 @@ class BrowserActivity : AppCompatActivity() {
 
                 override fun onCloseWindow(view: WebView) = modeControllers.onCloseWindow()
 
+                override fun onShowCustomView(
+                    view: View,
+                    callback: CustomViewCallback,
+                ) = modeControllers.onShowCustomView(view, callback)
+
+                override fun onHideCustomView() = modeControllers.onHideCustomView()
+
                 override fun onReceivedTitle(
                     view: WebView,
                     title: String?,
@@ -540,36 +551,12 @@ class BrowserActivity : AppCompatActivity() {
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
     }
 
-    /**
-     * Replaces the failed load with the keypad-friendly error page
-     * (WEB-01) and arms the Retry softkey: Center reloads the
-     * address that failed, Back leaves for the previous page, and
-     * the failed load is never written to history.
-     */
+    /** Keypad error page for a failed load; see BrowserRenderRecoveryController. */
     internal fun showErrorPage(
         url: String,
         title: String,
         detail: String,
-    ) {
-        errorUrl = url
-        tvTitle.text = title
-        val html = BrowserErrorPage.htmlFor(url, title, detail, getString(R.string.browser_error_retry_hint))
-        webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
-        updateSoftkeys()
-    }
-
-    /**
-     * Plain-language detail for a load failure (WEB-01): the
-     * WebView's error codes are net::ERR_* jargon, so the page
-     * names the likeliest cause instead — an unfindable address, a
-     * dead connection, or a generic failure.
-     */
-    private fun errorDetailFor(errorCode: Int): String =
-        when (errorCode) {
-            WebViewClient.ERROR_HOST_LOOKUP -> getString(R.string.browser_error_host_detail)
-            WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_IO -> getString(R.string.browser_error_connection_detail)
-            else -> getString(R.string.browser_error_load_detail)
-        }
+    ) = renderRecovery.showErrorPage(url, title, detail)
 
     /** Center softkey on the error page: reload the failed address. */
     private fun retryErrorPage() {
@@ -854,6 +841,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun handleBack() {
         when {
+            // Fullscreen video: Back shrinks it before
+            // anything else, never navigates the page away.
+            modeControllers.exitFullscreenForBack() -> Unit
             // A download is running: first Back cancels it (the
             // partial is kept, so the next tap resumes); a second
             // Back while the cancel is winding down leaves the page
@@ -869,6 +859,12 @@ class BrowserActivity : AppCompatActivity() {
 
     internal fun updateSoftkeys() {
         if (!::softkeyManager.isInitialized) return
+        // Fullscreen video: Back is the only softkey, so the
+        // menu cannot act on the hidden page behind the video.
+        if (::modeControllers.isInitialized && modeControllers.isFullscreen) {
+            softkeyManager.update(left = "", center = "", right = "Back", onLeft = {}, onCenter = null, onRight = { handleBack() })
+            return
+        }
         if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
             bindAddressBarSoftkeys(
                 softkeyManager,

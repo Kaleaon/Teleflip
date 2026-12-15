@@ -3,6 +3,7 @@
 package com.teleflip.app.browser
 
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.teleflip.app.R
 import com.teleflip.app.ui.StatusMessageDispatcher
 
@@ -101,7 +102,7 @@ class BrowserRenderRecoveryController(
                 activity.loadPage(decision.url.orEmpty())
             }
             BrowserRenderProcessRecovery.Action.SHOW_ERROR ->
-                activity.showErrorPage(
+                showErrorPage(
                     decision.url.orEmpty(),
                     activity.getString(R.string.browser_render_gone_title),
                     activity.getString(R.string.browser_render_gone_detail),
@@ -114,4 +115,38 @@ class BrowserRenderRecoveryController(
         if (!addressBarHadFocus) activity.webView.requestFocus()
         activity.updateSoftkeys()
     }
+
+    /**
+     * Replaces the failed load with the keypad-friendly error page
+     * (WEB-01) and arms the Retry softkey: Center reloads the
+     * address that failed, Back leaves for the previous page, and
+     * the failed load is never written to history. Moved here
+     * from BrowserActivity (slice 202) for its size limit; the
+     * activity delegates.
+     */
+    fun showErrorPage(
+        url: String,
+        title: String,
+        detail: String,
+    ) {
+        activity.errorUrl = url
+        activity.tvTitle.text = title
+        val html = BrowserErrorPage.htmlFor(url, title, detail, activity.getString(R.string.browser_error_retry_hint))
+        activity.webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
+        activity.updateSoftkeys()
+    }
+
+    /**
+     * Plain-language detail for a load failure (WEB-01): the
+     * WebView's error codes are net::ERR_* jargon, so the page
+     * names the likeliest cause instead — an unfindable address, a
+     * dead connection, or a generic failure.
+     */
+    fun errorDetailFor(errorCode: Int): String =
+        when (errorCode) {
+            WebViewClient.ERROR_HOST_LOOKUP -> activity.getString(R.string.browser_error_host_detail)
+            WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_IO ->
+                activity.getString(R.string.browser_error_connection_detail)
+            else -> activity.getString(R.string.browser_error_load_detail)
+        }
 }
