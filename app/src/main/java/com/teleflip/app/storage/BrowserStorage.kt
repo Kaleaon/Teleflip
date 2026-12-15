@@ -627,6 +627,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted scroll-bars setting.
+     * Default on — the platform default; the
+     * position indicators show while Joe scrolls
+     * unless he turns them off for the full
+     * screen width.
+     */
+    @Synchronized
+    fun isScrollBarsEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SCROLL_BARS_ENABLED, true)
+
+    @Synchronized
+    fun setScrollBarsEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_SCROLL_BARS_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -752,6 +770,7 @@ private const val PREF_CURSIVE_FONT_FAMILY = "pref_browser_cursive_font_family"
 private const val PREF_FANTASY_FONT_FAMILY = "pref_browser_fantasy_font_family"
 private const val PREF_LAYOUT_ALGORITHM = "pref_browser_layout_algorithm"
 private const val PREF_OFFSCREEN_PRE_RASTER_ENABLED = "pref_browser_offscreen_pre_raster_enabled"
+private const val PREF_SCROLL_BARS_ENABLED = "pref_browser_scroll_bars_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
