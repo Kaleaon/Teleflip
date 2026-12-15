@@ -96,6 +96,10 @@
     <string name="browser_error_ssl_title">Connection not secure</string>
     <string name="browser_error_ssl_detail">This site\'s security certificate couldn\'t be verified, so TeleFlip didn\'t load the page.</string>
     <string name="browser_error_retry_hint">Press Center to try again.</string>
+    <string name="browser_render_gone_reloading">The page stopped working — reloading it</string>
+    <string name="browser_render_gone_killed_reloading">The page was closed to save memory — reloading it</string>
+    <string name="browser_render_gone_title">Page stopped working</string>
+    <string name="browser_render_gone_detail">This page keeps stopping, so TeleFlip didn\'t reload it again.</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

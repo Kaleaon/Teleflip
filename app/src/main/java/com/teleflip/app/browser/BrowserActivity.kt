@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -146,6 +147,15 @@ class BrowserActivity : AppCompatActivity() {
      * load clears it.
      */
     private var errorUrl: String? = null
+
+    /**
+     * Last address whose renderer died, and how many times in a
+     * row without a page finishing in between. Drives the
+     * one-automatic-reload loop guard in
+     * [BrowserRenderProcessRecovery]; a finished page clears both.
+     */
+    private var renderFailureUrl: String? = null
+    private var renderFailureCount = 0
 
     private val downloadController = BrowserDownloadController()
     private var systemFontScale: Float = 1.0f
@@ -394,9 +404,23 @@ class BrowserActivity : AppCompatActivity() {
                     // Error page finishes under the failed URL: not history.
                     if (url == errorUrl) return
                     errorUrl = null
+                    // A finished page clears the renderer-death
+                    // loop guard: the next death is a new incident.
+                    renderFailureUrl = null
+                    renderFailureCount = 0
                     linkCollectToken++
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
+                    // Returning false here crashes the whole app;
+                    // recovery always handles it instead.
+                    handleRenderProcessGone(view, detail.didCrash())
+                    return true
                 }
             }
         webView.webChromeClient =
@@ -457,6 +481,69 @@ class BrowserActivity : AppCompatActivity() {
         tvTitle.text = title
         val html = BrowserErrorPage.htmlFor(url, title, detail, getString(R.string.browser_error_retry_hint))
         webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
+        updateSoftkeys()
+    }
+
+    /**
+     * The renderer process died — crashed, or killed by the system
+     * to reclaim memory on this low-memory phone. Unhandled, the
+     * platform crashes the whole app; handled, the dead WebView
+     * (never usable again) is destroyed, a fresh one is built with
+     * all its controllers, and [BrowserRenderProcessRecovery]
+     * decides what it shows: the page reloaded once, the keypad
+     * error page if the same page kills the renderer again before
+     * finishing, or the start page when nothing is restorable.
+     * The focus zone Joe was in is kept.
+     */
+    private fun handleRenderProcessGone(
+        deadView: WebView,
+        didCrash: Boolean,
+    ) {
+        if (isFinishing || isDestroyed || deadView !== webView) return
+        val decision =
+            BrowserRenderProcessRecovery.decide(
+                currentUrl = deadView.url?.takeIf { it != TEST_PAGE_BASE_URL },
+                errorUrl = errorUrl,
+                fallbackUrl = intent?.getStringExtra(EXTRA_URL),
+                lastFailedUrl = renderFailureUrl,
+                consecutiveFailures = renderFailureCount,
+            )
+        renderFailureUrl = decision.url
+        renderFailureCount = decision.failureCount
+        val addressBarHadFocus = ::addressBar.isInitialized && addressBar.editText.hasFocus()
+        linkCollectToken++
+        readerMode = false
+        controller.forceScrollMode()
+        currentTitle = ""
+        tvProgress.text = ""
+        BrowserWebViewLifecycle.destroyAfterRenderProcessGone(webViewContainer, deadView)
+        setupWebView()
+        when (decision.action) {
+            BrowserRenderProcessRecovery.Action.RELOAD -> {
+                StatusMessageDispatcher.showStatus(
+                    this,
+                    getString(
+                        if (didCrash) {
+                            R.string.browser_render_gone_reloading
+                        } else {
+                            R.string.browser_render_gone_killed_reloading
+                        },
+                    ),
+                )
+                loadPage(decision.url.orEmpty())
+            }
+            BrowserRenderProcessRecovery.Action.SHOW_ERROR ->
+                showErrorPage(
+                    decision.url.orEmpty(),
+                    getString(R.string.browser_render_gone_title),
+                    getString(R.string.browser_render_gone_detail),
+                )
+            BrowserRenderProcessRecovery.Action.START_PAGE -> {
+                errorUrl = null
+                loadTestPage()
+            }
+        }
+        if (!addressBarHadFocus) webView.requestFocus()
         updateSoftkeys()
     }
 

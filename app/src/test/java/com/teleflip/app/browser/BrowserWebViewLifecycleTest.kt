@@ -73,6 +73,25 @@ class BrowserWebViewLifecycleTest {
     }
 
     @Test
+    fun testDestroyAfterRenderProcessGoneOnlyDetachesAndDestroys() {
+        val container = mock(ViewGroup::class.java)
+        val webView = mock(WebView::class.java)
+
+        BrowserWebViewLifecycle.destroyAfterRenderProcessGone(container, webView)
+
+        val order = inOrder(webView, container)
+        order.verify(container).removeView(webView)
+        order.verify(webView).removeAllViews()
+        order.verify(webView).destroy()
+        // The dead instance must not be driven through the normal
+        // teardown: no loads, no history or cache calls on it.
+        verify(webView, never()).loadUrl("about:blank")
+        verify(webView, never()).clearHistory()
+        verify(webView, never()).clearCache(false)
+        verify(webView, never()).stopLoading()
+    }
+
+    @Test
     fun testProcessTerminatorFlushesAndTerminatesOnlyWhenIdleInBrowserProcess() {
         var flushCount = 0
         var terminateCount = 0
