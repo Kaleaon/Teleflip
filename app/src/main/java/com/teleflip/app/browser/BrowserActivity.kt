@@ -494,6 +494,13 @@ class BrowserActivity : AppCompatActivity() {
                     result: JsPromptResult,
                 ): Boolean = modeControllers.onJsPrompt(url, message, defaultValue, result)
 
+                override fun onJsBeforeUnload(
+                    view: WebView,
+                    url: String,
+                    message: String,
+                    result: JsResult,
+                ): Boolean = modeControllers.onJsBeforeUnload(url, message, result)
+
                 override fun onCreateWindow(
                     view: WebView,
                     isDialog: Boolean,

@@ -42,6 +42,19 @@ class BrowserJsDialogTest {
     }
 
     @Test
+    fun `leave page wording keeps the page's own message`() {
+        assertEquals("Your draft is unsaved.", BrowserJsDialog.leavePageText("  Your draft is unsaved.  "))
+    }
+
+    @Test
+    fun `generic leave warning is dropped for plain wording`() {
+        assertEquals("", BrowserJsDialog.leavePageText("Changes you made may not be saved."))
+        assertEquals("", BrowserJsDialog.leavePageText("Are you sure you want to leave this page?"))
+        assertEquals("", BrowserJsDialog.leavePageText(null))
+        assertEquals("", BrowserJsDialog.leavePageText("   "))
+    }
+
+    @Test
     fun `site label is the host without scheme or path`() {
         assertEquals("example.com", BrowserJsDialog.siteLabel("https://example.com/page?x=1"))
         assertEquals("example.com", BrowserJsDialog.siteLabel("http://example.com"))

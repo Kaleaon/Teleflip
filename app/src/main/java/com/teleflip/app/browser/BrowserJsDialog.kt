@@ -18,6 +18,16 @@ package com.teleflip.app.browser
  * question (or the answer buttons) under a wall of
  * text, and a blank message still reads as a
  * question from that site rather than an empty box.
+ *
+ * The leave-page question (beforeunload) is here
+ * too: no handler was installed, so a page with
+ * unsaved work got the platform's touch dialog —
+ * or no clear question at all — instead of a keypad
+ * choice that names the site and defaults to
+ * staying. Browsers replace a page's own wording
+ * with a generic warning; when that generic text
+ * arrives it is dropped, so the title does not say
+ * the same warning twice.
  */
 object BrowserJsDialog {
     /** Longest page message shown; the rest is cut. */
@@ -44,6 +54,26 @@ object BrowserJsDialog {
      * keypad field, empty when the page sent none.
      */
     fun defaultText(defaultValue: String?): String = defaultValue.orEmpty().take(MAX_DEFAULT_LENGTH)
+
+    /**
+     * The page's leave-page wording as shown: like
+     * [messageText], but empty when the page sent
+     * nothing or only the platform's generic warning
+     * (the caller then shows its own plain wording,
+     * which already carries that warning).
+     */
+    fun leavePageText(message: String?): String {
+        val text = messageText(message)
+        return if (text.lowercase() in GENERIC_LEAVE_WARNINGS) "" else text
+    }
+
+    private val GENERIC_LEAVE_WARNINGS =
+        setOf(
+            "changes you made may not be saved.",
+            "changes you made may not be saved",
+            "are you sure you want to leave this page?",
+            "are you sure you want to leave?",
+        )
 
     /**
      * The site named in the dialog title: the page

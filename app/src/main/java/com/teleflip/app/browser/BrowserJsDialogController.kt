@@ -21,6 +21,10 @@ import com.teleflip.app.ui.OptionsMenuDialog
  * the keypad text dialog Joe types with everywhere
  * else, pre-filled with the page's default; backing
  * out cancels, which the page sees as no answer.
+ * The leave-page question puts "Stay on this page"
+ * first and focused, and Back/RSK stays, so unsaved
+ * work is never lost to a stray keypress; only
+ * choosing "Leave page" lets the navigation go.
  * Mini-app sessions get the same dialogs: a mini app
  * is someone else's page, and its questions name it
  * the same way.
@@ -93,6 +97,38 @@ class BrowserJsDialogController(
             onCancel = { answer { result.cancel() } },
         ) { text -> answer { result.confirm(text) } }.show()
         return true
+    }
+
+    /** A page asked to confirm leaving (beforeunload). */
+    fun onJsBeforeUnload(
+        url: String?,
+        message: String?,
+        result: JsResult,
+    ): Boolean {
+        if (!claim()) {
+            result.cancel()
+            return true
+        }
+        val options =
+            listOf(
+                MenuOption(1, context.getString(R.string.browser_js_leave_stay)) { answer { result.cancel() } },
+                MenuOption(2, context.getString(R.string.browser_js_leave_go)) { answer { result.confirm() } },
+            )
+        OptionsMenuDialog(context, leaveTitle(url, message), options, onCancel = { answer { result.cancel() } }).show()
+        return true
+    }
+
+    private fun leaveTitle(
+        url: String?,
+        message: String?,
+    ): String {
+        val site = BrowserJsDialog.siteLabel(url)
+        val text = BrowserJsDialog.leavePageText(message)
+        return if (text.isEmpty()) {
+            context.getString(R.string.browser_js_leave_title, site)
+        } else {
+            context.getString(R.string.browser_js_leave_title_message, site, text)
+        }
     }
 
     private fun title(

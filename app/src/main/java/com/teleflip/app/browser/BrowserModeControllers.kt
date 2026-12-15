@@ -269,6 +269,13 @@ class BrowserModeControllers(
         result: JsPromptResult,
     ): Boolean = jsDialogController.onJsPrompt(url, message, defaultValue, result)
 
+    /** A page asked to confirm leaving: Stay first, Back stays. */
+    fun onJsBeforeUnload(
+        url: String?,
+        message: String?,
+        result: JsResult,
+    ): Boolean = jsDialogController.onJsBeforeUnload(url, message, result)
+
     /** A page asked for a new window: it loads in this one, Back returns. */
     fun onCreateWindow(resultMsg: Message): Boolean = newWindowController.onCreateWindow(resultMsg)
 
