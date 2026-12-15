@@ -396,7 +396,7 @@ class BrowserActivity : AppCompatActivity() {
                     errorUrl = null
                     linkCollectToken++
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
-                    if (modeControllers.shouldRecordHistory(miniAppSession, url)) recordHistory(url)
+                    if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
             }
         webView.webChromeClient =
