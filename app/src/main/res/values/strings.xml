@@ -115,6 +115,9 @@
     <string name="browser_media_device_camera">camera</string>
     <string name="browser_media_device_microphone">microphone</string>
     <string name="browser_media_device_both">camera and microphone</string>
+    <string name="browser_file_chooser_title">Choose a file</string>
+    <string name="browser_file_chooser_unavailable">No file picker on this phone, so nothing was uploaded</string>
+    <string name="browser_file_chooser_chosen">File chosen for upload</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

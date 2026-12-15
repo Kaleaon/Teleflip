@@ -13,6 +13,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -122,6 +123,25 @@ private fun bindAddressBarSoftkeys(
         onCenter = onGo,
         onRight = onBack,
     )
+}
+
+/**
+ * Hands a tel:/mailto:/sms:/tg: link to the OS (WEB-02). Never throws:
+ * no app for the scheme is a plain-language status message, not a crash.
+ * Top-level, like the address-bar helpers above: BrowserActivity sits
+ * at detekt's LargeClass threshold.
+ */
+private fun openExternally(
+    context: Context,
+    url: String,
+) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
+    } catch (_: Exception) {
+        StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
+    }
 }
 
 class BrowserActivity : AppCompatActivity() {
@@ -262,6 +282,17 @@ class BrowserActivity : AppCompatActivity() {
         BrowserProcessTerminator.onActivityDestroyed(appContext, hasActiveDownload = downloadStillRunning)
     }
 
+    @Deprecated("File picker result; see BrowserFileChooserController")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        if (!modeControllers.onFileChooserResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (::softkeyManager.isInitialized && softkeyManager.handleKeyEvent(keyCode, event)) return true
@@ -330,7 +361,7 @@ class BrowserActivity : AppCompatActivity() {
                             true
                         }
                         BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {
-                            openExternally(url)
+                            openExternally(this@BrowserActivity, url)
                             true
                         }
                         BrowserUrlPolicy.UrlAction.BLOCK -> {
@@ -432,6 +463,12 @@ class BrowserActivity : AppCompatActivity() {
 
                 override fun onPermissionRequestCanceled(request: PermissionRequest) = modeControllers.onMediaPermissionCanceled(request)
 
+                override fun onShowFileChooser(
+                    view: WebView,
+                    callback: ValueCallback<Array<Uri>>,
+                    params: FileChooserParams,
+                ): Boolean = modeControllers.onShowFileChooser(callback, params)
+
                 override fun onReceivedTitle(
                     view: WebView,
                     title: String?,
@@ -496,20 +533,6 @@ class BrowserActivity : AppCompatActivity() {
     /** Center softkey on the error page: reload the failed address. */
     private fun retryErrorPage() {
         errorUrl?.let { loadPage(it) }
-    }
-
-    /**
-     * Hands a tel:/mailto:/sms:/tg: link to the OS (WEB-02). Never throws:
-     * no app for the scheme is a plain-language status message, not a crash.
-     */
-    private fun openExternally(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-            StatusMessageDispatcher.showStatus(this, "No app can open this link", isError = true)
-        } catch (_: Exception) {
-            StatusMessageDispatcher.showStatus(this, "No app can open this link", isError = true)
-        }
     }
 
     /**

@@ -1,8 +1,12 @@
 package com.teleflip.app.browser
 
-import android.content.Context
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.teleflip.app.ui.MenuOption
@@ -34,127 +38,128 @@ import com.teleflip.app.ui.MenuOption
  */
 class BrowserModeControllers(
     webView: WebView,
-    context: Context,
+    activity: Activity,
     announce: (String) -> Unit,
     allowModes: Boolean = true,
 ) {
     private val desktopModeController =
-        BrowserDesktopModeController(webView, context, announce, allowDesktopMode = allowModes)
+        BrowserDesktopModeController(webView, activity, announce, allowDesktopMode = allowModes)
     private val imagesModeController =
-        BrowserImagesModeController(webView, context, announce, allowImagesToggle = allowModes)
+        BrowserImagesModeController(webView, activity, announce, allowImagesToggle = allowModes)
     private val homepageController =
-        BrowserHomepageController(webView, context, announce, allowHomepage = allowModes)
+        BrowserHomepageController(webView, activity, announce, allowHomepage = allowModes)
     private val savePageController =
-        BrowserSavePageController(webView, context, announce, allowSavePage = allowModes)
+        BrowserSavePageController(webView, activity, announce, allowSavePage = allowModes)
     private val screenshotController =
-        BrowserScreenshotController(webView, context, announce, allowScreenshot = allowModes)
+        BrowserScreenshotController(webView, activity, announce, allowScreenshot = allowModes)
     private val privateModeController =
-        BrowserPrivateModeController(webView, context, announce, allowPrivateMode = allowModes)
+        BrowserPrivateModeController(webView, activity, announce, allowPrivateMode = allowModes)
     private val adBlockController =
-        BrowserAdBlockController(webView, context, announce, allowAdBlock = allowModes)
+        BrowserAdBlockController(webView, activity, announce, allowAdBlock = allowModes)
     private val translateController =
         BrowserTranslateController(webView, announce, allowTranslate = allowModes)
     private val sharePageController =
-        BrowserSharePageController(webView, context, announce, allowShare = allowModes)
+        BrowserSharePageController(webView, activity, announce, allowShare = allowModes)
     private val clearDataController =
-        BrowserClearDataController(webView, context, announce, allowClearData = allowModes)
+        BrowserClearDataController(webView, activity, announce, allowClearData = allowModes)
     private val viewSourceController =
         BrowserViewSourceController(webView, announce, allowViewSource = allowModes)
     private val nightModeController =
-        BrowserNightModeController(webView, context, announce, allowNightMode = allowModes)
+        BrowserNightModeController(webView, activity, announce, allowNightMode = allowModes)
     private val openExternalController =
-        BrowserOpenExternalController(webView, context, announce, allowOpenExternal = allowModes)
+        BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = allowModes)
     private val keepScreenOnController =
-        BrowserKeepScreenOnController(webView, context, announce, allowKeepScreenOn = allowModes)
+        BrowserKeepScreenOnController(webView, activity, announce, allowKeepScreenOn = allowModes)
     private val cookiesController =
-        BrowserCookiesController(webView, context, announce, allowCookiesToggle = allowModes)
+        BrowserCookiesController(webView, activity, announce, allowCookiesToggle = allowModes)
     private val thirdPartyCookiesController =
-        BrowserThirdPartyCookiesController(webView, context, announce, allowThirdPartyCookiesToggle = allowModes)
+        BrowserThirdPartyCookiesController(webView, activity, announce, allowThirdPartyCookiesToggle = allowModes)
     private val domStorageController =
-        BrowserDomStorageController(webView, context, announce, allowDomStorageToggle = allowModes)
+        BrowserDomStorageController(webView, activity, announce, allowDomStorageToggle = allowModes)
     private val mediaAutoplayController =
-        BrowserMediaAutoplayController(webView, context, announce, allowMediaAutoplayToggle = allowModes)
+        BrowserMediaAutoplayController(webView, activity, announce, allowMediaAutoplayToggle = allowModes)
     private val safeBrowsingController =
-        BrowserSafeBrowsingController(webView, context, announce, allowSafeBrowsingToggle = allowModes)
+        BrowserSafeBrowsingController(webView, activity, announce, allowSafeBrowsingToggle = allowModes)
     private val mixedContentController =
-        BrowserMixedContentController(webView, context, announce, allowMixedContentToggle = allowModes)
+        BrowserMixedContentController(webView, activity, announce, allowMixedContentToggle = allowModes)
     private val offlineModeController =
-        BrowserOfflineModeController(webView, context, announce, allowOfflineToggle = allowModes)
+        BrowserOfflineModeController(webView, activity, announce, allowOfflineToggle = allowModes)
     private val cacheModeController =
         BrowserCacheModeController(
             webView,
-            context,
+            activity,
             announce,
             isPrivateModeOn = { privateModeController.isPrivateMode },
             allowCacheChoice = allowModes,
         )
     private val popupsController =
-        BrowserPopupsController(webView, context, announce, allowPopupsToggle = allowModes)
+        BrowserPopupsController(webView, activity, announce, allowPopupsToggle = allowModes)
     private val contentAccessController =
-        BrowserContentAccessController(webView, context, announce, allowContentAccessToggle = allowModes)
+        BrowserContentAccessController(webView, activity, announce, allowContentAccessToggle = allowModes)
     private val textEncodingController =
-        BrowserTextEncodingController(webView, context, announce, allowEncodingChoice = allowModes)
+        BrowserTextEncodingController(webView, activity, announce, allowEncodingChoice = allowModes)
     private val minFontSizeController =
-        BrowserMinFontSizeController(webView, context, announce, allowMinFontChoice = allowModes)
+        BrowserMinFontSizeController(webView, activity, announce, allowMinFontChoice = allowModes)
     private val defaultFontSizeController =
-        BrowserDefaultFontSizeController(webView, context, announce, allowFontSizeChoice = allowModes)
+        BrowserDefaultFontSizeController(webView, activity, announce, allowFontSizeChoice = allowModes)
     private val fixedFontSizeController =
-        BrowserFixedFontSizeController(webView, context, announce, allowFixedSizeChoice = allowModes)
+        BrowserFixedFontSizeController(webView, activity, announce, allowFixedSizeChoice = allowModes)
     private val minLogicalFontSizeController =
-        BrowserMinLogicalFontSizeController(webView, context, announce, allowMinLogicalChoice = allowModes)
+        BrowserMinLogicalFontSizeController(webView, activity, announce, allowMinLogicalChoice = allowModes)
     private val standardFontFamilyController =
-        BrowserStandardFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserStandardFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val fixedFontFamilyController =
-        BrowserFixedFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserFixedFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val serifFontFamilyController =
-        BrowserSerifFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserSerifFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val sansSerifFontFamilyController =
-        BrowserSansSerifFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserSansSerifFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val cursiveFontFamilyController =
-        BrowserCursiveFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserCursiveFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val fantasyFontFamilyController =
-        BrowserFantasyFontFamilyController(webView, context, announce, allowFamilyChoice = allowModes)
+        BrowserFantasyFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
     private val layoutAlgorithmController =
-        BrowserLayoutAlgorithmController(webView, context, announce, allowLayoutChoice = allowModes)
+        BrowserLayoutAlgorithmController(webView, activity, announce, allowLayoutChoice = allowModes)
     private val offscreenPreRasterController =
-        BrowserOffscreenPreRasterController(webView, context, announce, allowPreRasterToggle = allowModes)
+        BrowserOffscreenPreRasterController(webView, activity, announce, allowPreRasterToggle = allowModes)
     private val scrollBarsController =
-        BrowserScrollBarsController(webView, context, announce, allowScrollBarsToggle = allowModes)
+        BrowserScrollBarsController(webView, activity, announce, allowScrollBarsToggle = allowModes)
     private val edgeGlowController =
-        BrowserEdgeGlowController(webView, context, announce, allowEdgeGlowToggle = allowModes)
+        BrowserEdgeGlowController(webView, activity, announce, allowEdgeGlowToggle = allowModes)
     private val scrollBarStyleController =
-        BrowserScrollBarStyleController(webView, context, announce, allowStyleChoice = allowModes)
+        BrowserScrollBarStyleController(webView, activity, announce, allowStyleChoice = allowModes)
     private val scrollBarSideController =
-        BrowserScrollBarSideController(webView, context, announce, allowSideChoice = allowModes)
+        BrowserScrollBarSideController(webView, activity, announce, allowSideChoice = allowModes)
     private val scrollBarFadingController =
-        BrowserScrollBarFadingController(webView, context, announce, allowFadingToggle = allowModes)
+        BrowserScrollBarFadingController(webView, activity, announce, allowFadingToggle = allowModes)
     private val scrollBarFadeDelayController =
-        BrowserScrollBarFadeDelayController(webView, context, announce, allowDelayChoice = allowModes)
+        BrowserScrollBarFadeDelayController(webView, activity, announce, allowDelayChoice = allowModes)
     private val scrollBarFadeDurationController =
-        BrowserScrollBarFadeDurationController(webView, context, announce, allowDurationChoice = allowModes)
+        BrowserScrollBarFadeDurationController(webView, activity, announce, allowDurationChoice = allowModes)
     private val scrollBarSizeController =
-        BrowserScrollBarSizeController(webView, context, announce, allowSizeChoice = allowModes)
+        BrowserScrollBarSizeController(webView, activity, announce, allowSizeChoice = allowModes)
     private val fitPageWidthController =
-        BrowserFitPageWidthController(webView, context, announce, allowFitPageWidthToggle = allowModes)
+        BrowserFitPageWidthController(webView, activity, announce, allowFitPageWidthToggle = allowModes)
     private val softwareRenderingController =
         BrowserSoftwareRenderingController(
             webView,
-            context,
+            activity,
             announce,
             allowSoftwareRenderingToggle = allowModes,
         )
     private val pageBackgroundController =
         BrowserPageBackgroundController(
             webView,
-            context,
+            activity,
             announce,
             allowBackgroundChoice = allowModes,
         )
 
     // Not mode toggles: location and camera/microphone
     // requests prompt in every session, mini-apps included.
-    private val geolocationController = BrowserGeolocationController(webView, context, announce)
-    private val mediaPermissionController = BrowserMediaPermissionController(context, announce)
+    private val geolocationController = BrowserGeolocationController(webView, activity, announce)
+    private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
+    private val fileChooserController = BrowserFileChooserController(activity, announce)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -222,6 +227,19 @@ class BrowserModeControllers(
 
     /** The page withdrew its camera/microphone request. */
     fun onMediaPermissionCanceled(request: PermissionRequest) = mediaPermissionController.onPermissionRequestCanceled(request)
+
+    /** A page asked Joe to choose a file to upload. */
+    fun onShowFileChooser(
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams,
+    ): Boolean = fileChooserController.onShowFileChooser(callback, params)
+
+    /** The file picker returned; true when the result was ours. */
+    fun onFileChooserResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ): Boolean = fileChooserController.onActivityResult(requestCode, resultCode, data)
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(

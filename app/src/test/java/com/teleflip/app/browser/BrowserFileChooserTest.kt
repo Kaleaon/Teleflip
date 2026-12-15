@@ -1,0 +1,72 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BrowserFileChooserTest {
+    @Test
+    fun `no accept restriction picks any file`() {
+        val spec = BrowserFileChooser.pickerSpec(emptyList(), allowMultiple = false)
+        assertEquals("*/*", spec.intentType)
+        assertEquals(emptyList<String>(), spec.mimeTypes)
+    }
+
+    @Test
+    fun `star accept is no restriction`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf("*/*"), allowMultiple = false)
+        assertEquals("*/*", spec.intentType)
+        assertEquals(emptyList<String>(), spec.mimeTypes)
+    }
+
+    @Test
+    fun `single mime type is the picker type`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf("application/pdf"), allowMultiple = false)
+        assertEquals("application/pdf", spec.intentType)
+        assertEquals(listOf("application/pdf"), spec.mimeTypes)
+    }
+
+    @Test
+    fun `extensions become mime types`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf(".jpg", ".PNG"), allowMultiple = false)
+        assertEquals("image/*", spec.intentType)
+        assertEquals(listOf("image/jpeg", "image/png"), spec.mimeTypes)
+    }
+
+    @Test
+    fun `comma joined accept entries split and dedupe`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf("image/png, .jpg, image/png"), allowMultiple = true)
+        assertEquals(listOf("image/png", "image/jpeg"), spec.mimeTypes)
+        assertEquals(true, spec.allowMultiple)
+    }
+
+    @Test
+    fun `mixed families fall back to any type with the list kept`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf("image/*", "application/pdf"), allowMultiple = false)
+        assertEquals("*/*", spec.intentType)
+        assertEquals(listOf("image/*", "application/pdf"), spec.mimeTypes)
+    }
+
+    @Test
+    fun `unusable accept entries are dropped`() {
+        val spec = BrowserFileChooser.pickerSpec(listOf("", "not a type", ".unknown"), allowMultiple = false)
+        assertEquals("*/*", spec.intentType)
+        assertEquals(emptyList<String>(), spec.mimeTypes)
+    }
+
+    @Test
+    fun `single choice delivers only the first picked file`() {
+        assertEquals(listOf("a"), BrowserFileChooser.resultFiles(listOf("a", "b"), allowMultiple = false))
+    }
+
+    @Test
+    fun `multiple choice delivers every distinct picked file`() {
+        assertEquals(listOf("a", "b"), BrowserFileChooser.resultFiles(listOf("a", "b", "a", ""), allowMultiple = true))
+    }
+
+    @Test
+    fun `nothing picked stays empty so the upload cancels`() {
+        assertEquals(emptyList<String>(), BrowserFileChooser.resultFiles(emptyList(), allowMultiple = true))
+    }
+}
