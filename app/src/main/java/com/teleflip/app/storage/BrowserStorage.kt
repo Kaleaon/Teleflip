@@ -829,6 +829,25 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted page-background colour. Default
+     * opaque white (-1) — the platform background
+     * TeleFlip has always shipped; black and dark
+     * grey kill the white flash while a page loads
+     * and sit behind pages that paint no background
+     * of their own.
+     */
+    @Synchronized
+    fun pageBackgroundColour(context: Context): Int = getPrefs(context).getInt(PREF_PAGE_BACKGROUND_COLOUR, -1)
+
+    @Synchronized
+    fun setPageBackgroundColour(
+        context: Context,
+        colour: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_PAGE_BACKGROUND_COLOUR, colour).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -965,6 +984,7 @@ private const val PREF_SCROLL_BAR_SIZE_DP = "pref_browser_scroll_bar_size_dp"
 private const val PREF_CACHE_MODE = "pref_browser_cache_mode"
 private const val PREF_FIT_PAGE_WIDTH_ENABLED = "pref_browser_fit_page_width_enabled"
 private const val PREF_SOFTWARE_RENDERING_ENABLED = "pref_browser_software_rendering_enabled"
+private const val PREF_PAGE_BACKGROUND_COLOUR = "pref_browser_page_background_colour"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
