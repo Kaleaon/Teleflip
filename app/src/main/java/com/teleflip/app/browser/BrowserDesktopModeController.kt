@@ -4,24 +4,33 @@ import android.content.Context
 import android.webkit.WebView
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
 
 /**
- * Browser desktop mode (Via-browser parity), owned outside
- * [BrowserActivity] so the Activity stays under the LargeClass
- * threshold — the same split as [BrowserLightModeController].
+ * Browser user-agent presets (Via-browser parity), owned
+ * outside [BrowserActivity] so the Activity stays under the
+ * LargeClass threshold — the same split as
+ * [BrowserLightModeController]. This controller began as the
+ * desktop-mode toggle; the preset picker generalizes it, with
+ * [BrowserUserAgent.DESKTOP] as the old desktop mode.
  *
- * Desktop mode presents [BrowserDesktopMode.DESKTOP_USER_AGENT]
- * and turns on the wide viewport, so sites serve their desktop
- * layout instead of the mobile one. The WebView's own default
- * agent is captured at construction, before anything is applied,
- * so turning desktop mode off restores exactly what the phone
- * would have sent. The choice persists in [BrowserStorage] and
- * is applied once per WebView at construction; toggling reloads,
- * since the agent only takes effect on the next load.
+ * The LSK menu entry opens a picker over [BrowserUserAgent]
+ * (checkmark on the current preset, the same pattern as
+ * [BrowserSearchEnginePicker]); choosing one persists it in
+ * [BrowserStorage], applies its agent and wide-viewport
+ * choice, and reloads, since the agent only takes effect on
+ * the next load. The WebView's own default agent is captured
+ * at construction, before anything is applied, so returning
+ * to [BrowserUserAgent.DEFAULT] restores exactly what the
+ * phone would have sent. Installs from before presets
+ * existed migrate through [BrowserUserAgent.fromId]: the old
+ * desktop-mode boolean reads as the desktop preset, and
+ * writing a preset keeps that boolean in sync.
  *
- * Mini-app sessions never get desktop mode: a mini app expects
- * the phone's real agent, so the menu entry is hidden and the
- * persisted value is not applied ([allowDesktopMode] false).
+ * Mini-app sessions never get a preset: a mini app expects
+ * the phone's real agent, so the menu entry is hidden and
+ * the persisted value is not applied ([allowDesktopMode]
+ * false).
  */
 class BrowserDesktopModeController(
     private val webView: WebView,
@@ -32,33 +41,44 @@ class BrowserDesktopModeController(
     private val defaultUserAgent: String = webView.settings.userAgentString ?: ""
 
     init {
-        apply(isDesktopMode())
+        if (allowDesktopMode) apply(currentChoice())
     }
 
-    fun isDesktopMode(): Boolean = allowDesktopMode && BrowserStorage.isDesktopModeEnabled(context)
+    fun isDesktopMode(): Boolean = allowDesktopMode && currentChoice() == BrowserUserAgent.DESKTOP
 
-    fun toggle() {
-        if (!allowDesktopMode) return
-        val enabled = !isDesktopMode()
-        BrowserStorage.setDesktopModeEnabled(context, enabled)
-        apply(enabled)
-        webView.reload()
-        announce(if (enabled) "Desktop mode on" else "Desktop mode off")
-    }
-
-    /** The desktop-mode entry for the LSK menu, dynamic label carrying the state. */
+    /** The user-agent entry for the LSK menu, dynamic label carrying the current preset. */
     fun addMenuEntry(options: MutableList<MenuOption>) {
         if (!allowDesktopMode) return
         options.add(
-            MenuOption(options.size + 1, if (isDesktopMode()) "🖥 Desktop mode: on" else "🖥 Desktop mode: off") {
-                toggle()
+            MenuOption(options.size + 1, "🖥 User agent: ${currentChoice().label}") {
+                showPicker()
             },
         )
     }
 
-    private fun apply(enabled: Boolean) {
-        webView.settings.userAgentString = BrowserDesktopMode.userAgentFor(enabled, defaultUserAgent)
-        webView.settings.useWideViewPort = enabled
-        webView.settings.loadWithOverviewMode = enabled
+    private fun currentChoice(): BrowserUserAgent = BrowserStorage.getUserAgentChoice(context)
+
+    private fun showPicker() {
+        val current = currentChoice()
+        val options =
+            BrowserUserAgent.entries.mapIndexed { index, choice ->
+                MenuOption(index + 1, if (choice == current) "✓ ${choice.label}" else choice.label) {
+                    choose(choice)
+                }
+            }
+        OptionsMenuDialog(context, "User agent", options).show()
+    }
+
+    private fun choose(choice: BrowserUserAgent) {
+        BrowserStorage.setUserAgentChoice(context, choice)
+        apply(choice)
+        webView.reload()
+        announce("User agent: ${choice.label}")
+    }
+
+    private fun apply(choice: BrowserUserAgent) {
+        webView.settings.userAgentString = choice.userAgentFor(defaultUserAgent)
+        webView.settings.useWideViewPort = choice.wideViewport
+        webView.settings.loadWithOverviewMode = choice.wideViewport
     }
 }

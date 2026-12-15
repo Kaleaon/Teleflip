@@ -7,6 +7,7 @@ import com.teleflip.app.browser.BrowserEntry
 import com.teleflip.app.browser.BrowserHomepage
 import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.browser.BrowserUserAgent
 import com.teleflip.app.browser.BrowserZoomHelper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -123,6 +124,29 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_DESKTOP_MODE_ENABLED, enabled).apply()
+    }
+
+    /**
+     * Persisted user-agent preset (Via parity). Sanitized on
+     * read via [BrowserUserAgent.fromId], which falls back to
+     * the old desktop-mode boolean for installs from before
+     * presets existed. Writing a preset also syncs that
+     * boolean, so readers of the old setting stay consistent.
+     */
+    @Synchronized
+    fun getUserAgentChoice(context: Context): BrowserUserAgent {
+        return BrowserUserAgent.fromId(getPrefs(context).getString(PREF_USER_AGENT, null), isDesktopModeEnabled(context))
+    }
+
+    @Synchronized
+    fun setUserAgentChoice(
+        context: Context,
+        choice: BrowserUserAgent,
+    ) {
+        getPrefs(context).edit()
+            .putString(PREF_USER_AGENT, choice.id)
+            .putBoolean(PREF_DESKTOP_MODE_ENABLED, choice == BrowserUserAgent.DESKTOP)
+            .apply()
     }
 
     /**
@@ -254,6 +278,7 @@ private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
 private const val PREF_JAVASCRIPT_ENABLED = "pref_browser_javascript_enabled"
 private const val PREF_SEARCH_ENGINE = "pref_browser_search_engine"
 private const val PREF_DESKTOP_MODE_ENABLED = "pref_browser_desktop_mode_enabled"
+private const val PREF_USER_AGENT = "pref_browser_user_agent"
 private const val PREF_IMAGES_ENABLED = "pref_browser_images_enabled"
 private const val PREF_HOMEPAGE = "pref_browser_homepage"
 private const val PREF_AD_BLOCK_ENABLED = "pref_browser_ad_block_enabled"
