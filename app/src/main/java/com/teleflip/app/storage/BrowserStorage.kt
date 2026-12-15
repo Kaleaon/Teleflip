@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
 import com.teleflip.app.browser.BrowserHomepage
+import com.teleflip.app.browser.BrowserMinFontSize
 import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
@@ -379,6 +380,25 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted minimum font size (Via parity). Sanitized
+     * on read via [BrowserMinFontSize.sanitize], so a stale
+     * or hand-edited value falls back to a ladder step.
+     */
+    @Synchronized
+    fun getMinFontSize(context: Context): Int {
+        val stored = getPrefs(context).getInt(PREF_MIN_FONT_SIZE, BrowserMinFontSize.DEFAULT_SIZE)
+        return BrowserMinFontSize.sanitize(stored)
+    }
+
+    @Synchronized
+    fun setMinFontSize(
+        context: Context,
+        size: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_MIN_FONT_SIZE, size).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -492,6 +512,7 @@ private const val PREF_OFFLINE_MODE_ENABLED = "pref_browser_offline_mode_enabled
 private const val PREF_POPUPS_ENABLED = "pref_browser_popups_enabled"
 private const val PREF_CONTENT_ACCESS_ENABLED = "pref_browser_content_access_enabled"
 private const val PREF_TEXT_ENCODING = "pref_browser_text_encoding"
+private const val PREF_MIN_FONT_SIZE = "pref_browser_min_font_size"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

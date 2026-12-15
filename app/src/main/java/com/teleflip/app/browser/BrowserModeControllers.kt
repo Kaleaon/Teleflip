@@ -13,7 +13,8 @@ import com.teleflip.app.ui.MenuOption
  * open in other app, keep screen on, cookies, third-party
  * cookies, DOM storage, media autoplay, safe browsing,
  * mixed content, offline mode, pop-up windows,
- * content access, text encoding) behind one holder, so [BrowserActivity] carries a
+ * content access, text encoding, minimum font size) behind one holder, so
+ * [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
  * new toggle controller otherwise costs it three lines.
@@ -75,6 +76,8 @@ class BrowserModeControllers(
         BrowserContentAccessController(webView, context, announce, allowContentAccessToggle = allowModes)
     private val textEncodingController =
         BrowserTextEncodingController(webView, context, announce, allowEncodingChoice = allowModes)
+    private val minFontSizeController =
+        BrowserMinFontSizeController(webView, context, announce, allowMinFontChoice = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -102,6 +105,7 @@ class BrowserModeControllers(
         popupsController.addMenuEntry(options)
         contentAccessController.addMenuEntry(options)
         textEncodingController.addMenuEntry(options)
+        minFontSizeController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
