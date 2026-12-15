@@ -172,6 +172,7 @@ import com.teleflip.app.ui.MediaViewerDialog
 import com.teleflip.app.ui.MentionDraftTracker
 import com.teleflip.app.ui.MentionPickerDialog
 import com.teleflip.app.ui.MentionTrigger
+import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.MessageAdapter
 import com.teleflip.app.ui.MessageAssistHost
 import com.teleflip.app.ui.MessageComposeHost
@@ -181,6 +182,7 @@ import com.teleflip.app.ui.MessageOptionsHosts
 import com.teleflip.app.ui.OpenConversationActions
 import com.teleflip.app.ui.OpenConversationFlow
 import com.teleflip.app.ui.OpenConversationState
+import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.OverlayFocusHost
 import com.teleflip.app.ui.OverlaySoftkeyHost
 import com.teleflip.app.ui.OverlaySoftkeySiblings
@@ -2708,6 +2710,28 @@ class MainActivity : AppCompatActivity() {
 
                     override fun showFormattingMenu(onInsertTag: (prefix: String, suffix: String) -> Unit) {
                         featureMenus.formatting(onInsertTag)
+                    }
+
+                    override fun showLargePasteOptions(
+                        charCount: Int,
+                        onSendAsTxt: () -> Unit,
+                        onKeepEditing: () -> Unit,
+                    ) {
+                        // Cancel-safe: "Keep editing" is first and
+                        // focused; Back/RSK also keeps the paste.
+                        OptionsMenuDialog(
+                            this@MainActivity,
+                            getString(R.string.large_paste_title, charCount),
+                            listOf(
+                                MenuOption(1, getString(R.string.large_paste_keep_editing)) {
+                                    onKeepEditing()
+                                },
+                                MenuOption(2, getString(R.string.large_paste_send_as_txt)) {
+                                    onSendAsTxt()
+                                },
+                            ),
+                            onCancel = onKeepEditing,
+                        ).show()
                     }
                 },
             mentionDraftTracker = mentionDraftTracker,

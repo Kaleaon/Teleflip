@@ -37,6 +37,12 @@ interface ReplyEditComposeHost {
     fun cancelDraftSync()
 
     fun showFormattingMenu(onInsertTag: (prefix: String, suffix: String) -> Unit)
+
+    fun showLargePasteOptions(
+        charCount: Int,
+        onSendAsTxt: () -> Unit,
+        onKeepEditing: () -> Unit,
+    )
 }
 
 /**
@@ -165,6 +171,9 @@ class ReplyEditComposeFlow(
             views.etComposeInput()?.requestFocus()
             return
         }
+        if (handleTooLargeText(chat, rawText, text, editing, replying, disableNotification, schedulingState)) {
+            return
+        }
         val remainingSlowModeSec = telegramManager.getSlowModeRemainingSeconds(chat.id)
         if (remainingSlowModeSec > 0) {
             val minutes = remainingSlowModeSec / 60
@@ -226,6 +235,55 @@ class ReplyEditComposeFlow(
         } else if (effectId != 0L) {
             notify("Sending with message effect ✨", false)
         }
+    }
+
+    /**
+     * Over-limit outbound text (Joe, Dec 15, 2026): a fresh
+     * compose/reply offers send-as-.txt; an edit cannot become
+     * a document, so it is refused with the text kept in place.
+     * Returns true when dispatch must stop here. Caption edits
+     * fall through to the normal path.
+     */
+    private fun handleTooLargeText(
+        chat: ChatModel,
+        rawText: String,
+        text: String,
+        editing: MessageModel?,
+        replying: MessageModel?,
+        disableNotification: Boolean,
+        schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
+    ): Boolean {
+        if (!LargePastePolicy.isTooLarge(text)) return false
+        if (editing != null) {
+            if (isCaptionableMedia(editing)) return false
+            notify(
+                "Too long to edit: ${text.length} characters, limit is ${LargePastePolicy.MAX_TEXT_CHARS}",
+                true,
+            )
+            views.etComposeInput()?.requestFocus()
+            return true
+        }
+        host.showLargePasteOptions(
+            charCount = text.length,
+            onSendAsTxt = {
+                telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
+                telegramManager.sendTextAsDocument(
+                    chatId = chat.id,
+                    text = rawText,
+                    replyToMessageId = replying?.id ?: 0L,
+                    disableNotification = disableNotification,
+                    schedulingState = schedulingState,
+                )
+                mentionDraftTracker?.clear()
+                clearReplyOrEditMode()
+                views.etComposeInput()?.setText("")
+                notify("Sending paste as .txt file…", false)
+            },
+            onKeepEditing = {
+                views.etComposeInput()?.requestFocus()
+            },
+        )
+        return true
     }
 
     private fun consumeOutboundEntities(rawText: String): List<org.drinkless.tdlib.TdApi.TextEntity> {

@@ -1114,6 +1114,40 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
     ) = mediaSendFlow.sendDocument(chatId, filePath, caption, disableNotification, schedulingState, replyToMessageId)
 
+    /**
+     * Sends over-limit composed text as a .txt document (Joe,
+     * Dec 15, 2026) so a large paste is delivered whole instead
+     * of failing Telegram's per-message limit. The file carries
+     * [text] exactly; it stays in the cache directory because
+     * TDLib uploads it asynchronously.
+     */
+    fun sendTextAsDocument(
+        chatId: Long,
+        text: String,
+        replyToMessageId: Long = 0L,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) {
+        try {
+            val file =
+                java.io.File(
+                    StorageManager.getCacheDirectory(context),
+                    com.teleflip.app.ui.LargePastePolicy.fileName(System.currentTimeMillis()),
+                )
+            file.writeText(text, Charsets.UTF_8)
+            sendDocument(
+                chatId = chatId,
+                filePath = file.absolutePath,
+                disableNotification = disableNotification,
+                schedulingState = schedulingState,
+                replyToMessageId = replyToMessageId,
+            )
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to send text as document: ${e.message}")
+            reportOperationError(e.message ?: "Could not send paste as .txt")
+        }
+    }
+
     fun sendStickerEmoji(
         chatId: Long,
         stickerEmoji: String,

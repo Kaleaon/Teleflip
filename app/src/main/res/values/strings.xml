@@ -193,4 +193,7 @@
     <string name="share_sent_to">Sent to %1$s</string>
     <string name="share_no_chats">No chats to share to</string>
     <string name="share_choose_chat">Choose a chat to send to</string>
+    <string name="large_paste_title">Paste is %1$d characters — over the 4096 message limit</string>
+    <string name="large_paste_keep_editing">Keep editing</string>
+    <string name="large_paste_send_as_txt">📄 Send as .txt file</string>
 </resources>
