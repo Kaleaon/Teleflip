@@ -811,6 +811,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted software-rendering setting. Default
+     * off — the platform default TeleFlip has always
+     * shipped; on draws pages in software instead of
+     * with the graphics hardware, the escape hatch
+     * for pages that draw blank or garbled.
+     */
+    @Synchronized
+    fun isSoftwareRenderingEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SOFTWARE_RENDERING_ENABLED, false)
+
+    @Synchronized
+    fun setSoftwareRenderingEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_SOFTWARE_RENDERING_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -946,6 +964,7 @@ private const val PREF_SCROLL_BAR_FADE_DURATION_MS = "pref_browser_scroll_bar_fa
 private const val PREF_SCROLL_BAR_SIZE_DP = "pref_browser_scroll_bar_size_dp"
 private const val PREF_CACHE_MODE = "pref_browser_cache_mode"
 private const val PREF_FIT_PAGE_WIDTH_ENABLED = "pref_browser_fit_page_width_enabled"
+private const val PREF_SOFTWARE_RENDERING_ENABLED = "pref_browser_software_rendering_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

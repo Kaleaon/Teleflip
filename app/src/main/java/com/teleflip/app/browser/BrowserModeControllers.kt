@@ -13,7 +13,7 @@ import com.teleflip.app.ui.MenuOption
  * open in other app, keep screen on, cookies, third-party
  * cookies, DOM storage, media autoplay, safe browsing,
  * mixed content, offline mode, cache mode, fit page width,
- * pop-up windows,
+ * software rendering, pop-up windows,
  * content access, text encoding, minimum font size,
  * default font size, fixed font size, minimum logical
  * font size, standard font family, fixed font
@@ -134,6 +134,13 @@ class BrowserModeControllers(
         BrowserScrollBarSizeController(webView, context, announce, allowSizeChoice = allowModes)
     private val fitPageWidthController =
         BrowserFitPageWidthController(webView, context, announce, allowFitPageWidthToggle = allowModes)
+    private val softwareRenderingController =
+        BrowserSoftwareRenderingController(
+            webView,
+            context,
+            announce,
+            allowSoftwareRenderingToggle = allowModes,
+        )
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -183,6 +190,7 @@ class BrowserModeControllers(
         scrollBarFadeDurationController.addMenuEntry(options)
         scrollBarSizeController.addMenuEntry(options)
         fitPageWidthController.addMenuEntry(options)
+        softwareRenderingController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
