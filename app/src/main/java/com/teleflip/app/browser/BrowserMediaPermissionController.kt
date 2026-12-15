@@ -136,8 +136,7 @@ class BrowserMediaPermissionController(
             },
         )
 
-    private fun hasPermission(permission: String): Boolean =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    private fun hasPermission(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     private class PendingRequest(
         val request: PermissionRequest,
