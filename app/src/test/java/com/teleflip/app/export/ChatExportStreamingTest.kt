@@ -25,6 +25,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.StringWriter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -283,8 +285,14 @@ class ChatExportStreamingTest {
             val beforeFiles = exportDir.listFiles()?.map { it.name }?.toSet().orEmpty()
 
             val jobHolder = arrayOfNulls<kotlinx.coroutines.Job>(1)
+            // The export runs on Dispatchers.IO and can reach the second
+            // batch before the test thread stores the job below; cancelling
+            // a still-null holder would no-op and the export would finish
+            // successfully. Gate the second batch on the holder being set.
+            val jobReady = CountDownLatch(1)
             `when`(mockManager.getChatHistoryBatch(303L, 0L, 100)).thenReturn(batch0)
             `when`(mockManager.getChatHistoryBatch(303L, 101L, 100)).thenAnswer {
+                assertTrue(jobReady.await(10, TimeUnit.SECONDS))
                 jobHolder[0]?.cancel()
                 emptyList<TdApi.Message>()
             }
@@ -304,6 +312,7 @@ class ChatExportStreamingTest {
                     onComplete = { resultDeferred.complete(it) },
                 )
             jobHolder[0] = job
+            jobReady.countDown()
 
             job.join()
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
