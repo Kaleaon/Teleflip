@@ -305,8 +305,7 @@ class BrowserActivity : AppCompatActivity() {
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
         }
-        // Persisted text zoom (phase107 zoom keys): restored once per
-        // WebView; textZoom survives reloads and navigations.
+        // Persisted text zoom: restored once per WebView.
         modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession)
         zoomController.restoreZoom()
         webView.isFocusable = true
@@ -318,10 +317,7 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    // WEB-02: never feed an arbitrary scheme to the
-                    // WebView — only http/https load in-page; tel:/
-                    // mailto:/sms:/tg: go to the OS; the rest is
-                    // blocked with the chat router's message.
+                    // WEB-02: only http/https load in-page; tel:/mailto:/sms:/tg: go to the OS.
                     val url = request.url.toString()
                     return when (BrowserUrlPolicy.actionFor(url)) {
                         BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
@@ -342,6 +338,11 @@ class BrowserActivity : AppCompatActivity() {
                         }
                     }
                 }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? = modeControllers.adBlockResponse(request.url.toString(), view.url, request.isForMainFrame)
 
                 override fun onReceivedError(
                     view: WebView,
@@ -390,9 +391,7 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     url: String,
                 ) {
-                    // The error page finishes loading under the failed
-                    // URL too: it has no links to index and a failed
-                    // load is not history.
+                    // Error page finishes under the failed URL: not history.
                     if (url == errorUrl) return
                     errorUrl = null
                     linkCollectToken++

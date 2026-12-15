@@ -141,6 +141,22 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted ad-block setting (Via parity). Default on —
+     * known ad/tracker hosts are answered empty until Joe
+     * turns it off for a page that needs them.
+     */
+    @Synchronized
+    fun isAdBlockEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_AD_BLOCK_ENABLED, true)
+
+    @Synchronized
+    fun setAdBlockEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_AD_BLOCK_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -240,6 +256,7 @@ private const val PREF_SEARCH_ENGINE = "pref_browser_search_engine"
 private const val PREF_DESKTOP_MODE_ENABLED = "pref_browser_desktop_mode_enabled"
 private const val PREF_IMAGES_ENABLED = "pref_browser_images_enabled"
 private const val PREF_HOMEPAGE = "pref_browser_homepage"
+private const val PREF_AD_BLOCK_ENABLED = "pref_browser_ad_block_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

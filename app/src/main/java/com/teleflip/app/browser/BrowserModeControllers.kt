@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.teleflip.app.ui.MenuOption
 
@@ -30,6 +31,8 @@ class BrowserModeControllers(
         BrowserSavePageController(webView, context, announce, allowSavePage = allowModes)
     private val privateModeController =
         BrowserPrivateModeController(webView, announce, allowPrivateMode = allowModes)
+    private val adBlockController =
+        BrowserAdBlockController(webView, context, announce, allowAdBlock = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -38,7 +41,15 @@ class BrowserModeControllers(
         homepageController.addMenuEntries(options)
         savePageController.addMenuEntry(options)
         privateModeController.addMenuEntry(options)
+        adBlockController.addMenuEntry(options)
     }
+
+    /** Empty response for a blocked ad/tracker request, else null to load normally. */
+    fun adBlockResponse(
+        url: String,
+        pageUrl: String?,
+        isForMainFrame: Boolean,
+    ): WebResourceResponse? = adBlockController.adBlockResponse(url, pageUrl, isForMainFrame)
 
     /** Whether a finished page may be written to history (private mode + mini-apps excluded). */
     fun shouldRecordHistory(miniAppSession: Boolean): Boolean = privateModeController.shouldRecordHistory(miniAppSession)
