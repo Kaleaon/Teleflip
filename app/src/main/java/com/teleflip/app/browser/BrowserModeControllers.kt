@@ -8,7 +8,7 @@ import com.teleflip.app.ui.MenuOption
 /**
  * The browser's mode toggles (desktop mode, images on/off,
  * homepage, save page, private mode, ad-block,
- * translate page) behind one holder, so [BrowserActivity] carries a
+ * translate page, share page) behind one holder, so [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
  * new toggle controller otherwise costs it three lines.
@@ -36,6 +36,8 @@ class BrowserModeControllers(
         BrowserAdBlockController(webView, context, announce, allowAdBlock = allowModes)
     private val translateController =
         BrowserTranslateController(webView, announce, allowTranslate = allowModes)
+    private val sharePageController =
+        BrowserSharePageController(webView, context, announce, allowShare = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -46,6 +48,7 @@ class BrowserModeControllers(
         privateModeController.addMenuEntry(options)
         adBlockController.addMenuEntry(options)
         translateController.addMenuEntry(options)
+        sharePageController.addMenuEntries(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
