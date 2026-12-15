@@ -245,6 +245,23 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted DOM-storage setting (Via parity).
+     * Default on — sites keep sign-in tokens and app
+     * state there; Joe turns it off only for browsing
+     * that should leave no site data behind.
+     */
+    @Synchronized
+    fun isDomStorageEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_DOM_STORAGE_ENABLED, true)
+
+    @Synchronized
+    fun setDomStorageEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_DOM_STORAGE_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -350,6 +367,7 @@ private const val PREF_NIGHT_MODE_ENABLED = "pref_browser_night_mode_enabled"
 private const val PREF_KEEP_SCREEN_ON_ENABLED = "pref_browser_keep_screen_on_enabled"
 private const val PREF_COOKIES_ENABLED = "pref_browser_cookies_enabled"
 private const val PREF_THIRD_PARTY_COOKIES_ENABLED = "pref_browser_third_party_cookies_enabled"
+private const val PREF_DOM_STORAGE_ENABLED = "pref_browser_dom_storage_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
