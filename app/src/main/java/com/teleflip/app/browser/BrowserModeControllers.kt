@@ -3,6 +3,7 @@ package com.teleflip.app.browser
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Message
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -158,11 +159,13 @@ class BrowserModeControllers(
         )
 
     // Not mode toggles: location and camera/microphone
-    // requests prompt in every session, mini-apps included.
+    // requests prompt in every session, mini-apps included,
+    // and a new window loads in this one in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
     private val jsDialogController = BrowserJsDialogController(activity)
+    private val newWindowController = BrowserNewWindowController(webView, activity, announce)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -265,6 +268,12 @@ class BrowserModeControllers(
         defaultValue: String?,
         result: JsPromptResult,
     ): Boolean = jsDialogController.onJsPrompt(url, message, defaultValue, result)
+
+    /** A page asked for a new window: it loads in this one, Back returns. */
+    fun onCreateWindow(resultMsg: Message): Boolean = newWindowController.onCreateWindow(resultMsg)
+
+    /** The page closed itself: Back to the page that opened it. */
+    fun onCloseWindow() = newWindowController.onCloseWindow()
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(

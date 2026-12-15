@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
+import android.os.Message
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -133,7 +134,7 @@ private fun bindAddressBarSoftkeys(
  * Top-level, like the address-bar helpers above: BrowserActivity sits
  * at detekt's LargeClass threshold.
  */
-private fun openExternally(
+internal fun openExternally(
     context: Context,
     url: String,
 ) {
@@ -492,6 +493,15 @@ class BrowserActivity : AppCompatActivity() {
                     defaultValue: String,
                     result: JsPromptResult,
                 ): Boolean = modeControllers.onJsPrompt(url, message, defaultValue, result)
+
+                override fun onCreateWindow(
+                    view: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message,
+                ): Boolean = modeControllers.onCreateWindow(resultMsg)
+
+                override fun onCloseWindow(view: WebView) = modeControllers.onCloseWindow()
 
                 override fun onReceivedTitle(
                     view: WebView,
