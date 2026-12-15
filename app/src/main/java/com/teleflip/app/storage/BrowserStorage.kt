@@ -296,6 +296,23 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted mixed-content setting (Via parity).
+     * Default off — the platform default; insecure
+     * parts of secure pages stay blocked unless Joe
+     * turns mixed content on.
+     */
+    @Synchronized
+    fun isMixedContentEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_MIXED_CONTENT_ENABLED, false)
+
+    @Synchronized
+    fun setMixedContentEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_MIXED_CONTENT_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -404,6 +421,7 @@ private const val PREF_THIRD_PARTY_COOKIES_ENABLED = "pref_browser_third_party_c
 private const val PREF_DOM_STORAGE_ENABLED = "pref_browser_dom_storage_enabled"
 private const val PREF_MEDIA_AUTOPLAY_ENABLED = "pref_browser_media_autoplay_enabled"
 private const val PREF_SAFE_BROWSING_ENABLED = "pref_browser_safe_browsing_enabled"
+private const val PREF_MIXED_CONTENT_ENABLED = "pref_browser_mixed_content_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
