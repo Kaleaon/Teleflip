@@ -113,6 +113,8 @@ class BrowserModeControllers(
         BrowserEdgeGlowController(webView, context, announce, allowEdgeGlowToggle = allowModes)
     private val scrollBarStyleController =
         BrowserScrollBarStyleController(webView, context, announce, allowStyleChoice = allowModes)
+    private val scrollBarSideController =
+        BrowserScrollBarSideController(webView, context, announce, allowSideChoice = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -155,6 +157,7 @@ class BrowserModeControllers(
         scrollBarsController.addMenuEntry(options)
         edgeGlowController.addMenuEntry(options)
         scrollBarStyleController.addMenuEntry(options)
+        scrollBarSideController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */

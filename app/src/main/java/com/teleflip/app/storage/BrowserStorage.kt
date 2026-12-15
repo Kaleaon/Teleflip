@@ -14,6 +14,7 @@ import com.teleflip.app.browser.BrowserLayoutAlgorithm
 import com.teleflip.app.browser.BrowserMinFontSize
 import com.teleflip.app.browser.BrowserMinLogicalFontSize
 import com.teleflip.app.browser.BrowserSansSerifFontFamily
+import com.teleflip.app.browser.BrowserScrollBarSide
 import com.teleflip.app.browser.BrowserScrollBarStyle
 import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserSerifFontFamily
@@ -683,6 +684,26 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted scroll-bar side. Default right —
+     * the platform default; sanitized on read via
+     * [BrowserScrollBarSide], so a stale value
+     * reads as the default.
+     */
+    @Synchronized
+    fun getScrollBarSide(context: Context): String {
+        val stored = getPrefs(context).getString(PREF_SCROLL_BAR_SIDE, BrowserScrollBarSide.DEFAULT_SIDE)
+        return BrowserScrollBarSide.sanitize(stored)
+    }
+
+    @Synchronized
+    fun setScrollBarSide(
+        context: Context,
+        side: String,
+    ) {
+        getPrefs(context).edit().putString(PREF_SCROLL_BAR_SIDE, side).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -811,6 +832,7 @@ private const val PREF_OFFSCREEN_PRE_RASTER_ENABLED = "pref_browser_offscreen_pr
 private const val PREF_SCROLL_BARS_ENABLED = "pref_browser_scroll_bars_enabled"
 private const val PREF_EDGE_GLOW_ENABLED = "pref_browser_edge_glow_enabled"
 private const val PREF_SCROLL_BAR_STYLE = "pref_browser_scroll_bar_style"
+private const val PREF_SCROLL_BAR_SIDE = "pref_browser_scroll_bar_side"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
