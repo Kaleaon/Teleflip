@@ -26,6 +26,7 @@ class KeypadTextDialog(
     private val numeric: Boolean = false,
     private val hint: String = "",
     private val numericProfile: KeypadInputType? = null,
+    private val onCancel: (() -> Unit)? = null,
     private val onSubmit: (String) -> Unit,
 ) : BaseDialog(context) {
     private val effectiveInputType: KeypadInputType
@@ -202,6 +203,10 @@ class KeypadTextDialog(
     override fun dismiss() {
         engine?.commitCurrentChar()
         super.dismiss()
+        // Backing out (Back, RSK, Cancel button) is a
+        // cancel; submitting sets completed first, so
+        // its dismiss never reports one.
+        if (!completed) onCancel?.invoke()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

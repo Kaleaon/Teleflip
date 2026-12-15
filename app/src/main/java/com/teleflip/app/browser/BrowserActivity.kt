@@ -10,6 +10,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -468,6 +470,28 @@ class BrowserActivity : AppCompatActivity() {
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
                 ): Boolean = modeControllers.onShowFileChooser(callback, params)
+
+                override fun onJsAlert(
+                    view: WebView,
+                    url: String,
+                    message: String,
+                    result: JsResult,
+                ): Boolean = modeControllers.onJsAlert(url, message, result)
+
+                override fun onJsConfirm(
+                    view: WebView,
+                    url: String,
+                    message: String,
+                    result: JsResult,
+                ): Boolean = modeControllers.onJsConfirm(url, message, result)
+
+                override fun onJsPrompt(
+                    view: WebView,
+                    url: String,
+                    message: String,
+                    defaultValue: String,
+                    result: JsPromptResult,
+                ): Boolean = modeControllers.onJsPrompt(url, message, defaultValue, result)
 
                 override fun onReceivedTitle(
                     view: WebView,

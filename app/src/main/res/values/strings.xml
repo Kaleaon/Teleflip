@@ -118,6 +118,11 @@
     <string name="browser_file_chooser_title">Choose a file</string>
     <string name="browser_file_chooser_unavailable">No file picker on this phone, so nothing was uploaded</string>
     <string name="browser_file_chooser_chosen">File chosen for upload</string>
+    <string name="browser_js_dialog_title">%1$s says: %2$s</string>
+    <string name="browser_js_dialog_title_blank">%1$s is asking</string>
+    <string name="browser_js_dialog_ok">OK</string>
+    <string name="browser_js_dialog_yes">Yes</string>
+    <string name="browser_js_dialog_no">No</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -160,6 +162,7 @@ class BrowserModeControllers(
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
+    private val jsDialogController = BrowserJsDialogController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -240,6 +243,28 @@ class BrowserModeControllers(
         resultCode: Int,
         data: Intent?,
     ): Boolean = fileChooserController.onActivityResult(requestCode, resultCode, data)
+
+    /** A page called alert(): keypad dialog naming the site. */
+    fun onJsAlert(
+        url: String?,
+        message: String?,
+        result: JsResult,
+    ): Boolean = jsDialogController.onJsAlert(url, message, result)
+
+    /** A page called confirm(): No first, Back answers no. */
+    fun onJsConfirm(
+        url: String?,
+        message: String?,
+        result: JsResult,
+    ): Boolean = jsDialogController.onJsConfirm(url, message, result)
+
+    /** A page called prompt(): keypad text entry, Back cancels. */
+    fun onJsPrompt(
+        url: String?,
+        message: String?,
+        defaultValue: String?,
+        result: JsPromptResult,
+    ): Boolean = jsDialogController.onJsPrompt(url, message, defaultValue, result)
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(
