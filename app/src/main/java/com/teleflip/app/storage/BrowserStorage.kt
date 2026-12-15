@@ -793,6 +793,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted fit-page-width setting. Default off
+     * — the platform default TeleFlip has always
+     * shipped; on zooms wide pages out to fit the
+     * flip-phone screen instead of cutting off
+     * their right-hand side.
+     */
+    @Synchronized
+    fun isFitPageWidthEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_FIT_PAGE_WIDTH_ENABLED, false)
+
+    @Synchronized
+    fun setFitPageWidthEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_FIT_PAGE_WIDTH_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -927,6 +945,7 @@ private const val PREF_SCROLL_BAR_FADE_DELAY_MS = "pref_browser_scroll_bar_fade_
 private const val PREF_SCROLL_BAR_FADE_DURATION_MS = "pref_browser_scroll_bar_fade_duration_ms"
 private const val PREF_SCROLL_BAR_SIZE_DP = "pref_browser_scroll_bar_size_dp"
 private const val PREF_CACHE_MODE = "pref_browser_cache_mode"
+private const val PREF_FIT_PAGE_WIDTH_ENABLED = "pref_browser_fit_page_width_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
