@@ -704,6 +704,23 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted scroll-bar fading setting.
+     * Default on — the platform default; bars
+     * fade when not scrolling unless Joe turns
+     * fading off to keep them always visible.
+     */
+    @Synchronized
+    fun isScrollBarFadingEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SCROLL_BAR_FADING_ENABLED, true)
+
+    @Synchronized
+    fun setScrollBarFadingEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_SCROLL_BAR_FADING_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -833,6 +850,7 @@ private const val PREF_SCROLL_BARS_ENABLED = "pref_browser_scroll_bars_enabled"
 private const val PREF_EDGE_GLOW_ENABLED = "pref_browser_edge_glow_enabled"
 private const val PREF_SCROLL_BAR_STYLE = "pref_browser_scroll_bar_style"
 private const val PREF_SCROLL_BAR_SIDE = "pref_browser_scroll_bar_side"
+private const val PREF_SCROLL_BAR_FADING_ENABLED = "pref_browser_scroll_bar_fading_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
