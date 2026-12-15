@@ -11,6 +11,7 @@ import com.teleflip.app.browser.BrowserHomepage
 import com.teleflip.app.browser.BrowserMinFontSize
 import com.teleflip.app.browser.BrowserMinLogicalFontSize
 import com.teleflip.app.browser.BrowserSearchEngine
+import com.teleflip.app.browser.BrowserSerifFontFamily
 import com.teleflip.app.browser.BrowserStandardFontFamily
 import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
@@ -504,6 +505,26 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted serif font family (Via parity).
+     * Sanitized on read via
+     * [BrowserSerifFontFamily.sanitize], so a stale
+     * or hand-edited value falls back to the default.
+     */
+    @Synchronized
+    fun getSerifFontFamily(context: Context): String {
+        val stored = getPrefs(context).getString(PREF_SERIF_FONT_FAMILY, BrowserSerifFontFamily.DEFAULT_FAMILY)
+        return BrowserSerifFontFamily.sanitize(stored)
+    }
+
+    @Synchronized
+    fun setSerifFontFamily(
+        context: Context,
+        family: String,
+    ) {
+        getPrefs(context).edit().putString(PREF_SERIF_FONT_FAMILY, family).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -623,6 +644,7 @@ private const val PREF_FIXED_FONT_SIZE = "pref_browser_fixed_font_size"
 private const val PREF_MIN_LOGICAL_FONT_SIZE = "pref_browser_min_logical_font_size"
 private const val PREF_STANDARD_FONT_FAMILY = "pref_browser_standard_font_family"
 private const val PREF_FIXED_FONT_FAMILY = "pref_browser_fixed_font_family"
+private const val PREF_SERIF_FONT_FAMILY = "pref_browser_serif_font_family"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
