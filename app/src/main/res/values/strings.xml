@@ -106,6 +106,15 @@
     <string name="browser_geolocation_shared">Location shared with %1$s this once</string>
     <string name="browser_geolocation_not_shared">Location not shared with %1$s</string>
     <string name="browser_geolocation_no_permission">This page asked for your location, but TeleFlip doesn\'t have location permission</string>
+    <string name="browser_media_prompt">%1$s wants your %2$s</string>
+    <string name="browser_media_deny">Don\'t allow</string>
+    <string name="browser_media_allow_once">Allow my %1$s this once</string>
+    <string name="browser_media_allowed">Your %1$s is on for %2$s this once</string>
+    <string name="browser_media_not_allowed">Your %1$s stays off for %2$s</string>
+    <string name="browser_media_no_permission">This page asked for your camera or microphone, but TeleFlip doesn\'t have permission for it</string>
+    <string name="browser_media_device_camera">camera</string>
+    <string name="browser_media_device_microphone">microphone</string>
+    <string name="browser_media_device_both">camera and microphone</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

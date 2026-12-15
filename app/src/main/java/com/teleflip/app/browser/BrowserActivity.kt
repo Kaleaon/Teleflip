@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -426,6 +427,10 @@ class BrowserActivity : AppCompatActivity() {
                 ) = modeControllers.onGeolocationPrompt(origin, callback)
 
                 override fun onGeolocationPermissionsHidePrompt() = modeControllers.onGeolocationPromptHidden()
+
+                override fun onPermissionRequest(request: PermissionRequest) = modeControllers.onMediaPermissionRequest(request)
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest) = modeControllers.onMediaPermissionCanceled(request)
 
                 override fun onReceivedTitle(
                     view: WebView,
