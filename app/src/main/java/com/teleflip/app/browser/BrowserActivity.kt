@@ -123,39 +123,31 @@ private fun bindAddressBarSoftkeys(
 }
 
 class BrowserActivity : AppCompatActivity() {
-    private lateinit var webViewContainer: FrameLayout
-    private lateinit var webView: WebView
-    private lateinit var addressBar: LabeledInputView
+    internal lateinit var webViewContainer: FrameLayout
+    internal lateinit var webView: WebView
+    internal lateinit var addressBar: LabeledInputView
     private lateinit var tvTitle: TextView
-    private lateinit var tvProgress: TextView
+    internal lateinit var tvProgress: TextView
     private lateinit var softkeyManager: SoftkeyManager
 
     private var inputEngine: KeypadInputEngine? = null
-    private val controller = DpadWebViewController()
+    internal val controller = DpadWebViewController()
     private lateinit var linkStepper: BrowserLinkStepper
     private lateinit var zoomController: BrowserZoomController
     private lateinit var findController: BrowserFindController
     private lateinit var lightModeController: BrowserLightModeController
     private lateinit var modeControllers: BrowserModeControllers
-    private var readerMode = false
-    private var currentTitle = ""
-    private var linkCollectToken = 0
+    private lateinit var renderRecovery: BrowserRenderRecoveryController
+    internal var readerMode = false
+    internal var currentTitle = ""
+    internal var linkCollectToken = 0
 
     /**
      * Address whose load failed and is showing the error page, or
      * null on a live page. Center retries this address; a fresh
      * load clears it.
      */
-    private var errorUrl: String? = null
-
-    /**
-     * Last address whose renderer died, and how many times in a
-     * row without a page finishing in between. Drives the
-     * one-automatic-reload loop guard in
-     * [BrowserRenderProcessRecovery]; a finished page clears both.
-     */
-    private var renderFailureUrl: String? = null
-    private var renderFailureCount = 0
+    internal var errorUrl: String? = null
 
     private val downloadController = BrowserDownloadController()
     private var systemFontScale: Float = 1.0f
@@ -207,8 +199,9 @@ class BrowserActivity : AppCompatActivity() {
                 findViewById(R.id.tv_softkey_right),
             )
 
+        renderRecovery = BrowserRenderRecoveryController(this)
         setupWebView()
-        setupAddressBar()
+        inputEngine = createAddressBarEngine(this, addressBar, ::updateSoftkeys)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -290,7 +283,7 @@ class BrowserActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun setupWebView() {
+    internal fun setupWebView() {
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
@@ -404,24 +397,18 @@ class BrowserActivity : AppCompatActivity() {
                     // Error page finishes under the failed URL: not history.
                     if (url == errorUrl) return
                     errorUrl = null
-                    // A finished page clears the renderer-death
-                    // loop guard: the next death is a new incident.
-                    renderFailureUrl = null
-                    renderFailureCount = 0
+                    renderRecovery.onPageFinished()
                     linkCollectToken++
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
 
+                // Returning false here crashes the whole app;
+                // recovery always handles it instead.
                 override fun onRenderProcessGone(
                     view: WebView,
                     detail: RenderProcessGoneDetail,
-                ): Boolean {
-                    // Returning false here crashes the whole app;
-                    // recovery always handles it instead.
-                    handleRenderProcessGone(view, detail.didCrash())
-                    return true
-                }
+                ): Boolean = renderRecovery.onRenderProcessGone(view, detail.didCrash())
             }
         webView.webChromeClient =
             object : WebChromeClient() {
@@ -447,17 +434,13 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupAddressBar() {
-        inputEngine = createAddressBarEngine(this, addressBar, ::updateSoftkeys)
-    }
-
-    private fun loadTestPage() {
+    internal fun loadTestPage() {
         val html =
             resources.openRawResource(R.raw.browser_test_page).bufferedReader().use { it.readText() }
         webView.loadDataWithBaseURL(TEST_PAGE_BASE_URL, html, "text/html", "utf-8", null)
     }
 
-    private fun loadPage(url: String) {
+    internal fun loadPage(url: String) {
         linkCollectToken++
         readerMode = false
         currentTitle = ""
@@ -472,7 +455,7 @@ class BrowserActivity : AppCompatActivity() {
      * address that failed, Back leaves for the previous page, and
      * the failed load is never written to history.
      */
-    private fun showErrorPage(
+    internal fun showErrorPage(
         url: String,
         title: String,
         detail: String,
@@ -481,69 +464,6 @@ class BrowserActivity : AppCompatActivity() {
         tvTitle.text = title
         val html = BrowserErrorPage.htmlFor(url, title, detail, getString(R.string.browser_error_retry_hint))
         webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
-        updateSoftkeys()
-    }
-
-    /**
-     * The renderer process died — crashed, or killed by the system
-     * to reclaim memory on this low-memory phone. Unhandled, the
-     * platform crashes the whole app; handled, the dead WebView
-     * (never usable again) is destroyed, a fresh one is built with
-     * all its controllers, and [BrowserRenderProcessRecovery]
-     * decides what it shows: the page reloaded once, the keypad
-     * error page if the same page kills the renderer again before
-     * finishing, or the start page when nothing is restorable.
-     * The focus zone Joe was in is kept.
-     */
-    private fun handleRenderProcessGone(
-        deadView: WebView,
-        didCrash: Boolean,
-    ) {
-        if (isFinishing || isDestroyed || deadView !== webView) return
-        val decision =
-            BrowserRenderProcessRecovery.decide(
-                currentUrl = deadView.url?.takeIf { it != TEST_PAGE_BASE_URL },
-                errorUrl = errorUrl,
-                fallbackUrl = intent?.getStringExtra(EXTRA_URL),
-                lastFailedUrl = renderFailureUrl,
-                consecutiveFailures = renderFailureCount,
-            )
-        renderFailureUrl = decision.url
-        renderFailureCount = decision.failureCount
-        val addressBarHadFocus = ::addressBar.isInitialized && addressBar.editText.hasFocus()
-        linkCollectToken++
-        readerMode = false
-        controller.forceScrollMode()
-        currentTitle = ""
-        tvProgress.text = ""
-        BrowserWebViewLifecycle.destroyAfterRenderProcessGone(webViewContainer, deadView)
-        setupWebView()
-        when (decision.action) {
-            BrowserRenderProcessRecovery.Action.RELOAD -> {
-                StatusMessageDispatcher.showStatus(
-                    this,
-                    getString(
-                        if (didCrash) {
-                            R.string.browser_render_gone_reloading
-                        } else {
-                            R.string.browser_render_gone_killed_reloading
-                        },
-                    ),
-                )
-                loadPage(decision.url.orEmpty())
-            }
-            BrowserRenderProcessRecovery.Action.SHOW_ERROR ->
-                showErrorPage(
-                    decision.url.orEmpty(),
-                    getString(R.string.browser_render_gone_title),
-                    getString(R.string.browser_render_gone_detail),
-                )
-            BrowserRenderProcessRecovery.Action.START_PAGE -> {
-                errorUrl = null
-                loadTestPage()
-            }
-        }
-        if (!addressBarHadFocus) webView.requestFocus()
         updateSoftkeys()
     }
 
@@ -870,7 +790,7 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateSoftkeys() {
+    internal fun updateSoftkeys() {
         if (!::softkeyManager.isInitialized) return
         if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
             bindAddressBarSoftkeys(
@@ -1064,7 +984,7 @@ class BrowserActivity : AppCompatActivity() {
                 false
             }
 
-        private const val TEST_PAGE_BASE_URL = "https://example.test/"
+        internal const val TEST_PAGE_BASE_URL = "https://example.test/"
         private const val CLEAR_HIGHLIGHT_INDEX = -1
     }
 }
