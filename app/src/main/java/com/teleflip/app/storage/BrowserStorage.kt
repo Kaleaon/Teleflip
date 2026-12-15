@@ -6,6 +6,7 @@ import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
 import com.teleflip.app.browser.BrowserHomepage
 import com.teleflip.app.browser.BrowserSearchEngine
+import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.BrowserUserAgent
 import com.teleflip.app.browser.BrowserZoomHelper
@@ -362,6 +363,22 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted text encoding (Via parity). Sanitized on
+     * read via [BrowserTextEncoding.fromId], so a stale or
+     * hand-edited value falls back to UTF-8.
+     */
+    @Synchronized
+    fun getTextEncoding(context: Context): BrowserTextEncoding = BrowserTextEncoding.fromId(getPrefs(context).getString(PREF_TEXT_ENCODING, null))
+
+    @Synchronized
+    fun setTextEncoding(
+        context: Context,
+        choice: BrowserTextEncoding,
+    ) {
+        getPrefs(context).edit().putString(PREF_TEXT_ENCODING, choice.id).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -474,6 +491,7 @@ private const val PREF_MIXED_CONTENT_ENABLED = "pref_browser_mixed_content_enabl
 private const val PREF_OFFLINE_MODE_ENABLED = "pref_browser_offline_mode_enabled"
 private const val PREF_POPUPS_ENABLED = "pref_browser_popups_enabled"
 private const val PREF_CONTENT_ACCESS_ENABLED = "pref_browser_content_access_enabled"
+private const val PREF_TEXT_ENCODING = "pref_browser_text_encoding"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
