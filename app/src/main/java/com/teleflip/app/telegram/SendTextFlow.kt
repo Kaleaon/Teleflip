@@ -60,4 +60,3 @@ internal class SendTextFlow(
         return result as? TdApi.FormattedText ?: TdApi.FormattedText(text, emptyArray())
     }
 }
-

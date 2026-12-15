@@ -1,10 +1,12 @@
 package com.teleflip.app.telegram
 
 /**
- * Keeps underscores literal in anything after "app" (Joe, Dec 15 2026):
- * identifiers and paths like app_build_gradle or app/src/main_file.kt
- * must never turn into MarkdownV2 italic when a message is parsed for
- * sending. Escapes each such underscore for the parser; the rendered
+ * Keeps underscores literal in anything after "app" and inside
+ * @handles (Joe, Dec 15 2026): identifiers and paths like
+ * app_build_gradle or app/src/main_file.kt, and mentions like
+ * @linkpoint_flip, must never turn into MarkdownV2 italic (which
+ * also breaks the mention) when a message is parsed for sending.
+ * Escapes each such underscore for the parser; the rendered
  * message shows the plain underscore with no formatting. Underscores
  * elsewhere keep their MarkdownV2 meaning, and code spans, link
  * destinations, and already-escaped underscores are left untouched.
@@ -57,7 +59,7 @@ object AppUnderscoreLiteral {
                 sb.append(ch)
                 1
             }
-            needsEscape(ch, state) && isAfterApp(text, index) -> {
+            needsEscape(ch, state) && (isAfterApp(text, index) || isInMention(text, index)) -> {
                 sb.append('\\').append(ch)
                 1
             }
@@ -100,4 +102,30 @@ object AppUnderscoreLiteral {
     }
 
     private fun isSegmentChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch in SEGMENT_CHARS
+
+    /**
+     * True when the underscore sits inside an @mention: scanning back
+     * over username characters reaches '@' that starts a mention
+     * (at the start, or after a non-username character, so an email
+     * like user@host_name is not treated as a mention).
+     */
+    private fun isInMention(
+        text: String,
+        underscoreIndex: Int,
+    ): Boolean {
+        var start = underscoreIndex
+        while (start > 0 && isUsernameChar(text[start - 1])) {
+            start--
+        }
+        if (start == underscoreIndex || start == 0 || text[start - 1] != '@') {
+            return false
+        }
+        if (!text[start].isLetter()) {
+            return false
+        }
+        val beforeAt = text.getOrNull(start - 2)
+        return beforeAt == null || !isUsernameChar(beforeAt)
+    }
+
+    private fun isUsernameChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_'
 }

@@ -57,6 +57,30 @@ class AppUnderscoreLiteralTest {
     }
 
     @Test
+    fun underscoresInMentionsStayLiteral() {
+        assertEquals(
+            "ping @linkpoint\\_flip now",
+            AppUnderscoreLiteral.escapeForMarkdownV2("ping @linkpoint_flip now"),
+        )
+        assertEquals(
+            "@xynthetix\\_bot and @a\\_b\\_c",
+            AppUnderscoreLiteral.escapeForMarkdownV2("@xynthetix_bot and @a_b_c"),
+        )
+        assertEquals(
+            "(@some\\_one)",
+            AppUnderscoreLiteral.escapeForMarkdownV2("(@some_one)"),
+        )
+    }
+
+    @Test
+    fun emailsAreNotMentions() {
+        assertEquals(
+            "mail user@host_name.example",
+            AppUnderscoreLiteral.escapeForMarkdownV2("mail user@host_name.example"),
+        )
+    }
+
+    @Test
     fun textWithoutUnderscoresIsUnchanged() {
         assertEquals("plain text", AppUnderscoreLiteral.escapeForMarkdownV2("plain text"))
         assertEquals("", AppUnderscoreLiteral.escapeForMarkdownV2(""))
