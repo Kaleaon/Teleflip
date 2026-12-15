@@ -19,7 +19,7 @@ import com.teleflip.app.ui.MenuOption
  * family, serif font family, sans-serif font
  * family, cursive font family, fantasy font
  * family, page layout, pre-render off-screen,
- * scroll bars)
+ * scroll bars, edge glow)
  * behind one holder, so
  * [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
@@ -109,6 +109,8 @@ class BrowserModeControllers(
         BrowserOffscreenPreRasterController(webView, context, announce, allowPreRasterToggle = allowModes)
     private val scrollBarsController =
         BrowserScrollBarsController(webView, context, announce, allowScrollBarsToggle = allowModes)
+    private val edgeGlowController =
+        BrowserEdgeGlowController(webView, context, announce, allowEdgeGlowToggle = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -149,6 +151,7 @@ class BrowserModeControllers(
         layoutAlgorithmController.addMenuEntry(options)
         offscreenPreRasterController.addMenuEntry(options)
         scrollBarsController.addMenuEntry(options)
+        edgeGlowController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */

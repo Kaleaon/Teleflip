@@ -645,6 +645,23 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted edge-glow setting.
+     * Default on — the platform default; page
+     * ends glow when scrolled past unless Joe
+     * turns the effect off.
+     */
+    @Synchronized
+    fun isEdgeGlowEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_EDGE_GLOW_ENABLED, true)
+
+    @Synchronized
+    fun setEdgeGlowEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_EDGE_GLOW_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -771,6 +788,7 @@ private const val PREF_FANTASY_FONT_FAMILY = "pref_browser_fantasy_font_family"
 private const val PREF_LAYOUT_ALGORITHM = "pref_browser_layout_algorithm"
 private const val PREF_OFFSCREEN_PRE_RASTER_ENABLED = "pref_browser_offscreen_pre_raster_enabled"
 private const val PREF_SCROLL_BARS_ENABLED = "pref_browser_scroll_bars_enabled"
+private const val PREF_EDGE_GLOW_ENABLED = "pref_browser_edge_glow_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
