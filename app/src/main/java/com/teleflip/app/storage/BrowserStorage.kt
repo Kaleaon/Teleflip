@@ -109,6 +109,21 @@ object BrowserStorage {
         getPrefs(context).edit().putString(PREF_SEARCH_ENGINE, engine.id).apply()
     }
 
+    /**
+     * Persisted desktop-mode setting (Via parity). Default off —
+     * sites serve the mobile layout until Joe toggles it.
+     */
+    @Synchronized
+    fun isDesktopModeEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_DESKTOP_MODE_ENABLED, false)
+
+    @Synchronized
+    fun setDesktopModeEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_DESKTOP_MODE_ENABLED, enabled).apply()
+    }
+
     @Synchronized
     fun addBookmark(
         context: Context,
@@ -190,6 +205,7 @@ private const val PREF_HISTORY = "pref_browser_history"
 private const val PREF_TEXT_ZOOM = "pref_browser_text_zoom"
 private const val PREF_JAVASCRIPT_ENABLED = "pref_browser_javascript_enabled"
 private const val PREF_SEARCH_ENGINE = "pref_browser_search_engine"
+private const val PREF_DESKTOP_MODE_ENABLED = "pref_browser_desktop_mode_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
