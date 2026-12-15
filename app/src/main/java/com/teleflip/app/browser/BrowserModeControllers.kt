@@ -12,7 +12,7 @@ import com.teleflip.app.ui.MenuOption
  * clear browsing data, view page source, night mode,
  * open in other app, keep screen on, cookies, third-party
  * cookies, DOM storage, media autoplay, safe browsing,
- * mixed content, offline mode) behind one holder, so [BrowserActivity] carries a
+ * mixed content, offline mode, pop-up windows) behind one holder, so [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
  * new toggle controller otherwise costs it three lines.
@@ -68,6 +68,8 @@ class BrowserModeControllers(
         BrowserMixedContentController(webView, context, announce, allowMixedContentToggle = allowModes)
     private val offlineModeController =
         BrowserOfflineModeController(webView, context, announce, allowOfflineToggle = allowModes)
+    private val popupsController =
+        BrowserPopupsController(webView, context, announce, allowPopupsToggle = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -92,6 +94,7 @@ class BrowserModeControllers(
         safeBrowsingController.addMenuEntry(options)
         mixedContentController.addMenuEntry(options)
         offlineModeController.addMenuEntry(options)
+        popupsController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
