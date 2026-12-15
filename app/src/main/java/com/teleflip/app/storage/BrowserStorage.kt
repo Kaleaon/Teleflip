@@ -345,6 +345,23 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted content access setting (Via parity).
+     * Default on — the platform default TeleFlip has
+     * always shipped; turning it off stops pages loading
+     * data other apps publish.
+     */
+    @Synchronized
+    fun isContentAccessEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_CONTENT_ACCESS_ENABLED, true)
+
+    @Synchronized
+    fun setContentAccessEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_CONTENT_ACCESS_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -456,6 +473,7 @@ private const val PREF_SAFE_BROWSING_ENABLED = "pref_browser_safe_browsing_enabl
 private const val PREF_MIXED_CONTENT_ENABLED = "pref_browser_mixed_content_enabled"
 private const val PREF_OFFLINE_MODE_ENABLED = "pref_browser_offline_mode_enabled"
 private const val PREF_POPUPS_ENABLED = "pref_browser_popups_enabled"
+private const val PREF_CONTENT_ACCESS_ENABLED = "pref_browser_content_access_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
