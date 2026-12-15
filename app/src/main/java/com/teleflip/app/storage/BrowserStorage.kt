@@ -197,6 +197,22 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted keep-screen-on setting (Via parity).
+     * Default off — the phone's screen timeout applies
+     * until Joe turns it on for long reads.
+     */
+    @Synchronized
+    fun isKeepScreenOnEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_KEEP_SCREEN_ON_ENABLED, false)
+
+    @Synchronized
+    fun setKeepScreenOnEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        getPrefs(context).edit().putBoolean(PREF_KEEP_SCREEN_ON_ENABLED, enabled).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -299,6 +315,7 @@ private const val PREF_IMAGES_ENABLED = "pref_browser_images_enabled"
 private const val PREF_HOMEPAGE = "pref_browser_homepage"
 private const val PREF_AD_BLOCK_ENABLED = "pref_browser_ad_block_enabled"
 private const val PREF_NIGHT_MODE_ENABLED = "pref_browser_night_mode_enabled"
+private const val PREF_KEEP_SCREEN_ON_ENABLED = "pref_browser_keep_screen_on_enabled"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
