@@ -121,6 +121,8 @@ class BrowserModeControllers(
         BrowserScrollBarFadeDelayController(webView, context, announce, allowDelayChoice = allowModes)
     private val scrollBarFadeDurationController =
         BrowserScrollBarFadeDurationController(webView, context, announce, allowDurationChoice = allowModes)
+    private val scrollBarSizeController =
+        BrowserScrollBarSizeController(webView, context, announce, allowSizeChoice = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -167,6 +169,7 @@ class BrowserModeControllers(
         scrollBarFadingController.addMenuEntry(options)
         scrollBarFadeDelayController.addMenuEntry(options)
         scrollBarFadeDurationController.addMenuEntry(options)
+        scrollBarSizeController.addMenuEntry(options)
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */

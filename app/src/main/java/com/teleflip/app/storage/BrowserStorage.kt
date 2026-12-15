@@ -757,6 +757,24 @@ object BrowserStorage {
     }
 
     /**
+     * Persisted scroll-bar size in dp. Default 0 —
+     * the size the WebView shipped with, captured
+     * and restored exactly by the controller; the
+     * wider steps make the thumb easier to spot on
+     * a narrow flip-phone screen.
+     */
+    @Synchronized
+    fun scrollBarSizeDp(context: Context): Int = getPrefs(context).getInt(PREF_SCROLL_BAR_SIZE_DP, 0)
+
+    @Synchronized
+    fun setScrollBarSizeDp(
+        context: Context,
+        sizeDp: Int,
+    ) {
+        getPrefs(context).edit().putInt(PREF_SCROLL_BAR_SIZE_DP, sizeDp).apply()
+    }
+
+    /**
      * Persisted homepage (Via parity). Sanitized on read via
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
@@ -889,6 +907,7 @@ private const val PREF_SCROLL_BAR_SIDE = "pref_browser_scroll_bar_side"
 private const val PREF_SCROLL_BAR_FADING_ENABLED = "pref_browser_scroll_bar_fading_enabled"
 private const val PREF_SCROLL_BAR_FADE_DELAY_MS = "pref_browser_scroll_bar_fade_delay_ms"
 private const val PREF_SCROLL_BAR_FADE_DURATION_MS = "pref_browser_scroll_bar_fade_duration_ms"
+private const val PREF_SCROLL_BAR_SIZE_DP = "pref_browser_scroll_bar_size_dp"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
