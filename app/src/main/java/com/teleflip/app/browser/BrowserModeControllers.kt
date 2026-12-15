@@ -7,7 +7,7 @@ import com.teleflip.app.ui.MenuOption
 
 /**
  * The browser's mode toggles (desktop mode, images on/off,
- * homepage, save page, private mode, ad-block,
+ * homepage, save page, screenshot, private mode, ad-block,
  * translate page, share page,
  * clear browsing data, view page source, night mode) behind one holder, so [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
@@ -31,6 +31,8 @@ class BrowserModeControllers(
         BrowserHomepageController(webView, context, announce, allowHomepage = allowModes)
     private val savePageController =
         BrowserSavePageController(webView, context, announce, allowSavePage = allowModes)
+    private val screenshotController =
+        BrowserScreenshotController(webView, context, announce, allowScreenshot = allowModes)
     private val privateModeController =
         BrowserPrivateModeController(webView, announce, allowPrivateMode = allowModes)
     private val adBlockController =
@@ -52,6 +54,7 @@ class BrowserModeControllers(
         imagesModeController.addMenuEntry(options)
         homepageController.addMenuEntries(options)
         savePageController.addMenuEntry(options)
+        screenshotController.addMenuEntry(options)
         privateModeController.addMenuEntry(options)
         adBlockController.addMenuEntry(options)
         translateController.addMenuEntry(options)
