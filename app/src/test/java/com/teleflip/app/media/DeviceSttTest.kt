@@ -12,6 +12,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class DeviceSttTest {
@@ -205,6 +206,8 @@ class DeviceSttTest {
         val bothStarted = CountDownLatch(2)
         val firstCanFinish = CountDownLatch(1)
         val secondCanFinish = CountDownLatch(1)
+        val oneFinished = CountDownLatch(1)
+        val concurrentPhase = AtomicBoolean(false)
         val callIndex = AtomicInteger(0)
         val model =
             FakeModel(
@@ -212,32 +215,58 @@ class DeviceSttTest {
                 transcript = "ok",
                 events = events,
                 onAccept = {
-                    val idx = callIndex.incrementAndGet()
-                    bothStarted.countDown()
-                    if (idx == 1) {
-                        assertTrue(firstCanFinish.await(5, TimeUnit.SECONDS))
-                    } else {
-                        assertTrue(secondCanFinish.await(5, TimeUnit.SECONDS))
+                    if (concurrentPhase.get()) {
+                        val idx = callIndex.incrementAndGet()
+                        bothStarted.countDown()
+                        if (idx == 1) {
+                            assertTrue(firstCanFinish.await(5, TimeUnit.SECONDS))
+                        } else {
+                            assertTrue(secondCanFinish.await(5, TimeUnit.SECONDS))
+                        }
                     }
                 },
             )
         val stt = DeviceStt(tempFolder.root) { model }
         val pcm1 = createPcmFile("clip1.pcm")
         val pcm2 = createPcmFile("clip2.pcm")
+        // Load the model before the concurrent phase: two racing
+        // first transcriptions can both run the loader, and the
+        // duplicate-load path would close this same fake instance.
+        assertEquals("ok", stt.transcribePcmFile(pcm1))
+        concurrentPhase.set(true)
         val executor = Executors.newFixedThreadPool(2)
         try {
-            val f1 = executor.submit<String?> { stt.transcribePcmFile(pcm1) }
-            val f2 = executor.submit<String?> { stt.transcribePcmFile(pcm2) }
+            // Whichever thread reaches onAccept first takes
+            // firstCanFinish, so neither future is tied to a
+            // specific latch: releasing the first latch lets
+            // exactly one transcription finish, whichever it is.
+            val f1 =
+                executor.submit<String?> {
+                    try {
+                        stt.transcribePcmFile(pcm1)
+                    } finally {
+                        oneFinished.countDown()
+                    }
+                }
+            val f2 =
+                executor.submit<String?> {
+                    try {
+                        stt.transcribePcmFile(pcm2)
+                    } finally {
+                        oneFinished.countDown()
+                    }
+                }
             assertTrue(bothStarted.await(5, TimeUnit.SECONDS))
 
             stt.shutdown()
             assertFalse(model.closed)
 
             firstCanFinish.countDown()
-            assertEquals("ok", f1.get(5, TimeUnit.SECONDS))
+            assertTrue(oneFinished.await(5, TimeUnit.SECONDS))
             assertFalse("Model must stay open while second transcription is still running", model.closed)
 
             secondCanFinish.countDown()
+            assertEquals("ok", f1.get(5, TimeUnit.SECONDS))
             assertEquals("ok", f2.get(5, TimeUnit.SECONDS))
             assertTrue("Model should close after last transcription finishes", model.closed)
         } finally {
