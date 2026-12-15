@@ -397,7 +397,7 @@ class BrowserActivity : AppCompatActivity() {
                     errorUrl = null
                     linkCollectToken++
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
-                    if (!miniAppSession) recordHistory(url)
+                    if (modeControllers.shouldRecordHistory(miniAppSession)) recordHistory(url)
                 }
             }
         webView.webChromeClient =
@@ -415,7 +415,7 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     currentTitle = title ?: ""
                     tvTitle.text = currentTitle
-                    val url = (if (miniAppSession) null else view.url?.let { BrowserUrl.normalize(it) }) ?: return
+                    val url = (if (!modeControllers.shouldRecordHistory(miniAppSession)) null else view.url?.let { BrowserUrl.normalize(it) }) ?: return
                     BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, currentTitle)
                 }
             }

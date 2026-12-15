@@ -5,8 +5,8 @@ import android.webkit.WebView
 import com.teleflip.app.ui.MenuOption
 
 /**
- * The browser's persisted mode toggles (desktop mode, images
- * on/off, homepage, save page) behind one holder, so [BrowserActivity] carries a
+ * The browser's mode toggles (desktop mode, images on/off,
+ * homepage, save page, private mode) behind one holder, so [BrowserActivity] carries a
  * single field, construction, and menu call for both — the
  * Activity sits at detekt's LargeClass threshold, and each
  * new toggle controller otherwise costs it three lines.
@@ -28,6 +28,8 @@ class BrowserModeControllers(
         BrowserHomepageController(webView, context, announce, allowHomepage = allowModes)
     private val savePageController =
         BrowserSavePageController(webView, context, announce, allowSavePage = allowModes)
+    private val privateModeController =
+        BrowserPrivateModeController(webView, announce, allowPrivateMode = allowModes)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -35,5 +37,9 @@ class BrowserModeControllers(
         imagesModeController.addMenuEntry(options)
         homepageController.addMenuEntries(options)
         savePageController.addMenuEntry(options)
+        privateModeController.addMenuEntry(options)
     }
+
+    /** Whether a finished page may be written to history (private mode + mini-apps excluded). */
+    fun shouldRecordHistory(miniAppSession: Boolean): Boolean = privateModeController.shouldRecordHistory(miniAppSession)
 }
