@@ -35,6 +35,24 @@ class BrowserClientCertTest {
     }
 
     @Test
+    fun `the question is asked only while the browser is there`() {
+        assertTrue(BrowserClientCert.shouldAsk(activityGone = false))
+        assertFalse(BrowserClientCert.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `a picked certificate is handed over only while the browser is there`() {
+        assertTrue(BrowserClientCert.shouldProceed(activityGone = false, aliasChosen = true))
+        assertFalse(BrowserClientCert.shouldProceed(activityGone = true, aliasChosen = true))
+    }
+
+    @Test
+    fun `picking nothing never hands over a certificate`() {
+        assertFalse(BrowserClientCert.shouldProceed(activityGone = false, aliasChosen = false))
+        assertFalse(BrowserClientCert.shouldProceed(activityGone = true, aliasChosen = false))
+    }
+
+    @Test
     fun `menu positions name their choices in order`() {
         assertEquals(BrowserClientCert.Choice.DONT_USE, BrowserClientCert.choiceAt(0))
         assertEquals(BrowserClientCert.Choice.CHOOSE, BrowserClientCert.choiceAt(1))

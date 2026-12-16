@@ -30,7 +30,13 @@ import com.teleflip.app.ui.OptionsMenuDialog
  * cancelled at once rather than stacking dialogs
  * or swapping the site named in the question.
  * Every request is answered exactly once — the
- * page load waits until it is. Nothing is stored:
+ * page load waits until it is. A request that
+ * arrives while the browser is finishing or
+ * destroyed is cancelled without asking, and a
+ * chooser answer that lands after Joe has left
+ * the browser cancels too: his identity is never
+ * handed over from a browser that is gone (see
+ * [BrowserClientCert]). Nothing is stored:
  * no alias is remembered for next time, so every
  * ask is Joe's choice again.
  */
@@ -42,6 +48,10 @@ class BrowserClientCertController(
 
     /** A site asked for a certificate proving who Joe is. */
     fun onReceivedClientCertRequest(request: ClientCertRequest) {
+        if (!BrowserClientCert.shouldAsk(activityGone())) {
+            request.cancel()
+            return
+        }
         if (!claim()) {
             request.cancel()
             return
@@ -82,7 +92,7 @@ class BrowserClientCertController(
         choice: BrowserClientCert.Choice,
         request: ClientCertRequest,
     ) {
-        if (!BrowserClientCert.opensChooser(choice)) {
+        if (!BrowserClientCert.opensChooser(choice) || !BrowserClientCert.shouldAsk(activityGone())) {
             finish(request) { it.cancel() }
             return
         }
@@ -97,12 +107,12 @@ class BrowserClientCertController(
         )
     }
 
-    /** The chooser returned; no alias, or nothing usable, cancels. */
+    /** The chooser returned; gone, no alias, or nothing usable cancels. */
     private fun onAliasChosen(
         alias: String?,
         request: ClientCertRequest,
     ) {
-        if (alias == null) {
+        if (!BrowserClientCert.shouldProceed(activityGone(), alias != null) || alias == null) {
             finish(request) { it.cancel() }
             return
         }
@@ -130,6 +140,9 @@ class BrowserClientCertController(
             finish(request) { it.proceed(key, chain) }
         }
     }
+
+    /** Whether the browser Joe would answer in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** True when this question may show; false when one already is. */
     private fun claim(): Boolean =
