@@ -140,6 +140,41 @@ class BrowserFormParserTest {
     }
 
     @Test
+    fun classify_setsPreferLowercaseAndMultilineFlags() {
+        for (type in listOf("email", "url")) {
+            val action =
+                BrowserFormParser.classify(
+                    BrowserFormElement(BrowserElementKind.TEXT, type, "", ""),
+                ) as BrowserFormAction.OpenTextDialog
+            assertTrue("Expected preferLowercase for $type", action.config.preferLowercase)
+            assertFalse("Expected single-line for $type", action.config.multiline)
+        }
+
+        for (type in listOf("text", "search", "password", "number", "tel")) {
+            val action =
+                BrowserFormParser.classify(
+                    BrowserFormElement(BrowserElementKind.TEXT, type, "", ""),
+                ) as BrowserFormAction.OpenTextDialog
+            assertFalse("Expected default case for $type", action.config.preferLowercase)
+            assertFalse("Expected single-line for $type", action.config.multiline)
+        }
+
+        val textarea =
+            BrowserFormParser.classify(
+                BrowserFormElement(BrowserElementKind.TEXTAREA, "", "Comment", ""),
+            ) as BrowserFormAction.OpenTextDialog
+        assertFalse(textarea.config.preferLowercase)
+        assertTrue(textarea.config.multiline)
+
+        val editable =
+            BrowserFormParser.classify(
+                BrowserFormElement(BrowserElementKind.CONTENTEDITABLE, "", "Note", ""),
+            ) as BrowserFormAction.OpenTextDialog
+        assertFalse(editable.config.preferLowercase)
+        assertTrue(editable.config.multiline)
+    }
+
+    @Test
     fun classify_selectComputesInitialPageAndFallsBackWhenEmpty() {
         val options =
             (0 until 12).map { i ->

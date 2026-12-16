@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -61,12 +63,14 @@ class SettingsKeypadTest {
 
         val etApiId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etApiHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
+        val tvMode = activity.findViewById<TextView>(R.id.tv_settings_input_mode)
         assertNotNull(etApiId)
         assertNotNull(etApiHash)
 
         // Focus et_api_hash (text field) and test multi-tap typing
         etApiHash.requestFocus()
         assertTrue(etApiHash.hasFocus())
+        assertEquals(View.VISIBLE, tvMode.visibility)
         etApiHash.setText("")
 
         // Press '2' twice in rapid succession -> 'a' -> 'b'
@@ -74,16 +78,15 @@ class SettingsKeypadTest {
         dispatchKey(activity, KeyEvent.KEYCODE_2)
         assertEquals("b", etApiHash.text.toString())
 
-        // Focus et_api_id; focus loss on et_api_hash commits 'b'
+        // Focus et_api_id; focus loss on et_api_hash commits 'b' and hides mode badge
         etApiId.requestFocus()
         assertTrue(etApiId.hasFocus())
+        assertEquals(View.GONE, tvMode.visibility)
         etApiId.setText("")
 
-        // Cycle et_api_id through modes back to NUMERIC (NUMERIC -> CAP_FIRST -> LOWER -> UPPER -> NUMERIC)
+        // Pressing '#' on numeric et_api_id must keep numeric mode active
         dispatchKey(activity, KeyEvent.KEYCODE_POUND)
-        dispatchKey(activity, KeyEvent.KEYCODE_POUND)
-        dispatchKey(activity, KeyEvent.KEYCODE_POUND)
-        dispatchKey(activity, KeyEvent.KEYCODE_POUND)
+        assertEquals(View.GONE, tvMode.visibility)
 
         // Type '2', '1', '7' -> '217'
         dispatchKey(activity, KeyEvent.KEYCODE_2)
@@ -91,8 +94,10 @@ class SettingsKeypadTest {
         dispatchKey(activity, KeyEvent.KEYCODE_7)
         assertEquals("217", etApiId.text.toString())
 
-        // Verify et_api_hash retained committed text 'b'
+        // Verify et_api_hash retained committed text 'b' and restores mode badge on focus
         assertEquals("b", etApiHash.text.toString())
+        etApiHash.requestFocus()
+        assertEquals(View.VISIBLE, tvMode.visibility)
     }
 
     @Test

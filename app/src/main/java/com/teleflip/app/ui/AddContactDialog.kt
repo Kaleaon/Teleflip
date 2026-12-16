@@ -68,7 +68,10 @@ class AddContactDialog(
             registerKeypadInput(field, engine)
         }
         etPhone?.id?.let { phoneId ->
-            engines[phoneId]?.setMode(InputMode.NUMERIC)
+            engines[phoneId]?.apply {
+                isModeSwitchingEnabled = false
+                setMode(InputMode.NUMERIC)
+            }
         }
 
         listOfNotNull(btnSave, btnCancel).forEach {

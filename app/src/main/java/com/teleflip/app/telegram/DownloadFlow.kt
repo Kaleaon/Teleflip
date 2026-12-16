@@ -38,6 +38,10 @@ class DownloadFlow(
     private val prefPendingDownloadsKey = "pending_download_file_ids"
     private val maxPendingDownloads = 200
 
+    companion object {
+        const val MAX_FAILED_DOWNLOADS: Int = 50
+    }
+
     suspend fun downloadFileSuspending(
         fileId: Int,
         noProgressTimeoutMs: Long = 30_000L,
@@ -60,6 +64,19 @@ class DownloadFlow(
                     if (size > lastSize) {
                         lastSize = size
                     } else {
+                        pausedDownloadIds.remove(fileId)
+                        clearPendingDownload(fileId)
+                        val total =
+                            current?.expectedSize?.takeIf { it > 0L }
+                                ?: current?.size
+                                ?: 0L
+                        recordFailedDownload(
+                            fileId = fileId,
+                            errorMessage = "Download timed out",
+                            fallbackDownloadedBytes = lastSize,
+                            fallbackTotalBytes = total,
+                        )
+                        downloadProgressSizes.remove(fileId)
                         return@withTimeoutOrNull null
                     }
                 }
@@ -146,10 +163,95 @@ class DownloadFlow(
         }
     }
 
-    /** Cancel every download the manager is tracking (B8). */
+    /** Cancel every active or paused download the manager is tracking (B8). */
     fun cancelAllDownloads() {
-        val ids = downloadProgress.value.keys + pausedDownloadIds
+        val activeIds =
+            downloadProgress.value.values
+                .filter { it.isActive }
+                .map { it.fileId }
+                .toSet()
+        val ids = activeIds + pausedDownloadIds
         ids.forEach { cancelDownload(it) }
+    }
+
+    /** Retry a retained failed download by clearing its failed state and re-issuing the transfer. */
+    fun retryDownload(fileId: Int) {
+        if (fileId <= 0 || tdClient() == null) return
+        downloadProgress.update { current ->
+            val entry = current[fileId] ?: return@update current
+            current + (
+                fileId to
+                    entry.copy(
+                        isActive = true,
+                        isPaused = false,
+                        isFailed = false,
+                        errorMessage = null,
+                    )
+            )
+        }
+        requestFileDownload(fileId)
+    }
+
+    /** Dismiss a retained failed download so it is removed from the manager. */
+    fun dismissFailedDownload(fileId: Int) {
+        if (fileId <= 0) return
+        if (downloadProgress.value[fileId]?.isFailed != true) return
+        pausedDownloadIds.remove(fileId)
+        clearPendingDownload(fileId)
+        downloadProgressSizes.remove(fileId)
+        removeDownloadProgress(fileId)
+    }
+
+    /** Retry every retained failed download currently tracked in memory. */
+    fun retryAllFailedDownloads() {
+        val failedIds =
+            downloadProgress.value.values
+                .filter { it.isFailed }
+                .map { it.fileId }
+        failedIds.forEach { retryDownload(it) }
+    }
+
+    /** Dismiss every retained failed download currently tracked in memory. */
+    fun clearFailedDownloads() {
+        val failedIds =
+            downloadProgress.value.values
+                .filter { it.isFailed }
+                .map { it.fileId }
+        failedIds.forEach { dismissFailedDownload(it) }
+    }
+
+    private fun recordFailedDownload(
+        fileId: Int,
+        errorMessage: String?,
+        fallbackDownloadedBytes: Long = 0L,
+        fallbackTotalBytes: Long = 0L,
+    ) {
+        if (fileId <= 0) return
+        val reason = errorMessage?.trim().orEmpty().ifBlank { "Download failed" }
+        val trackedSize = downloadProgressSizes[fileId] ?: fallbackDownloadedBytes
+        downloadProgress.update { current ->
+            val existing = current[fileId]
+            val downloaded = (existing?.downloadedBytes ?: trackedSize).coerceAtLeast(0L)
+            val total = (existing?.totalBytes ?: fallbackTotalBytes).coerceAtLeast(0L)
+            val failedEntry =
+                DownloadProgress(
+                    fileId = fileId,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    isActive = false,
+                    isPaused = false,
+                    isFailed = true,
+                    errorMessage = reason,
+                )
+            val updated = (current - fileId) + (fileId to failedEntry)
+            val failedIds = updated.values.filter { it.isFailed }.map { it.fileId }
+            if (failedIds.size <= MAX_FAILED_DOWNLOADS) {
+                updated
+            } else {
+                val toEvict = failedIds.take(failedIds.size - MAX_FAILED_DOWNLOADS).toSet()
+                updated.filterKeys { it !in toEvict }
+            }
+        }
     }
 
     private fun readPendingDownloadIds(): Set<Int> {
@@ -238,19 +340,21 @@ class DownloadFlow(
                     is TdApi.Error -> {
                         avatarDownloadsInFlight.remove(fileId)
                         clearPendingDownload(fileId)
+                        val reason = result.message?.trim().orEmpty().ifBlank { "Download failed" }
+                        recordFailedDownload(fileId, reason)
                         downloadProgressSizes.remove(fileId)
-                        removeDownloadProgress(fileId)
                         fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
-                        reportOperationError("Media download failed: ${result.message}")
+                        reportOperationError("Media download failed: $reason")
                     }
                 }
             }
         } catch (e: Exception) {
             clearPendingDownload(fileId)
+            val reason = e.message?.trim().orEmpty().ifBlank { "Media download failed" }
+            recordFailedDownload(fileId, reason)
             downloadProgressSizes.remove(fileId)
-            removeDownloadProgress(fileId)
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
-            reportOperationError(e.message ?: "Media download failed")
+            reportOperationError(reason)
         }
     }
 }

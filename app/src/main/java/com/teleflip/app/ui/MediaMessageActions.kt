@@ -249,11 +249,22 @@ class MediaMessageActions(
         activity.lifecycleScope.launch {
             try {
                 val path = telegramManager.downloadFileSuspending(msg.mediaFileId)
-                if (path != null) onReady(msg.copy(mediaFilePath = path)) else notify("Download did not complete. Try again.", true)
+                if (path != null) {
+                    onReady(msg.copy(mediaFilePath = path))
+                } else {
+                    notify("Download failed. Retry from Settings → Downloads.", true)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notify(e.message ?: "Media download failed", true)
+                val reason = e.message?.trim().orEmpty()
+                val text =
+                    if (reason.isNotEmpty()) {
+                        "Download failed ($reason). Retry from Settings → Downloads."
+                    } else {
+                        "Download failed. Retry from Settings → Downloads."
+                    }
+                notify(text, true)
             } finally {
                 pendingMediaActions.remove(key)
             }

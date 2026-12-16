@@ -15,8 +15,11 @@ import java.net.URI
  * working. No path heuristics — predictable beats clever here.
  */
 object BrowserAdBlock {
-    private val BLOCKED_HOSTS =
-        setOf(
+    private const val WWW_PREFIX = "www."
+    private const val WWW_PREFIX_LENGTH = WWW_PREFIX.length
+
+    private val BLOCKED_HOSTS: Array<String> =
+        arrayOf(
             "doubleclick.net",
             "googlesyndication.com",
             "googleadservices.com",
@@ -48,15 +51,67 @@ object BrowserAdBlock {
     ): Boolean {
         if (!enabled || isForMainFrame) return false
         val host = hostOf(url) ?: return false
-        if (BLOCKED_HOSTS.none { host == it || host.endsWith(".$it") }) return false
-        val pageHost = pageUrl?.let { hostOf(it) } ?: return true
-        return host != pageHost && !host.endsWith(".$pageHost") && !pageHost.endsWith(".$host")
+        return shouldBlockHost(host, pageUrl?.let(::hostOf), enabled = true, isForMainFrame = false)
     }
 
-    private fun hostOf(url: String): String? =
+    /** Zero-allocation host-level check for WebView request interception. */
+    fun shouldBlockHost(
+        host: String?,
+        pageHost: String?,
+        enabled: Boolean,
+        isForMainFrame: Boolean,
+    ): Boolean {
+        if (!enabled || isForMainFrame || host.isNullOrEmpty()) return false
+        val hostStart = hostStartOffset(host)
+        return isBlockedHost(host, hostStart) && !isSameSite(host, hostStart, pageHost)
+    }
+
+    internal fun hostOf(url: String): String? =
         try {
-            URI(url).host?.lowercase()?.removePrefix("www.")
+            URI(url).host
         } catch (ignored: Exception) {
             null
         }
+
+    private fun isBlockedHost(
+        host: String,
+        hostStart: Int,
+    ): Boolean {
+        for (i in BLOCKED_HOSTS.indices) {
+            if (matchesDomain(host, hostStart, BLOCKED_HOSTS[i], 0)) return true
+        }
+        return false
+    }
+
+    private fun isSameSite(
+        host: String,
+        hostStart: Int,
+        pageHost: String?,
+    ): Boolean {
+        if (pageHost.isNullOrEmpty()) return false
+        val pageStart = hostStartOffset(pageHost)
+        return matchesDomain(host, hostStart, pageHost, pageStart) ||
+            matchesDomain(pageHost, pageStart, host, hostStart)
+    }
+
+    private fun hostStartOffset(host: String): Int =
+        if (host.length >= WWW_PREFIX_LENGTH && host.regionMatches(0, WWW_PREFIX, 0, WWW_PREFIX_LENGTH, ignoreCase = true)) {
+            WWW_PREFIX_LENGTH
+        } else {
+            0
+        }
+
+    private fun matchesDomain(
+        candidate: String,
+        candidateStart: Int,
+        domain: String,
+        domainStart: Int,
+    ): Boolean {
+        val candidateLen = candidate.length - candidateStart
+        val domainLen = domain.length - domainStart
+        if (domainLen <= 0 || candidateLen < domainLen) return false
+        val suffixStart = candidate.length - domainLen
+        return (candidateLen == domainLen || candidate[suffixStart - 1] == '.') &&
+            candidate.regionMatches(suffixStart, domain, domainStart, domainLen, ignoreCase = true)
+    }
 }

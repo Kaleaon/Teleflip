@@ -173,6 +173,34 @@ class MediaViewerDialog(
             videoAudioController.audioManager = value
         }
 
+    private val videoKeyActions =
+        MediaViewerVideoKeyActions(
+            togglePlayback = ::toggleVideoPlayback,
+            cycleSpeed = ::cyclePlaybackSpeed,
+            toggleMute = videoAudioController::toggleVideoMute,
+            restart = ::restartVideo,
+            adjustVolume = videoAudioController::adjustVideoVolume,
+            seekBy = ::seekVideoBy,
+        )
+
+    private val photoKeyActions =
+        MediaViewerPhotoKeyActions(
+            zoomIn = ::cycleZoomIn,
+            zoomOut = ::zoomOut,
+            reset = ::resetZoomAndPan,
+            panBy = ::panBy,
+            panStepPx = panStepPx,
+        )
+
+    private val stageArrowActions =
+        MediaViewerStageArrowActions(
+            isLockedPaidMedia = { message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked },
+            isVideoMedia = { isVideoMedia },
+            onStepAdjacent = onStepAdjacent,
+            videoActions = videoKeyActions,
+            photoActions = photoKeyActions,
+        )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_media_viewer)
@@ -894,13 +922,15 @@ class MediaViewerDialog(
 
     /**
      * Route button-mode keys (`*`, Center, Call, and D-pad arrows)
-     * through [buttonFocus] before [BaseDialog] softkey dispatch or
-     * the footer [android.widget.HorizontalScrollView] can consume
-     * them and leave the Center softkey label stale.
+     * through [buttonFocus] and stage-mode D-pad arrows through
+     * [handleMediaViewerStageArrowEvent] before [BaseDialog] softkey
+     * dispatch or Android view focus navigation can consume them and
+     * focus a button or leave the Center softkey label stale.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(event.keyCode, event)) {
-            return true
+        if (::buttonFocus.isInitialized) {
+            if (buttonFocus.handleButtonModeKey(event.keyCode, event)) return true
+            if (!buttonFocus.buttonMode && handleMediaViewerStageArrowEvent(event, stageArrowActions)) return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -920,37 +950,13 @@ class MediaViewerDialog(
         val stepDelta = playlistStepDelta(keyCode)
         if (stepDelta != 0 && playlist.isNotEmpty()) return runOneShot(isInitialDown) { stepPicture(stepDelta) }
 
-        if (onStepAdjacent != null && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-            if (onStepAdjacent.invoke(delta)) return true
-        }
+        if (handleMediaViewerStageArrowKey(keyCode, stageArrowActions)) return true
 
         val mediaHandled =
             if (isVideoMedia) {
-                handleMediaViewerVideoKey(
-                    keyCode,
-                    isInitialDown,
-                    MediaViewerVideoKeyActions(
-                        togglePlayback = ::toggleVideoPlayback,
-                        cycleSpeed = ::cyclePlaybackSpeed,
-                        toggleMute = videoAudioController::toggleVideoMute,
-                        restart = ::restartVideo,
-                        adjustVolume = videoAudioController::adjustVideoVolume,
-                        seekBy = ::seekVideoBy,
-                    ),
-                )
+                handleMediaViewerVideoKey(keyCode, isInitialDown, videoKeyActions)
             } else {
-                handleMediaViewerPhotoKey(
-                    keyCode,
-                    isInitialDown,
-                    MediaViewerPhotoKeyActions(
-                        zoomIn = ::cycleZoomIn,
-                        zoomOut = ::zoomOut,
-                        reset = ::resetZoomAndPan,
-                        panBy = ::panBy,
-                        panStepPx = panStepPx,
-                    ),
-                )
+                handleMediaViewerPhotoKey(keyCode, isInitialDown, photoKeyActions)
             }
         if (mediaHandled) return true
 

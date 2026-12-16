@@ -1080,4 +1080,62 @@ class MediaViewerDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun dispatchKeyEvent_stageModeStorySteppingAndTouchscreenClicks_keepButtonsUnfocused() {
+        val steppedDeltas = mutableListOf<Int>()
+        var savedMessage: MessageModel? = null
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = samplePhotoMessage,
+                onSaveMedia = { savedMessage = it },
+                onRequestDownload = {},
+                onStepAdjacent = { delta ->
+                    steppedDeltas.add(delta)
+                    true
+                },
+            )
+        dialog.show()
+
+        val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val btnZoomIn = dialog.findViewById<View>(R.id.btn_viewer_zoom_in)
+        val btnZoomOut = dialog.findViewById<View>(R.id.btn_viewer_zoom_out)
+        val btnSave = dialog.findViewById<View>(R.id.btn_viewer_save)
+        assertEquals("Zoom", centerSoftkey.text.toString())
+        assertFalse(btnZoomIn.isFocused)
+
+        // Story stepping via dispatchKeyEvent runs once per press and swallows ACTION_UP without focusing buttons
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertEquals(listOf(1, -1), steppedDeltas)
+        assertEquals(null, dialog.currentFocus)
+        assertEquals("Zoom", centerSoftkey.text.toString())
+
+        // Enter button mode, move focus, then exit back to stage mode: touch-mode focusability resets
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR)))
+        assertTrue(btnZoomIn.isFocused)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(btnZoomOut.isFocused)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR)))
+        assertEquals(null, dialog.currentFocus)
+        assertFalse(btnZoomIn.isFocusableInTouchMode)
+        assertFalse(btnZoomOut.isFocusableInTouchMode)
+        assertFalse(btnSave.isFocusableInTouchMode)
+        assertTrue(btnSave.isFocusable)
+
+        // Touchscreen tap on a visible button fires click listener without keeping focus
+        assertTrue(btnSave.performClick())
+        assertEquals(samplePhotoMessage.id, savedMessage?.id)
+        assertEquals(null, dialog.currentFocus)
+        assertFalse(btnSave.isFocused)
+
+        dialog.dismiss()
+    }
 }

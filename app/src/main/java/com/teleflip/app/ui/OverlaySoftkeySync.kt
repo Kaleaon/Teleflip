@@ -268,8 +268,7 @@ class OverlaySoftkeySync(
                     views.settingsFocusControls().firstOrNull { it.visibility == View.VISIBLE }
                         ?: activity.findViewById<View>(R.id.liv_api_id)
                         ?: activity.findViewById<View>(R.id.btn_edit_profile)
-                        ?: views.mainContainer()
-                topTarget.requestFocus()
+                topTarget?.requestFocus()
             }
             else -> {}
         }
