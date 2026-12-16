@@ -2877,6 +2877,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -2983,6 +2984,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -3102,22 +3104,67 @@ class MainActivity : AppCompatActivity() {
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption, replyId ->
-                telegramManager.sendPhoto(id, path, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "jpg",
+                title = "Send Photo",
+                normalLabel = "📷 Send Photo",
+                allowSpoiler = true,
+                itemKind = "photo",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendPhoto(
+                    id,
+                    path,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    hasSpoiler = selection.hasSpoiler,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
     private val videoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "mp4", "Sending video…") { id, path, caption, replyId ->
-                telegramManager.sendVideo(id, path, 0, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "mp4",
+                title = "Send Video",
+                normalLabel = "📹 Send Video",
+                allowSpoiler = true,
+                itemKind = "video",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendVideo(
+                    id,
+                    path,
+                    0,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    hasSpoiler = selection.hasSpoiler,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
     private val documentPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "bin", "Sending file…") { id, path, caption, replyId ->
-                telegramManager.sendDocument(id, path, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "bin",
+                title = "Send Document",
+                normalLabel = "📄 Send Document",
+                allowSpoiler = false,
+                itemKind = "file",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendDocument(
+                    id,
+                    path,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
