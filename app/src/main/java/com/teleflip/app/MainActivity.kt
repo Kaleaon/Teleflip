@@ -3450,7 +3450,7 @@ class MainActivity : AppCompatActivity() {
         internal val SETTINGS_CENTER_LABELS: Map<Int, String> =
             mapOf(
                 R.id.layout_settings_profile_card to "Edit",
-                R.id.sp_keypad_timeout to "Select",
+                R.id.btn_keypad_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_edit_profile to "Edit",
