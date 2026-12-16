@@ -202,7 +202,9 @@ class BrowserModeControllers(
     // is actually loading, never the last one,
     // and the progress label has one owner, so
     // a download and a page load never write
-    // over or blank each other.
+    // over or blank each other, and a link
+    // count that arrives after Joe moved on
+    // never lands on the page he is on now.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -229,6 +231,7 @@ class BrowserModeControllers(
     private val focusRequestController = BrowserFocusRequestController(webView, announce)
     private val pageTitleController = BrowserPageTitleController(titleView)
     private val progressController = BrowserProgressController(progressView)
+    private val linkCollectController = BrowserLinkCollectController()
 
     init {
         // Registration is process-global and the
@@ -265,6 +268,18 @@ class BrowserModeControllers(
 
     /** The download ended: the label returns to a page still loading. A property, like the title delegate above. */
     val onDownloadComplete: () -> Unit = progressController::onDownloadComplete
+
+    /** The page or mode moved on: link counts still in flight are stale. A property, like the title delegate above. */
+    val invalidateLinkCollect: () -> Unit = linkCollectController::invalidate
+
+    /** A link collect is starting: the generation it must still be in to apply. A property, like the title delegate above. */
+    val beginLinkCollect: () -> Int = linkCollectController::begin
+
+    /** Whether a link collect is still in the current generation. A property, like the title delegate above. */
+    val isLinkCollectCurrent: (Int) -> Boolean = linkCollectController::isCurrent
+
+    /** Whether a reader-mode link count may be applied now. A property, like the title delegate above. */
+    val shouldApplyReaderCount: (Int, Boolean, Boolean) -> Boolean = linkCollectController::shouldApplyReaderCount
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {

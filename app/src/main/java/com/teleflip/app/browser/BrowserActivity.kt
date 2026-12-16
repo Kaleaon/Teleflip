@@ -172,7 +172,6 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var renderRecovery: BrowserRenderRecoveryController
     internal var readerMode = false
     internal val currentTitle: String get() = if (::modeControllers.isInitialized) modeControllers.currentTitle else ""
-    internal var linkCollectToken = 0
 
     /**
      * Address whose load failed and is showing the error page, or
@@ -285,7 +284,7 @@ class BrowserActivity : AppCompatActivity() {
         val appContext = applicationContext
         // Stop the download thread promptly and drop UI callbacks; the
         // partial file is kept so the next tap of the same link resumes it.
-        linkCollectToken++
+        if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
         val downloadStillRunning =
             downloadController.detachAndCancel {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
@@ -342,7 +341,7 @@ class BrowserActivity : AppCompatActivity() {
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
             BrowserLightModeController(webView, this, ::announce, forceJavaScript = miniAppSession) {
-                linkCollectToken++
+                if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
                 readerMode = false
                 controller.forceScrollMode()
                 updateSoftkeys()
@@ -363,6 +362,10 @@ class BrowserActivity : AppCompatActivity() {
         // Persisted text zoom: restored once per WebView.
         modeControllers =
             BrowserModeControllers(webView, this, ::announce, !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle, tvProgress, ::showErrorPage)
+        // A rebuilt WebView starts a new
+        // generation: link counts started
+        // before the rebuild are stale.
+        modeControllers.invalidateLinkCollect()
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -489,7 +492,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (url == errorUrl) return
                     errorUrl = null
                     renderRecovery.onPageFinished()
-                    linkCollectToken++
+                    modeControllers.invalidateLinkCollect()
                     lightModeController.onPageFinished(controller, ::updateSoftkeys)
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
@@ -616,7 +619,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     internal fun loadPage(url: String) {
-        linkCollectToken++
+        modeControllers.invalidateLinkCollect()
         readerMode = false
         errorUrl = null
         if (::findController.isInitialized) findController.onPageLoad()
@@ -786,7 +789,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun focusAddressBar() {
-        linkCollectToken++
+        modeControllers.invalidateLinkCollect()
         addressBar.editText.requestFocus()
         updateSoftkeys()
     }
@@ -859,17 +862,17 @@ class BrowserActivity : AppCompatActivity() {
     private fun toggleLinkMode() {
         if (lightModeController.handleLightModeLinkToggle(controller)) return updateSoftkeys()
         if (controller.mode != BrowserMode.SCROLL) {
-            linkCollectToken++
+            modeControllers.invalidateLinkCollect()
             controller.toggleMode()
             BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
             announce(getString(R.string.browser_scroll_mode))
             updateSoftkeys()
             return
         }
-        val token = ++linkCollectToken
+        val token = modeControllers.beginLinkCollect()
         BrowserFocusIndexer.install(webView)
         BrowserFocusIndexer.collect(webView) { count ->
-            if (isFinishing || isDestroyed || token != linkCollectToken) return@collect
+            if (isFinishing || isDestroyed || !modeControllers.isLinkCollectCurrent(token)) return@collect
             if ((::addressBar.isInitialized && addressBar.editText.hasFocus()) || controller.mode != BrowserMode.SCROLL) {
                 return@collect
             }
@@ -888,7 +891,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun toggleReaderMode() {
         if (!lightModeController.readerModeAllowed(readerMode)) return
-        linkCollectToken++
+        modeControllers.invalidateLinkCollect()
         if (readerMode) {
             readerMode = false
             webView.reload()
@@ -897,7 +900,9 @@ class BrowserActivity : AppCompatActivity() {
             readerMode = true
             controller.forceScrollMode()
             BrowserFocusIndexer.enableReaderMode(webView)
+            val token = modeControllers.beginLinkCollect()
             BrowserFocusIndexer.collect(webView) { count ->
+                if (!modeControllers.shouldApplyReaderCount(token, readerMode, isFinishing || isDestroyed)) return@collect
                 controller.onPageLoaded(count)
                 updateSoftkeys()
             }

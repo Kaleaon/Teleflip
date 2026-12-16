@@ -80,7 +80,9 @@ class BrowserRenderRecoveryController(
         // built, so it is always initialized by the time a
         // renderer can die.
         val addressBarHadFocus = activity.addressBar.editText.hasFocus()
-        activity.linkCollectToken++
+        // No link-collect invalidation here:
+        // setupWebView() below starts a new
+        // process-wide generation itself.
         activity.readerMode = false
         activity.controller.forceScrollMode()
         activity.tvProgress.text = ""
