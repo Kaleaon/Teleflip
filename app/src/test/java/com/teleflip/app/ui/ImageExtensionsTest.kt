@@ -3,7 +3,10 @@ package com.teleflip.app.ui
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,6 +18,7 @@ import com.teleflip.app.storage.StorageManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -36,10 +40,12 @@ class ImageExtensionsTest {
     private lateinit var imageView: ImageView
     private lateinit var textView: TextView
     private lateinit var sampleImagePath: String
+    private lateinit var appDefaultImageLoader: coil.ImageLoader
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        appDefaultImageLoader = coil.Coil.imageLoader(context)
         StorageManager.invalidateCache()
         FallbackMediaResolver.applicationContext = context
         FallbackMediaResolver.onResolvePathInvoked = null
@@ -55,6 +61,8 @@ class ImageExtensionsTest {
         val mainDispatcher = kotlinx.coroutines.Dispatchers.Main
         val imageLoader =
             coil.ImageLoader.Builder(activity)
+                .allowHardware(false)
+                .allowRgb565(true)
                 .components {
                     addTeleFlipMediaResolver()
                     add(
@@ -95,6 +103,7 @@ class ImageExtensionsTest {
     @After
     fun tearDown() {
         FallbackMediaResolver.onResolvePathInvoked = null
+        coil.Coil.setImageLoader(appDefaultImageLoader)
     }
 
     @Test
@@ -254,5 +263,130 @@ class ImageExtensionsTest {
         imageView.loadMediaFromFile(sampleImagePath, textView)
 
         assertEquals(0, mainThreadResolveCount.get())
+    }
+
+    @Test
+    fun resolveMediaDecodeBoundsPx_scalesAcrossDensities() {
+        assertEquals(120 to 90, resolveMediaDecodeBoundsPx(density = 0.75f))
+        assertEquals(160 to 120, resolveMediaDecodeBoundsPx(density = 1.0f))
+        assertEquals(480 to 360, resolveMediaDecodeBoundsPx(density = 3.0f))
+        assertEquals(480 to 360, resolveMediaDecodeBoundsPx(density = 4.0f))
+    }
+
+    @Test
+    fun resolveMediaDecodeBoundsPx_respectsAndClampsLayoutParams() {
+        assertEquals(
+            120 to 120,
+            resolveMediaDecodeBoundsPx(density = 1.0f, layoutWidthPx = 120, layoutHeightPx = 120),
+        )
+        assertEquals(
+            480 to 360,
+            resolveMediaDecodeBoundsPx(density = 1.0f, layoutWidthPx = 1024, layoutHeightPx = 768),
+        )
+        assertEquals(
+            160 to 120,
+            resolveMediaDecodeBoundsPx(
+                density = 1.0f,
+                layoutWidthPx = ViewGroup.LayoutParams.MATCH_PARENT,
+                layoutHeightPx = ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        assertEquals(
+            160 to 120,
+            resolveMediaDecodeBoundsPx(density = 0f, layoutWidthPx = 0, layoutHeightPx = 0),
+        )
+        assertEquals(
+            160 to 120,
+            resolveMediaDecodeBoundsPx(density = -1f, layoutWidthPx = 0, layoutHeightPx = 0),
+        )
+        assertEquals(
+            1 to 1,
+            resolveMediaDecodeBoundsPx(density = 0.001f, layoutWidthPx = 0, layoutHeightPx = 0),
+        )
+    }
+
+    @Test
+    fun resolveMediaDecodeBoundsPx_appliesExplicitPickerLimits() {
+        assertEquals(
+            72 to 72,
+            resolveMediaDecodeBoundsPx(
+                density = 1.0f,
+                layoutWidthPx = ViewGroup.LayoutParams.MATCH_PARENT,
+                layoutHeightPx = ViewGroup.LayoutParams.MATCH_PARENT,
+                maxWidthPx = 72,
+                maxHeightPx = 72,
+            ),
+        )
+        assertEquals(
+            100 to 100,
+            resolveMediaDecodeBoundsPx(
+                density = 1.0f,
+                layoutWidthPx = ViewGroup.LayoutParams.MATCH_PARENT,
+                layoutHeightPx = 0,
+                maxWidthPx = 100,
+                maxHeightPx = 100,
+            ),
+        )
+        assertEquals(
+            480 to 360,
+            resolveMediaDecodeBoundsPx(
+                density = 3.0f,
+                maxWidthPx = 900,
+                maxHeightPx = 900,
+            ),
+        )
+    }
+
+    @Test
+    fun appImageLoader_enablesAllowRgb565ByDefault() {
+        assertTrue(appDefaultImageLoader.defaults.allowRgb565)
+    }
+
+    @Test
+    fun loadMediaFromFile_opaqueJpeg_usesRgb565AndReducesBytesOn1xDensity() {
+        val jpegFile = tempFolder.newFile("opaque_photo.jpg")
+        val sourceBitmap = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888)
+        sourceBitmap.eraseColor(Color.RED)
+        FileOutputStream(jpegFile).use { out ->
+            sourceBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+
+        activity.resources.displayMetrics.density = 1.0f
+        imageView.layoutParams = LinearLayout.LayoutParams(160, 120)
+
+        imageView.loadMediaFromFile(jpegFile.absolutePath)
+        ShadowLooper.idleMainLooper()
+
+        val drawable = imageView.drawable as? BitmapDrawable
+        assertNotNull(drawable)
+        val decodedBitmap = drawable!!.bitmap
+        assertEquals(Bitmap.Config.RGB_565, decodedBitmap.config)
+        val baselineBytes = 480 * 360 * 4
+        assertTrue(
+            "Expected decoded byte count (${decodedBitmap.allocationByteCount}) to drop well below 480x360 ARGB_8888 baseline ($baselineBytes)",
+            decodedBitmap.allocationByteCount < baselineBytes / 4,
+        )
+    }
+
+    @Test
+    fun loadMediaFromFile_transparentPng_preservesArgb8888() {
+        val pngFile = tempFolder.newFile("transparent_sticker.png")
+        val sourceBitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        sourceBitmap.eraseColor(Color.TRANSPARENT)
+        sourceBitmap.setPixel(60, 60, Color.argb(128, 0, 128, 255))
+        FileOutputStream(pngFile).use { out ->
+            sourceBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+
+        activity.resources.displayMetrics.density = 1.0f
+        imageView.layoutParams = LinearLayout.LayoutParams(120, 120)
+
+        imageView.loadMediaFromFile(pngFile.absolutePath)
+        ShadowLooper.idleMainLooper()
+
+        val drawable = imageView.drawable as? BitmapDrawable
+        assertNotNull(drawable)
+        val decodedBitmap = drawable!!.bitmap
+        assertEquals(Bitmap.Config.ARGB_8888, decodedBitmap.config)
     }
 }

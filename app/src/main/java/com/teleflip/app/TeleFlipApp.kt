@@ -80,6 +80,9 @@ class TeleFlipApp : Application() {
         val imageLoader =
             ImageLoader
                 .Builder(this)
+                // Decode opaque images as RGB_565 (2 bytes/px) to halve
+                // bitmap heap pressure; Coil keeps ARGB_8888 when alpha is present.
+                .allowRgb565(true)
                 // Heap family #145/#146 (Dec 12 2026): Coil's defaults
                 // retain 25% of the heap (~12 MiB of the SC3218's
                 // 48 MiB) and 2% of the volume on disk. Cap both —
