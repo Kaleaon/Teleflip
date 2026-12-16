@@ -1867,7 +1867,8 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun showChatBoost(chat: ChatModel) {
-                        reportStatsDialogs.showChatBoostMenu(chat)
+                        commitActiveInputEngines()
+                        featureMenus.boosts.openForChat(chat)
                     }
 
                     override fun openConversation(chat: ChatModel) {
