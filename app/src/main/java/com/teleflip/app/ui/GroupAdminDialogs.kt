@@ -4,6 +4,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.MemberBanPolicy
+import com.teleflip.app.model.SlowModePolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -103,7 +104,7 @@ class GroupAdminDialogs(
         telegramManager.loadGroupInfo(chat.id) { info, error ->
             when {
                 info == null -> notify(error ?: "Could not load group info", true)
-                !info.canEdit && !info.canManagePermissions ->
+                !info.canEdit && !info.canManagePermissions && !info.canSetSlowMode ->
                     notify(
                         "You need the Change info permission to edit this chat",
                         true,
@@ -119,6 +120,17 @@ class GroupAdminDialogs(
                         options.add(
                             MenuOption(options.size + 1, "🔐 Member Permissions...") {
                                 showGroupPermissionsMenu(chat, info)
+                            },
+                        )
+                    }
+                    val slowModeDelay = info.slowModeDelay
+                    if (info.canSetSlowMode && slowModeDelay != null) {
+                        options.add(
+                            MenuOption(
+                                options.size + 1,
+                                SlowModePolicy.rowLabel(slowModeDelay),
+                            ) {
+                                showGroupSlowModeMenu(chat, info)
                             },
                         )
                     }
@@ -246,6 +258,46 @@ class GroupAdminDialogs(
                 }
             }
         OptionsMenuDialog(activity, "Member Permissions: ${info.title}", options, page).show()
+    }
+
+    /**
+     * C1 slice 4: one row per fixed slow-mode step, the step in
+     * force marked. Picking a row sets it, then the menu reloads
+     * from TDLib so what Joe sees is the state that landed.
+     */
+    private fun showGroupSlowModeMenu(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+    ) {
+        val current = info.slowModeDelay
+        if (current == null) {
+            notify("Slow mode is unavailable for this chat", true)
+            return
+        }
+        val options =
+            SlowModePolicy.DELAYS.mapIndexed { index, delay ->
+                MenuOption(
+                    index + 1,
+                    SlowModePolicy.menuLabel(delay, current),
+                ) {
+                    telegramManager.updateGroupSlowMode(chat.id, delay) { ok, err ->
+                        if (ok) {
+                            notify(
+                                "Slow mode: ${SlowModePolicy.label(delay)}",
+                                false,
+                            )
+                            telegramManager.loadGroupInfo(chat.id) { fresh, _ ->
+                                if (fresh != null && fresh.canSetSlowMode) {
+                                    showGroupSlowModeMenu(chat, fresh)
+                                }
+                            }
+                        } else {
+                            notify(err ?: "Could not change slow mode", true)
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "Slow Mode: ${info.title}", options).show()
     }
 
     private fun showMemberAdminActionsMenu(

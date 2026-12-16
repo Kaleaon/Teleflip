@@ -54,10 +54,14 @@ object BrowserStorage {
     @Volatile
     private var cachedHistory: List<BrowserEntry>? = null
 
+    @Volatile
+    private var cachedAdBlockEnabled: Boolean? = null
+
     @Synchronized
     fun clearCache() {
         cachedBookmarks = null
         cachedHistory = null
+        cachedAdBlockEnabled = null
     }
 
     @Synchronized
@@ -182,15 +186,24 @@ object BrowserStorage {
      * Persisted ad-block setting (Via parity). Default on —
      * known ad/tracker hosts are answered empty until Joe
      * turns it off for a page that needs them.
+     *
+     * Fast path reads a `@Volatile` cache without acquiring the
+     * [BrowserStorage] lock so WebView's IO thread never contends
+     * with UI-thread history writes.
      */
-    @Synchronized
-    fun isAdBlockEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_AD_BLOCK_ENABLED, true)
+    fun isAdBlockEnabled(context: Context): Boolean =
+        cachedAdBlockEnabled ?: synchronized(this) {
+            cachedAdBlockEnabled ?: getPrefs(context).getBoolean(PREF_AD_BLOCK_ENABLED, true).also {
+                cachedAdBlockEnabled = it
+            }
+        }
 
     @Synchronized
     fun setAdBlockEnabled(
         context: Context,
         enabled: Boolean,
     ) {
+        cachedAdBlockEnabled = enabled
         getPrefs(context).edit().putBoolean(PREF_AD_BLOCK_ENABLED, enabled).apply()
     }
 

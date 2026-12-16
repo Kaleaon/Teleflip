@@ -4,10 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -116,11 +114,25 @@ class SettingsRenderFlow(
         val saveEnabled: Boolean,
     )
 
+    private var currentUserJob: Job? = null
     private var storageLabelsJob: Job? = null
     private var proxyLabelJob: Job? = null
     private var mcpLabelJob: Job? = null
 
+    /** Stop the Settings profile collector and async label loads (re-render, exit, lock, or destroy). */
+    fun clearSettingsState() {
+        currentUserJob?.cancel()
+        currentUserJob = null
+        storageLabelsJob?.cancel()
+        storageLabelsJob = null
+        proxyLabelJob?.cancel()
+        proxyLabelJob = null
+        mcpLabelJob?.cancel()
+        mcpLabelJob = null
+    }
+
     fun renderSettingsScreen() {
+        clearSettingsState()
         actionsA.commitActiveInputEngines()
         stateA.setCurrentScreen(Screen.SETTINGS)
         stateA.mainContainer().removeAllViews()
@@ -132,7 +144,7 @@ class SettingsRenderFlow(
         val livHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)
         val etId = livId?.editText
         val etHash = livHash?.editText
-        val spTimeout = view.findViewById<Spinner>(R.id.sp_keypad_timeout)
+        val btnKeypadTimeout = view.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
@@ -154,6 +166,7 @@ class SettingsRenderFlow(
         val btnVoiceModel = view.findViewById<Button>(R.id.btn_voice_model)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
+        val btnNightMode = view.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
@@ -176,21 +189,22 @@ class SettingsRenderFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
 
         stateA.telegramManager().loadCurrentUser()
-        activity.lifecycleScope.launch {
-            stateA.telegramManager().currentUser.collectLatest { profile ->
-                if (profile != null) {
-                    val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
-                    val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                    tvUser?.text = "Account: $name$phone"
-                    val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                    tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
-                    btnProfilePhoto?.text =
-                        ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
-                    btnChangePhone?.text =
-                        ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+        currentUserJob =
+            activity.lifecycleScope.launch {
+                stateA.telegramManager().currentUser.collectLatest { profile ->
+                    if (profile != null) {
+                        val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
+                        val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
+                        tvUser?.text = "Account: $name$phone"
+                        val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
+                        tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                        btnProfilePhoto?.text =
+                            ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
+                        btnChangePhone?.text =
+                            ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+                    }
                 }
             }
-        }
 
         fun updateStorageLabels() {
             storageLabelsJob?.cancel()
@@ -341,6 +355,23 @@ class SettingsRenderFlow(
             activity.recreate()
         }
 
+        // Night mode (parity §3.2): cycle Off / On / Auto like the
+        // theme button; stores the mode and recreates so
+        // ThemeApplier resolves the effective palette (Auto darkens
+        // a light palette 8 PM-7 AM). The manual palette choice is
+        // never rewritten, so Off restores it exactly.
+        fun updateNightModeLabel() {
+            btnNightMode?.text =
+                "🌙 Night Mode: ${NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity))}"
+        }
+        updateNightModeLabel()
+        btnNightMode?.setOnClickListener {
+            val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
+            ThemeApplier.storeNightMode(activity, next.id)
+            activity.intent.putExtra(stateA.extraReopenSettings, true)
+            activity.recreate()
+        }
+
         // Font size (parity B6): cycle button like Theme — stores
         // the next size and recreates so attachBaseContext re-wraps
         // at the new scale; Settings re-opens after the recreate.
@@ -364,9 +395,11 @@ class SettingsRenderFlow(
         btnAutoDownload?.setOnClickListener { dialogsA.storageSettingsDialogs().showAutoDownloadDialog { updateStorageLabels() } }
         // Download manager (parity B8): label carries the live count
         // at render time; the list itself re-reads progress on open.
+        val progressValues = stateA.telegramManager().downloadProgress.value.values
         btnDownloads?.text =
             DownloadManagerPolicy.settingsLabel(
-                stateA.telegramManager().downloadProgress.value.values.count { it.isActive },
+                activeCount = progressValues.count { it.isActive },
+                failedCount = progressValues.count { it.isFailed },
             )
         btnDownloads?.setOnClickListener { dialogsA.downloadManagerDialogs().showDownloadManager() }
         btnKeepMedia?.setOnClickListener { dialogsA.storageSettingsDialogs().showKeepMediaDialog { updateStorageLabels() } }
@@ -492,6 +525,7 @@ class SettingsRenderFlow(
                     },
                 )
             if (field === etId) {
+                engine.isModeSwitchingEnabled = false
                 engine.setMode(InputMode.NUMERIC)
             } else if (field === etHash) {
                 engine.setMode(InputMode.LOWER)
@@ -502,28 +536,16 @@ class SettingsRenderFlow(
         etId?.setText(stateA.telegramManager().apiId.toString())
         etHash?.setText(stateA.telegramManager().apiHash)
 
-        val timeoutValues = listOf(300L, 500L, 900L)
-        val timeoutLabels = listOf("300 ms (Fast)", "500 ms (Normal)", "900 ms (Slow)")
-        val adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, timeoutLabels)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spTimeout.adapter = adapter
-
-        val currentTimeout = stateA.telegramManager().keypadTimeoutMs
-        val initialIndex =
-            when (currentTimeout) {
-                300L -> 0
-                900L -> 2
-                else -> 1
-            }
-        spTimeout.setSelection(initialIndex)
+        fun updateKeypadTimeoutLabel() {
+            btnKeypadTimeout?.text = "⏱ Multi-tap Timeout: ${keypadTimeoutLabel(stateA.telegramManager().keypadTimeoutMs)}"
+        }
+        updateKeypadTimeoutLabel()
+        btnKeypadTimeout?.setOnClickListener {
+            showKeypadTimeoutDialog(btnKeypadTimeout) { updateKeypadTimeoutLabel() }
+        }
 
         val doSave = {
             actionsA.commitActiveInputEngines()
-            val selIndex = spTimeout.selectedItemPosition
-            if (selIndex in timeoutValues.indices) {
-                stateA.telegramManager().keypadTimeoutMs = timeoutValues[selIndex]
-                stateA.settingsInputEngines().values.forEach { it.timeoutMs = timeoutValues[selIndex] }
-            }
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
             if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
@@ -584,7 +606,7 @@ class SettingsRenderFlow(
                 layoutProfileCard,
                 etId,
                 etHash,
-                spTimeout,
+                btnKeypadTimeout,
                 btnBgPush,
                 btnSyncContacts,
                 btnEditProfile,
@@ -603,6 +625,7 @@ class SettingsRenderFlow(
                 btnVoiceModel,
                 btnStorageLocation,
                 btnTheme,
+                btnNightMode,
                 btnFontSize,
                 btnKeypad,
                 btnAutoDownload,
@@ -644,5 +667,54 @@ class SettingsRenderFlow(
             btnEditProfile?.requestFocus() ?: view.requestFocus()
         }
         actionsA.updateActiveCallOverlay()
+    }
+
+    private fun keypadTimeoutLabel(timeoutMs: Long): String =
+        when (timeoutMs) {
+            TIMEOUT_FAST_MS -> "300 ms (Fast)"
+            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+            else -> "500 ms (Normal)"
+        }
+
+    private fun showKeypadTimeoutDialog(
+        btnKeypadTimeout: Button,
+        onChanged: () -> Unit,
+    ) {
+        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
+        val activeTimeout =
+            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+                rawTimeout
+            } else {
+                TIMEOUT_NORMAL_MS
+            }
+        val menuOptions =
+            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+                val check = if (ms == activeTimeout) "✓ " else ""
+                MenuOption(idx + 1, "$check⏱ $label") {
+                    stateA.telegramManager().keypadTimeoutMs = ms
+                    stateA.settingsInputEngines().values.forEach { it.timeoutMs = ms }
+                    onChanged()
+                    actionsA.showToast("Multi-tap timeout set to $label", false)
+                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "⏱ Multi-tap Timeout",
+            options = menuOptions,
+            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+        ).show()
+    }
+
+    companion object {
+        private const val TIMEOUT_FAST_MS = 300L
+        private const val TIMEOUT_NORMAL_MS = 500L
+        private const val TIMEOUT_SLOW_MS = 900L
+        private val KEYPAD_TIMEOUT_OPTIONS =
+            listOf(
+                TIMEOUT_FAST_MS to "300 ms (Fast)",
+                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+                TIMEOUT_SLOW_MS to "900 ms (Slow)",
+            )
     }
 }

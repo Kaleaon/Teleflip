@@ -42,6 +42,8 @@ class ConversationKeypadSoftkeyFlow(
     private val state: ConversationKeypadState,
     private val actions: ConversationKeypadActions,
 ) {
+    private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
+
     private fun isVoiceCaptureOrReviewActive(): Boolean = state.audioCaptureMode() != AudioCaptureMode.NONE
 
     private fun isConversationKeypadKey(keyCode: Int): Boolean =
@@ -49,12 +51,29 @@ class ConversationKeypadSoftkeyFlow(
             keyCode == KeyEvent.KEYCODE_STAR ||
             keyCode == KeyEvent.KEYCODE_POUND
 
+    private fun handleVoiceSeekKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_4 && keyCode != KeyEvent.KEYCODE_6) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
+            if (actions.seekFocusedVoiceMessage(delta)) {
+                activeVoiceSeekKeys.add(keyCode)
+                return true
+            }
+            return false
+        }
+        return event.action == KeyEvent.ACTION_UP && activeVoiceSeekKeys.remove(keyCode)
+    }
+
     fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
         val isKeypadKey = isConversationKeypadKey(keyCode)
         if (isVoiceCaptureOrReviewActive()) {
+            activeVoiceSeekKeys.clear()
             return isKeypadKey
         }
 
@@ -62,11 +81,7 @@ class ConversationKeypadSoftkeyFlow(
         // while it is playing or paused (phase110 step 1). Runs before the
         // compose engine below, which owns the digits as T9 input while
         // typing; when no seek runs, the keys fall through unchanged.
-        val isVoiceSeekKey = keyCode == KeyEvent.KEYCODE_4 || keyCode == KeyEvent.KEYCODE_6
-        if (event.action == KeyEvent.ACTION_DOWN && isVoiceSeekKey) {
-            val delta = if (keyCode == KeyEvent.KEYCODE_4) -5000 else 5000
-            if (actions.seekFocusedVoiceMessage(delta)) return true
-        }
+        if (handleVoiceSeekKey(keyCode, event)) return true
 
         val isFocusedComposeEditKey =
             state.etComposeInput()?.hasFocus() == true &&
@@ -74,7 +89,7 @@ class ConversationKeypadSoftkeyFlow(
         if (!isKeypadKey && !isFocusedComposeEditKey) return false
         if (state.etComposeInput()?.isShown != true) return false
 
-        if (state.etComposeInput()?.hasFocus() != true) {
+        if (event.action != KeyEvent.ACTION_UP && state.etComposeInput()?.hasFocus() != true) {
             state.etComposeInput()?.requestFocus()
         }
         return state.composeInputEngine()?.handleKeyEvent(keyCode, event) == true

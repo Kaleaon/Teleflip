@@ -24,6 +24,7 @@ package com.teleflip.app.model
  */
 class BoundedCache<K, V>(
     private val maxEntries: Int,
+    private val onEvict: ((K, V) -> Unit)? = null,
 ) {
     init {
         require(maxEntries > 0) { "maxEntries must be positive" }
@@ -31,7 +32,13 @@ class BoundedCache<K, V>(
 
     private val entries =
         object : LinkedHashMap<K, V>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean = size > maxEntries
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean {
+                val shouldRemove = size > maxEntries
+                if (shouldRemove) {
+                    onEvict?.invoke(eldest.key, eldest.value)
+                }
+                return shouldRemove
+            }
         }
 
     @Synchronized
@@ -43,6 +50,23 @@ class BoundedCache<K, V>(
         value: V,
     ) {
         entries[key] = value
+    }
+
+    /**
+     * Atomically update the value for [key] if present, returning the
+     * resulting value or null when [key] is absent.
+     */
+    @Synchronized
+    fun updateIfPresent(
+        key: K,
+        transform: (V) -> V,
+    ): V? {
+        val existing = entries[key] ?: return null
+        val updated = transform(existing)
+        if (updated !== existing) {
+            entries[key] = updated
+        }
+        return updated
     }
 
     /**

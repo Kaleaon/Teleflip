@@ -12,6 +12,8 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.QuoteChunk
+import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.telegram.TelegramManager
 
@@ -22,6 +24,11 @@ interface MessageComposeHost {
     fun showReactionPicker(msg: MessageModel)
 
     fun startReply(msg: MessageModel)
+
+    fun startQuotedReply(
+        msg: MessageModel,
+        quote: QuoteChunk,
+    ) = startReply(msg)
 
     fun jumpToQuotedMessage(quotedMessageId: Long)
 
@@ -120,6 +127,13 @@ class MessageOptionsDialogs(
                 hosts.compose.startReply(msg)
             },
         )
+        if (QuoteReplyPolicy.canQuoteMessage(msg)) {
+            options.add(
+                MenuOption(options.size + 1, "❝ Quote Part & Reply") {
+                    showQuoteChunkPicker(msg)
+                },
+            )
+        }
         // Joe, Dec 13 2026: from a group/channel message, jump
         // straight into a DM with its sender.
         if (!msg.isOutbound &&
@@ -466,6 +480,26 @@ class MessageOptionsDialogs(
         )
 
         OptionsMenuDialog(activity, "Message Actions", options).show()
+    }
+
+    private fun showQuoteChunkPicker(msg: MessageModel) {
+        val chunks = QuoteReplyPolicy.extractChunks(QuoteReplyPolicy.extractSourceText(msg))
+        if (chunks.isEmpty()) {
+            hosts.compose.startReply(msg)
+            return
+        }
+        val options =
+            chunks.mapIndexed { index, chunk ->
+                MenuOption(index + 1, QuoteReplyPolicy.formatMenuLabel(chunk)) {
+                    hosts.compose.startQuotedReply(msg, chunk)
+                }
+            }
+        OptionsMenuDialog(
+            activity,
+            "Quote Part & Reply",
+            options,
+            onCancel = { showMessageOptionsMenu(msg) },
+        ).show()
     }
 
     private fun showPinMessageOptionsDialog(msg: MessageModel) {

@@ -34,6 +34,7 @@ class ChatCacheFlow(
     private val chats: MutableStateFlow<List<ChatModel>>,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val chatMap: MutableMap<Long, ChatModel>,
+    private val fileReferenceIndex: FileReferenceIndex,
     private val recentMessageChatOrder: LinkedHashSet<Long>,
     private val chatCacheStoreFactory: (Context, Int) -> ChatCacheStore,
     private val tag: String,
@@ -156,6 +157,7 @@ class ChatCacheFlow(
                         }
                     }
                 if (applied) {
+                    fileReferenceIndex.indexChats(models)
                     chats.value = synchronized(chatMap) { chatMap.values.toList() }
                     // Bounded restore (Joe-reported 1.1.6 startup,
                     // Dec 12 2026): this used to load EVERY cached
@@ -169,6 +171,7 @@ class ChatCacheFlow(
                     // their cache files stay on disk untouched.
                     val restoredMessages = restoreBoundedMessages(store, models)
                     if (restoredMessages.isNotEmpty() && messages.value.isEmpty()) {
+                        fileReferenceIndex.indexAllMessages(restoredMessages)
                         messages.value = restoredMessages
                         synchronized(recentMessageChatOrder) {
                             recentMessageChatOrder.clear()
@@ -271,9 +274,11 @@ class ChatCacheFlow(
         try {
             val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
+                val priorFingerprint = lastSavedMessageFingerprints[chatId]
+                if (messages.isEmpty() && priorFingerprint == null) continue
                 val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
                 nextFingerprints[chatId] = fingerprint
-                if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
+                if (fingerprint == priorFingerprint) continue
                 store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }

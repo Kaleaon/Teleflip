@@ -26,6 +26,9 @@ class BrowserAdBlockController(
     private val announce: (String) -> Unit,
     private val allowAdBlock: Boolean = true,
 ) {
+    @Volatile
+    private var currentPageHost: String? = null
+
     fun isAdBlockEnabled(): Boolean = allowAdBlock && BrowserStorage.isAdBlockEnabled(context)
 
     fun toggle() {
@@ -36,17 +39,42 @@ class BrowserAdBlockController(
         announce(if (enabled) "Ad block on" else "Ad block off")
     }
 
+    /** Refreshes the tracked page host for loads that bypass main-frame interception (e.g. loadDataWithBaseURL). */
+    fun onPageUrlChanged(url: String?) {
+        currentPageHost = url?.let(BrowserAdBlock::hostOf)
+    }
+
+    /** Empty response for a blocked ad/tracker request, else null to load normally. */
+    fun adBlockResponse(
+        host: String?,
+        isForMainFrame: Boolean,
+    ): WebResourceResponse? {
+        if (isForMainFrame) {
+            currentPageHost = host
+            return null
+        }
+        val shouldBlock =
+            !host.isNullOrEmpty() &&
+                isAdBlockEnabled() &&
+                BrowserAdBlock.shouldBlockHost(host, currentPageHost, enabled = true, isForMainFrame = false)
+        return if (shouldBlock) WebResourceResponse("text/plain", "utf-8", null) else null
+    }
+
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(
         url: String,
         pageUrl: String?,
         isForMainFrame: Boolean,
-    ): WebResourceResponse? =
-        if (BrowserAdBlock.shouldBlock(url, pageUrl, isAdBlockEnabled(), isForMainFrame)) {
-            WebResourceResponse("text/plain", "utf-8", null)
-        } else {
-            null
+    ): WebResourceResponse? {
+        if (isForMainFrame) {
+            currentPageHost = BrowserAdBlock.hostOf(url)
+            return null
         }
+        val shouldBlock =
+            isAdBlockEnabled() &&
+                BrowserAdBlock.shouldBlock(url, pageUrl, enabled = true, isForMainFrame = false)
+        return if (shouldBlock) WebResourceResponse("text/plain", "utf-8", null) else null
+    }
 
     /** The ad-block entry for the LSK menu, dynamic label carrying the state. */
     fun addMenuEntry(options: MutableList<MenuOption>) {

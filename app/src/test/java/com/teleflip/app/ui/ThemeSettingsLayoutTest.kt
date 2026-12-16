@@ -104,6 +104,42 @@ class ThemeSettingsLayoutTest {
     }
 
     @Test
+    fun nightModeButtonIsKeypadOperableAndChained() {
+        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val doc = parseXml(file)
+        val node = findNodeById(doc, "@+id/btn_night_mode")
+        assertNotNull("btn_night_mode should exist in view_settings.xml", node)
+        assertEquals("btn_night_mode must be a Button", "Button", node?.nodeName)
+        assertEquals(
+            "btn_night_mode must be focusable for D-pad navigation",
+            "true",
+            node?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue,
+        )
+        assertEquals(
+            "btn_night_mode must use the item selector like the other Settings controls",
+            "@drawable/bg_item_selector",
+            node?.attributes?.getNamedItemNS(androidNs, "background")?.nodeValue,
+        )
+        assertEquals(
+            "btn_night_mode text must follow the theme attribute",
+            "?attr/tfTextPrimary",
+            node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
+        assertTrue("btn_night_mode label must name the mode", text.startsWith("🌙 Night Mode: "))
+        assertEquals(
+            "btn_night_mode focus up must be the theme button",
+            "@id/btn_theme",
+            node?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue,
+        )
+        assertEquals(
+            "btn_night_mode focus down must be the font-size button",
+            "@id/btn_font_size",
+            node?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue,
+        )
+    }
+
+    @Test
     fun everyPaletteResolvesToADefinedStyle() {
         val styles = styleNamesInThemesXml()
         val expected =

@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 class BaseDialogTest {
@@ -291,6 +293,96 @@ class BaseDialogTest {
             assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, code, 0)))
         }
 
+        dialog.dismiss()
+    }
+
+    private class TestDialogWithScroll(
+        context: Context,
+        private val requestInitialFocus: Boolean,
+        private val withEntryButton: Boolean,
+    ) : BaseDialog(context) {
+        lateinit var scrollView: ScrollView
+        lateinit var contentText: TextView
+        var actionButton: Button? = null
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            val root =
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+            scrollView = ScrollView(context)
+            contentText =
+                TextView(context).apply {
+                    text = "Scrollable line\n".repeat(30)
+                }
+            scrollView.addView(contentText)
+            root.addView(scrollView)
+            if (withEntryButton) {
+                actionButton =
+                    Button(context).apply {
+                        text = "Cancel"
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+                    }
+                root.addView(actionButton)
+            }
+            setContentView(root)
+            registerDpadScroll(
+                scrollView = scrollView,
+                requestInitialFocus = requestInitialFocus,
+                entryFocusView = if (withEntryButton) ({ actionButton }) else null,
+            )
+            if (!requestInitialFocus) {
+                actionButton?.requestFocus()
+            }
+        }
+
+        fun resetScrollPosition() {
+            resetDpadScroll()
+        }
+    }
+
+    @Test
+    fun testRegisterDpadScrollScrollsAndResetsPosition() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithScroll(context, requestInitialFocus = true, withEntryButton = false)
+        dialog.show()
+
+        dialog.scrollView.layout(0, 0, 240, 180)
+        dialog.contentText.layout(0, 0, 240, 600)
+        assertTrue(dialog.scrollView.isFocused)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected ScrollView to scroll down", dialog.scrollView.scrollY > 0)
+
+        dialog.resetScrollPosition()
+        assertEquals(0, dialog.scrollView.scrollY)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testRegisterDpadScrollBoundaryHandoffBetweenEntryViewAndScrollView() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithScroll(context, requestInitialFocus = false, withEntryButton = true)
+        dialog.show()
+
+        val button = dialog.actionButton!!
+        dialog.scrollView.layout(0, 0, 240, 180)
+        dialog.contentText.layout(0, 0, 240, 600)
+        assertTrue(button.isFocused)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from entry button should focus overflowing ScrollView", dialog.scrollView.isFocused)
+
+        val maxScroll = dialog.contentText.height - dialog.scrollView.height
+        dialog.scrollView.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should return focus to entry button", button.isFocused)
         dialog.dismiss()
     }
 }

@@ -126,6 +126,16 @@ class DpadWebViewController {
     }
 
     /**
+     * Updates [currentIndex] to [index] after an in-WebView spatial step.
+     * Returns true when [index] is in range (`0 until linkCount`), false otherwise.
+     */
+    fun selectIndex(index: Int): Boolean {
+        if (index !in 0 until linkCount) return false
+        currentIndex = index
+        return true
+    }
+
+    /**
      * Steps to the nearest link in [direction], by rect geometry.
      * Returns the new index, the current index when nothing lies in that
      * direction, or -1 when the rects are unusable (empty, or stale —

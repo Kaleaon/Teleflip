@@ -5,6 +5,7 @@ import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +20,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
@@ -131,11 +135,21 @@ class ProxySettingsDialogTest {
 
         assertEquals("A", etServer.text.toString())
 
-        // Move focus to etPort (which defaults to NUMERIC mode)
+        // Move focus to etPort (locked to NUMERIC mode, hiding shared mode badge)
         etPort.requestFocus()
 
         assertEquals("A", etServer.text.toString())
+        assertEquals(View.GONE, tvMode.visibility)
         assertEquals("[#] 123", tvMode.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_8)))
+        assertEquals("8", etPort.text.toString())
+
+        // Focusing a text field restores the shared mode badge
+        etServer.requestFocus()
+        assertEquals(View.VISIBLE, tvMode.visibility)
     }
 
     @Test
@@ -438,6 +452,154 @@ class ProxySettingsDialogTest {
         assertEquals(livPort.editText, stepFocus(livSecret.editText, View.FOCUS_UP))
         assertEquals(livServer.editText, stepFocus(livPort.editText, View.FOCUS_UP))
 
+        dialog.dismiss()
+    }
+
+    private fun wireStatefulProxies(initialProxies: List<ProxyItem>): MutableList<ProxyItem> {
+        val state = initialProxies.toMutableList()
+        `when`(mockTelegramManager.getProxies()).thenAnswer { state.toList() }
+        `when`(mockTelegramManager.getEnabledProxy()).thenAnswer { state.firstOrNull { it.isEnabled } }
+        doAnswer { invocation ->
+            val proxyId = invocation.getArgument<Int>(0)
+
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument<((Boolean, String?) -> Unit)?>(1)
+            for (i in state.indices) {
+                state[i] = state[i].copy(isEnabled = state[i].id == proxyId)
+            }
+            callback?.invoke(true, null)
+            null
+        }.`when`(mockTelegramManager).enableProxy(anyInt(), any())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument<((Boolean, String?) -> Unit)?>(0)
+            for (i in state.indices) {
+                state[i] = state[i].copy(isEnabled = false)
+            }
+            callback?.invoke(true, null)
+            null
+        }.`when`(mockTelegramManager).disableProxy(any())
+        doAnswer { invocation ->
+            val proxyId = invocation.getArgument<Int>(0)
+
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument<((Boolean, String?) -> Unit)?>(1)
+            state.removeAll { it.id == proxyId }
+            callback?.invoke(true, null)
+            null
+        }.`when`(mockTelegramManager).deleteProxy(anyInt(), any())
+        return state
+    }
+
+    private fun savedProxyRowButtons(
+        dialog: ProxySettingsDialog,
+        rowIndex: Int,
+    ): Pair<Button, Button> {
+        val container = dialog.findViewById<LinearLayout>(R.id.layout_saved_proxies_container)
+        val row = container.getChildAt(rowIndex) as LinearLayout
+        val buttonLayout = row.getChildAt(1) as LinearLayout
+        return (buttonLayout.getChildAt(0) as Button) to (buttonLayout.getChildAt(1) as Button)
+    }
+
+    @Test
+    fun testRow0DeleteButtonNextFocusUpMatchesHeaderControl() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (btnToggle, btnDel) = savedProxyRowButtons(dialog, 0)
+        assertEquals(R.id.btn_auto_failover_toggle, btnToggle.nextFocusUpId)
+        assertEquals(R.id.btn_auto_failover_toggle, btnDel.nextFocusUpId)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testToggleProxyRestoresFocusToRebuiltToggleAndCenterSoftkeyWorks() {
+        val state =
+            wireStatefulProxies(
+                listOf(
+                    ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                    ProxyItem(id = 2, server = "2.2.2.2", port = 8080, type = ProxyType.MTPROTO, isEnabled = false),
+                ),
+            )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (initialToggle, _) = savedProxyRowButtons(dialog, 1)
+        initialToggle.requestFocus()
+        initialToggle.performClick()
+
+        val (rebuiltToggle, _) = savedProxyRowButtons(dialog, 1)
+        assertTrue("Proxy 2 should be enabled", state[1].isEnabled)
+        assertEquals("Focus should stay on proxy 2's rebuilt toggle button", rebuiltToggle, dialog.currentFocus)
+        assertEquals("Disable", rebuiltToggle.text.toString())
+
+        // Center softkey should click the focused Disable button rather than btn_proxy_save_enable
+        val handled = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(handled)
+        assertFalse("Center softkey should disable proxy 2", state[1].isEnabled)
+        val (disabledToggle, _) = savedProxyRowButtons(dialog, 1)
+        assertEquals(disabledToggle, dialog.currentFocus)
+        assertEquals("Enable", disabledToggle.text.toString())
+        assertEquals(View.GONE, dialog.findViewById<TextView>(R.id.tv_proxy_error).visibility)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testDeleteMiddleLastAndFinalProxyRestoresFocusAndCenterSoftkeyWorks() {
+        val state =
+            wireStatefulProxies(
+                listOf(
+                    ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                    ProxyItem(id = 2, server = "2.2.2.2", port = 8080, type = ProxyType.SOCKS5, isEnabled = false),
+                    ProxyItem(id = 3, server = "3.3.3.3", port = 9090, type = ProxyType.MTPROTO, isEnabled = false),
+                ),
+            )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        // Delete middle row (index 1 -> proxy 2); replacement row at index 1 is proxy 3
+        val (_, middleDel) = savedProxyRowButtons(dialog, 1)
+        middleDel.requestFocus()
+        middleDel.performClick()
+
+        assertEquals(listOf(1, 3), state.map { it.id })
+        val (replacementToggle, lastDel) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Focus should land on replacement row at index 1", replacementToggle, dialog.currentFocus)
+
+        // Post-delete Center softkey should toggle the newly focused proxy 3 (not save form)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertTrue("Center softkey should enable replacement proxy 3", state[1].isEnabled)
+        assertEquals(View.GONE, dialog.findViewById<TextView>(R.id.tv_proxy_error).visibility)
+
+        // Delete last row (index 1 -> proxy 3); focus should clamp to new lastIndex (0 -> proxy 1)
+        val (_, refreshedLastDel) = savedProxyRowButtons(dialog, 1)
+        refreshedLastDel.requestFocus()
+        refreshedLastDel.performClick()
+
+        assertEquals(listOf(1), state.map { it.id })
+        val (onlyToggle, onlyDel) = savedProxyRowButtons(dialog, 0)
+        assertEquals("Focus should clamp to last remaining row", onlyToggle, dialog.currentFocus)
+        assertEquals(R.id.btn_auto_failover_toggle, onlyDel.nextFocusUpId)
+
+        // Delete final row (index 0 -> proxy 1); empty list should fall back to btn_auto_failover_toggle
+        onlyDel.requestFocus()
+        onlyDel.performClick()
+
+        assertTrue(state.isEmpty())
+        val btnAutoFailover = dialog.findViewById<Button>(R.id.btn_auto_failover_toggle)
+        assertEquals("Empty proxy list should focus auto-failover toggle", btnAutoFailover, dialog.currentFocus)
+        assertEquals(View.GONE, dialog.findViewById<TextView>(R.id.tv_proxy_error).visibility)
+
+        // Center softkey should click btn_auto_failover_toggle rather than btn_proxy_save_enable
+        val beforeText = btnAutoFailover.text.toString()
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertTrue("Auto-failover label should change when Center softkey clicks it", btnAutoFailover.text.toString() != beforeText)
+        assertEquals(View.GONE, dialog.findViewById<TextView>(R.id.tv_proxy_error).visibility)
         dialog.dismiss()
     }
 }

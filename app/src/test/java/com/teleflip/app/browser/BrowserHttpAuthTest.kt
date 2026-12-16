@@ -2,11 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.webkit.HttpAuthHandler
+import android.widget.Button
+import androidx.appcompat.app.AppCompatActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoMoreInteractions
+import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowDialog
 
+@RunWith(AndroidJUnit4::class)
 class BrowserHttpAuthTest {
     @Test
     fun `host is trimmed for the title`() {
@@ -116,5 +131,54 @@ class BrowserHttpAuthTest {
                 choice = BrowserHttpAuth.choiceForCancel(),
             ),
         )
+    }
+
+    @Test
+    fun `destroy during username step dismisses dialog and cancels handler once`() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        val controller = BrowserHttpAuthController(activity)
+        val handler = mock(HttpAuthHandler::class.java)
+
+        controller.onReceivedHttpAuthRequest(handler, "router.local", "Admin")
+        val usernameDialog = ShadowDialog.getLatestDialog()
+        assertNotNull(usernameDialog)
+        assertTrue(usernameDialog.isShowing)
+
+        controller.destroy()
+        controller.destroy()
+
+        assertFalse(usernameDialog.isShowing)
+        verify(handler, times(1)).cancel()
+        verifyNoMoreInteractions(handler)
+    }
+
+    @Test
+    fun `destroy during password step dismisses password dialog and cancels handler once`() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        val controller = BrowserHttpAuthController(activity)
+        val handler = mock(HttpAuthHandler::class.java)
+
+        controller.onReceivedHttpAuthRequest(handler, "router.local", "Admin")
+        val usernameDialog = ShadowDialog.getLatestDialog()
+        assertNotNull(usernameDialog)
+        usernameDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+
+        val passwordDialog = ShadowDialog.getLatestDialog()
+        assertNotNull(passwordDialog)
+        assertNotSame(usernameDialog, passwordDialog)
+        assertTrue(passwordDialog.isShowing)
+
+        controller.destroy()
+        controller.destroy()
+
+        assertFalse(passwordDialog.isShowing)
+        verify(handler, times(1)).cancel()
+        verifyNoMoreInteractions(handler)
     }
 }

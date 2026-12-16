@@ -226,14 +226,20 @@ class ChatFoldersDialog(
         btnNewFolder?.post { btnNewFolder?.requestFocus() }
     }
 
-    private fun renderFolderList() {
+    private fun renderFolderList(focusTarget: ListFocusTarget? = null) {
         val container = foldersContainer ?: return
         container.removeAllViews()
         val folders = telegramManager.chatFolders.value.filterNot { isFolderHidden(it.id) }
         tvEmpty?.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
 
-        folders.forEachIndexed { index, folder ->
-            container.addView(buildFolderRow(folder, index, folders.size))
+        val rows =
+            folders.mapIndexed { index, folder ->
+                buildFolderRow(folder, index, folders.size).also { row ->
+                    container.addView(row.card)
+                }
+            }
+        if (focusTarget != null) {
+            resolveListFocusTarget(rows, focusTarget, btnNewFolder)?.requestFocus()
         }
     }
 
@@ -241,7 +247,7 @@ class ChatFoldersDialog(
         folder: ChatFolderModel,
         index: Int,
         totalCount: Int,
-    ): View {
+    ): FolderRowViews {
         val density = context.resources.displayMetrics.density
         val pad = (6 * density).toInt()
         val card =
@@ -280,59 +286,29 @@ class ChatFoldersDialog(
                     ).apply { topMargin = (2 * density).toInt() }
             }
 
-        actionsRow.addView(
-            buildActionButton("▲ Up", enabled = index > 0, desc = "Move ${folder.title} up") {
+        val upBtn =
+            buildActionButton(context, "▲ Up", enabled = index > 0, desc = "Move ${folder.title} up") {
                 moveFolder(index, index - 1)
-            },
-        )
-        actionsRow.addView(
-            buildActionButton("▼ Down", enabled = index < totalCount - 1, desc = "Move ${folder.title} down") {
+            }
+        val downBtn =
+            buildActionButton(context, "▼ Down", enabled = index < totalCount - 1, desc = "Move ${folder.title} down") {
                 moveFolder(index, index + 1)
-            },
-        )
+            }
+        actionsRow.addView(upBtn)
+        actionsRow.addView(downBtn)
         actionsRow.addView(
             buildActionButton(
+                context,
                 "✕ Delete",
                 enabled = true,
                 isDestructive = true,
                 desc = "Delete folder ${folder.title}",
             ) {
-                deleteFolderFromList(folder)
+                deleteFolderFromList(folder, index)
             },
         )
         card.addView(actionsRow)
-        return card
-    }
-
-    private fun buildActionButton(
-        label: String,
-        enabled: Boolean,
-        isDestructive: Boolean = false,
-        desc: String,
-        onClick: () -> Unit,
-    ): Button {
-        val density = context.resources.displayMetrics.density
-        val colorAttr =
-            when {
-                !enabled -> R.attr.tfTextSecondary
-                isDestructive -> R.attr.tfTextError
-                else -> R.attr.tfTextPrimary
-            }
-        return Button(context).apply {
-            text = label
-            textSize = 12f
-            isEnabled = enabled
-            setTextColor(resolveThemeColor(colorAttr))
-            setBackgroundResource(R.drawable.bg_item_selector)
-            isFocusable = enabled
-            isFocusableInTouchMode = enabled
-            contentDescription = desc
-            layoutParams =
-                LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                    marginEnd = (4 * density).toInt()
-                }
-            setOnClickListener { onClick() }
-        }
+        return FolderRowViews(folder.id, card, editBtn, upBtn, downBtn)
     }
 
     private fun moveFolder(
@@ -341,6 +317,7 @@ class ChatFoldersDialog(
     ) {
         val current = telegramManager.chatFolders.value
         if (fromIndex !in current.indices || toIndex !in current.indices) return
+        val direction = if (toIndex < fromIndex) ReorderDirection.UP else ReorderDirection.DOWN
         val reordered = current.toMutableList()
         val moved = reordered.removeAt(fromIndex)
         reordered.add(toIndex, moved)
@@ -349,20 +326,24 @@ class ChatFoldersDialog(
                 showDialogError(err ?: "Could not reorder folders")
             } else {
                 clearDialogError()
-                renderFolderList()
+                renderFolderList(ListFocusTarget.Reordered(moved.id, direction))
                 onFoldersChanged?.invoke()
                 StatusMessageDispatcher.showStatus(context, "Moved '${moved.title}'", isError = false)
             }
         }
     }
 
-    private fun deleteFolderFromList(folder: ChatFolderModel) {
-        confirmDeleteFolder(folder.id, folder.title)
+    private fun deleteFolderFromList(
+        folder: ChatFolderModel,
+        deletedIndex: Int,
+    ) {
+        confirmDeleteFolder(folder.id, folder.title, deletedIndex)
     }
 
     private fun confirmDeleteFolder(
         folderId: Int,
         folderTitle: String,
+        deletedIndex: Int? = null,
     ) {
         val cleanTitle = folderTitle.trim().ifBlank { "folder" }
         val spec = ChatDeletionPolicy.buildDeleteFolderSpec(cleanTitle)
@@ -388,7 +369,11 @@ class ChatFoldersDialog(
                                 "Deleted folder '$cleanTitle' (chats kept)",
                                 isError = false,
                             )
-                            if (mode == Mode.EDITOR) showListMode() else renderFolderList()
+                            if (mode == Mode.EDITOR) {
+                                showListMode()
+                            } else {
+                                renderFolderList(ListFocusTarget.DeletedAt(deletedIndex ?: 0))
+                            }
                         }
                     }
                 }
@@ -662,9 +647,106 @@ class ChatFoldersDialog(
         return super.dispatchKeyEvent(event)
     }
 
-    private fun resolveThemeColor(attrRes: Int): Int {
-        val typedValue = android.util.TypedValue()
-        context.theme.resolveAttribute(attrRes, typedValue, true)
-        return typedValue.data
+    private fun resolveThemeColor(attrRes: Int): Int = resolveThemeColor(context, attrRes)
+}
+
+private fun resolveThemeColor(
+    context: Context,
+    attrRes: Int,
+): Int {
+    val typedValue = android.util.TypedValue()
+    context.theme.resolveAttribute(attrRes, typedValue, true)
+    return typedValue.data
+}
+
+private fun buildActionButton(
+    context: Context,
+    label: String,
+    enabled: Boolean,
+    isDestructive: Boolean = false,
+    desc: String,
+    onClick: () -> Unit,
+): Button {
+    val density = context.resources.displayMetrics.density
+    val colorAttr =
+        when {
+            !enabled -> R.attr.tfTextSecondary
+            isDestructive -> R.attr.tfTextError
+            else -> R.attr.tfTextPrimary
+        }
+    return Button(context).apply {
+        text = label
+        textSize = 12f
+        isEnabled = enabled
+        setTextColor(resolveThemeColor(context, colorAttr))
+        setBackgroundResource(R.drawable.bg_item_selector)
+        isFocusable = enabled
+        isFocusableInTouchMode = enabled
+        contentDescription = desc
+        layoutParams =
+            LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
+                marginEnd = (4 * density).toInt()
+            }
+        setOnClickListener { onClick() }
+    }
+}
+
+private enum class ReorderDirection {
+    UP,
+    DOWN,
+}
+
+private sealed class ListFocusTarget {
+    data class Reordered(
+        val folderId: Int,
+        val direction: ReorderDirection,
+    ) : ListFocusTarget()
+
+    data class DeletedAt(
+        val index: Int,
+    ) : ListFocusTarget()
+}
+
+private data class FolderRowViews(
+    val folderId: Int,
+    val card: View,
+    val editBtn: Button,
+    val upBtn: Button,
+    val downBtn: Button,
+)
+
+private fun resolveListFocusTarget(
+    rows: List<FolderRowViews>,
+    focusTarget: ListFocusTarget,
+    emptyFallback: View?,
+): View? =
+    when (focusTarget) {
+        is ListFocusTarget.Reordered -> {
+            val movedRow = rows.firstOrNull { it.folderId == focusTarget.folderId }
+            if (movedRow != null) {
+                resolveReorderFocusTarget(movedRow, focusTarget.direction)
+            } else {
+                rows.firstOrNull()?.editBtn ?: emptyFallback
+            }
+        }
+        is ListFocusTarget.DeletedAt -> {
+            if (rows.isEmpty()) {
+                emptyFallback
+            } else {
+                rows[focusTarget.index.coerceIn(0, rows.lastIndex)].editBtn
+            }
+        }
+    }
+
+private fun resolveReorderFocusTarget(
+    row: FolderRowViews,
+    direction: ReorderDirection,
+): View {
+    val primary = if (direction == ReorderDirection.UP) row.upBtn else row.downBtn
+    val opposite = if (direction == ReorderDirection.UP) row.downBtn else row.upBtn
+    return when {
+        primary.isEnabled -> primary
+        opposite.isEnabled -> opposite
+        else -> row.editBtn
     }
 }

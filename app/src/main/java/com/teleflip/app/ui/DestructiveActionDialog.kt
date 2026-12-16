@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 
@@ -31,6 +32,7 @@ class DestructiveActionDialog(
         setContentView(R.layout.dialog_destructive_action)
 
         val tvTitle = findViewById<TextView>(R.id.tv_destructive_title)
+        val scrollMessage = findViewById<ScrollView>(R.id.scroll_destructive_message)
         val tvMessage = findViewById<TextView>(R.id.tv_destructive_message)
         val rgScopes = findViewById<RadioGroup>(R.id.rg_destructive_scopes)
         val tvScopeDesc = findViewById<TextView>(R.id.tv_destructive_scope_desc)
@@ -43,6 +45,14 @@ class DestructiveActionDialog(
         btnConfirm?.text = spec.confirmLabel
 
         setupScopeSelector(rgScopes, tvScopeDesc)
+        configureInteractiveFocusNavigation(rgScopes, btnCancel, btnConfirm)
+        scrollMessage?.let {
+            registerDpadScroll(
+                scrollView = it,
+                requestInitialFocus = false,
+                entryFocusView = { topInteractiveControl(rgScopes, btnCancel) },
+            )
+        }
 
         btnCancel?.setOnClickListener {
             onCancel?.invoke()
@@ -129,6 +139,39 @@ class DestructiveActionDialog(
         } else {
             rgScopes?.visibility = View.GONE
             tvScopeDesc?.text = spec.scopes.firstOrNull()?.description.orEmpty()
+        }
+    }
+
+    private fun topInteractiveControl(
+        rgScopes: RadioGroup?,
+        btnCancel: Button?,
+    ): View? {
+        if (rgScopes != null && rgScopes.visibility == View.VISIBLE && rgScopes.childCount > 0) {
+            return rgScopes.getChildAt(0)
+        }
+        return btnCancel
+    }
+
+    private fun configureInteractiveFocusNavigation(
+        rgScopes: RadioGroup?,
+        btnCancel: Button?,
+        btnConfirm: Button?,
+    ) {
+        val controls = mutableListOf<View>()
+        if (rgScopes != null && rgScopes.visibility == View.VISIBLE) {
+            for (i in 0 until rgScopes.childCount) {
+                controls.add(rgScopes.getChildAt(i))
+            }
+        }
+        if (btnCancel != null) controls.add(btnCancel)
+        if (btnConfirm != null) controls.add(btnConfirm)
+        if (controls.size <= 1) return
+
+        controls.forEachIndexed { index, view ->
+            val prev = controls[(index - 1 + controls.size) % controls.size]
+            val next = controls[(index + 1) % controls.size]
+            view.nextFocusUpId = prev.id
+            view.nextFocusDownId = next.id
         }
     }
 

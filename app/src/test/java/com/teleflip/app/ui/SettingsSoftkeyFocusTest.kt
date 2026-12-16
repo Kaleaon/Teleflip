@@ -7,12 +7,13 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
-import android.widget.Spinner
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import org.junit.Assert.assertEquals
@@ -27,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -63,7 +65,7 @@ class SettingsSoftkeyFocusTest {
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
         val idsAfterInputs =
             listOf(
-                R.id.sp_keypad_timeout,
+                R.id.btn_keypad_timeout,
                 R.id.btn_toggle_bg_notifications,
                 R.id.btn_sync_contacts,
                 R.id.btn_edit_profile,
@@ -82,6 +84,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_voice_model,
                 R.id.btn_storage_location,
                 R.id.btn_theme,
+                R.id.btn_night_mode,
                 R.id.btn_font_size,
                 R.id.btn_keypad,
                 R.id.btn_auto_download,
@@ -114,15 +117,22 @@ class SettingsSoftkeyFocusTest {
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun getSettingsInputEngines(activity: MainActivity): Map<Int, KeypadInputEngine> {
+        val field = MainActivity::class.java.getDeclaredField("settingsInputEngines")
+        field.isAccessible = true
+        return field.get(activity) as Map<Int, KeypadInputEngine>
+    }
+
     @Test
-    fun testCenterAndEnterOnTimeoutSpinnerOpensPopupAndStaysInSettings() {
+    fun testCenterAndEnterOnTimeoutButtonOpensOptionsMenuDialogAndStaysInSettings() {
         val activity = openSettingsActivity()
-        val spTimeout = activity.findViewById<Spinner>(R.id.sp_keypad_timeout)
+        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
         val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
 
-        assertTrue(spTimeout.requestFocus())
+        assertTrue(btnTimeout.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals("Save", tvLeft.text.toString())
@@ -131,14 +141,157 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Back", tvRight.text.toString())
 
         dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogCenter = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("DPAD_CENTER on btn_keypad_timeout must open OptionsMenuDialog", dialogCenter)
+        assertTrue(dialogCenter!!.isShowing)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dialogCenter.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
 
         dispatchKey(activity, KeyEvent.KEYCODE_ENTER)
+        val dialogEnter = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("ENTER on btn_keypad_timeout must open OptionsMenuDialog", dialogEnter)
+        assertTrue(dialogEnter!!.isShowing)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dialogEnter.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
 
         tvCenter.performClick()
         shadowOf(Looper.getMainLooper()).idle()
+        val dialogSoftkey = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Center softkey click on btn_keypad_timeout must open OptionsMenuDialog", dialogSoftkey)
+        assertTrue(dialogSoftkey!!.isShowing)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dialogSoftkey.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testTimeoutPickerPersistsImmediatelyViaNumberKeysAndDpadWithoutReconnect() {
+        val activity = openSettingsActivity()
+        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
+        val engines = getSettingsInputEngines(activity)
+        assertTrue("Settings input engines should be initialized", engines.isNotEmpty())
+        assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
+
+        assertTrue(btnTimeout.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // 1. Select 300 ms (Fast) via keypad shortcut '1'
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogFast = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialogFast.isShowing)
+        dialogFast.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialogFast.isShowing)
+        assertEquals(300L, activity.telegramManager.keypadTimeoutMs)
+        assertTrue("All settings input engines must update to 300L", engines.values.all { it.timeoutMs == 300L })
+        assertTrue(btnTimeout.text.toString().contains("300 ms (Fast)"))
+        assertEquals("Multi-tap timeout set to 300 ms (Fast)", ShadowToast.getTextOfLatestToast())
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
+        assertTrue("Focus must return to btn_keypad_timeout after selection", btnTimeout.hasFocus())
+
+        // 2. Select 900 ms (Slow) via D-pad Center on the third option
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogSlow = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialogSlow.isShowing)
+        val rv = dialogSlow.findViewById<RecyclerView>(R.id.rv_menu_options)
+        rv.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        rv.layout(0, 0, 320, 400)
+        val thirdItem = rv.findViewHolderForAdapterPosition(2)?.itemView
+        assertNotNull("Third timeout option should be bound", thirdItem)
+        assertTrue(thirdItem!!.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        dialogSlow.findViewById<TextView>(R.id.tv_softkey_center).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialogSlow.isShowing)
+        assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
+        assertTrue("All settings input engines must update to 900L", engines.values.all { it.timeoutMs == 900L })
+        assertTrue(btnTimeout.text.toString().contains("900 ms (Slow)"))
+        assertEquals("Multi-tap timeout set to 900 ms (Slow)", ShadowToast.getTextOfLatestToast())
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
+        assertTrue(btnTimeout.hasFocus())
+
+        // 3. Select 500 ms (Normal) via keypad shortcut '2'
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogNormal = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        dialogNormal.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(500L, activity.telegramManager.keypadTimeoutMs)
+        assertTrue("All settings input engines must update to 500L", engines.values.all { it.timeoutMs == 500L })
+        assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
+    }
+
+    @Test
+    fun testTimeoutPickerCancelKeepsExistingValueAndRestoresFocus() {
+        val activity = openSettingsActivity()
+        activity.telegramManager.keypadTimeoutMs = 900L
+        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
+
+        assertTrue(btnTimeout.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Cancel via Back
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialogBack.isShowing)
+        dialogBack.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialogBack.isShowing)
+        assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertTrue("Cancelling via Back must restore focus to btn_keypad_timeout", btnTimeout.hasFocus())
+
+        // Cancel via right softkey
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        val dialogRsk = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialogRsk.isShowing)
+        dialogRsk.findViewById<TextView>(R.id.tv_softkey_right).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialogRsk.isShowing)
+        assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertTrue("Cancelling via RSK must restore focus to btn_keypad_timeout", btnTimeout.hasFocus())
+    }
+
+    @Test
+    fun testTimeoutPickerUnknownStoredPreferenceFallsBackToNormalAsActive() {
+        context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putLong("keypad_timeout_ms", 750L)
+            .commit()
+
+        val activity = openSettingsActivity()
+        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
+        assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
+
+        assertTrue(btnTimeout.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialog.isShowing)
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        rv.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        rv.layout(0, 0, 320, 400)
+
+        val item0 = rv.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.tv_option_label).text.toString()
+        val item1 = rv.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<TextView>(R.id.tv_option_label).text.toString()
+        val item2 = rv.findViewHolderForAdapterPosition(2)!!.itemView.findViewById<TextView>(R.id.tv_option_label).text.toString()
+        assertFalse(item0.contains("✓"))
+        assertTrue("500 ms (Normal) must be marked active on unknown stored value", item1.contains("✓") && item1.contains("500 ms (Normal)"))
+        assertFalse(item2.contains("✓"))
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test
@@ -212,7 +365,7 @@ class SettingsSoftkeyFocusTest {
         val activity = openSettingsActivity()
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
-        val spTimeout = activity.findViewById<Spinner>(R.id.sp_keypad_timeout)
+        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
 
         etId.requestFocus()
         shadowOf(Looper.getMainLooper()).idle()
@@ -226,8 +379,8 @@ class SettingsSoftkeyFocusTest {
         // Type pending multi-tap character '2' -> 'a'
         dispatchKey(activity, KeyEvent.KEYCODE_2)
 
-        // Move focus to Spinner (commits pending char) and press SOFT_LEFT -> saves and exits settings
-        assertTrue(spTimeout.requestFocus())
+        // Move focus to timeout button (commits pending char) and press SOFT_LEFT -> saves and exits settings
+        assertTrue(btnTimeout.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
         dispatchKey(activity, KeyEvent.KEYCODE_SOFT_LEFT)
 

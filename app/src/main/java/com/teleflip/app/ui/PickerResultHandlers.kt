@@ -51,11 +51,12 @@ class PickerResultHandlers(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val host: PickerResultHost,
+    private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
 ) {
     // C1 slice 2: the group-photo target chat is held here
     // because the edit menu is not the active chat flow.
     private var pendingGroupPhotoChatId: Long = 0L
-    private var pendingAlbumChatId: Long? = null
+    private var pendingAlbumChat: ChatModel? = null
     private var pendingAlbumReplyId: Long = 0
     private var pendingAlbumCaption: String = ""
 
@@ -103,6 +104,63 @@ class PickerResultHandlers(
                 if (replyId != 0L) host.clearReplyOrEditMode()
                 if (successToast.isNotEmpty()) notify(successToast, false)
                 if (caption.isNotEmpty()) host.composeInput()?.setText("")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
+            }
+        }
+    }
+
+    @Suppress("LongParameterList")
+    fun handlePickerResultWithOptions(
+        result: ActivityResult,
+        ext: String,
+        title: String,
+        normalLabel: String,
+        allowSpoiler: Boolean,
+        itemKind: String,
+        sendAction: (
+            chatId: Long,
+            path: String,
+            caption: String,
+            replyToMessageId: Long,
+            selection: MediaDeliverySelection,
+        ) -> Unit,
+    ) {
+        if (result.resultCode != Activity.RESULT_OK) return
+        val uri = result.data?.data ?: return
+        val chat = host.activeChat() ?: return
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "upload_${System.currentTimeMillis()}.$ext")
+                if (tempFile == null) return@launch
+                if (!isActivityActive()) {
+                    tempFile.delete()
+                    return@launch
+                }
+                val caption = host.composeInput()?.text?.toString()?.trim().orEmpty()
+                val replyId = host.activeReplyMessageId()
+                val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
+                    sendAction(chat.id, tempFile.absolutePath, caption, replyId, selection)
+                    if (replyId != 0L) host.clearReplyOrEditMode()
+                    notify(formatMediaDeliveryToast(itemKind, null, selection), false)
+                    if (caption.isNotEmpty()) {
+                        host.composeInput()?.setText("")
+                    }
+                }
+                val dialogs = sendOptionsDialogs?.invoke()
+                if (dialogs != null) {
+                    dialogs.showMediaDeliveryMenu(
+                        chat = chat,
+                        title = title,
+                        normalLabel = normalLabel,
+                        allowSpoiler = allowSpoiler,
+                        onCancel = { tempFile.delete() },
+                        onSelected = dispatch,
+                    )
+                } else {
+                    dispatch(MediaDeliverySelection())
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
@@ -168,13 +226,13 @@ class PickerResultHandlers(
 
     fun pickPhotoAlbum(chat: ChatModel) {
         host.commitInputEngines()
-        pendingAlbumChatId = chat.id
+        pendingAlbumChat = chat
         pendingAlbumCaption = host.composeInput()?.text?.toString().orEmpty()
         pendingAlbumReplyId = host.activeReplyMessageId()
         try {
             host.launchAlbumPicker()
         } catch (_: android.content.ActivityNotFoundException) {
-            pendingAlbumChatId = null
+            pendingAlbumChat = null
             notify("No image picker is installed", true)
         }
     }
@@ -183,10 +241,10 @@ class PickerResultHandlers(
         resultCode: Int,
         data: Intent?,
     ) {
-        val chatId = pendingAlbumChatId ?: return
+        val chat = pendingAlbumChat ?: return
         val caption = pendingAlbumCaption
         val replyId = pendingAlbumReplyId
-        pendingAlbumChatId = null
+        pendingAlbumChat = null
         pendingAlbumCaption = ""
         pendingAlbumReplyId = 0
         if (resultCode != Activity.RESULT_OK || data == null) return
@@ -211,28 +269,69 @@ class PickerResultHandlers(
                         require(file.length() > 0) { "Selected photo is empty" }
                     }
                 }
-                telegramManager.features.sendAlbum(chatId, files.map { it.absolutePath }, caption, replyId) { result ->
-                    if (result.isFailure) files.forEach { it.delete() }
-                    activity.runOnUiThread {
-                        if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                        if (result.isSuccess) {
-                            notify("Album queued for sending", false)
-                            if (host.activeChat()?.id == chatId &&
-                                host.composeInput()?.text?.toString() == caption &&
-                                host.activeReplyMessageId() == replyId
-                            ) {
-                                host.composeInput()?.setText("")
-                                host.clearReplyOrEditMode()
-                            }
-                        } else {
-                            notify(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
-                        }
+                if (activity.isDestroyed || activity.isFinishing) {
+                    files.forEach { it.delete() }
+                } else {
+                    val dialogs = sendOptionsDialogs?.invoke()
+                    if (dialogs != null) {
+                        dialogs.showMediaDeliveryMenu(
+                            chat = chat,
+                            title = "Send Album (${files.size} photos)",
+                            normalLabel = "🖼️ Send Album",
+                            allowSpoiler = false,
+                            onCancel = { files.forEach { it.delete() } },
+                            onSelected = { selection -> dispatchAlbum(chat.id, files, caption, replyId, selection) },
+                        )
+                    } else {
+                        dispatchAlbum(chat.id, files, caption, replyId, MediaDeliverySelection())
                     }
                 }
             } catch (error: Exception) {
                 files.forEach { it.delete() }
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 notify(error.message ?: "Could not prepare album", true)
+            }
+        }
+    }
+
+    private fun dispatchAlbum(
+        chatId: Long,
+        files: List<File>,
+        caption: String,
+        replyId: Long,
+        selection: MediaDeliverySelection,
+    ) {
+        telegramManager.features.sendAlbum(
+            chatId = chatId,
+            paths = files.map { it.absolutePath },
+            caption = caption,
+            replyId = replyId,
+            disableNotification = selection.disableNotification,
+            schedulingState = selection.schedulingState,
+        ) { result ->
+            if (result.isFailure) files.forEach { it.delete() }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                if (result.isSuccess) {
+                    val toast =
+                        when {
+                            selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
+                                "Album scheduled for when online"
+                            selection.schedulingState != null -> "Album scheduled"
+                            selection.disableNotification -> "Album queued silently"
+                            else -> "Album queued for sending"
+                        }
+                    notify(toast, false)
+                    if (host.activeChat()?.id == chatId &&
+                        host.composeInput()?.text?.toString() == caption &&
+                        host.activeReplyMessageId() == replyId
+                    ) {
+                        host.composeInput()?.setText("")
+                        host.clearReplyOrEditMode()
+                    }
+                } else {
+                    notify(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+                }
             }
         }
     }
