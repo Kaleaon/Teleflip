@@ -290,7 +290,7 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
-            if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
+            if (::modeControllers.isInitialized) modeControllers.destroy()
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
@@ -332,9 +332,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     internal fun setupWebView() {
-        // Renderer-death rebuild: the old fullscreen view
-        // must not cover the fresh WebView built below.
-        if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
+        // Renderer-death rebuild: tear down all previous
+        // interactive controllers before building a fresh WebView.
+        if (::modeControllers.isInitialized) modeControllers.destroy()
         webView = WebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
