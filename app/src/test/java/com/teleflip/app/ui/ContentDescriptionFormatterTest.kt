@@ -147,6 +147,14 @@ class ContentDescriptionFormatterTest {
                 Triple(".", com.teleflip.app.R.string.cd_symbol_period, "Period"),
                 Triple("~", com.teleflip.app.R.string.cd_symbol_tilde, "Tilde"),
                 Triple("_", com.teleflip.app.R.string.cd_symbol_underscore, "Underscore"),
+                Triple("[", com.teleflip.app.R.string.cd_symbol_open_bracket, "Open square bracket"),
+                Triple("]", com.teleflip.app.R.string.cd_symbol_close_bracket, "Close square bracket"),
+                Triple("{", com.teleflip.app.R.string.cd_symbol_open_brace, "Open curly brace"),
+                Triple("}", com.teleflip.app.R.string.cd_symbol_close_brace, "Close curly brace"),
+                Triple("\\", com.teleflip.app.R.string.cd_symbol_backslash, "Backslash"),
+                Triple("|", com.teleflip.app.R.string.cd_symbol_pipe, "Vertical bar"),
+                Triple("^", com.teleflip.app.R.string.cd_symbol_caret, "Caret"),
+                Triple("`", com.teleflip.app.R.string.cd_symbol_backtick, "Backtick"),
             )
 
         for ((symbol, resId, expected) in cases) {

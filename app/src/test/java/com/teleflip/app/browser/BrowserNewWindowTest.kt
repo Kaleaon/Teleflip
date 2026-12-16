@@ -2,11 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.webkit.WebView
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows
 
+@RunWith(AndroidJUnit4::class)
 class BrowserNewWindowTest {
     @Test
     fun `web address loads in this window`() {
@@ -138,5 +149,37 @@ class BrowserNewWindowTest {
     fun `close goes back only while browser is there`() {
         assertTrue(BrowserNewWindow.shouldClose(activityGone = false))
         assertFalse(BrowserNewWindow.shouldClose(activityGone = true))
+    }
+
+    @Test
+    fun `destroy synchronously detaches client and destroys pending capture WebView idempotently`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val mainWebView = WebView(activity)
+        val controller = BrowserNewWindowController(mainWebView, activity) {}
+        val transport = mainWebView.WebViewTransport()
+        val msg = Message.obtain(Handler(Looper.getMainLooper())).apply { obj = transport }
+
+        assertTrue(controller.onCreateWindow(msg))
+        val capture = requireNotNull(transport.webView)
+        val originalClient = Shadows.shadowOf(capture).webViewClient
+
+        controller.destroy()
+
+        assertTrue(Shadows.shadowOf(capture).wasDestroyCalled())
+        assertNotSame(originalClient, Shadows.shadowOf(capture).webViewClient)
+
+        // Calling destroy() again is a safe no-op.
+        controller.destroy()
+    }
+
+    @Test
+    fun `null transport returns false without leaking pending capture`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val mainWebView = WebView(activity)
+        val controller = BrowserNewWindowController(mainWebView, activity) {}
+        val msg = Message.obtain(Handler(Looper.getMainLooper())).apply { obj = null }
+
+        assertFalse(controller.onCreateWindow(msg))
+        controller.destroy()
     }
 }

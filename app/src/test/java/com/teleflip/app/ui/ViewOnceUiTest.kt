@@ -204,6 +204,8 @@ class ViewOnceUiTest {
                     msg: MessageModel,
                 ) = Unit
 
+                override fun focusMessageAt(position: Int) = Unit
+
                 override fun showToast(
                     msg: String,
                     isError: Boolean,

@@ -2,7 +2,8 @@ package com.teleflip.app.model
 
 /**
  * Group/channel info editing (parity queue C1: slice 1 title and
- * description, slice 2 chat photo, slice 3 member permissions).
+ * description, slice 2 chat photo, slice 3 member permissions,
+ * slice 4 slow mode).
  *
  * TDLib `SetChatTitle` / `SetChatDescription` / `SetChatPhoto` need
  * the change-info right: the creator always has it, an administrator
@@ -11,8 +12,11 @@ package com.teleflip.app.model
  * (the basic-group default). `SetChatPermissions` is a different
  * right: the creator, or an administrator with `canRestrictMembers`,
  * and it does not apply to channels, where subscribers cannot post
- * at all. Checking before offering the editor keeps Joe out of a
- * T9 typing session (or a toggle) that can only fail.
+ * at all. `SetChatSlowModeDelay` needs that same restrict-members
+ * right and exists only on supergroups (not basic groups, not
+ * channels); Telegram accepts only the fixed delay steps in
+ * [SlowModePolicy.DELAYS]. Checking before offering the editor keeps
+ * Joe out of a T9 typing session (or a toggle) that can only fail.
  */
 object GroupInfoEditPolicy {
     /** Telegram caps group/channel titles at 255 characters. */
@@ -80,6 +84,9 @@ object GroupInfoEditPolicy {
         val hasPhoto: Boolean = false,
         val canManagePermissions: Boolean = false,
         val permissions: MemberPermissions? = null,
+        val canSetSlowMode: Boolean = false,
+        /** Current delay in seconds; null when not a supergroup. */
+        val slowModeDelay: Int? = null,
     )
 
     fun canEdit(
@@ -125,4 +132,54 @@ object GroupInfoEditPolicy {
 
     /** Attach-menu row naming the chat kind Joe is looking at. */
     fun menuLabel(isChannel: Boolean): String = if (isChannel) "✏️ Edit Channel Info..." else "✏️ Edit Group Info..."
+}
+
+/**
+ * Slow mode (C1 slice 4): the fixed Telegram delay steps and who
+ * may set them. Kept apart from [GroupInfoEditPolicy] so neither
+ * object outgrows its function budget.
+ */
+object SlowModePolicy {
+    /** The only slow-mode delays Telegram accepts, in seconds. */
+    val DELAYS: List<Int> = listOf(0, 10, 30, 60, 300, 900, 3600)
+
+    /**
+     * Slow mode needs the restrict-members right, and only a
+     * supergroup (never a basic group or a channel) has it.
+     */
+    fun canSet(
+        status: GroupInfoEditPolicy.SelfStatus,
+        adminCanRestrictMembers: Boolean,
+        isSupergroup: Boolean,
+    ): Boolean {
+        if (!isSupergroup) return false
+        return when (status) {
+            GroupInfoEditPolicy.SelfStatus.CREATOR -> true
+            GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR -> adminCanRestrictMembers
+            GroupInfoEditPolicy.SelfStatus.MEMBER, GroupInfoEditPolicy.SelfStatus.OTHER -> false
+        }
+    }
+
+    /** One delay step in words; unknown values still read sanely. */
+    fun label(delaySeconds: Int): String =
+        when {
+            delaySeconds <= 0 -> "Off"
+            delaySeconds < 60 -> "$delaySeconds seconds"
+            delaySeconds == 60 -> "1 minute"
+            delaySeconds < 3600 -> "${delaySeconds / 60} minutes"
+            delaySeconds == 3600 -> "1 hour"
+            else -> "${delaySeconds / 3600} hours"
+        }
+
+    /** Delay row: the step in force is marked, so picking is safe. */
+    fun menuLabel(
+        delaySeconds: Int,
+        currentDelaySeconds: Int,
+    ): String {
+        val marker = if (delaySeconds == currentDelaySeconds) "✅" else "🐢"
+        return "$marker ${label(delaySeconds)}"
+    }
+
+    /** Edit-info row naming the delay already in force. */
+    fun rowLabel(currentDelaySeconds: Int): String = "🐢 Slow Mode (${label(currentDelaySeconds)})..."
 }

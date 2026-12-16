@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -73,6 +74,9 @@ class KeypadInputEngine(
         )
 
     init {
+        if (isNumericOnlyInputType()) {
+            currentMode = InputMode.NUMERIC
+        }
         updateModeIndicator()
 
         val externalFocusListener = editText.onFocusChangeListener
@@ -168,7 +172,7 @@ class KeypadInputEngine(
             }
             KeyEvent.KEYCODE_POUND -> {
                 commitCurrentChar()
-                if (isModeSwitchingEnabled) {
+                if (canSwitchMode()) {
                     currentMode = currentMode.next()
                     updateModeIndicator()
                 }
@@ -381,14 +385,21 @@ class KeypadInputEngine(
         focusChangeListeners.remove(listener)
     }
 
+    private fun isNumericOnlyInputType(): Boolean {
+        val inputClass = editText.inputType and InputType.TYPE_MASK_CLASS
+        return inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE
+    }
+
+    private fun canSwitchMode(): Boolean = isModeSwitchingEnabled && !isNumericOnlyInputType()
+
     private fun updateModeIndicatorVisibility() {
-        modeIndicator?.visibility = if (isModeSwitchingEnabled) View.VISIBLE else View.GONE
+        modeIndicator?.visibility = if (canSwitchMode()) View.VISIBLE else View.GONE
     }
 
     private fun updateModeIndicator() {
         updateModeIndicatorVisibility()
         modeIndicator?.text = "[#] ${currentMode.label}"
-        if (isModeSwitchingEnabled) {
+        if (canSwitchMode()) {
             modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
         }
     }

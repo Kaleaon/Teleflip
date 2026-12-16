@@ -125,6 +125,11 @@ class BrowserFileChooserController(
         return true
     }
 
+    /** WebView teardown/rebuild: cancel any pending file-picker callback silently. */
+    fun destroy() {
+        finish(emptyList())
+    }
+
     /** Whether the browser Joe would pick in is finishing or destroyed. */
     private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 

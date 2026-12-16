@@ -33,6 +33,7 @@ class ViewOnceLifecycleTest {
             messageExtractFlow = extractFlow,
             extractMediaFileInfo = { Pair(0, null) },
             extractLinkPreview = { null },
+            fileReferenceIndex = FileReferenceIndex(),
             downloadedFilePaths = BoundedCache(16),
             userCache = BoundedCache(16),
             messageEffectCache = BoundedCache(16),

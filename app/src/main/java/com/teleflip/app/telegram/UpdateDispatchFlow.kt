@@ -272,32 +272,44 @@ class UpdateDispatchFlow(
             TdApi.UpdatePoll.CONSTRUCTOR -> {
                 val poll = (obj as TdApi.UpdatePoll).poll
                 messages.update { current ->
-                    current.mapValues { (chatId, messages) ->
-                        messages.map { message ->
-                            if (pollMessageIds[chatId to message.id] == poll.id) {
-                                message.copy(
-                                    pollQuestion = poll.question.text,
-                                    pollOptions = pollOptions(poll),
-                                    pollIsAnonymous = poll.isAnonymous,
-                                    pollIsClosed = poll.isClosed,
-                                    pollTotalVoters = poll.totalVoterCount,
-                                )
-                            } else {
-                                message
+                    var updatedMap: MutableMap<Long, List<MessageModel>>? = null
+                    var options: List<PollOption>? = null
+                    for ((chatId, chatMessages) in current) {
+                        if (chatMessages.none { pollMessageIds[chatId to it.id] == poll.id }) continue
+                        val resolvedOptions = options ?: pollOptions(poll).also { options = it }
+                        val targetMap = updatedMap ?: current.toMutableMap().also { updatedMap = it }
+                        targetMap[chatId] =
+                            chatMessages.map { message ->
+                                if (pollMessageIds[chatId to message.id] == poll.id) {
+                                    message.copy(
+                                        pollQuestion = poll.question.text,
+                                        pollOptions = resolvedOptions,
+                                        pollIsAnonymous = poll.isAnonymous,
+                                        pollIsClosed = poll.isClosed,
+                                        pollTotalVoters = poll.totalVoterCount,
+                                    )
+                                } else {
+                                    message
+                                }
                             }
-                        }
                     }
+                    updatedMap ?: current
                 }
             }
             TdApi.UpdateMessageIsPinned.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateMessageIsPinned
                 messages.update { current ->
-                    current + (
-                        update.chatId to
-                            current[update.chatId].orEmpty().map {
-                                if (it.id == update.messageId) it.copy(isPinned = update.isPinned) else it
-                            }
-                    )
+                    val existing = current[update.chatId] ?: return@update current
+                    if (existing.none { it.id == update.messageId && it.isPinned != update.isPinned }) {
+                        current
+                    } else {
+                        current + (
+                            update.chatId to
+                                existing.map {
+                                    if (it.id == update.messageId) it.copy(isPinned = update.isPinned) else it
+                                }
+                        )
+                    }
                 }
                 // Mirror into the chat model's pinned-message ids (the
                 // list the pinned banner reads), so a pin/unpin from
@@ -362,7 +374,14 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateDeleteMessages
                 if (update.isPermanent) {
                     val deleted = update.messageIds.toSet()
-                    messages.update { current -> current + (update.chatId to current[update.chatId].orEmpty().filterNot { it.id in deleted }) }
+                    messages.update { current ->
+                        val existing = current[update.chatId] ?: return@update current
+                        if (existing.none { it.id in deleted }) {
+                            current
+                        } else {
+                            current + (update.chatId to existing.filterNot { it.id in deleted })
+                        }
+                    }
                 }
             }
             TdApi.UpdateMessageContent.CONSTRUCTOR -> {
@@ -377,9 +396,18 @@ class UpdateDispatchFlow(
                 val updateEdited = obj as TdApi.UpdateMessageEdited
                 handleMessageEditedFlag(updateEdited.chatId, updateEdited.messageId, updateEdited.editDate)
                 val hasButtons = updateEdited.replyMarkup is TdApi.ReplyMarkupInlineKeyboard || updateEdited.replyMarkup is TdApi.ReplyMarkupShowKeyboard
-                messages.update {
-                        current ->
-                    current + (updateEdited.chatId to current[updateEdited.chatId].orEmpty().map { if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it })
+                messages.update { current ->
+                    val existing = current[updateEdited.chatId] ?: return@update current
+                    if (existing.none { it.id == updateEdited.messageId && it.hasBotButtons != hasButtons }) {
+                        current
+                    } else {
+                        current + (
+                            updateEdited.chatId to
+                                existing.map {
+                                    if (it.id == updateEdited.messageId) it.copy(hasBotButtons = hasButtons) else it
+                                }
+                        )
+                    }
                 }
             }
             TdApi.UpdateChatReadOutbox.CONSTRUCTOR -> {

@@ -6,7 +6,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -21,6 +23,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -137,70 +140,38 @@ class TelegramStateFlow(
     private val actionsC: TelegramStateActionsC,
     private val siblings: TelegramStateSiblings,
 ) {
+    private var lastAnnouncedConnectionStatus: String? = null
+    private var lastRenderedFolderTabsView: View? = null
+    private var lastRenderedVisibleFolders: List<ChatFolderModel>? = null
+    private var lastRenderedMessageChatId: Long? = null
+    private var lastRenderedMessageTopicId: Long = 0L
+    private var lastRenderedHistoryHidden: Boolean = false
+    private var lastRenderedRawMessages: List<MessageModel>? = null
+    private var lastRenderedMessageAdapter: MessageAdapter? = null
+
     fun observeTelegramState() {
+        siblings.undoFlow().startCollecting()
+
         activity.lifecycleScope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launchAuthAndConnectionCollectors()
+                launchFolderAndAppearanceCollectors()
+                launchChatsCollector()
+                launchMessagesCollector()
+                launchDownloadProgressCollector()
+                launchActiveCallCollector()
+            }
+        }
+    }
+
+    private fun CoroutineScope.launchAuthAndConnectionCollectors() {
+        launch {
             stateA.telegramManager().authState.collectLatest { state ->
-                when (state) {
-                    is AuthState.Initial, is AuthState.WaitParameters -> {}
-                    is AuthState.WaitPhoneNumber -> {
-                        if (stateA.currentScreen() != Screen.SETTINGS) {
-                            actionsA.showLoginScreen(state)
-                            // Parity A1 step 5: fresh install / no
-                            // session — offer a found session backup
-                            // once per process before sign-in.
-                            siblings.sessionBackupDialogs().maybeOfferFirstRunRestore()
-                        }
-                    }
-                    is AuthState.WaitOtherDeviceConfirmation,
-                    is AuthState.WaitCode,
-                    is AuthState.WaitEmailAddress,
-                    is AuthState.WaitEmailCode,
-                    is AuthState.WaitPassword,
-                    is AuthState.WaitPasswordRecoveryCode,
-                    is AuthState.WaitRegistration,
-                    is AuthState.Error,
-                    -> {
-                        if (stateA.currentScreen() != Screen.SETTINGS) {
-                            actionsA.showLoginScreen(state)
-                        }
-                    }
-                    is AuthState.Ready -> {
-                        stateA.setPendingRegisterFirstName("")
-                        stateA.setPendingRegisterLastName("")
-                        if (PasscodeManager.isLocked(activity)) {
-                            // Locked behind passcode screen
-                        } else if (stateA.currentScreen() == Screen.LOGIN || stateA.mainContainer().childCount == 0) {
-                            if (stateA.pendingTargetChatId() != 0L) {
-                                val targetId = stateA.pendingTargetChatId()
-                                stateA.setPendingTargetChatId(0L)
-                                val targetChat =
-                                    stateA.telegramManager().chats.value.find { it.id == targetId }
-                                        ?: ChatModel(
-                                            id = targetId,
-                                            title = "Chat #$targetId",
-                                            lastMessage = "",
-                                            time = "",
-                                            unreadCount = 0,
-                                            chatType = ChatType.DIRECT,
-                                            avatarLetters = "TG",
-                                        )
-                                actionsA.openConversation(targetChat)
-                            } else if (stateA.pendingOpenMissedCalls()) {
-                                stateA.setPendingOpenMissedCalls(false)
-                                actionsA.showCallsScreen(true)
-                            } else {
-                                actionsA.showChatListScreen()
-                            }
-                            siblings.selfUpdateReportFlow().maybeShowPendingUpdatePrompt()
-                        }
-                        siblings.shareDeepLinkDialogs().maybeOpenPendingShare()
-                        siblings.shareDeepLinkDialogs().maybeOpenPendingTelegramLink()
-                    }
-                }
+                handleAuthState(state)
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().operationError.collectLatest { error ->
                 if (error != null) {
                     actionsA.showToast(error, true)
@@ -208,18 +179,22 @@ class TelegramStateFlow(
                 }
             }
         }
-        activity.lifecycleScope.launch {
+
+        launch {
             stateA.telegramManager().connectionState.collectLatest { status ->
                 val tvConnectionStatus = activity.findViewById<TextView>(R.id.tv_connection_status)
                 tvConnectionStatus?.text = status
-                tvConnectionStatus?.announceForAccessibility("Connection status: $status")
+                if (tvConnectionStatus != null && status != lastAnnouncedConnectionStatus) {
+                    lastAnnouncedConnectionStatus = status
+                    tvConnectionStatus.announceForAccessibility("Connection status: $status")
+                }
                 if (stateA.currentScreen() == Screen.LOGIN) {
                     actionsA.updateLoginConnectionState(status)
                 }
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().isAuthQueryInProgressFlow.collectLatest { inProgress ->
                 if (stateA.currentScreen() == Screen.LOGIN) {
                     actionsA.updateLoginProgressState(inProgress)
@@ -227,7 +202,7 @@ class TelegramStateFlow(
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().failoverStatus.collectLatest { failoverMsg ->
                 if (!failoverMsg.isNullOrBlank() && stateA.currentScreen() == Screen.LOGIN && !actionsA.loginStatusOwnedByAuthState()) {
                     val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
@@ -241,33 +216,78 @@ class TelegramStateFlow(
                 }
             }
         }
+    }
 
-        activity.lifecycleScope.launch {
-            stateA.telegramManager().chatFolders.collectLatest { folders ->
-                if (stateA.currentScreen() == Screen.CHAT_LIST) {
-                    val visible = actionsA.visibleFolders(folders)
-                    val view = stateA.mainContainer().getChildAt(0)
-                    if (view != null) {
-                        actionsB.renderChatFolderTabs(view, visible)
-                    }
-                    if (stateB.isFoldersTabSelected() && stateB.activeFolderId() != null) {
-                        val activeFolder = visible.find { it.id == stateB.activeFolderId() }
-                        if (activeFolder != null) {
-                            stateB.setActiveFolderFilter(activeFolder.title)
-                            actionsB.applyChatFilterAndDebounce(null, false, true)
-                        } else {
-                            stateB.setActiveFolderId(null)
-                            stateB.setActiveFolderFilter(null)
-                            actionsB.applyChatFilterAndDebounce(null, false, false)
-                        }
-                    } else if (stateB.isFoldersTabSelected()) {
-                        actionsB.applyChatFilterAndDebounce(null, false, true)
-                    }
+    private fun handleAuthState(state: AuthState) {
+        when (state) {
+            is AuthState.Initial, is AuthState.WaitParameters -> {}
+            is AuthState.WaitPhoneNumber -> {
+                if (stateA.currentScreen() != Screen.SETTINGS) {
+                    actionsA.showLoginScreen(state)
+                    // Parity A1 step 5: fresh install / no
+                    // session — offer a found session backup
+                    // once per process before sign-in.
+                    siblings.sessionBackupDialogs().maybeOfferFirstRunRestore()
                 }
+            }
+            is AuthState.WaitOtherDeviceConfirmation,
+            is AuthState.WaitCode,
+            is AuthState.WaitEmailAddress,
+            is AuthState.WaitEmailCode,
+            is AuthState.WaitPassword,
+            is AuthState.WaitPasswordRecoveryCode,
+            is AuthState.WaitRegistration,
+            is AuthState.Error,
+            -> {
+                if (stateA.currentScreen() != Screen.SETTINGS) {
+                    actionsA.showLoginScreen(state)
+                }
+            }
+            is AuthState.Ready -> handleAuthReady()
+        }
+    }
+
+    private fun handleAuthReady() {
+        stateA.setPendingRegisterFirstName("")
+        stateA.setPendingRegisterLastName("")
+        if (PasscodeManager.isLocked(activity)) {
+            // Locked behind passcode screen
+        } else if (stateA.currentScreen() == Screen.LOGIN || stateA.mainContainer().childCount == 0) {
+            if (stateA.pendingTargetChatId() != 0L) {
+                val targetId = stateA.pendingTargetChatId()
+                stateA.setPendingTargetChatId(0L)
+                val targetChat =
+                    stateA.telegramManager().chats.value.find { it.id == targetId }
+                        ?: ChatModel(
+                            id = targetId,
+                            title = "Chat #$targetId",
+                            lastMessage = "",
+                            time = "",
+                            unreadCount = 0,
+                            chatType = ChatType.DIRECT,
+                            avatarLetters = "TG",
+                        )
+                actionsA.openConversation(targetChat)
+            } else if (stateA.pendingOpenMissedCalls()) {
+                stateA.setPendingOpenMissedCalls(false)
+                actionsA.showCallsScreen(true)
+            } else {
+                actionsA.showChatListScreen()
+            }
+            siblings.selfUpdateReportFlow().maybeShowPendingUpdatePrompt()
+        }
+        siblings.shareDeepLinkDialogs().maybeOpenPendingShare()
+        siblings.shareDeepLinkDialogs().maybeOpenPendingTelegramLink()
+    }
+
+    private fun CoroutineScope.launchFolderAndAppearanceCollectors() {
+        launch {
+            stateA.telegramManager().chatFolders.collectLatest { folders ->
+                handleChatFolders(folders)
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().folderUnreadCounts.collectLatest { unreadCounts ->
                 if (stateA.currentScreen() == Screen.CHAT_LIST) {
                     val view = stateA.mainContainer().getChildAt(0)
@@ -278,7 +298,7 @@ class TelegramStateFlow(
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().folderChatIds.collectLatest {
                 if (stateA.currentScreen() == Screen.CHAT_LIST && stateB.isFoldersTabSelected()) {
                     actionsB.applyChatFilterAndDebounce(null, false, true)
@@ -286,7 +306,7 @@ class TelegramStateFlow(
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             stateA.telegramManager().slowModeStates.collectLatest {
                 if (stateA.currentScreen() == Screen.CONVERSATION && stateB.activeChat() != null) {
                     actionsB.startSlowModeTicker(stateB.activeChat()!!.id)
@@ -294,7 +314,7 @@ class TelegramStateFlow(
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             // B5: repaint the open conversation when its wallpaper
             // changes (picked here, or set on another client).
             stateA.telegramManager().chatWallpapers.collectLatest {
@@ -304,7 +324,7 @@ class TelegramStateFlow(
             }
         }
 
-        activity.lifecycleScope.launch {
+        launch {
             // D2: repaint when the open chat's emoji theme changes
             // (picked here, or set on another client).
             stateA.telegramManager().chatThemes.collectLatest {
@@ -313,193 +333,334 @@ class TelegramStateFlow(
                 }
             }
         }
+    }
 
-        siblings.undoFlow().startCollecting()
+    private fun handleChatFolders(folders: List<ChatFolderModel>) {
+        if (stateA.currentScreen() != Screen.CHAT_LIST) {
+            lastRenderedFolderTabsView = null
+            lastRenderedVisibleFolders = null
+            return
+        }
+        val visible = actionsA.visibleFolders(folders)
+        val view = stateA.mainContainer().getChildAt(0)
+        if (view != null && (view !== lastRenderedFolderTabsView || visible != lastRenderedVisibleFolders)) {
+            lastRenderedFolderTabsView = view
+            lastRenderedVisibleFolders = visible
+            actionsB.renderChatFolderTabs(view, visible)
+        }
+        if (stateB.isFoldersTabSelected() && stateB.activeFolderId() != null) {
+            val activeFolder = visible.find { it.id == stateB.activeFolderId() }
+            if (activeFolder != null) {
+                stateB.setActiveFolderFilter(activeFolder.title)
+                actionsB.applyChatFilterAndDebounce(null, false, true)
+            } else {
+                stateB.setActiveFolderId(null)
+                stateB.setActiveFolderFilter(null)
+                actionsB.applyChatFilterAndDebounce(null, false, false)
+            }
+        } else if (stateB.isFoldersTabSelected()) {
+            actionsB.applyChatFilterAndDebounce(null, false, true)
+        }
+    }
 
-        activity.lifecycleScope.launch {
+    private fun CoroutineScope.launchChatsCollector() {
+        launch {
             stateA.telegramManager().chats.collectLatest { chats ->
-                if (stateA.currentScreen() == Screen.CONVERSATION && stateB.activeChat() != null) {
-                    val updatedActive = chats.find { it.id == stateB.activeChat()?.id }
-                    if (updatedActive != null) {
-                        stateB.setActiveChat(updatedActive)
-                        activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
-                    }
-                }
-                if (stateA.currentScreen() == Screen.CHAT_LIST) {
-                    val filtered = actionsB.filterChatsForCurrentTab(chats)
-                    val wasEmpty = (stateB.chatListAdapter()?.itemCount ?: 0) == 0
-                    val rv = stateB.rvChats()
-                    val currentFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
-                    val isListFocused = wasEmpty || currentFocusedVh != null || !actionsB.isTabViewFocused()
-                    val anchorChatId = stateB.focusedChatId()
-                    val anchorTop = currentFocusedVh?.itemView?.top
-                    // If the user is sitting at the top of the list, stay at the top so
-                    // chats bumped by new messages are immediately visible.
-                    val wasAtTop =
-                        wasEmpty ||
-                            currentFocusedVh?.bindingAdapterPosition == 0 ||
-                            (anchorChatId != null && stateB.chatListAdapter()?.getPositionForChatId(anchorChatId) == 0)
-                    stateB.chatListAdapter()?.submitList(filtered) {
-                        if (stateA.currentScreen() == Screen.CHAT_LIST && filtered.isNotEmpty() && isListFocused && !actionsB.isTabViewFocused()) {
-                            val targetPos =
-                                if (wasAtTop) {
-                                    0
-                                } else {
-                                    anchorChatId?.let { id ->
-                                        stateB.chatListAdapter()?.getPositionForChatId(id)?.takeIf { it >= 0 }
-                                    } ?: 0
-                                }
-                            val lm = rv?.layoutManager as? LinearLayoutManager
-                            val focusedNow = rv?.focusedChild
-                            val alreadyOnTarget =
-                                focusedNow != null &&
-                                    rv.getChildAdapterPosition(focusedNow) == targetPos
-                            if (alreadyOnTarget) {
-                                // Focused row already where the restore
-                                // would put it; scrolling anyway fights
-                                // D-pad scrolling during sync.
-                            } else if (wasAtTop) {
-                                lm?.scrollToPositionWithOffset(0, 0)
-                                stateC.setFocusedChatId(filtered.firstOrNull()?.id)
-                            } else if (anchorTop != null && targetPos > 0) {
-                                lm?.scrollToPositionWithOffset(targetPos, anchorTop)
-                            }
-                            if (!alreadyOnTarget) {
-                                rv?.post {
-                                    if (stateA.currentScreen() == Screen.CHAT_LIST && !actionsB.isTabViewFocused()) {
-                                        rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.let { itemView ->
-                                            if (!itemView.hasFocus()) {
-                                                itemView.requestFocus()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    val emptyView = activity.findViewById<View>(R.id.layout_empty_state)
-                    val progressView = activity.findViewById<View>(R.id.progress_chats)
+                handleChatsUpdate(chats)
+            }
+        }
+    }
 
-                    if (filtered.isNotEmpty()) {
-                        stateC.tabDebounceJob()?.cancel()
-                        progressView?.visibility = View.GONE
-                        emptyView?.visibility = View.GONE
-                        if (wasEmpty && !actionsB.isTabViewFocused()) {
-                            stateB.rvChats()?.post {
-                                val targetPos =
-                                    stateB.focusedChatId()?.let { id ->
-                                        stateB.chatListAdapter()?.getPositionForChatId(id)?.takeIf { it >= 0 }
-                                    } ?: 0
-                                stateB.rvChats()?.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
-                            }
-                        }
-                    } else {
-                        if (stateC.tabDebounceJob()?.isActive != true) {
-                            if (chats.isEmpty() && stateA.telegramManager().connectionState.value != "Offline") {
-                                progressView?.visibility = View.VISIBLE
-                                emptyView?.visibility = View.GONE
-                            } else {
-                                progressView?.visibility = View.GONE
-                                emptyView?.visibility = View.VISIBLE
-                            }
-                        }
+    private fun handleChatsUpdate(chats: List<ChatModel>) {
+        if (stateA.currentScreen() == Screen.CONVERSATION && stateB.activeChat() != null) {
+            val updatedActive = chats.find { it.id == stateB.activeChat()?.id }
+            if (updatedActive != null) {
+                stateB.setActiveChat(updatedActive)
+                activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
+            }
+        }
+        if (stateA.currentScreen() != Screen.CHAT_LIST) return
+
+        val filtered = actionsB.filterChatsForCurrentTab(chats)
+        val wasEmpty = (stateB.chatListAdapter()?.itemCount ?: 0) == 0
+        val rv = stateB.rvChats()
+        val currentFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
+        val isListFocused = wasEmpty || currentFocusedVh != null || !actionsB.isTabViewFocused()
+        val anchorChatId = stateB.focusedChatId()
+        val anchorTop = currentFocusedVh?.itemView?.top
+        // If the user is sitting at the top of the list, stay at the top so
+        // chats bumped by new messages are immediately visible.
+        val wasAtTop =
+            wasEmpty ||
+                currentFocusedVh?.bindingAdapterPosition == 0 ||
+                (anchorChatId != null && stateB.chatListAdapter()?.getPositionForChatId(anchorChatId) == 0)
+        stateB.chatListAdapter()?.submitList(filtered) {
+            restoreChatListFocusAfterSubmit(filtered, rv, isListFocused, wasAtTop, anchorChatId, anchorTop)
+        }
+        updateChatListEmptyState(chats, filtered, wasEmpty)
+    }
+
+    private fun restoreChatListFocusAfterSubmit(
+        filtered: List<ChatModel>,
+        rv: RecyclerView?,
+        isListFocused: Boolean,
+        wasAtTop: Boolean,
+        anchorChatId: Long?,
+        anchorTop: Int?,
+    ) {
+        if (stateA.currentScreen() != Screen.CHAT_LIST || filtered.isEmpty()) return
+        if (!isListFocused || actionsB.isTabViewFocused()) return
+
+        val targetPos = resolveChatListTargetPosition(wasAtTop, anchorChatId)
+        val lm = rv?.layoutManager as? LinearLayoutManager
+        val focusedNow = rv?.focusedChild
+        if (focusedNow != null && rv.getChildAdapterPosition(focusedNow) == targetPos) {
+            // Focused row already where the restore
+            // would put it; scrolling anyway fights
+            // D-pad scrolling during sync.
+            return
+        }
+        if (wasAtTop) {
+            lm?.scrollToPositionWithOffset(0, 0)
+            stateC.setFocusedChatId(filtered.firstOrNull()?.id)
+        } else if (anchorTop != null && targetPos > 0) {
+            lm?.scrollToPositionWithOffset(targetPos, anchorTop)
+        }
+        requestChatListFocusAt(rv, targetPos)
+    }
+
+    private fun resolveChatListTargetPosition(
+        wasAtTop: Boolean,
+        anchorChatId: Long?,
+    ): Int {
+        if (wasAtTop) return 0
+        val adapter = stateB.chatListAdapter()
+        return anchorChatId?.let { id -> adapter?.getPositionForChatId(id)?.takeIf { it >= 0 } } ?: 0
+    }
+
+    private fun requestChatListFocusAt(
+        rv: RecyclerView?,
+        targetPos: Int,
+    ) {
+        rv?.post {
+            if (stateA.currentScreen() == Screen.CHAT_LIST && !actionsB.isTabViewFocused()) {
+                rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.let { itemView ->
+                    if (!itemView.hasFocus()) {
+                        itemView.requestFocus()
                     }
                 }
             }
         }
+    }
 
-        activity.lifecycleScope.launch {
+    private fun updateChatListEmptyState(
+        chats: List<ChatModel>,
+        filtered: List<ChatModel>,
+        wasEmpty: Boolean,
+    ) {
+        val emptyView = activity.findViewById<View>(R.id.layout_empty_state)
+        val progressView = activity.findViewById<View>(R.id.progress_chats)
+
+        if (filtered.isNotEmpty()) {
+            stateC.tabDebounceJob()?.cancel()
+            progressView?.visibility = View.GONE
+            emptyView?.visibility = View.GONE
+            if (wasEmpty && !actionsB.isTabViewFocused()) {
+                stateB.rvChats()?.post {
+                    val targetPos =
+                        stateB.focusedChatId()?.let { id ->
+                            stateB.chatListAdapter()?.getPositionForChatId(id)?.takeIf { it >= 0 }
+                        } ?: 0
+                    stateB.rvChats()?.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                }
+            }
+        } else if (stateC.tabDebounceJob()?.isActive != true) {
+            if (chats.isEmpty() && stateA.telegramManager().connectionState.value != "Offline") {
+                progressView?.visibility = View.VISIBLE
+                emptyView?.visibility = View.GONE
+            } else {
+                progressView?.visibility = View.GONE
+                emptyView?.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun CoroutineScope.launchMessagesCollector() {
+        launch {
             stateA.telegramManager().messages.collectLatest { map ->
-                stateB.activeChat()?.let { chat ->
-                    if (stateA.currentScreen() == Screen.CONVERSATION) {
-                        val rawList =
-                            if (siblings.pendingUndoController().isHistoryHidden(chat.id)) {
-                                emptyList()
-                            } else {
-                                map[chat.id] ?: emptyList()
-                            }
-                        val list =
-                            if (chat.isForum && chat.activeTopicId != 0L) {
-                                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-                            } else {
-                                rawList
-                            }
-                        actionsC.stopVoiceIfExpired(rawList)
-                        val rv = stateC.rvMessages()
-                        val lm = rv?.layoutManager as? LinearLayoutManager
-                        val previousCount = stateC.messageAdapter()?.itemCount ?: 0
-                        val previousLastId = if (previousCount > 0) stateC.messageAdapter()?.getItemAt(previousCount - 1)?.id else null
-                        val currentFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
-                        val isBrowsingMessages = currentFocusedVh != null || (stateC.etComposeInput()?.hasFocus() != true && stateC.focusedMessageId() != null)
-                        val anchorMsgId =
-                            stateC.focusedMessageId() ?: currentFocusedVh?.adapterPosition?.takeIf { it != RecyclerView.NO_POSITION }?.let {
-                                stateC.messageAdapter()?.getItemAt(it)?.id
-                            }
-                        val anchorOldPos = anchorMsgId?.let { stateC.messageAdapter()?.getPositionForMessageId(it) } ?: -1
-                        val anchorTopOffset = currentFocusedVh?.itemView?.top
+                handleMessagesUpdate(map)
+            }
+        }
+    }
 
-                        stateC.messageAdapter()?.submitList(list) {
-                            if (stateA.currentScreen() != Screen.CONVERSATION || stateB.activeChat()?.id != chat.id) return@submitList
-                            val liveFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
-                            val liveBrowsing =
-                                isBrowsingMessages ||
-                                    liveFocusedVh != null ||
-                                    (stateC.etComposeInput()?.hasFocus() != true && stateC.focusedMessageId() != null)
-                            val liveAnchorId = stateC.focusedMessageId() ?: anchorMsgId
-                            val targetId = stateC.pendingTargetMessageId()
-                            if (targetId != null) {
-                                val pos = stateC.messageAdapter()?.getPositionForMessageId(targetId) ?: -1
-                                if (pos != -1) {
-                                    rv?.scrollToPosition(pos)
-                                    rv?.post {
-                                        rv.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                                    }
-                                    stateC.setPendingTargetMessageId(null)
-                                    stateD.setInitialConversationScrollDone(true)
-                                } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
-                                    rv?.scrollToPosition(list.size - 1)
-                                    stateD.setInitialConversationScrollDone(true)
-                                }
-                            } else if (liveBrowsing && liveAnchorId != null) {
-                                val newPos = stateC.messageAdapter()?.getPositionForMessageId(liveAnchorId) ?: -1
-                                if (newPos != -1) {
-                                    val targetTop = liveFocusedVh?.itemView?.top ?: anchorTopOffset
-                                    if (targetTop != null && newPos != anchorOldPos) {
-                                        lm?.scrollToPositionWithOffset(newPos, targetTop)
-                                    }
-                                    rv?.post {
-                                        val vh = rv.findViewHolderForAdapterPosition(newPos)
-                                        if (vh != null && !vh.itemView.hasFocus() && stateC.etComposeInput()?.hasFocus() != true) {
-                                            vh.itemView.requestFocus()
-                                        }
-                                    }
-                                }
-                            } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
-                                rv?.scrollToPosition(list.size - 1)
-                                stateD.setInitialConversationScrollDone(true)
-                            } else if (!liveBrowsing && list.size > previousCount && list.isNotEmpty()) {
-                                val newLastId = list.last().id
-                                val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
-                                if (previousCount <= 1 || (newLastId != previousLastId && lastVisible >= previousCount - 3)) {
-                                    rv?.scrollToPosition(list.size - 1)
-                                }
-                            }
-                        }
-                        actionsB.updatePinnedMessageBanner(chat, list)
-                        actionsB.markVisibleConversationRead()
-                        if (list.size in 1..9) {
-                            val oldestId = list.first().id
-                            if (oldestId != 0L && oldestId != stateD.lastAutoLoadedOldestMsgId()) {
-                                stateD.setLastAutoLoadedOldestMsgId(oldestId)
-                                stateA.telegramManager().loadMessages(chat.id, fromMessageId = oldestId)
-                            }
-                        }
+    @Suppress("AvoidReferentialEquality")
+    private fun isUnchangedConversationMessages(
+        chat: ChatModel,
+        historyHidden: Boolean,
+        rawChatMessages: List<MessageModel>?,
+        adapter: MessageAdapter?,
+    ): Boolean {
+        if (chat.id != lastRenderedMessageChatId) return false
+        if (chat.activeTopicId != lastRenderedMessageTopicId) return false
+        if (historyHidden != lastRenderedHistoryHidden) return false
+        if (rawChatMessages !== lastRenderedRawMessages) return false
+        return adapter === lastRenderedMessageAdapter
+    }
+
+    private fun resetRenderedMessageTracking() {
+        lastRenderedMessageChatId = null
+        lastRenderedMessageTopicId = 0L
+        lastRenderedHistoryHidden = false
+        lastRenderedRawMessages = null
+        lastRenderedMessageAdapter = null
+    }
+
+    private fun visibleMessagesForChat(
+        chat: ChatModel,
+        historyHidden: Boolean,
+        rawChatMessages: List<MessageModel>?,
+    ): List<MessageModel> {
+        val rawList = if (historyHidden) emptyList() else rawChatMessages ?: emptyList()
+        return if (chat.isForum && chat.activeTopicId != 0L) {
+            rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+        } else {
+            rawList
+        }
+    }
+
+    private fun maybeAutoLoadOlderMessages(
+        chatId: Long,
+        list: List<MessageModel>,
+    ) {
+        if (list.size !in 1..9) return
+        val oldestId = list.first().id
+        if (oldestId != 0L && oldestId != stateD.lastAutoLoadedOldestMsgId()) {
+            stateD.setLastAutoLoadedOldestMsgId(oldestId)
+            stateA.telegramManager().loadMessages(chatId, fromMessageId = oldestId)
+        }
+    }
+
+    private fun handleMessagesUpdate(map: Map<Long, List<MessageModel>>) {
+        val chat = stateB.activeChat()
+        if (chat == null || stateA.currentScreen() != Screen.CONVERSATION) {
+            resetRenderedMessageTracking()
+            return
+        }
+        val historyHidden = siblings.pendingUndoController().isHistoryHidden(chat.id)
+        val rawChatMessages = map[chat.id]
+        val adapter = stateC.messageAdapter()
+        if (isUnchangedConversationMessages(chat, historyHidden, rawChatMessages, adapter)) {
+            return
+        }
+        lastRenderedMessageChatId = chat.id
+        lastRenderedMessageTopicId = chat.activeTopicId
+        lastRenderedHistoryHidden = historyHidden
+        lastRenderedRawMessages = rawChatMessages
+        lastRenderedMessageAdapter = adapter
+
+        actionsC.stopVoiceIfExpired(if (historyHidden) emptyList() else rawChatMessages ?: emptyList())
+        val list = visibleMessagesForChat(chat, historyHidden, rawChatMessages)
+        val rv = stateC.rvMessages()
+        val lm = rv?.layoutManager as? LinearLayoutManager
+        val previousCount = adapter?.itemCount ?: 0
+        val previousLastId = if (previousCount > 0) adapter?.getItemAt(previousCount - 1)?.id else null
+        val currentFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
+        val isBrowsingMessages = currentFocusedVh != null || (stateC.etComposeInput()?.hasFocus() != true && stateC.focusedMessageId() != null)
+        val anchorMsgId = resolveAnchorMessageId(currentFocusedVh, adapter)
+        val anchorOldPos = anchorMsgId?.let { adapter?.getPositionForMessageId(it) } ?: -1
+        val anchorTopOffset = currentFocusedVh?.itemView?.top
+
+        adapter?.submitList(list) {
+            restoreConversationFocusAfterSubmit(
+                chat = chat,
+                list = list,
+                rv = rv,
+                lm = lm,
+                previousCount = previousCount,
+                previousLastId = previousLastId,
+                isBrowsingMessages = isBrowsingMessages,
+                anchorMsgId = anchorMsgId,
+                anchorOldPos = anchorOldPos,
+                anchorTopOffset = anchorTopOffset,
+            )
+        }
+        actionsB.updatePinnedMessageBanner(chat, list)
+        actionsB.markVisibleConversationRead()
+        maybeAutoLoadOlderMessages(chat.id, list)
+    }
+
+    private fun resolveAnchorMessageId(
+        currentFocusedVh: RecyclerView.ViewHolder?,
+        adapter: MessageAdapter?,
+    ): Long? {
+        val focusedId = stateC.focusedMessageId()
+        if (focusedId != null) return focusedId
+        val pos = currentFocusedVh?.adapterPosition?.takeIf { it != RecyclerView.NO_POSITION } ?: return null
+        return adapter?.getItemAt(pos)?.id
+    }
+
+    @Suppress("LongParameterList", "CyclomaticComplexMethod")
+    private fun restoreConversationFocusAfterSubmit(
+        chat: ChatModel,
+        list: List<MessageModel>,
+        rv: RecyclerView?,
+        lm: LinearLayoutManager?,
+        previousCount: Int,
+        previousLastId: Long?,
+        isBrowsingMessages: Boolean,
+        anchorMsgId: Long?,
+        anchorOldPos: Int,
+        anchorTopOffset: Int?,
+    ) {
+        if (stateA.currentScreen() != Screen.CONVERSATION || stateB.activeChat()?.id != chat.id) return
+        val liveFocusedVh = activity.currentFocus?.let { rv?.findContainingViewHolder(it) }
+        val liveBrowsing =
+            isBrowsingMessages ||
+                liveFocusedVh != null ||
+                (stateC.etComposeInput()?.hasFocus() != true && stateC.focusedMessageId() != null)
+        val liveAnchorId = stateC.focusedMessageId() ?: anchorMsgId
+        val targetId = stateC.pendingTargetMessageId()
+        if (targetId != null) {
+            val pos = stateC.messageAdapter()?.getPositionForMessageId(targetId) ?: -1
+            if (pos != -1) {
+                rv?.scrollToPosition(pos)
+                rv?.post {
+                    rv.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                }
+                stateC.setPendingTargetMessageId(null)
+                stateD.setInitialConversationScrollDone(true)
+            } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
+                rv?.scrollToPosition(list.size - 1)
+                stateD.setInitialConversationScrollDone(true)
+            }
+        } else if (liveBrowsing && liveAnchorId != null) {
+            val newPos = stateC.messageAdapter()?.getPositionForMessageId(liveAnchorId) ?: -1
+            if (newPos != -1) {
+                val targetTop = liveFocusedVh?.itemView?.top ?: anchorTopOffset
+                if (targetTop != null && newPos != anchorOldPos) {
+                    lm?.scrollToPositionWithOffset(newPos, targetTop)
+                }
+                rv?.post {
+                    val vh = rv.findViewHolderForAdapterPosition(newPos)
+                    if (vh != null && !vh.itemView.hasFocus() && stateC.etComposeInput()?.hasFocus() != true) {
+                        vh.itemView.requestFocus()
                     }
                 }
             }
+        } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
+            rv?.scrollToPosition(list.size - 1)
+            stateD.setInitialConversationScrollDone(true)
+        } else if (!liveBrowsing && list.size > previousCount && list.isNotEmpty()) {
+            val newLastId = list.last().id
+            val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
+            if (previousCount <= 1 || (newLastId != previousLastId && lastVisible >= previousCount - 3)) {
+                rv?.scrollToPosition(list.size - 1)
+            }
         }
+    }
 
-        activity.lifecycleScope.launch {
+    private fun CoroutineScope.launchDownloadProgressCollector() {
+        launch {
             stateA.telegramManager().downloadProgress.collect { progressMap ->
                 val adapter = stateC.messageAdapter() ?: return@collect
                 val old = adapter.progressByFileId
@@ -520,32 +681,42 @@ class TelegramStateFlow(
                 }
             }
         }
+    }
 
-        activity.lifecycleScope.launch {
-            stateA.telegramManager().activeCall.collectLatest { call ->
-                if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
-                    if (stateA.currentScreen() == Screen.IN_CALL) {
-                        actionsB.updateInCallUI(call)
-                    } else if (stateD.lastHandledCallId() != call.callId) {
-                        stateD.setLastHandledCallId(call.callId)
-                        actionsB.showInCallScreen(call)
-                    } else {
-                        actionsC.updateActiveCallOverlay()
-                    }
-                } else {
-                    stateD.setLastHandledCallId(null)
-                    siblings.inCallScreen().cleanupInCallAudio()
-                    actionsC.updateActiveCallOverlay()
-                    if (stateA.currentScreen() == Screen.IN_CALL) {
-                        if (stateB.activeChat() != null) {
-                            actionsA.openConversation(stateB.activeChat()!!)
-                        } else {
-                            actionsA.showChatListScreen()
-                        }
-                    } else {
-                        actionsC.restoreCurrentScreenSoftkeys()
-                    }
+    private fun CoroutineScope.launchActiveCallCollector() {
+        launch {
+            try {
+                stateA.telegramManager().activeCall.collectLatest { call ->
+                    handleActiveCall(call)
                 }
+            } finally {
+                siblings.inCallScreen().stopCallTimer()
+            }
+        }
+    }
+
+    private fun handleActiveCall(call: ActiveCall?) {
+        if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
+            if (stateA.currentScreen() == Screen.IN_CALL) {
+                actionsB.updateInCallUI(call)
+            } else if (stateD.lastHandledCallId() != call.callId) {
+                stateD.setLastHandledCallId(call.callId)
+                actionsB.showInCallScreen(call)
+            } else {
+                actionsC.updateActiveCallOverlay()
+            }
+        } else {
+            stateD.setLastHandledCallId(null)
+            siblings.inCallScreen().cleanupInCallAudio()
+            actionsC.updateActiveCallOverlay()
+            if (stateA.currentScreen() == Screen.IN_CALL) {
+                if (stateB.activeChat() != null) {
+                    actionsA.openConversation(stateB.activeChat()!!)
+                } else {
+                    actionsA.showChatListScreen()
+                }
+            } else {
+                actionsC.restoreCurrentScreenSoftkeys()
             }
         }
     }

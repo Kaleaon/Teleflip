@@ -2,12 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.util.TypedValue
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class BrowserFaviconTest {
     @Test
     fun `host is normalised for comparison`() {
@@ -55,5 +66,70 @@ class BrowserFaviconTest {
         assertTrue(BrowserFavicon.shouldClear(true, "example.com", "https://other.example/"))
         assertTrue(BrowserFavicon.shouldClear(true, "example.com", "about:blank"))
         assertFalse(BrowserFavicon.shouldClear(false, null, "https://other.example/"))
+    }
+
+    @Test
+    fun `clear detaches drawable and recycles owned scaled bitmap without recycling source`() {
+        val titleView =
+            TextView(ApplicationProvider.getApplicationContext()).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
+            }
+        val controller = BrowserFaviconController(titleView)
+        val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+
+        controller.onReceivedIcon("https://example.com/", source)
+        val shownDrawable = titleView.compoundDrawablesRelative[0] as? BitmapDrawable
+        assertNotNull(shownDrawable)
+        val scaledBitmap = shownDrawable!!.bitmap
+        assertNotSame(source, scaledBitmap)
+        assertFalse(scaledBitmap.isRecycled)
+
+        controller.clear()
+        controller.clear()
+
+        assertNull(titleView.compoundDrawablesRelative[0])
+        assertTrue(scaledBitmap.isRecycled)
+        assertFalse(source.isRecycled)
+    }
+
+    @Test
+    fun `replacing scaled icon recycles previous owned bitmap`() {
+        val titleView =
+            TextView(ApplicationProvider.getApplicationContext()).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
+            }
+        val controller = BrowserFaviconController(titleView)
+        val firstSource = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val secondSource = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+
+        controller.onReceivedIcon("https://one.example/", firstSource)
+        val firstScaled = (titleView.compoundDrawablesRelative[0] as BitmapDrawable).bitmap
+
+        controller.onReceivedIcon("https://two.example/", secondSource)
+        val secondScaled = (titleView.compoundDrawablesRelative[0] as BitmapDrawable).bitmap
+
+        assertTrue(firstScaled.isRecycled)
+        assertFalse(firstSource.isRecycled)
+        assertFalse(secondScaled.isRecycled)
+        assertFalse(secondSource.isRecycled)
+    }
+
+    @Test
+    fun `clear never recycles unscaled platform source bitmap`() {
+        val titleView =
+            TextView(ApplicationProvider.getApplicationContext()).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
+            }
+        val controller = BrowserFaviconController(titleView)
+        val exactSource = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+
+        controller.onReceivedIcon("https://example.com/", exactSource)
+        val shownDrawable = titleView.compoundDrawablesRelative[0] as BitmapDrawable
+        assertSame(exactSource, shownDrawable.bitmap)
+
+        controller.clear()
+
+        assertNull(titleView.compoundDrawablesRelative[0])
+        assertFalse(exactSource.isRecycled)
     }
 }

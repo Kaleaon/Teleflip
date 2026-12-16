@@ -3,6 +3,7 @@ package com.teleflip.app.browser
 import android.app.Activity
 import android.content.Context
 import android.webkit.WebView
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.ui.KeypadTextDialog
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -55,6 +56,8 @@ class BrowserFormController(
             secret = config.secret,
             numeric = config.numeric,
             numericProfile = config.inputType,
+            initialMode = if (config.preferLowercase) InputMode.LOWER else InputMode.CAP_FIRST,
+            multiline = config.multiline,
             onSubmit = { submitted ->
                 BrowserFocusIndexer.setValue(webView, index, submitted)
             },
