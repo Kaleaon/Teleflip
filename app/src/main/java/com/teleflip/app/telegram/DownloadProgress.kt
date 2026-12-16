@@ -14,10 +14,13 @@ data class DownloadProgress(
     val downloadedBytes: Long,
     // 0 = unknown
     val totalBytes: Long,
-    // false only for the terminal removal emission
+    // false only for the terminal removal emission or failed state
     val isActive: Boolean,
     // true while the download manager has it paused (B8)
     val isPaused: Boolean = false,
+    // true when retained after a download error or stall timeout
+    val isFailed: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 object DownloadProgressFormatter {
