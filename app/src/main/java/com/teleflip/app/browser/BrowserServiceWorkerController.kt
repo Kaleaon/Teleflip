@@ -31,6 +31,14 @@ import java.lang.ref.WeakReference
  * client, and once it is gone its worker
  * requests simply load normally until the
  * next session registers its own.
+ *
+ * A platform that refuses registration —
+ * its WebView provider throwing instead of
+ * accepting the client — must not take
+ * the browser down with it: the refusal
+ * is swallowed and worker requests load
+ * normally, unrouted, exactly as they did
+ * before this routing existed.
  */
 class BrowserServiceWorkerController(
     adBlockController: BrowserAdBlockController,
@@ -39,18 +47,22 @@ class BrowserServiceWorkerController(
 
     init {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            ServiceWorkerController.getInstance().setServiceWorkerClient(
-                object : ServiceWorkerClient() {
-                    override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                        val url = request.url?.toString()
-                        return if (url != null && BrowserServiceWorker.shouldIntercept(url)) {
-                            adBlockRef.get()?.adBlockResponse(url, null, false)
-                        } else {
-                            null
+            try {
+                ServiceWorkerController.getInstance().setServiceWorkerClient(
+                    object : ServiceWorkerClient() {
+                        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                            val url = request.url?.toString()
+                            return if (url != null && BrowserServiceWorker.shouldIntercept(url)) {
+                                adBlockRef.get()?.adBlockResponse(url, null, false)
+                            } else {
+                                null
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            } catch (ignored: RuntimeException) {
+                // Refused: worker requests load normally, unrouted.
+            }
         }
     }
 }
