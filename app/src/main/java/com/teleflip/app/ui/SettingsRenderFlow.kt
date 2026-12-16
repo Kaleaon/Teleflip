@@ -454,6 +454,7 @@ class SettingsRenderFlow(
                     },
                 )
             if (field === etId) {
+                engine.isModeSwitchingEnabled = false
                 engine.setMode(InputMode.NUMERIC)
             } else if (field === etHash) {
                 engine.setMode(InputMode.LOWER)

@@ -131,11 +131,21 @@ class ProxySettingsDialogTest {
 
         assertEquals("A", etServer.text.toString())
 
-        // Move focus to etPort (which defaults to NUMERIC mode)
+        // Move focus to etPort (locked to NUMERIC mode, hiding shared mode badge)
         etPort.requestFocus()
 
         assertEquals("A", etServer.text.toString())
+        assertEquals(View.GONE, tvMode.visibility)
         assertEquals("[#] 123", tvMode.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_8)))
+        assertEquals("8", etPort.text.toString())
+
+        // Focusing a text field restores the shared mode badge
+        etServer.requestFocus()
+        assertEquals(View.VISIBLE, tvMode.visibility)
     }
 
     @Test

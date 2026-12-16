@@ -99,7 +99,10 @@ class ProxySettingsDialog(
             registerKeypadInput(field, engine)
         }
         etPort?.id?.let { portId ->
-            engines[portId]?.setMode(InputMode.NUMERIC)
+            engines[portId]?.apply {
+                isModeSwitchingEnabled = false
+                setMode(InputMode.NUMERIC)
+            }
         }
 
         listOfNotNull(btnSocks5, btnMtproto, btnSaveEnable, btnDisable, btnAutoFailoverToggle, btnClose).forEach {

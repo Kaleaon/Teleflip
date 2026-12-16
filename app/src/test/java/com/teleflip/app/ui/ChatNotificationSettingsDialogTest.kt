@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
@@ -296,11 +297,19 @@ class ChatNotificationSettingsDialogTest {
         val btnCustom = dialog.findViewById<Button>(R.id.btn_mute_preset_custom)
         val btnMinutes = dialog.findViewById<Button>(R.id.btn_unit_minutes)
         val etCustom = dialog.findViewById<EditText>(R.id.et_custom_duration_value)
+        val tvMode = dialog.findViewById<TextView>(R.id.tv_notification_input_mode)
         btnCustom.performClick()
 
-        // Switch from NUMERIC to CAP_FIRST multi-tap mode via '#' so pending multi-tap state can be tested
+        // Numeric custom duration field hides the mode badge and ignores '#' mode switches
+        assertEquals(View.GONE, tvMode.visibility)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertEquals(InputMode.NUMERIC, engine.currentMode)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("2", etCustom.text.toString())
+
+        // Explicitly set multi-tap mode on the engine to verify focus loss and dismiss commit pending input
+        engine.setMode(InputMode.CAP_FIRST)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue("Engine should have pending multi-tap input", engine.hasPendingInput)
 

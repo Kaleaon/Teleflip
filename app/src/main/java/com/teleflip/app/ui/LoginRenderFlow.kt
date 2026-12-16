@@ -209,7 +209,7 @@ class LoginRenderFlow(
                 livLoginInput?.let { liv ->
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Phone Number (with +country code):"
-                    liv.modeView.visibility = View.VISIBLE
+                    liv.modeView.visibility = View.GONE
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -217,7 +217,7 @@ class LoginRenderFlow(
                 val tf = stateA.etLoginInput()?.typeface
                 stateA.etLoginInput()?.inputType = InputType.TYPE_CLASS_PHONE
                 stateA.etLoginInput()?.typeface = tf
-                stateB.loginInputEngine()?.isModeSwitchingEnabled = true
+                stateB.loginInputEngine()?.isModeSwitchingEnabled = false
                 stateB.loginInputEngine()?.isSymbolPickerEnabled = true
                 stateB.loginInputEngine()?.isPhonePlusEnabled = true
                 stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
