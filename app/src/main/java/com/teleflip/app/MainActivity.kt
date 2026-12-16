@@ -1941,6 +1941,8 @@ class MainActivity : AppCompatActivity() {
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
             openConversation = { chat -> openConversation(chat) },
+            openReceivedGifts = { featureMenus.starGifts.openReceivedGifts() },
+            openSendStarGift = { featureMenus.starGifts.openSendGiftFlow() },
         )
     }
 

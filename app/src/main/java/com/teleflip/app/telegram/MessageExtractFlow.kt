@@ -7,6 +7,7 @@ import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.StarGiftPolicy
 import com.teleflip.app.model.VenuePolicy
 import org.drinkless.tdlib.TdApi
 
@@ -159,6 +160,8 @@ class MessageExtractFlow {
             TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             TdApi.MessagePremiumGiftCode.CONSTRUCTOR to MediaType.PREMIUM_GIFT_CODE,
+            TdApi.MessageGift.CONSTRUCTOR to MediaType.STAR_GIFT,
+            TdApi.MessageUpgradedGift.CONSTRUCTOR to MediaType.STAR_GIFT,
         )
 
     // Refresh coordinates/live state on a content update; other
@@ -401,6 +404,38 @@ class MessageExtractFlow {
                     (content as TdApi.MessageGiftedStars).starCount,
                     wonInGiveaway = false,
                 )
+            TdApi.MessageGift.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessageGift
+                StarGiftPolicy.messageGiftLabel(
+                    StarGiftPolicy.GiftMessageSummary(
+                        emoji = gift.gift?.sticker?.emoji.orEmpty(),
+                        starCount = gift.gift?.starCount ?: 0L,
+                        noteText = gift.text?.text.orEmpty(),
+                        isUpgraded = gift.wasUpgraded,
+                        uniqueNumber = gift.uniqueGiftNumber,
+                        isSaved = gift.isSaved,
+                        wasConverted = gift.wasConverted,
+                        wasRefunded = gift.wasRefunded,
+                        isPrivate = gift.isPrivate,
+                        canBeUpgraded = gift.canBeUpgraded,
+                    ),
+                )
+            }
+            TdApi.MessageUpgradedGift.CONSTRUCTOR -> {
+                val upgraded = content as TdApi.MessageUpgradedGift
+                StarGiftPolicy.upgradedGiftLabel(
+                    StarGiftPolicy.UpgradedGiftMessageSummary(
+                        title = upgraded.gift?.title.orEmpty(),
+                        name = upgraded.gift?.name.orEmpty(),
+                        emoji = upgraded.gift?.model?.sticker?.emoji.orEmpty(),
+                        uniqueNumber = upgraded.gift?.number ?: 0,
+                        noteText = upgraded.text?.text.orEmpty(),
+                        isSaved = upgraded.isSaved,
+                        isPrivate = upgraded.isPrivate,
+                        wasTransferred = upgraded.wasTransferred,
+                    ),
+                )
+            }
             TdApi.MessageChatBoost.CONSTRUCTOR ->
                 GiveawayBoostPolicy.boostLabel(
                     (content as TdApi.MessageChatBoost).boostCount,
