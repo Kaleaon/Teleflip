@@ -401,7 +401,7 @@ class BrowserActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
-                ): WebResourceResponse? = modeControllers.adBlockResponse(request.url.toString(), view.url, request.isForMainFrame)
+                ): WebResourceResponse? = modeControllers.adBlockResponse(request.url?.host, request.isForMainFrame)
 
                 override fun onReceivedError(
                     view: WebView,

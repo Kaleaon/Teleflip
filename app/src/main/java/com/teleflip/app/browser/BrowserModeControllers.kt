@@ -453,6 +453,7 @@ class BrowserModeControllers(
 
     /** A new page started: another host takes the old favicon down, another address the old title. */
     fun onPageStarted(url: String?) {
+        adBlockController.onPageUrlChanged(url)
         faviconController.onPageStarted(url)
         pageTitleController.onPageStarted(url)
         visitedHistoryController.onPageStarted(url)
@@ -471,10 +472,9 @@ class BrowserModeControllers(
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
     fun adBlockResponse(
-        url: String,
-        pageUrl: String?,
+        host: String?,
         isForMainFrame: Boolean,
-    ): WebResourceResponse? = adBlockController.adBlockResponse(url, pageUrl, isForMainFrame)
+    ): WebResourceResponse? = adBlockController.adBlockResponse(host, isForMainFrame)
 
     /**
      * A page finished loading: re-apply night mode to it,
@@ -485,6 +485,7 @@ class BrowserModeControllers(
         miniAppSession: Boolean,
         url: String? = null,
     ): Boolean {
+        adBlockController.onPageUrlChanged(url)
         nightModeController.onPageFinished(url)
         visitedHistoryController.onPageFinished(url)
         stopLoadingController.onPageFinished()
