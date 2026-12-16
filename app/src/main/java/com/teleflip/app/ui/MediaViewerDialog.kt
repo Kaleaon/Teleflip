@@ -49,6 +49,12 @@ class MediaViewerDialog(
      * Returning true consumes the key.
      */
     private val onStepAdjacent: ((Int) -> Boolean)? = null,
+    /**
+     * Optional Actions menu callback (used by Stories viewer): when
+     * set, Left Softkey and Menu key open the caller's actions menu
+     * instead of Zoom/Restart.
+     */
+    private val onOptions: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     companion object {
         /**
@@ -302,9 +308,17 @@ class MediaViewerDialog(
     }
 
     internal fun updateMessage(updated: MessageModel) {
-        val needsRender = updated.mediaFilePath != message.mediaFilePath || updated.isPaidMediaLocked != message.isPaidMediaLocked || updated.mediaFileId != message.mediaFileId || updated.mediaMimeType != message.mediaMimeType || updated.mediaType != message.mediaType
+        val mediaChanged =
+            updated.mediaFilePath != message.mediaFilePath ||
+                updated.isPaidMediaLocked != message.isPaidMediaLocked ||
+                updated.mediaFileId != message.mediaFileId
+        val metaChanged =
+            updated.mediaMimeType != message.mediaMimeType ||
+                updated.mediaType != message.mediaType ||
+                updated.mediaCaption != message.mediaCaption ||
+                updated.text != message.text
         message = updated
-        if (needsRender) renderMedia()
+        if (mediaChanged || metaChanged) renderMedia()
     }
 
     private fun renderMedia() {
@@ -805,10 +819,10 @@ class MediaViewerDialog(
         // Center zooms, as before.
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
         softkeyManager?.update(
-            left = "Zoom",
+            left = if (onOptions != null) "Actions" else "Zoom",
             center = focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) } ?: "Zoom",
             right = "Back",
-            onLeft = { cycleZoomIn() },
+            onLeft = onOptions ?: { cycleZoomIn() },
             onCenter = { if (focused != null) focused.performClick() else cycleZoomIn() },
             onRight = { dismiss() },
         )
@@ -831,10 +845,10 @@ class MediaViewerDialog(
             focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) }
                 ?: if (isVideoPlaying) "Pause" else "Play"
         softkeyManager?.update(
-            left = "Restart",
+            left = if (onOptions != null) "Actions" else "Restart",
             center = centerLabel,
             right = "Back",
-            onLeft = { restartVideo() },
+            onLeft = onOptions ?: { restartVideo() },
             onCenter = { if (focused != null) focused.performClick() else toggleVideoPlayback() },
             onRight = { dismiss() },
         )
@@ -930,6 +944,7 @@ class MediaViewerDialog(
 
         val isInitialDown = event.repeatCount == 0
         if (isBackOrRightSoftKey(keyCode)) return runOneShot(isInitialDown, ::dismiss)
+        if (onOptions != null && SoftkeyUtils.isSoftLeftKey(keyCode)) return runOneShot(isInitialDown, onOptions)
         if (keyCode == KeyEvent.KEYCODE_1) return runOneShot(isInitialDown) { onSaveMedia(message) }
 
         val stepDelta = playlistStepDelta(keyCode)

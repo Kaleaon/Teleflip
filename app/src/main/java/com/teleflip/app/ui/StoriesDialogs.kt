@@ -7,6 +7,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.ReactionMapper
+import com.teleflip.app.telegram.StoryActionsHelper
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
@@ -20,6 +22,7 @@ interface StoriesHost {
     fun openMediaViewer(
         msg: MessageModel,
         onStepAdjacent: ((Int) -> Boolean)? = null,
+        onOptions: (() -> Unit)? = null,
     ): MediaViewerDialog
 }
 
@@ -200,6 +203,52 @@ class StoriesDialogs(
         return true
     }
 
+    /** Open a shared story referenced by a chat [TdApi.MessageStory]. */
+    fun openSharedStory(
+        chatId: Long,
+        storyId: Int,
+        fallbackTitle: String,
+    ) {
+        if (chatId == 0L || storyId == 0) {
+            notify("Story has expired or is no longer available", true)
+            return
+        }
+        val title =
+            telegramManager.chats.value.find { it.id == chatId }?.title?.ifBlank { null }
+                ?: fallbackTitle.ifBlank { "Story" }
+        val syntheticPoster =
+            StorySummary.PosterSummary(
+                chatId = chatId,
+                order = 0L,
+                stories =
+                    listOf(
+                        StorySummary.StoryEntry(
+                            storyId = storyId,
+                            dateSeconds = 0,
+                            isForCloseFriends = false,
+                            isLive = false,
+                            isUnseen = false,
+                            kind = StorySummary.StoryKind.UNKNOWN,
+                        ),
+                    ),
+                unseenCount = 0,
+                hasLive = false,
+                hasCloseFriends = false,
+                latestDateSeconds = 0,
+                firstUnseenStoryId = storyId,
+            )
+        notify("Loading story...", false)
+        telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
+            activity.runOnUiThread {
+                if (detail == null) {
+                    notify(StoryActionsHelper.expiredStoryMessage(error), true)
+                } else {
+                    displayStoryDetail(syntheticPoster, title, 0, detail)
+                }
+            }
+        }
+    }
+
     private fun showStoryDetail(
         poster: StorySummary.PosterSummary,
         title: String,
@@ -212,51 +261,84 @@ class StoriesDialogs(
             activity.runOnUiThread {
                 if (detail == null) {
                     notify(error ?: "Could not load story", true)
-                } else if (
-                    detail.localPath != null &&
-                    (detail.kind == StorySummary.StoryKind.PHOTO || detail.kind == StorySummary.StoryKind.VIDEO)
-                ) {
-                    // A2 step 4: the file is already downloaded, so
-                    // the media viewer opens on the local path. The
-                    // synthetic message id is negative — real message
-                    // ids are positive, so no message update can
-                    // ever match and swap this story out.
-                    var viewer: MediaViewerDialog? = null
-                    viewer =
-                        host.openMediaViewer(
-                            MessageModel(
-                                id = -storyId.toLong(),
-                                chatId = chatId,
-                                senderName = title,
-                                text = detail.caption ?: "",
-                                time = "",
-                                isOutbound = false,
-                                mediaType =
-                                    if (detail.kind == StorySummary.StoryKind.PHOTO) {
-                                        MediaType.PHOTO
-                                    } else {
-                                        MediaType.VIDEO
-                                    },
-                                mediaCaption = detail.caption ?: "",
-                                mediaFilePath = detail.localPath,
-                                mediaFileId = detail.fileId,
-                                durationSeconds = detail.durationSeconds,
-                            ),
-                            onStepAdjacent = { delta ->
-                                // A2 step 5: Left/Right across this
-                                // poster's stories. At an end the
-                                // viewer stays; on a step it closes
-                                // and the neighbour loads.
-                                val stepped = StorySummary.neighborIndex(index, poster.stories.size, delta) != null
-                                if (stepped) viewer?.dismiss()
-                                stepStory(poster, title, index, delta)
-                                true
-                            },
-                        )
                 } else {
-                    showStoryTextDialog(poster, title, index, detail)
+                    displayStoryDetail(poster, title, index, detail)
                 }
             }
+        }
+    }
+
+    private fun displayStoryDetail(
+        poster: StorySummary.PosterSummary,
+        title: String,
+        index: Int,
+        initialDetail: StorySummary.StoryDetail,
+    ) {
+        val chatId = poster.chatId
+        val storyId = poster.stories[index].storyId
+        var currentDetail = initialDetail
+        if (
+            currentDetail.localPath != null &&
+            (currentDetail.kind == StorySummary.StoryKind.PHOTO || currentDetail.kind == StorySummary.StoryKind.VIDEO)
+        ) {
+            // A2 step 4: the file is already downloaded, so
+            // the media viewer opens on the local path. The
+            // synthetic message id is negative — real message
+            // ids are positive, so no message update can
+            // ever match and swap this story out.
+            var viewer: MediaViewerDialog? = null
+            var storyMessage =
+                MessageModel(
+                    id = -storyId.toLong(),
+                    chatId = chatId,
+                    senderName = title,
+                    text = currentDetail.caption ?: "",
+                    time = "",
+                    isOutbound = false,
+                    mediaType =
+                        if (currentDetail.kind == StorySummary.StoryKind.PHOTO) {
+                            MediaType.PHOTO
+                        } else {
+                            MediaType.VIDEO
+                        },
+                    mediaCaption = currentDetail.caption ?: "",
+                    mediaFilePath = currentDetail.localPath,
+                    mediaFileId = currentDetail.fileId,
+                    durationSeconds = currentDetail.durationSeconds,
+                )
+            viewer =
+                host.openMediaViewer(
+                    storyMessage,
+                    onStepAdjacent = { delta ->
+                        // A2 step 5: Left/Right across this
+                        // poster's stories. At an end the
+                        // viewer stays; on a step it closes
+                        // and the neighbour loads.
+                        val stepped = StorySummary.neighborIndex(index, poster.stories.size, delta) != null
+                        if (stepped) viewer?.dismiss()
+                        stepStory(poster, title, index, delta)
+                        true
+                    },
+                    onOptions = {
+                        showStoryActionsMenu(
+                            chatId = chatId,
+                            storyId = storyId,
+                            detail = currentDetail,
+                            onDetailUpdated = { updated ->
+                                currentDetail = updated
+                                storyMessage =
+                                    storyMessage.copy(
+                                        text = updated.caption ?: "",
+                                        mediaCaption = updated.caption ?: "",
+                                    )
+                                viewer?.updateMessage(storyMessage)
+                            },
+                            onDeleted = { viewer?.dismiss() },
+                        )
+                    },
+                )
+        } else {
+            showStoryTextDialog(poster, title, index, currentDetail)
         }
     }
 
@@ -267,44 +349,280 @@ class StoriesDialogs(
         index: Int,
         detail: StorySummary.StoryDetail,
     ) {
+        val chatId = poster.chatId
+        val storyId = poster.stories[index].storyId
+        var currentDetail = detail
         val kindText =
-            when (detail.kind) {
+            when (currentDetail.kind) {
                 StorySummary.StoryKind.PHOTO -> "🖼 Photo story"
                 StorySummary.StoryKind.VIDEO -> "🎬 Video story"
                 StorySummary.StoryKind.LIVE -> "🔴 Live story"
                 else -> "Story"
             }
         val body =
-            if (detail.caption.isNullOrBlank()) {
+            if (currentDetail.caption.isNullOrBlank()) {
                 kindText
             } else {
-                "$kindText\n\n${detail.caption}"
+                "$kindText\n\n${currentDetail.caption}"
             }
         // A2 step 5: live/unsupported/failed-download
         // stories step with Previous/Next buttons, softkeys, and D-pad Left/Right.
         val hasPrevious = index > 0
         val hasNext = index < poster.stories.size - 1
-        PromptDialog(
-            activity,
-            PromptSpec(
-                title = "📖 $title (${index + 1}/${poster.stories.size})",
-                message = body,
-                positive =
-                    if (hasNext) {
-                        PromptAction("Next ▶") { stepStory(poster, title, index, 1) }
+        var dialogRef: PromptDialog? = null
+        val openActions: (Boolean) -> Unit = { reopenOnClose ->
+            showStoryActionsMenu(
+                chatId = chatId,
+                storyId = storyId,
+                detail = currentDetail,
+                onDetailUpdated = { updated ->
+                    currentDetail = updated
+                    if (reopenOnClose) {
+                        showStoryTextDialog(poster, title, index, currentDetail)
+                    }
+                },
+                onDeleted = { dialogRef?.dismiss() },
+                onCancel =
+                    if (reopenOnClose) {
+                        { showStoryTextDialog(poster, title, index, currentDetail) }
                     } else {
                         null
                     },
-                neutral =
-                    if (hasPrevious) {
-                        PromptAction("◀ Previous") { stepStory(poster, title, index, -1) }
+            )
+        }
+        val positiveAction =
+            if (hasNext) {
+                PromptAction("Next ▶") { stepStory(poster, title, index, 1) }
+            } else {
+                PromptAction("Actions") { openActions(true) }
+            }
+        val neutralAction =
+            when {
+                hasPrevious -> PromptAction("◀ Previous") { stepStory(poster, title, index, -1) }
+                hasNext -> PromptAction("Actions") { openActions(true) }
+                else -> null
+            }
+        dialogRef =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "📖 $title (${index + 1}/${poster.stories.size})",
+                    message = body,
+                    positive = positiveAction,
+                    neutral = neutralAction,
+                    negative = PromptAction("Back"),
+                    onStepLeft = { stepStory(poster, title, index, -1) },
+                    onStepRight = { stepStory(poster, title, index, 1) },
+                    onMenu = { openActions(false) },
+                ),
+            )
+        dialogRef.show()
+    }
+
+    /** Unified Story Actions menu for photo, video, and text stories. */
+    private fun showStoryActionsMenu(
+        chatId: Long,
+        storyId: Int,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+        onDeleted: () -> Unit,
+        onCancel: (() -> Unit)? = null,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        if (detail.canBeReplied) {
+            options.add(
+                MenuOption(options.size + 1, "↩ Reply to story") {
+                    showStoryReplyDialog(chatId, storyId)
+                },
+            )
+        }
+        val reactLabel =
+            if (!detail.chosenReactionKey.isNullOrBlank()) {
+                "😊 React to story (${detail.chosenReactionKey})"
+            } else {
+                "😊 React to story"
+            }
+        options.add(
+            MenuOption(options.size + 1, reactLabel) {
+                showStoryReactionMenu(chatId, storyId, detail, onDetailUpdated)
+            },
+        )
+        if (detail.canGetInteractions) {
+            val countSuffix = if (detail.viewCount > 0) " (${detail.viewCount})" else ""
+            options.add(
+                MenuOption(options.size + 1, "👥 Viewers and reactions$countSuffix") {
+                    showStoryInteractions(storyId)
+                },
+            )
+        }
+        if (detail.canBeEdited) {
+            options.add(
+                MenuOption(options.size + 1, "✏️ Edit caption") {
+                    showEditStoryCaptionDialog(chatId, storyId, detail, onDetailUpdated)
+                },
+            )
+        }
+        if (detail.canBeDeleted) {
+            options.add(
+                MenuOption(options.size + 1, "🗑️ Delete story") {
+                    confirmDeleteStory(chatId, storyId, onDeleted)
+                },
+            )
+        }
+        OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
+    }
+
+    private fun showStoryReplyDialog(
+        chatId: Long,
+        storyId: Int,
+    ) {
+        commitInputEngines()
+        KeypadTextDialog(
+            context = activity,
+            title = "↩ Reply to story",
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Send",
+            hint = "Type reply...",
+        ) { replyText ->
+            val trimmed = replyText.trim()
+            if (trimmed.isEmpty()) {
+                notify("Reply cannot be empty", true)
+            } else {
+                telegramManager.replyToStory(chatId, storyId, trimmed) { sent, error ->
+                    if (sent) {
+                        notify("Reply sent", false)
                     } else {
-                        null
+                        notify(error ?: "Could not reply to story", true)
+                    }
+                }
+            }
+        }.show()
+    }
+
+    private fun showStoryReactionMenu(
+        chatId: Long,
+        storyId: Int,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+    ) {
+        val chosen = detail.chosenReactionKey
+        val choices = ReactionMapper.fallbackAvailableReactions().options
+        val options = mutableListOf<MenuOption>()
+        if (!chosen.isNullOrBlank() && choices.none { it.key == chosen }) {
+            options.add(
+                MenuOption(options.size + 1, "✓ Remove reaction ($chosen)") {
+                    applyStoryReaction(chatId, storyId, null, detail, onDetailUpdated)
+                },
+            )
+        }
+        choices.forEach { choice ->
+            val isChosen = choice.key == chosen
+            val prefix = if (isChosen) "✓ " else ""
+            options.add(
+                MenuOption(options.size + 1, "$prefix${choice.label}") {
+                    val targetKey = if (isChosen) null else choice.key
+                    applyStoryReaction(chatId, storyId, targetKey, detail, onDetailUpdated)
+                },
+            )
+        }
+        OptionsMenuDialog(activity, "😊 React to story", options).show()
+    }
+
+    private fun applyStoryReaction(
+        chatId: Long,
+        storyId: Int,
+        reactionKey: String?,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+    ) {
+        telegramManager.setStoryReaction(chatId, storyId, reactionKey) { ok, error ->
+            if (ok) {
+                onDetailUpdated(detail.copy(chosenReactionKey = reactionKey))
+                val msg = if (reactionKey == null) "Reaction removed" else "Reacted with $reactionKey"
+                notify(msg, false)
+            } else {
+                notify(error ?: "Could not update story reaction", true)
+            }
+        }
+    }
+
+    private fun showStoryInteractions(
+        storyId: Int,
+        offset: String = "",
+    ) {
+        notify("Loading viewers...", false)
+        telegramManager.getStoryInteractions(storyId, offset = offset) { page, error ->
+            if (activity.isFinishing || activity.isDestroyed) return@getStoryInteractions
+            if (page == null) {
+                notify(error ?: "Could not load story viewers", true)
+                return@getStoryInteractions
+            }
+            if (page.items.isEmpty()) {
+                notify("No viewers yet", false)
+                return@getStoryInteractions
+            }
+            val options = mutableListOf<MenuOption>()
+            page.items.forEach { item ->
+                val label = StoryActionsHelper.formatInteractionLabel(item)
+                options.add(MenuOption(options.size + 1, label) { notify(label, false) })
+            }
+            if (page.nextOffset.isNotBlank()) {
+                options.add(
+                    MenuOption(options.size + 1, "➡️ Load more...") {
+                        showStoryInteractions(storyId, page.nextOffset)
                     },
-                negative = PromptAction("Back"),
-                onStepLeft = { stepStory(poster, title, index, -1) },
-                onStepRight = { stepStory(poster, title, index, 1) },
-            ),
+                )
+            }
+            val total = page.totalCount.coerceAtLeast(page.items.size)
+            OptionsMenuDialog(activity, "👥 Viewers ($total)", options).show()
+        }
+    }
+
+    private fun showEditStoryCaptionDialog(
+        chatId: Long,
+        storyId: Int,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+    ) {
+        commitInputEngines()
+        KeypadTextDialog(
+            context = activity,
+            title = "✏️ Edit story caption",
+            initial = detail.caption.orEmpty(),
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Save",
+            hint = "Caption (optional)",
+        ) { newCaption ->
+            val trimmed = newCaption.trim()
+            telegramManager.editStoryCaption(chatId, storyId, trimmed) { ok, error ->
+                if (ok) {
+                    onDetailUpdated(detail.copy(caption = trimmed.ifBlank { null }))
+                    notify("Story caption updated", false)
+                } else {
+                    notify(error ?: "Could not edit story caption", true)
+                }
+            }
+        }.show()
+    }
+
+    private fun confirmDeleteStory(
+        chatId: Long,
+        storyId: Int,
+        onDeleted: () -> Unit,
+    ) {
+        DestructiveActionDialog(
+            context = activity,
+            spec = ChatDeletionPolicy.buildDeleteStorySpec(),
+            onConfirm = {
+                telegramManager.deleteStory(chatId, storyId) { deleted, error ->
+                    if (deleted) {
+                        onDeleted()
+                        notify("Story deleted", false)
+                    } else {
+                        notify(error ?: "Could not delete story", true)
+                    }
+                }
+            },
         ).show()
     }
 }

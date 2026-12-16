@@ -109,6 +109,8 @@ const val MEDIA_LOAD_FAILED_TEXT = "🖼 Picture — couldn't load · Center to 
 fun ImageView.loadMediaFromFile(
     path: String?,
     errorTextView: TextView? = null,
+    maxWidthPx: Int? = null,
+    maxHeightPx: Int? = null,
 ) {
     if (path.isNullOrEmpty()) {
         dispose()
@@ -119,12 +121,20 @@ fun ImageView.loadMediaFromFile(
 
     try {
         val file = File(path)
+        val (decodeWidthPx, decodeHeightPx) =
+            resolveMediaDecodeBoundsPx(
+                density = resources.displayMetrics.density,
+                layoutWidthPx = layoutParams?.width ?: 0,
+                layoutHeightPx = layoutParams?.height ?: 0,
+                maxWidthPx = maxWidthPx,
+                maxHeightPx = maxHeightPx,
+            )
         visibility = View.VISIBLE
         load(file) {
-            // Largest row slot is 160x120dp; cap decode at 3x that
-            // so a full-resolution photo never lands in the heap
-            // just to fill a chat row.
-            size(MEDIA_DECODE_WIDTH_PX, MEDIA_DECODE_HEIGHT_PX)
+            // Scale decode bounds to the display density and target slot
+            // size while capping at 480x360 so recycled views never decode
+            // full-resolution files into the heap.
+            size(decodeWidthPx, decodeHeightPx)
             setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
             listener(
                 onSuccess = { _, _ ->
@@ -142,7 +152,34 @@ fun ImageView.loadMediaFromFile(
     }
 }
 
+internal fun resolveMediaDecodeBoundsPx(
+    density: Float,
+    layoutWidthPx: Int = 0,
+    layoutHeightPx: Int = 0,
+    maxWidthPx: Int? = null,
+    maxHeightPx: Int? = null,
+): Pair<Int, Int> {
+    val effectiveDensity = if (density.isFinite() && density > 0f) density else 1f
+    val defaultWidthPx = (DEFAULT_MEDIA_SLOT_WIDTH_DP * effectiveDensity).toInt()
+    val defaultHeightPx = (DEFAULT_MEDIA_SLOT_HEIGHT_DP * effectiveDensity).toInt()
+    val resolvedWidthPx =
+        when {
+            maxWidthPx != null && maxWidthPx > 0 -> maxWidthPx
+            layoutWidthPx > 0 -> layoutWidthPx
+            else -> defaultWidthPx
+        }.coerceIn(1, MEDIA_DECODE_WIDTH_PX)
+    val resolvedHeightPx =
+        when {
+            maxHeightPx != null && maxHeightPx > 0 -> maxHeightPx
+            layoutHeightPx > 0 -> layoutHeightPx
+            else -> defaultHeightPx
+        }.coerceIn(1, MEDIA_DECODE_HEIGHT_PX)
+    return resolvedWidthPx to resolvedHeightPx
+}
+
 private const val AVATAR_DECODE_PX = 120
+private const val DEFAULT_MEDIA_SLOT_WIDTH_DP = 160
+private const val DEFAULT_MEDIA_SLOT_HEIGHT_DP = 120
 private const val MEDIA_DECODE_WIDTH_PX = 480
 private const val MEDIA_DECODE_HEIGHT_PX = 360
 
