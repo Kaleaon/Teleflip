@@ -2262,40 +2262,45 @@ class MainActivity : AppCompatActivity() {
 
     // CODE-01 slice 26: voice/audio playback + 4/6 seek, extracted
     // into ui/VoicePlaybackFlow (same lazy-holder pattern).
-    private val voicePlaybackFlow by lazy {
-        VoicePlaybackFlow(
-            activity = this,
-            voicePlayer = { voicePlayer },
-            readAloud = { readAloudDialogs },
-            host =
-                object : VoicePlaybackHost {
-                    override fun currentScreen(): Screen = this@MainActivity.currentScreen
+    private val voicePlaybackFlowLazy =
+        lazy {
+            VoicePlaybackFlow(
+                activity = this,
+                voicePlayer = { voicePlayer },
+                readAloud = { readAloudDialogs },
+                host =
+                    object : VoicePlaybackHost {
+                        override fun currentScreen(): Screen = this@MainActivity.currentScreen
 
-                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+                        override fun activeChat(): ChatModel? = this@MainActivity.activeChat
 
-                    override fun withDownloadedMedia(
-                        msg: MessageModel,
-                        onReady: (MessageModel) -> Unit,
-                    ) = this@MainActivity.withDownloadedMedia(msg, onReady)
+                        override fun withDownloadedMedia(
+                            msg: MessageModel,
+                            onReady: (MessageModel) -> Unit,
+                        ) = this@MainActivity.withDownloadedMedia(msg, onReady)
 
-                    override fun updateSoftkeysForFocusedMessage(
-                        chat: ChatModel,
-                        msg: MessageModel,
-                    ) = this@MainActivity.updateSoftkeysForFocusedMessage(chat, msg)
+                        override fun updateSoftkeysForFocusedMessage(
+                            chat: ChatModel,
+                            msg: MessageModel,
+                        ) = this@MainActivity.updateSoftkeysForFocusedMessage(chat, msg)
 
-                    override fun showToast(
-                        msg: String,
-                        isError: Boolean,
-                    ) = this@MainActivity.showToast(msg, isError)
-                },
-            views =
-                VoicePlaybackViews(
-                    rvMessages = { rvMessages },
-                    etComposeInput = { etComposeInput },
-                    messageAdapter = { messageAdapter },
-                ),
-        )
-    }
+                        override fun focusMessageAt(position: Int) = this@MainActivity.focusMessageAt(position)
+
+                        override fun showToast(
+                            msg: String,
+                            isError: Boolean,
+                        ) = this@MainActivity.showToast(msg, isError)
+                    },
+                views =
+                    VoicePlaybackViews(
+                        rvMessages = { rvMessages },
+                        etComposeInput = { etComposeInput },
+                        messageAdapter = { messageAdapter },
+                    ),
+            )
+        }
+    private val voicePlaybackFlow: VoicePlaybackFlow
+        get() = voicePlaybackFlowLazy.value
 
     // CODE-01 slice 28: voice-note recording, extracted into
     // ui/VoiceRecordingFlow (same lazy-holder pattern); the pending
@@ -3259,6 +3264,9 @@ class MainActivity : AppCompatActivity() {
     private var lastHandledCallId: Int? = null
 
     internal fun clearConversationViews() {
+        if (voicePlaybackFlowLazy.isInitialized()) {
+            voicePlaybackFlow.cancelPendingPlayback()
+        }
         if (chatFolderAppearanceDialogsLazy.isInitialized()) {
             chatFolderAppearanceDialogs.clearWallpaperState()
         }
