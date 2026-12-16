@@ -4,10 +4,12 @@ import android.content.Context
 import android.util.Log
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.report.CoroutineFailureHandler
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,6 +37,30 @@ private fun resolveInActiveDirectory(
         }
     } else if (originalFile.exists() && isInsideDirectory(originalFile, activeTelegramDir)) {
         return originalFile.absolutePath
+    }
+    return null
+}
+
+private fun resolveInFallbackDirectories(
+    ctx: Context,
+    activeTelegramDir: File,
+    originalFile: File,
+    relativeSubPath: String?,
+): String? {
+    val fallbackDirs = FallbackMediaResolver.getFallbackTelegramDirectories(ctx, activeTelegramDir)
+    for (fallbackDir in fallbackDirs) {
+        val fallbackCandidate =
+            when {
+                relativeSubPath != null -> File(fallbackDir, relativeSubPath)
+                originalFile.exists() && isInsideDirectory(originalFile, fallbackDir) -> originalFile
+                else -> null
+            }
+        if (fallbackCandidate != null && fallbackCandidate.isNonEmptyFile()) {
+            if (relativeSubPath != null) {
+                FallbackMediaResolver.triggerLazyMigration(fallbackCandidate, File(activeTelegramDir, relativeSubPath))
+            }
+            return fallbackCandidate.absolutePath
+        }
     }
     return null
 }
@@ -86,6 +112,8 @@ object FallbackMediaResolver {
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
     internal var onResolvePathInvoked: ((String) -> Unit)? = null
 
     internal var lazyMigrationCopyAction: (File, File) -> Unit = { source, dest ->
@@ -119,6 +147,19 @@ object FallbackMediaResolver {
         if (path.isNullOrBlank()) return
         resolvedPathCache.remove(path)
         missingPathCache.remove(path)
+    }
+
+    /**
+     * Resolves the given file path off the main thread on [ioDispatcher] (defaults to [Dispatchers.IO]).
+     */
+    suspend fun resolvePathAsync(
+        context: Context?,
+        path: String?,
+    ): String? {
+        if (path.isNullOrBlank()) return null
+        return withContext(ioDispatcher) {
+            resolvePath(context, path)
+        }
     }
 
     /**
@@ -189,30 +230,6 @@ object FallbackMediaResolver {
                 path
             }
         return ResolveOutcome(fallbackPath, exists = false)
-    }
-
-    private fun resolveInFallbackDirectories(
-        ctx: Context,
-        activeTelegramDir: File,
-        originalFile: File,
-        relativeSubPath: String?,
-    ): String? {
-        val fallbackDirs = getFallbackTelegramDirectories(ctx, activeTelegramDir)
-        for (fallbackDir in fallbackDirs) {
-            val fallbackCandidate =
-                when {
-                    relativeSubPath != null -> File(fallbackDir, relativeSubPath)
-                    originalFile.exists() && isInsideDirectory(originalFile, fallbackDir) -> originalFile
-                    else -> null
-                }
-            if (fallbackCandidate != null && fallbackCandidate.isNonEmptyFile()) {
-                if (relativeSubPath != null) {
-                    triggerLazyMigration(fallbackCandidate, File(activeTelegramDir, relativeSubPath))
-                }
-                return fallbackCandidate.absolutePath
-            }
-        }
-        return null
     }
 
     /**

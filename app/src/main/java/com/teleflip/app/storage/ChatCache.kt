@@ -1064,16 +1064,30 @@ class ChatCacheStore(
             0L
         }
 
-    /** The configured size cap, read from `meta.json` (default when absent or corrupt). */
+    @Volatile
+    private var cachedMaxBytes: Long = -1L
+
+    /** The configured size cap, read from `meta.json` once and cached in memory (default when absent or corrupt). */
     fun getMaxBytes(): Long {
-        return try {
-            if (!metaFile.isFile) return ChatCacheLimits.DEFAULT_MAX_BYTES
-            val fields = JsonParser(metaFile.readText(Charsets.UTF_8)).parseObject() ?: return ChatCacheLimits.DEFAULT_MAX_BYTES
-            val raw = fieldLong(fields, "maxBytes", ChatCacheLimits.DEFAULT_MAX_BYTES)
-            raw.coerceAtLeast(0L)
-        } catch (_: Exception) {
-            ChatCacheLimits.DEFAULT_MAX_BYTES
-        }
+        val cached = cachedMaxBytes
+        if (cached >= 0L) return cached
+        val resolved =
+            try {
+                if (!metaFile.isFile) {
+                    ChatCacheLimits.DEFAULT_MAX_BYTES
+                } else {
+                    val fields = JsonParser(metaFile.readText(Charsets.UTF_8)).parseObject()
+                    if (fields == null) {
+                        ChatCacheLimits.DEFAULT_MAX_BYTES
+                    } else {
+                        fieldLong(fields, "maxBytes", ChatCacheLimits.DEFAULT_MAX_BYTES).coerceAtLeast(0L)
+                    }
+                }
+            } catch (_: Exception) {
+                ChatCacheLimits.DEFAULT_MAX_BYTES
+            }
+        cachedMaxBytes = resolved
+        return resolved
     }
 
     /**
@@ -1086,6 +1100,7 @@ class ChatCacheStore(
      */
     fun setMaxBytes(bytes: Long): Long {
         val stored = bytes.coerceAtLeast(0L)
+        cachedMaxBytes = stored
         val text = "{\"version\":1,\"maxBytes\":$stored}"
         try {
             writeAtomically(metaFile) { writer ->
@@ -1145,6 +1160,7 @@ class ChatCacheStore(
      * media and the other accounts' caches with it (B12 slice 3).
      */
     fun clear() {
+        cachedMaxBytes = -1L
         try {
             chatsFile.delete()
             metaFile.delete()

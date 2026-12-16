@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -96,6 +97,7 @@ class MediaViewerDialog(
     private var pbProgress: ProgressBar? = null
     private var tvTime: TextView? = null
     private var progressJob: Job? = null
+    private var mediaResolveJob: Job? = null
 
     private var btnZoomIn: Button? = null
     private var btnZoomOut: Button? = null
@@ -280,47 +282,48 @@ class MediaViewerDialog(
     }
 
     private fun renderMedia() {
+        mediaResolveJob?.cancel()
+        val currentMessage = message
         val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
         vvVideo?.stopPlayback()
         vvVideo?.visibility = View.GONE
         ivPhoto?.dispose()
         ivPhoto?.visibility = View.GONE
-        val captionStr = message.mediaCaption.ifBlank { message.text }
+        val captionStr = currentMessage.mediaCaption.ifBlank { currentMessage.text }
         if (captionStr.isNotBlank()) {
             tvCaption?.visibility = View.VISIBLE
-            val captionMessage = if (message.mediaCaption.isNotBlank()) message.copy(text = message.mediaCaption, mediaCaption = "", mediaType = MediaType.NONE) else message
+            val captionMessage =
+                if (currentMessage.mediaCaption.isNotBlank()) {
+                    currentMessage.copy(text = currentMessage.mediaCaption, mediaCaption = "", mediaType = MediaType.NONE)
+                } else {
+                    currentMessage
+                }
             tvCaption?.text = MessageTextFormatter.format(captionMessage)
         } else {
             tvCaption?.visibility = View.GONE
         }
 
-        val filePath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(context, message.mediaFilePath) ?: message.mediaFilePath
-        val fileExists = !filePath.isNullOrBlank() && File(filePath).exists()
-
         setupControlBarButtons()
 
-        when (message.mediaType) {
+        when (currentMessage.mediaType) {
             MediaType.VIDEO, MediaType.ANIMATION -> {
-                val isGif = message.mediaType == MediaType.ANIMATION
+                val isGif = currentMessage.mediaType == MediaType.ANIMATION
                 tvTitle?.text = if (isGif) "🎞️ GIF Viewer" else "📹 Video Player"
                 tvZoomBadge?.text = if (isGif) "LOOP" else formatSpeedLabel(playbackSpeed)
                 updateSoftkeysForVideo()
-                setupVideoOrGif(filePath, fileExists, isGif)
             }
             MediaType.STICKER -> {
-                val emoji = message.stickerEmoji.ifBlank { "Sticker" }
+                val emoji = currentMessage.stickerEmoji.ifBlank { "Sticker" }
                 tvTitle?.text = "🎨 $emoji Viewer"
-                if (message.stickerFormat == "webm") {
+                if (currentMessage.stickerFormat == "webm") {
                     updateSoftkeysForVideo()
-                    setupVideoOrGif(filePath, fileExists, true)
                 } else {
                     updateSoftkeysForPhoto()
-                    setupPhoto(filePath, fileExists)
                 }
             }
             MediaType.PAID_MEDIA -> {
-                if (message.isPaidMediaLocked) {
-                    tvTitle?.text = "🔒 Locked Media (⭐ ${message.starCount} Stars)"
+                if (currentMessage.isPaidMediaLocked) {
+                    tvTitle?.text = "🔒 Locked Media (⭐ ${currentMessage.starCount} Stars)"
                     updateSoftkeysForLocked()
                 } else {
                     tvTitle?.text = "🔓 Unlocked Paid Media"
@@ -330,17 +333,59 @@ class MediaViewerDialog(
                         updateSoftkeysForPhoto()
                     }
                 }
-                if (isVideoMedia) setupVideoOrGif(filePath, fileExists, false) else setupPhoto(filePath, fileExists)
             }
             else -> {
                 tvTitle?.text = "📷 Photo Viewer"
                 updateSoftkeysForPhoto()
-                setupPhoto(filePath, fileExists)
             }
         }
         if (::buttonFocus.isInitialized) {
             buttonFocus.ensureValid()
         }
+
+        fun applyResolvedMedia(
+            filePath: String?,
+            fileExists: Boolean,
+        ) {
+            when (currentMessage.mediaType) {
+                MediaType.VIDEO, MediaType.ANIMATION -> {
+                    val isGif = currentMessage.mediaType == MediaType.ANIMATION
+                    setupVideoOrGif(filePath, fileExists, isGif)
+                }
+                MediaType.STICKER -> {
+                    if (currentMessage.stickerFormat == "webm") {
+                        setupVideoOrGif(filePath, fileExists, true)
+                    } else {
+                        setupPhoto(filePath, fileExists)
+                    }
+                }
+                MediaType.PAID_MEDIA -> {
+                    if (isVideoMedia) setupVideoOrGif(filePath, fileExists, false) else setupPhoto(filePath, fileExists)
+                }
+                else -> {
+                    setupPhoto(filePath, fileExists)
+                }
+            }
+        }
+
+        val rawPath = currentMessage.mediaFilePath
+        if (rawPath.isNullOrBlank()) {
+            applyResolvedMedia(null, false)
+            return
+        }
+
+        mediaResolveJob =
+            dialogScope.launch {
+                val (filePath, fileExists) =
+                    withContext(Dispatchers.IO) {
+                        val resolved =
+                            com.teleflip.app.storage.FallbackMediaResolver.resolvePathAsync(context, rawPath) ?: rawPath
+                        val exists = resolved.isNotBlank() && File(resolved).exists()
+                        resolved to exists
+                    }
+                if (!isActive || message != currentMessage) return@launch
+                applyResolvedMedia(filePath, fileExists)
+            }
     }
 
     private fun setupPhoto(

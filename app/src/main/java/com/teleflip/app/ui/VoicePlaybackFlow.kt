@@ -2,6 +2,8 @@ package com.teleflip.app.ui
 
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
 import com.teleflip.app.media.VoicePlayer
@@ -9,6 +11,12 @@ import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.FallbackMediaResolver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Host seams back into `MainActivity` for [VoicePlaybackFlow]. */
@@ -58,10 +66,13 @@ class VoicePlaybackFlow(
     private val host: VoicePlaybackHost,
     private val views: VoicePlaybackViews,
 ) {
+    private var playbackJob: Job? = null
+
     fun handlePlayVoiceMessage(msg: MessageModel) {
         readAloud().stopTts()
+        playbackJob?.cancel()
         val path = msg.mediaFilePath
-        if (path.isNullOrBlank() || !File(path).isFile) {
+        if (path.isNullOrBlank()) {
             host.withDownloadedMedia(msg) { ready ->
                 if (host.activeChat()?.id == ready.chatId) handlePlayVoiceMessage(ready)
             }
@@ -74,12 +85,38 @@ class VoicePlaybackFlow(
             voicePlayer().pause()
             views.messageAdapter()?.setPausedMessageId(msg.id)
             host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
-        } else if (voicePlayer().isPausedPath(path)) {
-            resumePausedVoiceMessage(msg)
-        } else {
-            startVoiceMessagePlayback(msg, path)
+            return
         }
+        if (voicePlayer().isPausedPath(path)) {
+            resumePausedVoiceMessage(msg)
+            return
+        }
+
+        playbackJob =
+            activity.lifecycleScope.launch {
+                val (resolvedPath, exists) =
+                    withContext(Dispatchers.IO) {
+                        val resolved = FallbackMediaResolver.resolvePathAsync(activity, path) ?: path
+                        val file = File(resolved)
+                        resolved to (file.isFile && file.exists())
+                    }
+                if (!isActive || !isActivityReadyForPlayback()) {
+                    return@launch
+                }
+                if (!exists) {
+                    host.withDownloadedMedia(msg) { ready ->
+                        if (host.activeChat()?.id == ready.chatId) handlePlayVoiceMessage(ready)
+                    }
+                    return@launch
+                }
+                startVoiceMessagePlayback(msg, path, resolvedPath, fileExists = true)
+            }
     }
+
+    private fun isActivityReadyForPlayback(): Boolean =
+        !activity.isDestroyed &&
+            !activity.isFinishing &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     /**
      * The focused voice/audio row for a `4`/`6` seek (phase110 step 1),
@@ -136,12 +173,16 @@ class VoicePlaybackFlow(
     /** Play a voice note from the start (nothing paused for this path). */
     private fun startVoiceMessagePlayback(
         msg: MessageModel,
-        path: String,
+        originalPath: String,
+        resolvedPath: String,
+        fileExists: Boolean,
     ) {
         views.messageAdapter()?.setPlayingMessageId(msg.id, voicePlayer().currentSpeed)
         val success =
-            voicePlayer().play(
-                path = path,
+            voicePlayer().playResolved(
+                originalPath = originalPath,
+                resolvedPath = resolvedPath,
+                fileExists = fileExists,
                 onProgress = { current, total ->
                     views.messageAdapter()?.setPlaybackProgress(msg.id, current, total)
                 },

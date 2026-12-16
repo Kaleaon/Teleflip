@@ -567,6 +567,12 @@ class MediaViewerDialogTest {
         val ivPhoto = dialog.findViewById<ImageView>(R.id.iv_viewer_photo)
         val tvStatus = dialog.findViewById<TextView>(R.id.tv_viewer_status)
 
+        val startTime = System.currentTimeMillis()
+        while (downloadFileId == 0 && System.currentTimeMillis() - startTime < 3000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
         assertEquals(View.GONE, ivPhoto.visibility)
         assertEquals(View.VISIBLE, tvStatus.visibility)
         assertEquals(5678, downloadFileId)
@@ -627,6 +633,11 @@ class MediaViewerDialogTest {
 
         val layoutProgress = dialog.findViewById<View>(R.id.layout_viewer_progress)
         assertNotNull(layoutProgress)
+        val startTime = System.currentTimeMillis()
+        while (layoutProgress.visibility != View.VISIBLE && System.currentTimeMillis() - startTime < 3000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         assertEquals(View.VISIBLE, layoutProgress.visibility)
 
         dialog.dismiss()
@@ -1025,6 +1036,11 @@ class MediaViewerDialogTest {
 
             val vvVideo = dialog.findViewById<VideoView>(R.id.vv_viewer_video)
             assertNotNull(vvVideo)
+            val waitStart = System.currentTimeMillis()
+            while (shadowOf(vvVideo).onErrorListener == null && System.currentTimeMillis() - waitStart < 3000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
             val errorListener = shadowOf(vvVideo).onErrorListener
             assertNotNull("VideoView error listener should be registered for ANIMATION", errorListener)
             errorListener.onError(null, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)

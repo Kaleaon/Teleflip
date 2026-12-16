@@ -65,17 +65,22 @@ class McpMessageAssistDialogs(
     }
 
     fun describeMessageImage(msg: MessageModel) {
-        val config = McpStorage.getConfig(activity)
-        val path = FallbackMediaResolver.resolvePath(activity, msg.mediaFilePath)
-        val file = path?.let { File(it) }?.takeIf { it.exists() }
-        if (file == null) {
-            notify(activity.getString(R.string.mcp_image_not_downloaded), true)
-            return
-        }
-        notify(activity.getString(R.string.mcp_describing), false)
         visionJob?.cancel()
         visionJob =
             activity.lifecycleScope.launch {
+                val (config, file) =
+                    withContext(Dispatchers.IO) {
+                        val path = FallbackMediaResolver.resolvePathAsync(activity, msg.mediaFilePath)
+                        val localFile = path?.let { File(it) }?.takeIf { it.exists() }
+                        val mcpConfig = if (localFile != null) McpStorage.getConfig(activity) else null
+                        mcpConfig to localFile
+                    }
+                if (file == null || config == null) {
+                    visionJob = null
+                    notify(activity.getString(R.string.mcp_image_not_downloaded), true)
+                    return@launch
+                }
+                notify(activity.getString(R.string.mcp_describing), false)
                 val outcome =
                     withContext(Dispatchers.IO) {
                         describeImageFile(McpClient(HttpUrlConnectionTransport(), config), file)
@@ -118,13 +123,13 @@ class McpMessageAssistDialogs(
             notify(activity.getString(R.string.mcp_translate_too_long), true)
             return
         }
-        val config = McpStorage.getConfig(activity)
         notify(activity.getString(R.string.mcp_translating), false)
         translateJob?.cancel()
         translateJob =
             activity.lifecycleScope.launch {
                 val outcome =
                     withContext(Dispatchers.IO) {
+                        val config = McpStorage.getConfig(activity)
                         translateMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
                     }
                 translateJob = null
@@ -166,13 +171,13 @@ class McpMessageAssistDialogs(
             notify(activity.getString(R.string.mcp_summarize_too_long), true)
             return
         }
-        val config = McpStorage.getConfig(activity)
         notify(activity.getString(R.string.mcp_summarizing), false)
         summarizeJob?.cancel()
         summarizeJob =
             activity.lifecycleScope.launch {
                 val outcome =
                     withContext(Dispatchers.IO) {
+                        val config = McpStorage.getConfig(activity)
                         summarizeMessageText(McpClient(HttpUrlConnectionTransport(), config), text)
                     }
                 summarizeJob = null
