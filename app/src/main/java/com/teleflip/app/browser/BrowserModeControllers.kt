@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Message
 import android.view.View
 import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -168,7 +169,8 @@ class BrowserModeControllers(
     // Not mode toggles: location and camera/microphone
     // requests prompt in every session, mini-apps included,
     // a new window loads in this one in every session, and
-    // the page favicon sits beside its title in every session.
+    // the page favicon sits beside its title in every session,
+    // and a sign-in ask prompts in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -177,6 +179,7 @@ class BrowserModeControllers(
     private val fullscreenController =
         BrowserFullscreenVideoController(activity, container, webView, announce, onFullscreenChanged)
     private val faviconController = BrowserFaviconController(titleView)
+    private val httpAuthController = BrowserHttpAuthController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -316,6 +319,13 @@ class BrowserModeControllers(
         pageUrl: String?,
         icon: Bitmap?,
     ) = faviconController.onReceivedIcon(pageUrl, icon)
+
+    /** A page asked for a username and password: prompt, naming the site. */
+    fun onReceivedHttpAuthRequest(
+        handler: HttpAuthHandler,
+        host: String?,
+        realm: String?,
+    ) = httpAuthController.onReceivedHttpAuthRequest(handler, host, realm)
 
     /** A new page started: another host takes the old favicon down. */
     fun onPageStarted(url: String?) = faviconController.onPageStarted(url)

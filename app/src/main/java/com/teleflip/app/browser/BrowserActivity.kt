@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -430,6 +431,13 @@ class BrowserActivity : AppCompatActivity() {
                         getString(R.string.browser_error_ssl_detail),
                     )
                 }
+
+                override fun onReceivedHttpAuthRequest(
+                    view: WebView,
+                    handler: HttpAuthHandler,
+                    host: String?,
+                    realm: String?,
+                ) = modeControllers.onReceivedHttpAuthRequest(handler, host, realm)
 
                 override fun onPageStarted(
                     view: WebView,
