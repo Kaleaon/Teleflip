@@ -45,6 +45,7 @@
         android:id="@+id/scroll_faq"
         android:layout_width="match_parent"
         android:layout_height="220dp"
+        android:background="@drawable/bg_scroll_focus_selector"
         android:focusable="true"
         android:focusableInTouchMode="true">
 
