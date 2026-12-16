@@ -213,4 +213,91 @@ class StorySummaryTest {
         assertNull(StorySummary.postKind(null, null))
         assertTrue(StorySummary.PostPrivacy.CLOSE_FRIENDS.label.contains("Close friends"))
     }
+
+    @Test
+    fun storyDetailCarriesPermissionsCountsAndReaction() {
+        val defaults = StorySummary.StoryDetail(StorySummary.StoryKind.PHOTO, null, now)
+        assertFalse(defaults.canBeDeleted)
+        assertFalse(defaults.canBeReplied)
+        assertFalse(defaults.canBeEdited)
+        assertFalse(defaults.canGetInteractions)
+        assertNull(defaults.chosenReactionKey)
+        assertEquals(0, defaults.viewCount)
+        assertEquals(0, defaults.reactionCount)
+
+        val rich =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.PHOTO,
+                caption = "Sunset",
+                dateSeconds = now,
+                canBeDeleted = true,
+                canBeReplied = true,
+                canBeEdited = true,
+                canGetInteractions = true,
+                chosenReactionKey = "❤️",
+                viewCount = 12,
+                reactionCount = 3,
+            )
+        assertTrue(rich.canBeDeleted)
+        assertTrue(rich.canBeReplied)
+        assertTrue(rich.canBeEdited)
+        assertTrue(rich.canGetInteractions)
+        assertEquals("❤️", rich.chosenReactionKey)
+        assertEquals(12, rich.viewCount)
+        assertEquals(3, rich.reactionCount)
+    }
+
+    @Test
+    fun removeStoryPrunesSingleAndDropsEmptyPoster() {
+        val initial =
+            mapOf(
+                10L to poster(10L, stories = listOf(story(1), story(2))),
+                20L to poster(20L, stories = listOf(story(9))),
+            )
+        val afterOne = StoryActionsHelper.removeStory(initial, 10L, 1)
+        assertEquals(listOf(2), afterOne.getValue(10L).stories.map { it.storyId })
+        assertEquals(setOf(10L, 20L), afterOne.keys)
+
+        val afterLast = StoryActionsHelper.removeStory(afterOne, 20L, 9)
+        assertFalse(afterLast.containsKey(20L))
+        assertEquals(setOf(10L), afterLast.keys)
+
+        val unchanged = StoryActionsHelper.removeStory(afterLast, 999L, 1)
+        assertEquals(afterLast, unchanged)
+    }
+
+    @Test
+    fun formatInteractionLabelAndSharedStoryLabels() {
+        assertEquals(
+            "Alice ❤️",
+            StoryActionsHelper.formatInteractionLabel(
+                StorySummary.StoryInteractionItem(actorName = "Alice", reactionKey = "❤️"),
+            ),
+        )
+        assertEquals(
+            "Bob ↪ Forwarded",
+            StoryActionsHelper.formatInteractionLabel(
+                StorySummary.StoryInteractionItem(actorName = "Bob", isForward = true),
+            ),
+        )
+        assertEquals(
+            "Cara 🔁 Reposted",
+            StoryActionsHelper.formatInteractionLabel(
+                StorySummary.StoryInteractionItem(actorName = "Cara", isRepost = true),
+            ),
+        )
+        assertEquals(
+            "Unknown",
+            StoryActionsHelper.formatInteractionLabel(
+                StorySummary.StoryInteractionItem(actorName = ""),
+            ),
+        )
+        assertEquals("📖 [Story]", StoryActionsHelper.sharedStoryLabel(viaMention = false))
+        assertEquals("📖 [Mentioned in story]", StoryActionsHelper.sharedStoryLabel(viaMention = true))
+        assertEquals(
+            "Story has expired or is no longer available",
+            StoryActionsHelper.expiredStoryMessage("Story not found"),
+        )
+        assertEquals("Network error", StoryActionsHelper.expiredStoryMessage("Network error"))
+    }
 }

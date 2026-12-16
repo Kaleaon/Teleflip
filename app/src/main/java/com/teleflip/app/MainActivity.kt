@@ -2000,10 +2000,12 @@ class MainActivity : AppCompatActivity() {
                     override fun openMediaViewer(
                         msg: MessageModel,
                         onStepAdjacent: ((Int) -> Boolean)?,
+                        onOptions: (() -> Unit)?,
                     ): MediaViewerDialog =
                         this@MainActivity.openMediaViewer(
                             msg = msg,
                             onStepAdjacent = onStepAdjacent,
+                            onOptions = onOptions,
                         )
                 },
         )
@@ -2139,6 +2141,10 @@ class MainActivity : AppCompatActivity() {
                             override fun revealMediaSpoiler(msg: MessageModel) {
                                 messageAdapter?.revealMediaSpoiler(msg.id)
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
+
+                            override fun openSharedStory(msg: MessageModel) {
+                                storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                             }
                         },
                 ),
@@ -2643,6 +2649,10 @@ class MainActivity : AppCompatActivity() {
 
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
+                    }
+
+                    override fun openSharedStory(msg: MessageModel) {
+                        storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                     }
                 },
             audioCaptureMode = { currentAudioCaptureMode() },
@@ -3781,7 +3791,8 @@ class MainActivity : AppCompatActivity() {
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
-    ): MediaViewerDialog = mediaMessageActions.openMediaViewer(msg, playlist, playlistPosition, onStepAdjacent)
+        onOptions: (() -> Unit)? = null,
+    ): MediaViewerDialog = mediaMessageActions.openMediaViewer(msg, playlist, playlistPosition, onStepAdjacent, onOptions)
 
     private fun showPollVoteMenu(msg: MessageModel) {
         mediaMessageActions.showPollVoteMenu(msg)

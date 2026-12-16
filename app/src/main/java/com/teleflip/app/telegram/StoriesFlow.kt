@@ -23,6 +23,7 @@ class StoriesFlow(
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val hasClient: () -> Boolean,
     private val downloadFileSuspending: suspend (Int) -> String?,
+    private val resolveSenderName: suspend (TdApi.MessageSender?) -> String = { "" },
 ) {
     // Stories (parity A2 step 2): raw poster reports keyed by chatId,
     // folded by StorySummary.applyUpdate; the flow is the render-ready
@@ -84,6 +85,13 @@ class StoriesFlow(
                         fileId = fileId,
                         localPath = localPath,
                         durationSeconds = durationSeconds,
+                        canBeDeleted = story.canBeDeleted,
+                        canBeReplied = story.canBeReplied,
+                        canBeEdited = story.canBeEdited,
+                        canGetInteractions = story.canGetInteractions,
+                        chosenReactionKey = ReactionMapper.reactionKey(story.chosenReactionType),
+                        viewCount = story.interactionInfo?.viewCount ?: 0,
+                        reactionCount = story.interactionInfo?.reactionCount ?: 0,
                     ),
                     null,
                 )
@@ -230,6 +238,200 @@ class StoriesFlow(
                     storyPosterInputs.values.toList(),
                     (System.currentTimeMillis() / 1000).toInt(),
                 )
+        }
+    }
+
+    fun removeStory(
+        chatId: Long,
+        storyId: Int,
+    ) {
+        synchronized(this) {
+            storyPosterInputs = StoryActionsHelper.removeStory(storyPosterInputs, chatId, storyId)
+            _storyPosters.value =
+                StorySummary.summarize(
+                    storyPosterInputs.values.toList(),
+                    (System.currentTimeMillis() / 1000).toInt(),
+                )
+        }
+    }
+
+    /**
+     * Delete a story via sendQuery and immediately prune it from
+     * local poster state upon TDLib success.
+     */
+    fun deleteStory(
+        chatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(TdApi.DeleteStory(chatId, storyId))
+                removeStory(chatId, storyId)
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not delete story") }
+            }
+        }
+    }
+
+    /**
+     * Set or clear (when [reactionKey] is null/blank) a reaction on
+     * a story via sendQuery.
+     */
+    fun setStoryReaction(
+        chatId: Long,
+        storyId: Int,
+        reactionKey: String?,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        val reactionType =
+            if (reactionKey.isNullOrBlank()) {
+                null
+            } else {
+                ReactionMapper.toTdReactionType(reactionKey)
+            }
+        if (!reactionKey.isNullOrBlank() && reactionType == null) {
+            callback(false, "Unsupported reaction")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(TdApi.SetStoryReaction(chatId, storyId, reactionType, true))
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not update story reaction") }
+            }
+        }
+    }
+
+    /**
+     * Reply to a story by sending a private chat message linked with
+     * [TdApi.InputMessageReplyToStory] via sendQuery.
+     */
+    fun replyToStory(
+        chatId: Long,
+        storyId: Int,
+        text: String,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            callback(false, "Reply cannot be empty")
+            return
+        }
+        scope.launch {
+            try {
+                val request =
+                    TdApi.SendMessage(
+                        chatId,
+                        null,
+                        TdApi.InputMessageReplyToStory(chatId, storyId),
+                        null,
+                        null,
+                        TdApi.InputMessageText(TdApi.FormattedText(trimmed, emptyArray()), null, true),
+                    )
+                sendQuery(request)
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not reply to story") }
+            }
+        }
+    }
+
+    /**
+     * Fetch paged viewers and reactions for a story via sendQuery,
+     * capped to [ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT] (27)
+     * entries per page for 1 GB RAM flip-phone memory safety.
+     */
+    fun getStoryInteractions(
+        storyId: Int,
+        offset: String = "",
+        limit: Int = ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT,
+        callback: (StorySummary.StoryInteractionsPage?, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(null, "TDLib is not initialized")
+            return
+        }
+        val cappedLimit = limit.coerceIn(1, ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT)
+        scope.launch {
+            try {
+                val request =
+                    TdApi.GetStoryInteractions(
+                        storyId,
+                        "",
+                        false,
+                        false,
+                        true,
+                        offset,
+                        cappedLimit,
+                    )
+                val response = sendQuery(request) as TdApi.StoryInteractions
+                val items =
+                    response.interactions.orEmpty().map { interaction ->
+                        val actorName = resolveSenderName(interaction.actorId).ifBlank { "Unknown" }
+                        val view = interaction.type as? TdApi.StoryInteractionTypeView
+                        StorySummary.StoryInteractionItem(
+                            actorName = actorName,
+                            reactionKey = ReactionMapper.reactionKey(view?.chosenReactionType),
+                            isForward = interaction.type is TdApi.StoryInteractionTypeForward,
+                            isRepost = interaction.type is TdApi.StoryInteractionTypeRepost,
+                            dateSeconds = interaction.interactionDate,
+                        )
+                    }
+                val page =
+                    StorySummary.StoryInteractionsPage(
+                        totalCount = response.totalCount,
+                        totalReactionCount = response.totalReactionCount,
+                        items = items,
+                        nextOffset = response.nextOffset.orEmpty(),
+                    )
+                withContext(Dispatchers.Main) { callback(page, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(null, e.message ?: "Could not load story viewers") }
+            }
+        }
+    }
+
+    /** Edit only the caption of a user-owned story via sendQuery. */
+    fun editStoryCaption(
+        chatId: Long,
+        storyId: Int,
+        caption: String,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(
+                    TdApi.EditStory(
+                        chatId,
+                        storyId,
+                        null,
+                        null,
+                        TdApi.FormattedText(caption, emptyArray()),
+                    ),
+                )
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not edit story caption") }
+            }
         }
     }
 }

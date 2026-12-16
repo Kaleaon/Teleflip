@@ -1943,6 +1943,40 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.postStory(filePath, kind, caption, privacy, callback)
 
+    fun deleteStory(
+        chatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.deleteStory(chatId, storyId, callback)
+
+    fun setStoryReaction(
+        chatId: Long,
+        storyId: Int,
+        reactionKey: String?,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.setStoryReaction(chatId, storyId, reactionKey, callback)
+
+    fun replyToStory(
+        chatId: Long,
+        storyId: Int,
+        text: String,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.replyToStory(chatId, storyId, text, callback)
+
+    fun getStoryInteractions(
+        storyId: Int,
+        offset: String = "",
+        limit: Int = ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT,
+        callback: (StorySummary.StoryInteractionsPage?, String?) -> Unit,
+    ) = storiesFlow.getStoryInteractions(storyId, offset, limit, callback)
+
+    fun editStoryCaption(
+        chatId: Long,
+        storyId: Int,
+        caption: String,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.editStoryCaption(chatId, storyId, caption, callback)
+
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) = storiesFlow.applyChatActiveStories(active)
 
     // Chat-list loading/pagination lives in ChatLoadFlow (CODE-01
@@ -3116,6 +3150,7 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             hasClient = { tdClient != null },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
+            resolveSenderName = { sender -> resolveSenderName(sender) },
         )
     }
 

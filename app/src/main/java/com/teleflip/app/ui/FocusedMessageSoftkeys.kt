@@ -48,6 +48,8 @@ interface FocusedMessageSoftkeyHost {
     fun showPollVoteMenu(msg: MessageModel)
 
     fun updateActiveCallOverlay()
+
+    fun openSharedStory(msg: MessageModel) = Unit
 }
 
 /**
@@ -264,21 +266,36 @@ class FocusedMessageSoftkeys(
                 )
             }
             else -> {
-                val isReadingAloud = menus.readAloud().isReadingAloud(msg)
-                softkeyManager().update(
-                    left = "Options",
-                    center = if (isReadingAloud) activity.getString(R.string.mcp_tts_stop) else "Compose",
-                    right = rightLabel,
-                    onLeft = { host.showMessageOptionsMenu(msg) },
-                    onCenter = { if (isReadingAloud) menus.readAloud().stopTts(msg) else views.etComposeInput()?.requestFocus() },
-                    onRight = { host.handleConversationRightSoftkey() },
-                )
+                if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
+                    softkeyManager().update(
+                        left = "Options",
+                        center = "View Story",
+                        right = rightLabel,
+                        onLeft = { host.showMessageOptionsMenu(msg) },
+                        onCenter = { host.openSharedStory(msg) },
+                        onRight = { host.handleConversationRightSoftkey() },
+                    )
+                } else {
+                    val isReadingAloud = menus.readAloud().isReadingAloud(msg)
+                    softkeyManager().update(
+                        left = "Options",
+                        center = if (isReadingAloud) activity.getString(R.string.mcp_tts_stop) else "Compose",
+                        right = rightLabel,
+                        onLeft = { host.showMessageOptionsMenu(msg) },
+                        onCenter = { if (isReadingAloud) menus.readAloud().stopTts(msg) else views.etComposeInput()?.requestFocus() },
+                        onRight = { host.handleConversationRightSoftkey() },
+                    )
+                }
             }
         }
         host.updateActiveCallOverlay()
     }
 
     fun handleMessageActionClick(msg: MessageModel) {
+        if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
+            host.openSharedStory(msg)
+            return
+        }
         when (msg.mediaType) {
             MediaType.VOICE, MediaType.AUDIO -> menus.voicePlayback().handlePlayVoiceMessage(msg)
             MediaType.DOCUMENT -> host.openDocument(msg)

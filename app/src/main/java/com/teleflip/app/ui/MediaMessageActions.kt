@@ -42,6 +42,7 @@ class MediaMessageActions(
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
+        onOptions: (() -> Unit)? = null,
     ): MediaViewerDialog {
         commitInputEngines()
         val dialog =
@@ -52,6 +53,7 @@ class MediaMessageActions(
                 playlist = playlist,
                 playlistPosition = playlistPosition,
                 onStepAdjacent = onStepAdjacent,
+                onOptions = onOptions,
                 onSaveMedia = { targetMsg ->
                     if (targetMsg.mediaType == MediaType.STICKER) {
                         telegramManager.saveSticker(
