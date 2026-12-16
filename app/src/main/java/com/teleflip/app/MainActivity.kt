@@ -1043,6 +1043,7 @@ class MainActivity : AppCompatActivity() {
                         qrGenerationJob = null
                         resendCountdownJob?.cancel()
                         resendCountdownJob = null
+                        clearSettingsViews()
                     },
                     cancelActiveVoiceOperations = { cancelActiveVoiceOperations() },
                     cancelVoiceRecorder = { voiceRecorder.cancelRecording() },
@@ -2524,64 +2525,66 @@ class MainActivity : AppCompatActivity() {
     }
 
     // CODE-01 slice 68: settings screen render.
-    private val settingsRenderFlow by lazy {
-        SettingsRenderFlow(
-            activity = this,
-            stateA =
-                SettingsRenderStateA(
-                    telegramManager = { telegramManager },
-                    setCurrentScreen = { currentScreen = it },
-                    mainContainer = { mainContainer },
-                    softkeyManager = { softkeyManager },
-                    settingsInputEngines = { settingsInputEngines },
-                    setSettingsFocusControls = { settingsFocusControls = it },
-                    setSettingsSoftkeyUpdater = { settingsSoftkeyUpdater = it },
-                    settingsCenterLabels = { SETTINGS_CENTER_LABELS },
-                    extraReopenSettings = EXTRA_REOPEN_SETTINGS,
-                ),
-            stateB =
-                SettingsRenderStateB(
-                    bytesPerMb = BYTES_PER_MB,
-                    reqPhonePerm = REQ_PHONE_PERM,
-                ),
-            dialogsA =
-                SettingsRenderDialogsA(
-                    featureMenus = { featureMenus },
-                    contactsProfileDialogs = { contactsProfileDialogs },
-                    accountSwitchDialogs = { accountSwitchDialogs },
-                    chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
-                    passcodeLockDialogs = { passcodeLockDialogs },
-                    voiceModelSettings = { voiceModelSettings },
-                    storageSettingsDialogs = { storageSettingsDialogs },
-                    downloadManagerDialogs = { downloadManagerDialogs },
-                    sessionBackupDialogs = { sessionBackupDialogs },
-                ),
-            dialogsB =
-                SettingsRenderDialogsB(
-                    selfUpdateReportFlow = { selfUpdateReportFlow },
-                ),
-            actionsA =
-                SettingsRenderActionsA(
-                    commitActiveInputEngines = { commitActiveInputEngines() },
-                    showChatFoldersManagerDialog = { onChanged ->
-                        showChatFoldersManagerDialog(onChanged = onChanged)
-                    },
-                    showActiveSessionsMenu = { showActiveSessionsMenu() },
-                    showToast = { msg, isError -> showToast(msg, isError) },
-                    showAskQuestionDialog = { showAskQuestionDialog() },
-                    showChatListScreen = { showChatListScreen() },
-                    showLoginScreen = { showLoginScreen(it) },
-                    showLogoutConfirmation = { onAfterLogout, onCancel ->
-                        showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
-                    },
-                    updateActiveCallOverlay = { updateActiveCallOverlay() },
-                ),
-            actionsB =
-                SettingsRenderActionsB(
-                    rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
-                ),
-        )
-    }
+    private val settingsRenderFlowLazy =
+        lazy {
+            SettingsRenderFlow(
+                activity = this,
+                stateA =
+                    SettingsRenderStateA(
+                        telegramManager = { telegramManager },
+                        setCurrentScreen = { currentScreen = it },
+                        mainContainer = { mainContainer },
+                        softkeyManager = { softkeyManager },
+                        settingsInputEngines = { settingsInputEngines },
+                        setSettingsFocusControls = { settingsFocusControls = it },
+                        setSettingsSoftkeyUpdater = { settingsSoftkeyUpdater = it },
+                        settingsCenterLabels = { SETTINGS_CENTER_LABELS },
+                        extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                    ),
+                stateB =
+                    SettingsRenderStateB(
+                        bytesPerMb = BYTES_PER_MB,
+                        reqPhonePerm = REQ_PHONE_PERM,
+                    ),
+                dialogsA =
+                    SettingsRenderDialogsA(
+                        featureMenus = { featureMenus },
+                        contactsProfileDialogs = { contactsProfileDialogs },
+                        accountSwitchDialogs = { accountSwitchDialogs },
+                        chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
+                        passcodeLockDialogs = { passcodeLockDialogs },
+                        voiceModelSettings = { voiceModelSettings },
+                        storageSettingsDialogs = { storageSettingsDialogs },
+                        downloadManagerDialogs = { downloadManagerDialogs },
+                        sessionBackupDialogs = { sessionBackupDialogs },
+                    ),
+                dialogsB =
+                    SettingsRenderDialogsB(
+                        selfUpdateReportFlow = { selfUpdateReportFlow },
+                    ),
+                actionsA =
+                    SettingsRenderActionsA(
+                        commitActiveInputEngines = { commitActiveInputEngines() },
+                        showChatFoldersManagerDialog = { onChanged ->
+                            showChatFoldersManagerDialog(onChanged = onChanged)
+                        },
+                        showActiveSessionsMenu = { showActiveSessionsMenu() },
+                        showToast = { msg, isError -> showToast(msg, isError) },
+                        showAskQuestionDialog = { showAskQuestionDialog() },
+                        showChatListScreen = { showChatListScreen() },
+                        showLoginScreen = { showLoginScreen(it) },
+                        showLogoutConfirmation = { onAfterLogout, onCancel ->
+                            showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
+                        },
+                        updateActiveCallOverlay = { updateActiveCallOverlay() },
+                    ),
+                actionsB =
+                    SettingsRenderActionsB(
+                        rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
+                    ),
+            )
+        }
+    private val settingsRenderFlow: SettingsRenderFlow by settingsRenderFlowLazy
 
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
@@ -3297,6 +3300,15 @@ class MainActivity : AppCompatActivity() {
         messageAdapter = null
     }
 
+    internal fun clearSettingsViews() {
+        if (settingsRenderFlowLazy.isInitialized()) {
+            settingsRenderFlow.clearSettingsState()
+        }
+        settingsInputEngines.clear()
+        settingsFocusControls = emptyList()
+        settingsSoftkeyUpdater = null
+    }
+
     private fun navigateTo(
         targetScreen: Screen,
         action: () -> Unit,
@@ -3307,7 +3319,11 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == Screen.CONVERSATION && targetScreen != Screen.CONVERSATION) {
             clearConversationViews()
         }
-        if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
+        val isPasscodeLocking = PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK
+        if (currentScreen == Screen.SETTINGS && (targetScreen != Screen.SETTINGS || isPasscodeLocking)) {
+            clearSettingsViews()
+        }
+        if (isPasscodeLocking) {
             pendingNavigationAction = action
             passcodeLockDialogs.renderPasscodeUnlockScreen()
             return
