@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserFileChooserTest {
@@ -68,5 +70,53 @@ class BrowserFileChooserTest {
     @Test
     fun `nothing picked stays empty so the upload cancels`() {
         assertEquals(emptyList<String>(), BrowserFileChooser.resultFiles(emptyList(), allowMultiple = true))
+    }
+
+    @Test
+    fun `only an actual pick delivers`() {
+        assertTrue(BrowserFileChooser.delivers(BrowserFileChooser.Choice.DELIVER))
+        assertFalse(BrowserFileChooser.delivers(BrowserFileChooser.Choice.CANCEL))
+    }
+
+    @Test
+    fun `picker opens only while browser is there`() {
+        assertTrue(BrowserFileChooser.shouldAsk(activityGone = false))
+        assertFalse(BrowserFileChooser.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `pick delivers while browser is there`() {
+        assertTrue(
+            BrowserFileChooser.shouldDeliver(
+                activityGone = false,
+                BrowserFileChooser.Choice.DELIVER,
+            ),
+        )
+    }
+
+    @Test
+    fun `cancel never delivers`() {
+        assertFalse(
+            BrowserFileChooser.shouldDeliver(
+                activityGone = false,
+                BrowserFileChooser.Choice.CANCEL,
+            ),
+        )
+        assertFalse(
+            BrowserFileChooser.shouldDeliver(
+                activityGone = true,
+                BrowserFileChooser.Choice.CANCEL,
+            ),
+        )
+    }
+
+    @Test
+    fun `late pick after leaving delivers nothing`() {
+        assertFalse(
+            BrowserFileChooser.shouldDeliver(
+                activityGone = true,
+                BrowserFileChooser.Choice.DELIVER,
+            ),
+        )
     }
 }

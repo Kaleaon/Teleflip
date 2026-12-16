@@ -19,6 +19,18 @@ package com.teleflip.app.browser
  * on. No usable restriction means any file may be
  * chosen, which is also what an empty accept list
  * asks for.
+ *
+ * A request can also arrive while the browser is
+ * finishing, and the picker's answer can land
+ * after Joe has left the browser altogether.
+ * Neither step was guarded: the picker was opened
+ * from a finishing browser, and files picked in
+ * it were still handed to the page from a browser
+ * that no longer existed. Now a gone browser is
+ * never asked, its request is cancelled unasked,
+ * and a late pick delivers nothing, whatever was
+ * chosen. Private-mode and mini-app sessions
+ * follow the same rule.
  */
 object BrowserFileChooser {
     /** What to hand the system document picker. */
@@ -93,6 +105,38 @@ object BrowserFileChooser {
         val distinct = picked.filter { it.isNotBlank() }.distinct()
         return if (allowMultiple) distinct else distinct.take(1)
     }
+
+    /** What the picker can come back with. */
+    enum class Choice {
+        CANCEL,
+        DELIVER,
+    }
+
+    /** Only an actual pick delivers files to the page. */
+    fun delivers(choice: Choice): Boolean = choice == Choice.DELIVER
+
+    /**
+     * Whether the picker may be opened at all: only
+     * while the browser is still there to ask in.
+     * A request that arrives as the browser is
+     * finishing or after it is destroyed is
+     * cancelled unasked instead of opening a picker
+     * from a dead screen.
+     */
+    fun shouldAsk(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether picked files may be handed to the
+     * page: only on an actual pick while the
+     * browser Joe picked in is still there. A
+     * result that lands after he left delivers
+     * nothing, whatever was chosen, so no file
+     * leaves a browser that is gone.
+     */
+    fun shouldDeliver(
+        activityGone: Boolean,
+        choice: Choice,
+    ): Boolean = !activityGone && delivers(choice)
 
     private fun normalize(raw: String): String? {
         val value = raw.trim().lowercase().substringBefore(';').trim()
