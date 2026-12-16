@@ -173,8 +173,9 @@ class BrowserModeControllers(
     // requests prompt in every session, mini-apps included,
     // a new window loads in this one in every session, and
     // the page favicon sits beside its title in every session,
-    // a sign-in ask prompts in every session, and a
-    // flagged page warns in every session.
+    // a sign-in ask prompts in every session, a
+    // flagged page warns in every session, and a
+    // form resend asks in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -185,6 +186,7 @@ class BrowserModeControllers(
     private val faviconController = BrowserFaviconController(titleView)
     private val httpAuthController = BrowserHttpAuthController(activity)
     private val safeBrowsingHitController = BrowserSafeBrowsingHitController(activity)
+    private val formResubmissionController = BrowserFormResubmissionController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -339,6 +341,13 @@ class BrowserModeControllers(
         threatType: Int,
         callback: SafeBrowsingResponse,
     ) = safeBrowsingHitController.onSafeBrowsingHit(url, threatType, callback)
+
+    /** A form would be sent again: keypad question, Don't send again first. */
+    fun onFormResubmission(
+        url: String?,
+        dontResend: Message,
+        resend: Message,
+    ) = formResubmissionController.onFormResubmission(url, dontResend, resend)
 
     /** A new page started: another host takes the old favicon down. */
     fun onPageStarted(url: String?) = faviconController.onPageStarted(url)

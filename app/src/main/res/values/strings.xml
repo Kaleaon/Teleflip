@@ -143,6 +143,9 @@
     <string name="browser_safe_browsing_unknown">dangerous</string>
     <string name="browser_safe_browsing_go_back">Go back</string>
     <string name="browser_safe_browsing_visit_anyway">Visit anyway</string>
+    <string name="browser_form_resubmission_title">This page came from a form sent to %1$s. Send the form again?</string>
+    <string name="browser_form_resubmission_dont_send">Don\'t send again</string>
+    <string name="browser_form_resubmission_send_again">Send again</string>
     <string name="browser_new_window_opened">Opened in this window — Back returns to the page before</string>
     <string name="browser_new_window_closed">Window closed — back to the page before</string>
     <string name="browser_new_window_unsupported">Unsupported link type</string>

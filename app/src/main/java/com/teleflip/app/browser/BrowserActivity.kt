@@ -450,6 +450,12 @@ class BrowserActivity : AppCompatActivity() {
                     callback: SafeBrowsingResponse,
                 ) = modeControllers.onSafeBrowsingHit(request.url.toString(), threatType, callback)
 
+                override fun onFormResubmission(
+                    view: WebView,
+                    dontResend: Message,
+                    resend: Message,
+                ) = modeControllers.onFormResubmission(view.url, dontResend, resend)
+
                 override fun onPageStarted(
                     view: WebView,
                     url: String,
