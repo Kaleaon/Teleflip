@@ -496,4 +496,3 @@ class SettingsSoftkeyFocusTest {
         assertTrue("Cancelling logout must restore focus to btn_logout", btnLogout.hasFocus())
     }
 }
-
