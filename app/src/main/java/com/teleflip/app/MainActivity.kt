@@ -35,6 +35,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.PhoneNumberFormat
@@ -1179,7 +1180,10 @@ class MainActivity : AppCompatActivity() {
             composeState =
                 ConversationRenderComposeState(
                     activeReplyMessage = { activeReplyMessage },
-                    setActiveReplyMessage = { activeReplyMessage = it },
+                    setActiveReplyMessage = {
+                        activeReplyMessage = it
+                        if (it == null) activeReplyQuote = null
+                    },
                     activeEditMessage = { activeEditMessage },
                     setActiveEditMessage = { activeEditMessage = it },
                     draftSyncJob = { draftSyncJob },
@@ -1414,7 +1418,10 @@ class MainActivity : AppCompatActivity() {
                     setActiveChat = { activeChat = it },
                     activeEditMessage = { activeEditMessage },
                     setActiveEditMessage = { activeEditMessage = it },
-                    setActiveReplyMessage = { activeReplyMessage = it },
+                    setActiveReplyMessage = {
+                        activeReplyMessage = it
+                        if (it == null) activeReplyQuote = null
+                    },
                     focusedChatId = { focusedChatId },
                     setFocusedChatId = { focusedChatId = it },
                 ),
@@ -2084,6 +2091,11 @@ class MainActivity : AppCompatActivity() {
 
                             override fun startReply(msg: MessageModel) = startReplyToMessage(msg)
 
+                            override fun startQuotedReply(
+                                msg: MessageModel,
+                                quote: QuoteChunk,
+                            ) = startReplyToMessage(msg, quote)
+
                             override fun jumpToQuotedMessage(quotedMessageId: Long) {
                                 this@MainActivity.jumpToQuotedMessage(quotedMessageId)
                             }
@@ -2699,6 +2711,12 @@ class MainActivity : AppCompatActivity() {
                     override fun setActiveReplyMessage(msg: MessageModel?) {
                         this@MainActivity.activeReplyMessage = msg
                     }
+
+                    override var activeReplyQuote: QuoteChunk?
+                        get() = this@MainActivity.activeReplyQuote
+                        set(value) {
+                            this@MainActivity.activeReplyQuote = value
+                        }
 
                     override fun activeEditMessage(): MessageModel? = this@MainActivity.activeEditMessage
 
@@ -3351,6 +3369,7 @@ class MainActivity : AppCompatActivity() {
     private var draftSyncJob: Job? = null
     private var tvConvSubtitle: TextView? = null
     private var activeReplyMessage: MessageModel? = null
+    private var activeReplyQuote: QuoteChunk? = null
     private var activeEditMessage: MessageModel? = null
     private var layoutReplyEditBar: View? = null
     private var btnCancelReplyEdit: Button? = null
@@ -3918,6 +3937,13 @@ class MainActivity : AppCompatActivity() {
     // fields, which stay here) unchanged.
     private fun startReplyToMessage(msg: MessageModel) {
         replyEditComposeFlow.startReplyToMessage(msg)
+    }
+
+    private fun startReplyToMessage(
+        msg: MessageModel,
+        quote: QuoteChunk,
+    ) {
+        replyEditComposeFlow.startReplyToMessage(msg, quote)
     }
 
     private fun isCaptionableMedia(msg: MessageModel?): Boolean = replyEditComposeFlow.isCaptionableMedia(msg)
