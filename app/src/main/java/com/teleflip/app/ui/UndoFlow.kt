@@ -3,6 +3,8 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
@@ -69,15 +71,17 @@ class UndoFlow(
 
     fun startCollecting() {
         scope().launch {
-            controller.state.collectLatest { state ->
-                updateUndoBannerAndSoftkey(state)
-                if (state != null && state.action != lastAnnouncedUndoAction) {
-                    lastAnnouncedUndoAction = state.action
-                    val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
-                    announceTarget.announceForAccessibility(state.initialAnnouncement)
-                } else if (state == null && lastAnnouncedUndoAction != null) {
-                    lastAnnouncedUndoAction = null
-                    restoreFocusAfterUndoIfNeeded()
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                controller.state.collectLatest { state ->
+                    updateUndoBannerAndSoftkey(state)
+                    if (state != null && state.action != lastAnnouncedUndoAction) {
+                        lastAnnouncedUndoAction = state.action
+                        val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
+                        announceTarget.announceForAccessibility(state.initialAnnouncement)
+                    } else if (state == null && lastAnnouncedUndoAction != null) {
+                        lastAnnouncedUndoAction = null
+                        restoreFocusAfterUndoIfNeeded()
+                    }
                 }
             }
         }
