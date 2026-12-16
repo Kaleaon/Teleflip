@@ -431,6 +431,21 @@ class TelegramManager(
         set(value) {
             notificationMuteFlow.scopeChannelChatsMuted = value
         }
+    var scopePrivateChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopePrivateChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopePrivateChatsShowPreview = value
+        }
+    var scopeGroupChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeGroupChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeGroupChatsShowPreview = value
+        }
+    var scopeChannelChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeChannelChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeChannelChatsShowPreview = value
+        }
     val fileDownloadWaiters =
         java.util.concurrent.ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>()
     private val downloadProgressSizes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -1961,6 +1976,40 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.postStory(filePath, kind, caption, privacy, callback)
 
+    fun deleteStory(
+        chatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.deleteStory(chatId, storyId, callback)
+
+    fun setStoryReaction(
+        chatId: Long,
+        storyId: Int,
+        reactionKey: String?,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.setStoryReaction(chatId, storyId, reactionKey, callback)
+
+    fun replyToStory(
+        chatId: Long,
+        storyId: Int,
+        text: String,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.replyToStory(chatId, storyId, text, callback)
+
+    fun getStoryInteractions(
+        storyId: Int,
+        offset: String = "",
+        limit: Int = ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT,
+        callback: (StorySummary.StoryInteractionsPage?, String?) -> Unit,
+    ) = storiesFlow.getStoryInteractions(storyId, offset, limit, callback)
+
+    fun editStoryCaption(
+        chatId: Long,
+        storyId: Int,
+        caption: String,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.editStoryCaption(chatId, storyId, caption, callback)
+
     private fun applyChatActiveStories(active: TdApi.ChatActiveStories) = storiesFlow.applyChatActiveStories(active)
 
     // Chat-list loading/pagination lives in ChatLoadFlow (CODE-01
@@ -2542,6 +2591,28 @@ class TelegramManager(
     ) = notificationMuteFlow.handleScopeNotificationSettingsUpdated(scope, notificationSettings)
 
     fun loadScopeNotificationSettings() = notificationMuteFlow.loadScopeNotificationSettings()
+
+    fun isScopeMuted(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeMuted(scope)
+
+    fun isScopeShowPreview(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeShowPreview(scope)
+
+    fun getScopeNotificationSettings(scope: TdApi.NotificationSettingsScope): TdApi.ScopeNotificationSettings {
+        return notificationMuteFlow.getScopeNotificationSettings(scope)
+    }
+
+    fun setScopeNotificationSettings(
+        scope: TdApi.NotificationSettingsScope,
+        muteFor: Int,
+        showPreview: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
+
+    fun isNotificationSettingsShowPreview(
+        settings: TdApi.ChatNotificationSettings?,
+        chatType: ChatType = ChatType.DIRECT,
+    ): Boolean = notificationMuteFlow.isNotificationSettingsShowPreview(settings, chatType)
+
+    fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
 
     fun setNetworkType(type: TdApi.NetworkType) {
         tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
@@ -3144,6 +3215,7 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             hasClient = { tdClient != null },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
+            resolveSenderName = { sender -> resolveSenderName(sender) },
         )
     }
 
@@ -3377,6 +3449,10 @@ class TelegramManager(
                 isNotificationSettingsMuted(settings, chatType)
             },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
+            shouldShowChatPreview = { chatId -> shouldShowChatPreview(chatId) },
+            isNotificationSettingsShowPreview = { settings, chatType ->
+                isNotificationSettingsShowPreview(settings, chatType)
+            },
         )
     }
 

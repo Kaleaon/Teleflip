@@ -1046,6 +1046,42 @@ class MediaViewerDialogTest {
     }
 
     @Test
+    fun onOptionsBindsLeftSoftkeyAndMenuKeyToActionsWhilePreservingStepping() {
+        var optionsCalls = 0
+        var lastStep = 0
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = samplePhotoMessage,
+                onSaveMedia = {},
+                onRequestDownload = {},
+                onStepAdjacent = { delta ->
+                    lastStep = delta
+                    true
+                },
+                onOptions = { optionsCalls++ },
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val leftSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val rightSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+        assertEquals("Actions", leftSoftkey.text.toString())
+        assertEquals("Back", rightSoftkey.text.toString())
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertEquals(1, optionsCalls)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_MENU, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)))
+        assertEquals(2, optionsCalls)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(1, lastStep)
+
+        dialog.dismiss()
+    }
+
+    @Test
     fun dispatchKeyEvent_stageModeStorySteppingAndTouchscreenClicks_keepButtonsUnfocused() {
         val steppedDeltas = mutableListOf<Int>()
         var savedMessage: MessageModel? = null

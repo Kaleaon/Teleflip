@@ -114,6 +114,7 @@ class SettingsRenderFlow(
         val etHash = livHash?.editText
         val btnKeypadTimeout = view.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
+        val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
@@ -422,6 +423,9 @@ class SettingsRenderFlow(
             TeleFlipNotificationService.startOrStop(activity, newState)
             actionsA.showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled", false)
         }
+        btnNotificationScopes?.setOnClickListener {
+            dialogsA.chatMuteBlockedUsersDialogs().showNotificationScopesMenu()
+        }
 
         fun updateSyncContactsLabel(enabled: Boolean) {
             btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
@@ -553,6 +557,7 @@ class SettingsRenderFlow(
                 etHash,
                 btnKeypadTimeout,
                 btnBgPush,
+                btnNotificationScopes,
                 btnSyncContacts,
                 btnEditProfile,
                 btnProfilePhoto,

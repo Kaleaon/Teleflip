@@ -2,13 +2,17 @@ package com.teleflip.app.ui
 
 import android.net.Uri
 import android.view.KeyEvent
+import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -39,6 +43,7 @@ class StoriesDialogsTest {
             override fun openMediaViewer(
                 msg: MessageModel,
                 onStepAdjacent: ((Int) -> Boolean)?,
+                onOptions: (() -> Unit)?,
             ): MediaViewerDialog = error("MediaViewer not expected in text fallback tests")
         }
 
@@ -184,6 +189,265 @@ class StoriesDialogsTest {
         backToSecond.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertFalse(backToSecond.isShowing)
+    }
+
+    @Test
+    fun storyActionsDeleteUsesDestructiveDialogWithInitialFocusOnCancel() {
+        val poster = samplePoster()
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.LIVE,
+                caption = "My story",
+                dateSeconds = 2000,
+                canBeDeleted = true,
+                canBeEdited = true,
+                canGetInteractions = true,
+                viewCount = 5,
+            )
+        var deletedArgs: Pair<Long, Int>? = null
+        doAnswer { invocation ->
+            deletedArgs = invocation.getArgument<Long>(0) to invocation.getArgument<Int>(1)
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(Boolean, String?) -> Unit>(2)
+            cb(true, null)
+            null
+        }.`when`(telegramManager).deleteStory(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            anyKotlin(),
+        )
+
+        val showMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryTextDialog",
+                StorySummary.PosterSummary::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+            )
+        showMethod.isAccessible = true
+        showMethod.invoke(dialogs, poster, "Me", 1, detail)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val textDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        // Pressing Menu key opens Story Actions menu even on middle story (2/3)
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val actionsMenu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected Story Actions OptionsMenuDialog", actionsMenu)
+        val labels = optionLabels(actionsMenu!!)
+        assertTrue(labels.any { it.contains("Viewers and reactions") })
+        assertTrue(labels.any { it.contains("Edit caption") })
+        assertTrue(labels.any { it.contains("Delete story") })
+
+        // Pick Delete story (4th item: React, Viewers, Edit, Delete)
+        val deleteIdx = labels.indexOfFirst { it.contains("Delete story") }
+        actionsMenu.findViewById<RecyclerView>(R.id.rv_menu_options).findViewHolderForAdapterPosition(deleteIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("Expected DestructiveActionDialog for story deletion", confirmDialog)
+        val btnCancel = confirmDialog!!.findViewById<Button>(R.id.btn_destructive_cancel)
+        val btnConfirm = confirmDialog.findViewById<Button>(R.id.btn_destructive_confirm)
+        assertTrue("Initial focus must be on Cancel", btnCancel.isFocused)
+
+        btnConfirm.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(42L to 2, deletedArgs)
+        assertTrue(notifications.any { it.first == "Story deleted" && !it.second })
+        assertFalse(textDialog.isShowing)
+    }
+
+    @Test
+    fun storyActionsReplyAndEditCaptionUseKeypadTextDialog() {
+        var repliedText: String? = null
+        doAnswer { invocation ->
+            repliedText = invocation.getArgument(2)
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(Boolean, String?) -> Unit>(3)
+            cb(true, null)
+            null
+        }.`when`(telegramManager).replyToStory(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            org.mockito.Mockito.anyString(),
+            anyKotlin(),
+        )
+
+        var editedCaption: String? = null
+        doAnswer { invocation ->
+            editedCaption = invocation.getArgument(2)
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(Boolean, String?) -> Unit>(3)
+            cb(true, null)
+            null
+        }.`when`(telegramManager).editStoryCaption(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            org.mockito.Mockito.anyString(),
+            anyKotlin(),
+        )
+
+        val replyMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryReplyDialog",
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
+        replyMethod.isAccessible = true
+        replyMethod.invoke(dialogs, 42L, 2)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val replyDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        replyDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText.setText("Great!")
+        replyDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals("Great!", repliedText)
+
+        val detail = StorySummary.StoryDetail(StorySummary.StoryKind.LIVE, "Old caption", 2000, canBeEdited = true)
+        var updatedCaption: String? = null
+        val editMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showEditStoryCaptionDialog",
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+                Function1::class.java,
+            )
+        editMethod.isAccessible = true
+        editMethod.invoke(dialogs, 42L, 2, detail, { updated: StorySummary.StoryDetail -> updatedCaption = updated.caption })
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val editDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val input = editDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+        assertEquals("Old caption", input.text.toString())
+        input.setText("New caption")
+        editDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals("New caption", editedCaption)
+        assertEquals("New caption", updatedCaption)
+    }
+
+    @Test
+    fun storyActionsReactAndViewersShowMarkerAndLoadMore() {
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.LIVE,
+                caption = "Old caption",
+                dateSeconds = 2000,
+                canGetInteractions = true,
+                chosenReactionKey = "❤️",
+                viewCount = 10,
+            )
+        var reactedKey: String? = "unset"
+        doAnswer { invocation ->
+            reactedKey = invocation.getArgument(2)
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(Boolean, String?) -> Unit>(3)
+            cb(true, null)
+            null
+        }.`when`(telegramManager).setStoryReaction(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            org.mockito.Mockito.nullable(String::class.java),
+            anyKotlin(),
+        )
+
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(StorySummary.StoryInteractionsPage?, String?) -> Unit>(3)
+            cb(
+                StorySummary.StoryInteractionsPage(
+                    totalCount = 10,
+                    items = listOf(StorySummary.StoryInteractionItem("Alice", reactionKey = "🔥")),
+                    nextOffset = "next_cursor",
+                ),
+                null,
+            )
+            null
+        }.`when`(telegramManager).getStoryInteractions(
+            org.mockito.Mockito.anyInt(),
+            org.mockito.Mockito.anyString(),
+            org.mockito.Mockito.anyInt(),
+            anyKotlin(),
+        )
+
+        val reactMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryReactionMenu",
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+                Function1::class.java,
+            )
+        reactMethod.isAccessible = true
+        reactMethod.invoke(dialogs, 42L, 2, detail, { _: StorySummary.StoryDetail -> Unit })
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val reactMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val reactLabels = optionLabels(reactMenu)
+        assertTrue(reactLabels.any { it.startsWith("✓ ❤️") })
+        val heartIdx = reactLabels.indexOfFirst { it.startsWith("✓ ❤️") }
+        reactMenu.findViewById<RecyclerView>(R.id.rv_menu_options).findViewHolderForAdapterPosition(heartIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(null, reactedKey)
+
+        val viewersMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryInteractions",
+                Int::class.javaPrimitiveType,
+                String::class.java,
+            )
+        viewersMethod.isAccessible = true
+        viewersMethod.invoke(dialogs, 2, "")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val viewersMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val viewerLabels = optionLabels(viewersMenu)
+        assertTrue(viewerLabels.any { it.contains("Alice 🔥") })
+        assertTrue(viewerLabels.any { it.contains("Load more") })
+    }
+
+    @Test
+    fun openSharedStoryOpensActiveStoryAndNotifiesWhenExpired() {
+        `when`(telegramManager.chats).thenReturn(MutableStateFlow(emptyList<ChatModel>()))
+        doAnswer { invocation ->
+            val storyId = invocation.getArgument<Int>(1)
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(StorySummary.StoryDetail?, String?) -> Unit>(2)
+            if (storyId == 10) {
+                cb(StorySummary.StoryDetail(StorySummary.StoryKind.LIVE, "Active story", 1000), null)
+            } else {
+                cb(null, "Story not found")
+            }
+            null
+        }.`when`(telegramManager).fetchStoryDetail(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            anyKotlin(),
+        )
+
+        dialogs.openSharedStory(99L, 10, "Bob")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val activeDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(activeDialog)
+        assertTrue(activeDialog!!.isShowing)
+        assertEquals("📖 Bob (1/1)", activeDialog.findViewById<TextView>(R.id.tv_prompt_title).text.toString())
+
+        dialogs.openSharedStory(99L, 11, "Bob")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue(notifications.any { it.first.contains("expired", ignoreCase = true) && it.second })
+    }
+
+    private fun optionLabels(dialog: OptionsMenuDialog): List<String> {
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        val count = rv.adapter?.itemCount ?: 0
+        return (0 until count).mapNotNull { idx ->
+            rv.findViewHolderForAdapterPosition(idx)?.itemView?.findViewById<TextView>(R.id.tv_option_label)?.text?.toString()
+        }
     }
 
     @Suppress("UNCHECKED_CAST")

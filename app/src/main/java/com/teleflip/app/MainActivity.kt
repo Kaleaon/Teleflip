@@ -1957,6 +1957,8 @@ class MainActivity : AppCompatActivity() {
             notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
             openConversation = { chat -> openConversation(chat) },
+            openReceivedGifts = { featureMenus.starGifts.openReceivedGifts() },
+            openSendStarGift = { featureMenus.starGifts.openSendGiftFlow() },
         )
     }
 
@@ -2016,10 +2018,12 @@ class MainActivity : AppCompatActivity() {
                     override fun openMediaViewer(
                         msg: MessageModel,
                         onStepAdjacent: ((Int) -> Boolean)?,
+                        onOptions: (() -> Unit)?,
                     ): MediaViewerDialog =
                         this@MainActivity.openMediaViewer(
                             msg = msg,
                             onStepAdjacent = onStepAdjacent,
+                            onOptions = onOptions,
                         )
                 },
         )
@@ -2160,6 +2164,10 @@ class MainActivity : AppCompatActivity() {
                             override fun revealMediaSpoiler(msg: MessageModel) {
                                 messageAdapter?.revealMediaSpoiler(msg.id)
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
+
+                            override fun openSharedStory(msg: MessageModel) {
+                                storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                             }
                         },
                 ),
@@ -2675,6 +2683,10 @@ class MainActivity : AppCompatActivity() {
 
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
+                    }
+
+                    override fun openSharedStory(msg: MessageModel) {
+                        storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                     }
                 },
             audioCaptureMode = { currentAudioCaptureMode() },
@@ -3542,6 +3554,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.layout_settings_profile_card to "Edit",
                 R.id.btn_keypad_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
+                R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_edit_profile to "Edit",
                 R.id.btn_profile_photo to "Edit",
@@ -3924,7 +3937,8 @@ class MainActivity : AppCompatActivity() {
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
-    ): MediaViewerDialog = mediaMessageActions.openMediaViewer(msg, playlist, playlistPosition, onStepAdjacent)
+        onOptions: (() -> Unit)? = null,
+    ): MediaViewerDialog = mediaMessageActions.openMediaViewer(msg, playlist, playlistPosition, onStepAdjacent, onOptions)
 
     private fun showPollVoteMenu(msg: MessageModel) {
         mediaMessageActions.showPollVoteMenu(msg)
