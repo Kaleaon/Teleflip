@@ -493,6 +493,13 @@ class LoginKeypadDispatchTest {
         assertTrue("Resend Recovery Code button should be enabled", btnResend.isEnabled)
         assertEquals(View.VISIBLE, btnReset.visibility)
 
+        // A late async "Init error" surfaces the retry button between
+        // resend and reset in the focus chain (CI #1378); re-assert the
+        // ready connection this test set up so the chain is the one
+        // under test, then assert before the looper can deliver another.
+        activity.telegramManager.setConnectionStateForTesting("Ready")
+        ShadowLooper.idleMainLooper()
+
         assertEquals(R.id.btn_resend_code, btnSubmit.nextFocusDownId)
         assertEquals(R.id.btn_login_submit, btnResend.nextFocusUpId)
         assertEquals(R.id.btn_reset_account, btnResend.nextFocusDownId)
