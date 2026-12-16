@@ -10,7 +10,6 @@ import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UserProfileModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
@@ -58,7 +57,8 @@ class AccountSwitchFlow(
     private val supergroupToChatIdMap: BoundedCache<Long, Long>,
     private val forumCheckedSupergroups: BoundedSet<Long>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
-    private val customEmojiCache: BoundedCache<String, StickerItem>,
+    private val clearCustomEmojiCache: () -> Unit,
+    private val clearFileReferenceIndex: () -> Unit,
     private val lastReadOutboxIds: BoundedCache<Long, Long>,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
@@ -131,6 +131,7 @@ class AccountSwitchFlow(
     fun clearAccountScopedState() {
         synchronized(chatMap) { chatMap.clear() }
         synchronized(pendingChats) { pendingChats.clear() }
+        clearFileReferenceIndex()
         clearDeadChatIds()
         chats.value = emptyList()
         messages.value = emptyMap()
@@ -163,7 +164,7 @@ class AccountSwitchFlow(
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
         downloadedFilePaths.clear()
-        customEmojiCache.clear()
+        clearCustomEmojiCache()
         clearRequestedReplyPreviews()
         clearPinnedSeedRequested()
         lastReadOutboxIds.clear()

@@ -168,6 +168,7 @@ class TelegramManager(
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     internal val chatMap = java.util.Collections.synchronizedMap(LinkedHashMap<Long, ChatModel>())
+    internal val fileReferenceIndex = FileReferenceIndex()
 
     private val _chats = MutableStateFlow<List<ChatModel>>(emptyList())
     val chats: StateFlow<List<ChatModel>> = _chats.asStateFlow()
@@ -474,11 +475,13 @@ class TelegramManager(
             chatMap.clear()
             chats.forEach { chatMap[it.id] = it }
         }
+        fileReferenceIndex.replaceChats(chats)
         _chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     @androidx.annotation.VisibleForTesting
     internal fun setMessagesForTesting(messages: Map<Long, List<MessageModel>>) {
+        fileReferenceIndex.replaceMessages(messages)
         _messages.value = messages
     }
 
@@ -794,7 +797,8 @@ class TelegramManager(
             supergroupToChatIdMap = supergroupToChatIdMap,
             forumCheckedSupergroups = forumCheckedSupergroups,
             downloadedFilePaths = downloadedFilePaths,
-            customEmojiCache = CustomEmojiRegistry.cache,
+            clearCustomEmojiCache = { CustomEmojiRegistry.clear() },
+            clearFileReferenceIndex = { fileReferenceIndex.clear() },
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
@@ -2104,7 +2108,7 @@ class TelegramManager(
             userCache.clear()
             chatNotificationSettingsCache.clear()
             messageEffectCache.clear()
-            CustomEmojiRegistry.cache.clear()
+            CustomEmojiRegistry.clear()
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
@@ -3214,6 +3218,7 @@ class TelegramManager(
             messageExtractFlow = messageExtractFlow,
             extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
             extractLinkPreview = { content -> extractLinkPreview(content) },
+            fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
             userCache = userCache,
             messageEffectCache = messageEffectCache,
@@ -3270,6 +3275,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             chatMap = chatMap,
             pendingChats = pendingChats,
+            fileReferenceIndex = fileReferenceIndex,
             chatDrafts = chatDrafts,
             chatNotificationSettingsCache = chatNotificationSettingsCache,
             downloadedFilePaths = downloadedFilePaths,
@@ -3328,7 +3334,8 @@ class TelegramManager(
             lastProgressEmittedPercent = lastProgressEmittedPercent,
             downloadProgress = _downloadProgress,
             fileDownloadWaiters = fileDownloadWaiters,
-            customEmojiCache = CustomEmojiRegistry.cache,
+            updateCustomEmojiFilePath = { fileId, path -> CustomEmojiRegistry.updateFilePath(fileId, path) },
+            fileReferenceIndex = fileReferenceIndex,
             pendingChats = pendingChats,
             chatMap = chatMap,
             scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
@@ -3368,6 +3375,7 @@ class TelegramManager(
             chats = _chats,
             messages = _messages,
             chatMap = chatMap,
+            fileReferenceIndex = fileReferenceIndex,
             recentMessageChatOrder = recentMessageChatOrder,
             chatCacheStoreFactory = chatCacheStoreFactory,
             tag = tag,
@@ -3749,6 +3757,7 @@ class TelegramManager(
             tdClient = { tdClient },
             messages = _messages,
             chatMap = chatMap,
+            fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
             getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
             extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },

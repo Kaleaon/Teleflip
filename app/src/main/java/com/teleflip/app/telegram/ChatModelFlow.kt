@@ -32,6 +32,7 @@ class ChatModelFlow(
     private val subscriberCache: BoundedCache<Long, Boolean>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val pendingChats: MutableMap<Long, ChatModel>,
+    private val fileReferenceIndex: FileReferenceIndex,
     private val chatDrafts: ConcurrentHashMap<Long, String>,
     private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
@@ -207,6 +208,7 @@ class ChatModelFlow(
         synchronized(pendingChats) {
             pendingChats[chat.id] = newModel
         }
+        fileReferenceIndex.indexChatAvatar(chat.id, avatarFileId)
         scheduleChatListFlush()
     }
 }
