@@ -39,7 +39,9 @@ interface CallsScreenHost {
 
     fun initiateAudioCall(userId: Long)
 
-    fun commitInputEngines()
+    fun activeCallsBinding(): CallsBinding?
+
+    fun swapScreenBinding(binding: CallsBinding)
 }
 
 /**
@@ -66,13 +68,22 @@ class CallsScreen(
     var isOnlyMissedTab: Boolean = false
         private set
 
-    private var rvCalls: RecyclerView? = null
-    private var tabAll: TextView? = null
-    private var tabMissed: TextView? = null
-    private var emptyLayout: View? = null
-    private var emptyTitle: TextView? = null
-    private var progressView: ProgressBar? = null
-    private var adapter: CallLogAdapter? = null
+    private val binding: CallsBinding?
+        get() = host.activeCallsBinding()
+    private val rvCalls: RecyclerView?
+        get() = binding?.rvCalls
+    private val tabAll: TextView?
+        get() = binding?.tabAll
+    private val tabMissed: TextView?
+        get() = binding?.tabMissed
+    private val emptyLayout: View?
+        get() = binding?.emptyLayout
+    private val emptyTitle: TextView?
+        get() = binding?.emptyTitle
+    private val progressView: ProgressBar?
+        get() = binding?.progressView
+    private val adapter: CallLogAdapter?
+        get() = binding?.adapter
 
     private var loadedEntries: List<CallLogEntry> = emptyList()
     private var nextOffset: String = ""
@@ -88,7 +99,10 @@ class CallsScreen(
     }
 
     fun renderCallsScreen(onlyMissed: Boolean = false) {
-        host.commitInputEngines()
+        val container = host.mainContainer()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_calls, container, false)
+        val callsBinding = CallsBinding(view)
+        host.swapScreenBinding(callsBinding)
         host.setCurrentScreen(Screen.CALLS)
         isOnlyMissedTab = onlyMissed
         loadedEntries = emptyList()
@@ -99,34 +113,23 @@ class CallsScreen(
 
         telegramManager.clearMissedCallCount()
 
-        val container = host.mainContainer()
-        container.removeAllViews()
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_calls, container, true)
-
-        tabAll = view.findViewById(R.id.tab_calls_all)
-        tabMissed = view.findViewById(R.id.tab_calls_missed)
-        emptyLayout = view.findViewById(R.id.layout_calls_empty)
-        emptyTitle = view.findViewById(R.id.tv_calls_empty_title)
-        progressView = view.findViewById(R.id.progress_calls)
-
         // Explicit click only — no OnFocusChangeListener tab-switch handlers.
-        tabAll?.setOnClickListener { switchTab(onlyMissed = false) }
-        tabMissed?.setOnClickListener { switchTab(onlyMissed = true) }
+        callsBinding.tabAll?.setOnClickListener { switchTab(onlyMissed = false) }
+        callsBinding.tabMissed?.setOnClickListener { switchTab(onlyMissed = true) }
         updateTabHighlight()
 
-        val rv = view.findViewById<RecyclerView>(R.id.rv_calls)
-        rvCalls = rv
-        rv.layoutManager = LinearLayoutManager(activity)
-        rv.itemAnimator = null
+        val rv = callsBinding.rvCalls
+        rv?.layoutManager = LinearLayoutManager(activity)
+        rv?.itemAnimator = null
         val callAdapter =
             CallLogAdapter(
                 onCallFocused = { entry -> focusedMessageId = entry.messageId },
                 onCallSelected = { entry -> redialEntry(entry) },
             )
-        adapter = callAdapter
-        rv.adapter = callAdapter
+        callsBinding.adapter = callAdapter
+        rv?.adapter = callAdapter
 
-        rv.addOnScrollListener(
+        rv?.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(
                     recyclerView: RecyclerView,

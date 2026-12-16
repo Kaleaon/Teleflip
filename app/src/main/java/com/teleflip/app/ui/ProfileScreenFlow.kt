@@ -9,7 +9,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
@@ -25,8 +24,7 @@ class ProfileScreenState(
     val telegramManager: () -> TelegramManager,
     val activeChat: () -> ChatModel?,
     val setCurrentScreen: (Screen) -> Unit,
-    val setProfileFocusControls: (List<View>) -> Unit,
-    val setProfileSoftkeyUpdater: (((View?) -> Unit)?) -> Unit,
+    val swapScreenBinding: (ProfileBinding) -> Unit,
 )
 
 /** Live MainActivity views the profile screen renders into. */
@@ -79,13 +77,12 @@ class ProfileScreenFlow(
     )
 
     fun renderProfileScreen(chat: ChatModel) {
-        actions.commitActiveInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_profile, views.mainContainer(), false)
+        val binding = ProfileBinding(view)
+        state.swapScreenBinding(binding)
         state.setCurrentScreen(Screen.PROFILE)
-        views.mainContainer().removeAllViews()
 
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_profile, views.mainContainer(), true)
-
-        val ivAvatar = view.findViewById<ImageView>(R.id.iv_profile_avatar)
+        val ivAvatar = binding.ivAvatar ?: view.findViewById(R.id.iv_profile_avatar)
         val tvAvatar = view.findViewById<TextView>(R.id.tv_profile_avatar)
         val tvTitle = view.findViewById<TextView>(R.id.tv_profile_title)
         val tvStatus = view.findViewById<TextView>(R.id.tv_profile_status)
@@ -185,7 +182,7 @@ class ProfileScreenFlow(
                 btnExportHistory,
             )
 
-        state.setProfileFocusControls(focusableControls)
+        binding.profileFocusControls = focusableControls
 
         fun updateProfileFocusChaining() {
             actions.rebuildProfileFocusChain(focusableControls)
@@ -358,7 +355,7 @@ class ProfileScreenFlow(
             }
         }
 
-        state.setProfileSoftkeyUpdater(::updateProfileSoftkeysForView)
+        binding.profileSoftkeyUpdater = ::updateProfileSoftkeysForView
 
         actions.updateActiveCallOverlay()
         updateProfileFocusChaining()
@@ -377,6 +374,7 @@ class ProfileScreenFlow(
         }
 
         state.telegramManager().loadChatProfile(chat.id) { profile ->
+            if (binding.isUnbound) return@loadChatProfile
             currentProfile = profile
             tvTitle.text = profile.title
             tvStatus.text = profile.statusText

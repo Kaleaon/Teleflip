@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.app.Activity
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -13,7 +12,6 @@ import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
-import kotlinx.coroutines.Job
 
 /** Live screen/chat state for [ChatListRenderFlow], as providers. */
 class ChatListRenderState(
@@ -31,14 +29,7 @@ class ChatListRenderState(
 /** Live views for [ChatListRenderFlow], as providers. */
 class ChatListRenderViews(
     val mainContainer: () -> FrameLayout,
-    val rvChats: () -> RecyclerView?,
-    val setRvChats: (RecyclerView?) -> Unit,
-    val chatListAdapter: () -> ChatListAdapter?,
-    val setChatListAdapter: (ChatListAdapter?) -> Unit,
-    val etComposeInput: () -> EditText?,
-    val setTvConvSubtitle: (TextView?) -> Unit,
-    val draftSyncJob: () -> Job?,
-    val setDraftSyncJob: (Job?) -> Unit,
+    val swapScreenBinding: (ChatListBinding) -> Unit,
 )
 
 /** MainActivity actions [ChatListRenderFlow] still delegates to. */
@@ -92,39 +83,24 @@ class ChatListRenderFlow(
     private val tabs: ChatListRenderTabs,
 ) {
     fun renderChatListScreen() {
-        host.commitActiveInputEngines()
-        views.draftSyncJob()?.cancel()
-        views.setDraftSyncJob(null)
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_list, views.mainContainer(), false)
+        val binding = ChatListBinding(view)
+        views.swapScreenBinding(binding)
         host.cancelStatusUpdates()
-        views.setTvConvSubtitle(null)
-        if (state.currentScreen() == Screen.CONVERSATION && state.activeEditMessage() == null) {
-            state.activeChat()?.let { chat ->
-                val currentDraft =
-                    views
-                        .etComposeInput()
-                        ?.text
-                        ?.toString()
-                        ?.trim()
-                        .orEmpty()
-                telegramManager().saveChatDraft(chat.id, currentDraft)
-            }
-        }
         state.setActiveReplyMessage(null)
         state.setActiveEditMessage(null)
         state.setCurrentScreen(Screen.CHAT_LIST)
         state.activeChat()?.let { telegramManager().closeChat(it.id) }
         state.setActiveChat(null)
         host.cancelActiveVoiceOperations()
-        views.mainContainer().removeAllViews()
 
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_list, views.mainContainer(), true)
         activity.findViewById<TextView>(R.id.tv_connection_status)?.text =
             telegramManager().connectionState.value
 
-        views.setRvChats(view.findViewById(R.id.rv_chats))
-        views.rvChats()?.layoutManager = LinearLayoutManager(activity)
-        views.rvChats()?.itemAnimator = null
-        views.setChatListAdapter(
+        val rvChats = binding.rvChats
+        rvChats?.layoutManager = LinearLayoutManager(activity)
+        rvChats?.itemAnimator = null
+        val adapter =
             ChatListAdapter(
                 onChatFocused = { chat ->
                     state.setFocusedChatId(chat.id)
@@ -136,12 +112,12 @@ class ChatListRenderFlow(
                 onChatAction = { actionId, chat ->
                     host.handleChatAccessibilityAction(actionId, chat)
                 },
-            ),
-        )
-        views.rvChats()?.adapter = views.chatListAdapter()
+            )
+        binding.chatListAdapter = adapter
+        rvChats?.adapter = adapter
 
         // Lazy loading / pagination on scroll
-        views.rvChats()?.addOnScrollListener(
+        rvChats?.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(
                     recyclerView: RecyclerView,
@@ -168,12 +144,12 @@ class ChatListRenderFlow(
 
         tabs.applyChatFilterAndDebounce()
 
-        views.rvChats()?.post {
-            val count = views.chatListAdapter()?.itemCount ?: 0
+        rvChats?.post {
+            val count = binding.chatListAdapter?.itemCount ?: 0
             if (count > 0) {
                 val targetPos =
                     state.focusedChatId()?.let { id ->
-                        views.chatListAdapter()?.getPositionForChatId(id)?.takeIf { it in 0 until count }
+                        binding.chatListAdapter?.getPositionForChatId(id)?.takeIf { it in 0 until count }
                     } ?: 0
                 host.focusChatAt(targetPos)
             } else {

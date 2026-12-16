@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 class WaitCodeViews(
     val etLoginInput: () -> EditText?,
     val loginInputEngine: () -> KeypadInputEngine?,
+    val getResendCountdownJob: () -> Job? = { null },
+    val setResendCountdownJob: (Job?) -> Unit = {},
 )
 
 /**
@@ -44,8 +46,6 @@ class WaitCodeFlow(
     private val isOnLoginScreen: () -> Boolean,
     private val views: WaitCodeViews,
 ) {
-    var resendCountdownJob: Job? = null
-
     fun renderWaitCodeState(
         state: AuthState.WaitCode,
         livLoginInput: LabeledInputView?,
@@ -149,16 +149,18 @@ class WaitCodeFlow(
         state: AuthState.WaitCode,
         nextMethod: String,
     ) {
-        resendCountdownJob?.cancel()
+        views.getResendCountdownJob()?.cancel()
+        views.setResendCountdownJob(null)
         if (remainingResendSeconds(state) <= 0L) return
-        resendCountdownJob =
+        views.setResendCountdownJob(
             activity.lifecycleScope.launch {
                 while (isOnLoginScreen() && isActive) {
                     updateResendButtonState(btnResendCode, state, nextMethod)
                     if (remainingResendSeconds(state) <= 0L) break
                     delay(1000L)
                 }
-            }
+            },
+        )
     }
 
     fun handleResendCodeClick(
