@@ -2,6 +2,7 @@ package com.teleflip.app.browser
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
 import android.view.View
@@ -14,6 +15,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.TextView
 import com.teleflip.app.ui.MenuOption
 
 /**
@@ -48,6 +50,7 @@ class BrowserModeControllers(
     allowModes: Boolean = true,
     container: FrameLayout,
     onFullscreenChanged: () -> Unit,
+    titleView: TextView,
 ) {
     private val desktopModeController =
         BrowserDesktopModeController(webView, activity, announce, allowDesktopMode = allowModes)
@@ -164,7 +167,8 @@ class BrowserModeControllers(
 
     // Not mode toggles: location and camera/microphone
     // requests prompt in every session, mini-apps included,
-    // and a new window loads in this one in every session.
+    // a new window loads in this one in every session, and
+    // the page favicon sits beside its title in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -172,6 +176,7 @@ class BrowserModeControllers(
     private val newWindowController = BrowserNewWindowController(webView, activity, announce)
     private val fullscreenController =
         BrowserFullscreenVideoController(activity, container, webView, announce, onFullscreenChanged)
+    private val faviconController = BrowserFaviconController(titleView)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -305,6 +310,15 @@ class BrowserModeControllers(
 
     /** WebView teardown/rebuild: no dead fullscreen view left covering. */
     fun destroyFullscreen() = fullscreenController.destroy()
+
+    /** The page offered its favicon: show it beside the title. */
+    fun onReceivedIcon(
+        pageUrl: String?,
+        icon: Bitmap?,
+    ) = faviconController.onReceivedIcon(pageUrl, icon)
+
+    /** A new page started: another host takes the old favicon down. */
+    fun onPageStarted(url: String?) = faviconController.onPageStarted(url)
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
     fun dispatchBrowserKey(

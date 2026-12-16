@@ -3,6 +3,7 @@ package com.teleflip.app.browser
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -349,7 +350,7 @@ class BrowserActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
         }
         // Persisted text zoom: restored once per WebView.
-        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession, webViewContainer, ::updateSoftkeys)
+        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle)
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -429,6 +430,12 @@ class BrowserActivity : AppCompatActivity() {
                         getString(R.string.browser_error_ssl_detail),
                     )
                 }
+
+                override fun onPageStarted(
+                    view: WebView,
+                    url: String,
+                    favicon: Bitmap?,
+                ) = modeControllers.onPageStarted(url)
 
                 override fun onPageFinished(
                     view: WebView,
@@ -520,6 +527,11 @@ class BrowserActivity : AppCompatActivity() {
                 ) = modeControllers.onShowCustomView(view, callback)
 
                 override fun onHideCustomView() = modeControllers.onHideCustomView()
+
+                override fun onReceivedIcon(
+                    view: WebView,
+                    icon: Bitmap?,
+                ) = modeControllers.onReceivedIcon(view.url, icon)
 
                 override fun onReceivedTitle(
                     view: WebView,

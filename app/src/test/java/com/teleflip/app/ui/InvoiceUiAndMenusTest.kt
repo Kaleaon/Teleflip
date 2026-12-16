@@ -193,7 +193,7 @@ class InvoiceUiAndMenusTest {
         menus.buttons(invoiceMsg)
         ShadowLooper.idleMainLooper()
 
-        val buttonsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        val buttonsDialog = ShadowDialog.getLatestDialog() as? BotControlsDialog
         assertNotNull(buttonsDialog)
         // Press 1 to activate the inline Pay button (must not reject with unsupported error).
         buttonsDialog!!.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
