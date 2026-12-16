@@ -60,6 +60,9 @@ class TelegramFeatureMenus(
     // Seen by / Read Info: on-demand group viewers and private chat read dates.
     val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
 
+    // Star Gifts: chat inspection, paginated received gifts browser, and sending flow.
+    val starGifts by lazy { StarGiftDialogs(activity, manager, { api }, ::menu, notify, starsTopUpRecovery) }
+
     // Two-step verification: unified password, hint, recovery email, and pending code flows.
     val twoStepMenus by lazy { TwoStepMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
 

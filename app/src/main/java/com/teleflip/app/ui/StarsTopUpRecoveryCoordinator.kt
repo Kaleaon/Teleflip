@@ -95,6 +95,16 @@ class StarsTopUpRecoveryCoordinator(
             override val retryButtonLabel: String get() = "Pay $priceText"
             override val targetMessageId: Long? get() = null
         }
+
+        data class StarGift(
+            override val requiredStars: Long,
+            override val actionDescription: String,
+            override val retryTitle: String,
+            override val retryMessage: String,
+            override val retryButtonLabel: String,
+            override val targetMessageId: Long? = null,
+            val onRetry: () -> Unit,
+        ) : RecoveryTarget()
     }
 
     private data class PendingRecovery(
@@ -191,6 +201,7 @@ class StarsTopUpRecoveryCoordinator(
                             is RecoveryTarget.PaidMedia -> target.onRetry(target.quote)
                             is RecoveryTarget.BotInvoice -> target.onRetry(target.quote)
                             is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
+                            is RecoveryTarget.StarGift -> target.onRetry()
                         }
                     },
                 negative = PromptAction("Cancel") { clearPendingRecovery() },

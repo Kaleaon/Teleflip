@@ -167,6 +167,7 @@ enum class MediaType {
     INVOICE,
     PAYMENT_RECEIPT,
     PREMIUM_GIFT_CODE,
+    STAR_GIFT,
 }
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
