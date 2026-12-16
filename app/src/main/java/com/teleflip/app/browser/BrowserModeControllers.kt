@@ -65,6 +65,8 @@ class BrowserModeControllers(
         BrowserHomepageController(webView, activity, announce, allowHomepage = allowModes)
     private val savePageController =
         BrowserSavePageController(webView, activity, announce, allowSavePage = allowModes)
+    private val printPageController =
+        BrowserPrintPageController(webView, activity, announce, allowPrintPage = allowModes)
     private val screenshotController =
         BrowserScreenshotController(webView, activity, announce, allowScreenshot = allowModes)
     private val privateModeController =
@@ -201,6 +203,7 @@ class BrowserModeControllers(
         imagesModeController.addMenuEntry(options)
         homepageController.addMenuEntries(options)
         savePageController.addMenuEntry(options)
+        printPageController.addMenuEntry(options)
         screenshotController.addMenuEntry(options)
         privateModeController.addMenuEntry(options)
         adBlockController.addMenuEntry(options)
