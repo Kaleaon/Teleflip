@@ -4,6 +4,7 @@ import android.content.Context
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportManager
@@ -12,6 +13,7 @@ import com.teleflip.app.storage.ChatExportProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.util.TreeMap
 import kotlin.coroutines.resume
 
 /**
@@ -137,40 +140,55 @@ class HistoryFlow(
         onProgress: ((loadedMessages: Int, queuedMedia: Int) -> Unit)? = null,
     ): Pair<Int, Int> =
         withContext(Dispatchers.Default) {
-            val rawMessages =
-                fetchAllCloudMessages(chatId) { count ->
-                    onProgress?.invoke(count, 0)
+            val retentionLimit = LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT
+            val retainedById = TreeMap<Long, MessageModel>()
+            var queuedMediaCount = 0
+
+            val totalLoaded =
+                forEachCloudMessageBatch(chatId) { batch, loadedSoFar ->
+                    for (msg in batch) {
+                        retainImportedMessage(retainedById, msg, retentionLimit)
+                        if (autoDownloadMedia) {
+                            val mediaInfo = extractMediaFileInfo(msg.content)
+                            if (mediaInfo.first != 0 && mediaInfo.second.isNullOrBlank()) {
+                                requestFileDownload(mediaInfo.first, 1)
+                                queuedMediaCount++
+                            }
+                        }
+                    }
+                    onProgress?.invoke(loadedSoFar, queuedMediaCount)
                 }
 
-            val convertedList =
-                rawMessages.filterNot { replacedMessageIds.containsKey(it.chatId to it.id) }.map { msg ->
-                    toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
-                }
+            currentCoroutineContext().ensureActive()
 
             messages.update { current ->
                 val existing = current[chatId].orEmpty()
                 val merged =
-                    (existing + convertedList).distinctBy { it.id }.map { item ->
+                    (existing + retainedById.values).distinctBy { it.id }.map { item ->
                         val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
                         if (resolvedPath == item.mediaFilePath) item else item.copy(mediaFilePath = resolvedPath)
                     }.sortedBy { it.id }
                 applyMessageRetention(current, chatId, merged)
             }
 
-            var queuedMediaCount = 0
-            if (autoDownloadMedia) {
-                for (msg in rawMessages) {
-                    val mediaInfo = extractMediaFileInfo(msg.content)
-                    if (mediaInfo.first != 0 && mediaInfo.second.isNullOrBlank()) {
-                        requestFileDownload(mediaInfo.first, 1)
-                        queuedMediaCount++
-                        onProgress?.invoke(rawMessages.size, queuedMediaCount)
-                    }
-                }
-            }
-
-            Pair(rawMessages.size, queuedMediaCount)
+            Pair(totalLoaded, queuedMediaCount)
         }
+
+    private fun retainImportedMessage(
+        retainedById: TreeMap<Long, MessageModel>,
+        msg: TdApi.Message,
+        retentionLimit: Int,
+    ) {
+        if (replacedMessageIds.containsKey(msg.chatId to msg.id) || retainedById.containsKey(msg.id)) {
+            return
+        }
+        if (retainedById.size < retentionLimit || msg.id > retainedById.firstKey()) {
+            retainedById[msg.id] = toMessageModel(msg).copy(senderName = getSenderDisplayName(msg))
+            if (retainedById.size > retentionLimit) {
+                retainedById.remove(retainedById.firstKey())
+            }
+        }
+    }
 
     suspend fun exportChatHistory(
         chatId: Long,

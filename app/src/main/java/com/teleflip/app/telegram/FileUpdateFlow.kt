@@ -5,7 +5,6 @@ import android.util.Log
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.model.StickerItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +42,8 @@ class FileUpdateFlow(
     private val lastProgressEmittedPercent: ConcurrentHashMap<Int, Int>,
     private val downloadProgress: MutableStateFlow<Map<Int, DownloadProgress>>,
     private val fileDownloadWaiters: ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
-    private val customEmojiCache: BoundedCache<String, StickerItem>,
+    private val updateCustomEmojiFilePath: (Int, String?) -> Unit,
+    private val fileReferenceIndex: FileReferenceIndex,
     private val pendingChats: MutableMap<Long, ChatModel>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val scheduleChatListFlush: () -> Unit,
@@ -69,7 +69,6 @@ class FileUpdateFlow(
 
         val path = localFilePath(file)
         if (path != null) {
-            com.teleflip.app.storage.FallbackMediaResolver.clearNegativeCache()
             com.teleflip.app.storage.FallbackMediaResolver.invalidatePath(path)
             pausedDownloadIds.remove(file.id)
             downloadedFilePaths[file.id] = path
@@ -100,23 +99,9 @@ class FileUpdateFlow(
             }
             if (file.local?.isDownloadingActive == true || file.id in pausedDownloadIds) return
         }
-        customEmojiCache.replaceAll { _, item -> if (item.fileId == file.id) item.copy(filePath = path) else item }
-        synchronized(pendingChats) {
-            pendingChats.replaceAll { _, chat -> if (chat.avatarFileId == file.id) chat.copy(avatarPath = path) else chat }
-        }
-        var chatUpdated = false
-        synchronized(chatMap) {
-            for ((id, chat) in chatMap) {
-                if (chat.avatarFileId == file.id && chat.avatarPath != path) {
-                    chatMap[id] = chat.copy(avatarPath = path)
-                    chatUpdated = true
-                }
-            }
-        }
-        if (chatUpdated) {
-            scheduleChatListFlush()
-        }
-        updateMessagesForFile(file.id, path)
+        updateCustomEmojiFilePath(file.id, path)
+        updateIndexedChatAvatars(file.id, path)
+        updateIndexedMessages(file.id, path)
         if (path != null && com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(context)) {
             scope.launch(Dispatchers.IO) {
                 try {
@@ -130,57 +115,152 @@ class FileUpdateFlow(
         }
     }
 
-    private fun matchesFileUpdate(
-        m: MessageModel,
-        fileId: Int,
-        path: String?,
-    ): Boolean =
-        (m.mediaFileId == fileId && m.mediaFilePath != path) ||
-            (m.linkPreview?.photoFileId == fileId && m.linkPreview.photoFilePath != path) ||
-            m.paidMediaItems.any { it.fileId == fileId && it.filePath != path }
-
-    private fun patchMessageForFile(
-        m: MessageModel,
-        fileId: Int,
-        path: String?,
-    ): MessageModel {
-        val updatedPaidItems =
-            if (m.paidMediaItems.any { it.fileId == fileId && it.filePath != path }) {
-                m.paidMediaItems.map { item ->
-                    if (item.fileId == fileId) item.copy(filePath = path) else item
-                }
-            } else {
-                m.paidMediaItems
-            }
-        return m.copy(
-            mediaFilePath = if (m.mediaFileId == fileId) path else m.mediaFilePath,
-            linkPreview =
-                m.linkPreview?.let { lp ->
-                    if (lp.photoFileId == fileId) lp.copy(photoFilePath = path) else lp
-                },
-            paidMediaItems = updatedPaidItems,
-        )
-    }
-
-    private fun updateMessagesForFile(
+    private fun updateIndexedChatAvatars(
         fileId: Int,
         path: String?,
     ) {
-        messages.update { current ->
-            val hasMatch = current.values.any { list -> list.any { matchesFileUpdate(it, fileId, path) } }
-            if (!hasMatch) {
-                current
-            } else {
-                current.mapValues { (_, messages) ->
-                    if (messages.none { matchesFileUpdate(it, fileId, path) }) {
-                        messages
-                    } else {
-                        messages.map { m ->
-                            if (matchesFileUpdate(m, fileId, path)) patchMessageForFile(m, fileId, path) else m
-                        }
+        val avatarChatIds = fileReferenceIndex.chatIdsForAvatar(fileId)
+        if (avatarChatIds.isEmpty()) return
+
+        val matchedInPending = updatePendingChatAvatars(avatarChatIds, fileId, path)
+        var chatUpdated = false
+        var staleAvatarChatIds: MutableList<Long>? = null
+        synchronized(chatMap) {
+            for (chatId in avatarChatIds) {
+                val chat = chatMap[chatId]
+                if (chat != null && chat.avatarFileId == fileId) {
+                    if (chat.avatarPath != path) {
+                        chatMap[chatId] = chat.copy(avatarPath = path)
+                        chatUpdated = true
+                    }
+                } else if (chatId !in matchedInPending) {
+                    val stale = staleAvatarChatIds ?: mutableListOf<Long>().also { staleAvatarChatIds = it }
+                    stale.add(chatId)
+                }
+            }
+        }
+
+        staleAvatarChatIds?.forEach { staleChatId ->
+            fileReferenceIndex.pruneChatAvatar(fileId, staleChatId)
+        }
+        if (chatUpdated) {
+            scheduleChatListFlush()
+        }
+    }
+
+    private fun updatePendingChatAvatars(
+        avatarChatIds: Set<Long>,
+        fileId: Int,
+        path: String?,
+    ): Set<Long> {
+        val matched = HashSet<Long>()
+        synchronized(pendingChats) {
+            for (chatId in avatarChatIds) {
+                val pending = pendingChats[chatId]
+                if (pending != null && pending.avatarFileId == fileId) {
+                    matched.add(chatId)
+                    if (pending.avatarPath != path) {
+                        pendingChats[chatId] = pending.copy(avatarPath = path)
                     }
                 }
             }
         }
+        return matched
+    }
+
+    private fun updateIndexedMessages(
+        fileId: Int,
+        path: String?,
+    ) {
+        val messageChatIds = fileReferenceIndex.chatIdsForMessageFile(fileId)
+        if (messageChatIds.isEmpty()) return
+
+        var staleMessageChatIds: MutableSet<Long>? = null
+        messages.update { current ->
+            staleMessageChatIds = null
+            var updatedMap: MutableMap<Long, List<MessageModel>>? = null
+            for (chatId in messageChatIds) {
+                val chatMessages = current[chatId]
+                if (chatMessages == null) {
+                    if (staleMessageChatIds == null) staleMessageChatIds = mutableSetOf()
+                    staleMessageChatIds?.add(chatId)
+                    continue
+                }
+                val (stillReferences, updatedList) = updateMessagesForChat(chatMessages, fileId, path)
+                if (!stillReferences) {
+                    if (staleMessageChatIds == null) staleMessageChatIds = mutableSetOf()
+                    staleMessageChatIds?.add(chatId)
+                } else if (updatedList != null) {
+                    if (updatedMap == null) {
+                        updatedMap = current.toMutableMap()
+                    }
+                    updatedMap[chatId] = updatedList
+                }
+            }
+            updatedMap ?: current
+        }
+        staleMessageChatIds?.forEach { staleChatId ->
+            fileReferenceIndex.pruneMessageChat(fileId, staleChatId)
+        }
+    }
+
+    private fun updateMessagesForChat(
+        chatMessages: List<MessageModel>,
+        fileId: Int,
+        path: String?,
+    ): Pair<Boolean, List<MessageModel>?> {
+        var stillReferences = false
+        var updatedList: MutableList<MessageModel>? = null
+        for (index in chatMessages.indices) {
+            val message = chatMessages[index]
+            if (!referencesFile(message, fileId)) continue
+            stillReferences = true
+            val patched = patchMessageForFile(message, fileId, path) ?: continue
+            if (updatedList == null) {
+                updatedList = chatMessages.toMutableList()
+            }
+            updatedList[index] = patched
+        }
+        return stillReferences to updatedList
+    }
+
+    private fun referencesFile(
+        message: MessageModel,
+        fileId: Int,
+    ): Boolean =
+        message.mediaFileId == fileId ||
+            message.linkPreview?.photoFileId == fileId ||
+            message.paidMediaItems.any { it.fileId == fileId }
+
+    private fun patchMessageForFile(
+        message: MessageModel,
+        fileId: Int,
+        path: String?,
+    ): MessageModel? {
+        val matchesMedia = message.mediaFileId == fileId
+        val matchesLinkPreview = message.linkPreview?.photoFileId == fileId
+        val needsPaidMediaUpdate = message.paidMediaItems.any { it.fileId == fileId && it.filePath != path }
+        val needsUpdate =
+            (matchesMedia && message.mediaFilePath != path) ||
+                (matchesLinkPreview && message.linkPreview?.photoFilePath != path) ||
+                needsPaidMediaUpdate
+        if (!needsUpdate) return null
+
+        val updatedPaidItems =
+            if (needsPaidMediaUpdate) {
+                message.paidMediaItems.map { item ->
+                    if (item.fileId == fileId) item.copy(filePath = path) else item
+                }
+            } else {
+                message.paidMediaItems
+            }
+        return message.copy(
+            mediaFilePath = if (matchesMedia) path else message.mediaFilePath,
+            linkPreview =
+                message.linkPreview?.let { lp ->
+                    if (lp.photoFileId == fileId) lp.copy(photoFilePath = path) else lp
+                },
+            paidMediaItems = updatedPaidItems,
+        )
     }
 }

@@ -283,4 +283,138 @@ class ChatFoldersDialogTest {
         assertTrue(errorTv.text.toString().isNotBlank())
         dialog.dismiss()
     }
+
+    private fun folderRowControls(
+        dialog: ChatFoldersDialog,
+        rowIndex: Int,
+    ): List<Button> {
+        val container = dialog.findViewById<LinearLayout>(R.id.layout_folders_container)
+        val card = container.getChildAt(rowIndex) as LinearLayout
+        val editBtn = card.getChildAt(0) as Button
+        val actions = card.getChildAt(1) as LinearLayout
+        val upBtn = actions.getChildAt(0) as Button
+        val downBtn = actions.getChildAt(1) as Button
+        val delBtn = actions.getChildAt(2) as Button
+        return listOf(editBtn, upBtn, downBtn, delBtn)
+    }
+
+    @Test
+    fun reorderTracksMovedFolderFocusAcrossMiddleAndBoundariesWithCenterSoftkey() {
+        telegramManager.setChatFoldersForTesting(
+            listOf(
+                ChatFolderModel(1, "Work", rules = ChatFolderRules(includeGroups = true)),
+                ChatFolderModel(2, "News", rules = ChatFolderRules(includeChannels = true)),
+                ChatFolderModel(3, "Personal", rules = ChatFolderRules(includeContacts = true)),
+            ),
+        )
+        val dialog = ChatFoldersDialog(activity, telegramManager)
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Move bottom folder ("Personal", index 2) UP to middle (index 1) -> keeps focus on Up button
+        val (_, initialUpBtn, _, _) = folderRowControls(dialog, 2)
+        initialUpBtn.requestFocus()
+        initialUpBtn.performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(1, 3, 2), telegramManager.chatFolders.value.map { it.id })
+        val (_, midUpBtn, _, _) = folderRowControls(dialog, 1)
+        assertEquals("Middle move up should keep focus on moved folder's Up button", midUpBtn, dialog.currentFocus)
+
+        // Press Center softkey to move "Personal" UP again to index 0 (top boundary) -> falls back to Down button
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(3, 1, 2), telegramManager.chatFolders.value.map { it.id })
+        val (_, topUpBtn, topDownBtn, _) = folderRowControls(dialog, 0)
+        assertFalse(topUpBtn.isEnabled)
+        assertEquals("Top boundary should fall back focus to moved folder's Down button", topDownBtn, dialog.currentFocus)
+
+        // Press Center softkey to move "Personal" DOWN to index 1 (middle) -> keeps focus on Down button
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(1, 3, 2), telegramManager.chatFolders.value.map { it.id })
+        val (_, _, midDownBtn, _) = folderRowControls(dialog, 1)
+        assertEquals("Middle move down should keep focus on moved folder's Down button", midDownBtn, dialog.currentFocus)
+
+        // Press Center softkey to move "Personal" DOWN to index 2 (bottom boundary) -> falls back to Up button
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(1, 2, 3), telegramManager.chatFolders.value.map { it.id })
+        val (_, bottomUpBtn, bottomDownBtn, _) = folderRowControls(dialog, 2)
+        assertFalse(bottomDownBtn.isEnabled)
+        assertEquals("Bottom boundary should fall back focus to moved folder's Up button", bottomUpBtn, dialog.currentFocus)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun standaloneDeleteRestoresFocusToAdjacentEditOrNewFolderAndCenterSoftkeyWorks() {
+        telegramManager.setChatFoldersForTesting(
+            listOf(
+                ChatFolderModel(1, "Work", rules = ChatFolderRules(includeGroups = true)),
+                ChatFolderModel(2, "News", rules = ChatFolderRules(includeChannels = true)),
+                ChatFolderModel(3, "Personal", rules = ChatFolderRules(includeContacts = true)),
+            ),
+        )
+        val dialog = ChatFoldersDialog(activity, telegramManager)
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Delete middle row (index 1 -> "News") -> focuses adjacent row at index 1 ("Personal") editBtn
+        val (_, _, _, midDelBtn) = folderRowControls(dialog, 1)
+        midDelBtn.requestFocus()
+        midDelBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as DestructiveActionDialog)
+            .findViewById<Button>(R.id.btn_destructive_confirm)
+            .performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(1, 3), telegramManager.chatFolders.value.map { it.id })
+        val (adjacentEditBtn, _, _, lastDelBtn) = folderRowControls(dialog, 1)
+        assertEquals("Deleting middle row should focus replacement row's edit button", adjacentEditBtn, dialog.currentFocus)
+
+        // Delete last row (index 1 -> "Personal") -> clamps focus to index 0 ("Work") editBtn
+        lastDelBtn.requestFocus()
+        lastDelBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as DestructiveActionDialog)
+            .findViewById<Button>(R.id.btn_destructive_confirm)
+            .performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(1), telegramManager.chatFolders.value.map { it.id })
+        val (onlyEditBtn, _, _, onlyDelBtn) = folderRowControls(dialog, 0)
+        assertEquals("Deleting last row should clamp focus to remaining row's edit button", onlyEditBtn, dialog.currentFocus)
+
+        // Delete final row (index 0 -> "Work") -> empty list falls back to btn_folder_new
+        onlyDelBtn.requestFocus()
+        onlyDelBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as DestructiveActionDialog)
+            .findViewById<Button>(R.id.btn_destructive_confirm)
+            .performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(telegramManager.chatFolders.value.isEmpty())
+        val btnNewFolder = dialog.findViewById<Button>(R.id.btn_folder_new)
+        assertEquals("Deleting final folder should focus btn_folder_new", btnNewFolder, dialog.currentFocus)
+
+        // Center softkey on btn_folder_new should open the New Folder editor
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_folder_editor_section).visibility)
+
+        dialog.dismiss()
+    }
 }

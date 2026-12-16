@@ -3,6 +3,7 @@
 package com.teleflip.app.browser
 
 import android.app.Activity
+import android.app.Dialog
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import com.teleflip.app.R
@@ -45,6 +46,8 @@ class BrowserJsDialogController(
     private val activity: Activity,
 ) {
     private var showing = false
+    private var activeDialog: Dialog? = null
+    private var pendingResult: JsResult? = null
 
     /** A page called alert(). */
     fun onJsAlert(
@@ -64,12 +67,14 @@ class BrowserJsDialogController(
                     answer(kind, BrowserJsDialog.Choice.CONFIRM, result)
                 },
             )
-        OptionsMenuDialog(
-            activity,
-            title,
-            options,
-            onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
-        ).show()
+        pendingResult = result
+        activeDialog =
+            OptionsMenuDialog(
+                activity,
+                title,
+                options,
+                onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
+            ).also { it.show() }
         return true
     }
 
@@ -93,12 +98,14 @@ class BrowserJsDialogController(
                     answer(kind, BrowserJsDialog.Choice.CONFIRM, result)
                 },
             )
-        OptionsMenuDialog(
-            activity,
-            title(url, message),
-            options,
-            onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
-        ).show()
+        pendingResult = result
+        activeDialog =
+            OptionsMenuDialog(
+                activity,
+                title(url, message),
+                options,
+                onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
+            ).also { it.show() }
         return true
     }
 
@@ -114,13 +121,15 @@ class BrowserJsDialogController(
             return true
         }
         val kind = BrowserJsDialog.Kind.PROMPT
-        KeypadTextDialog(
-            activity,
-            title(url, message),
-            initial = BrowserJsDialog.defaultText(defaultValue),
-            submitLabel = activity.getString(R.string.browser_js_dialog_ok),
-            onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
-        ) { text -> answer(kind, BrowserJsDialog.Choice.CONFIRM, result, text) }.show()
+        pendingResult = result
+        activeDialog =
+            KeypadTextDialog(
+                activity,
+                title(url, message),
+                initial = BrowserJsDialog.defaultText(defaultValue),
+                submitLabel = activity.getString(R.string.browser_js_dialog_ok),
+                onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
+            ) { text -> answer(kind, BrowserJsDialog.Choice.CONFIRM, result, text) }.also { it.show() }
         return true
     }
 
@@ -144,13 +153,26 @@ class BrowserJsDialogController(
                     answer(kind, BrowserJsDialog.Choice.CONFIRM, result)
                 },
             )
-        OptionsMenuDialog(
-            activity,
-            leaveTitle(url, message),
-            options,
-            onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
-        ).show()
+        pendingResult = result
+        activeDialog =
+            OptionsMenuDialog(
+                activity,
+                leaveTitle(url, message),
+                options,
+                onCancel = { answer(kind, BrowserJsDialog.choiceForCancel(kind), result) },
+            ).also { it.show() }
         return true
+    }
+
+    /** WebView teardown/rebuild: dismiss any open script dialog and cancel its pending result once. */
+    fun destroy() {
+        val dialog = activeDialog
+        val result = pendingResult
+        showing = false
+        activeDialog = null
+        pendingResult = null
+        dialog?.dismiss()
+        result?.cancel()
     }
 
     private fun leaveTitle(
@@ -202,6 +224,8 @@ class BrowserJsDialogController(
     ) {
         if (!showing) return
         showing = false
+        activeDialog = null
+        pendingResult = null
         if (BrowserJsDialog.shouldConfirm(activityGone(), kind, choice)) {
             result.confirm()
         } else {
@@ -218,6 +242,8 @@ class BrowserJsDialogController(
     ) {
         if (!showing) return
         showing = false
+        activeDialog = null
+        pendingResult = null
         if (BrowserJsDialog.shouldConfirm(activityGone(), kind, choice)) {
             result.confirm(text)
         } else {

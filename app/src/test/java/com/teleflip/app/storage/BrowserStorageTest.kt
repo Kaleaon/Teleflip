@@ -41,6 +41,31 @@ class BrowserStorageTest {
     }
 
     @Test
+    fun testAdBlockEnabledDefaultsTrueAndPersistsAcrossCacheClear() {
+        assertTrue(BrowserStorage.isAdBlockEnabled(context))
+        BrowserStorage.setAdBlockEnabled(context, false)
+        assertFalse(BrowserStorage.isAdBlockEnabled(context))
+        BrowserStorage.clearCache()
+        assertFalse(BrowserStorage.isAdBlockEnabled(context))
+        BrowserStorage.setAdBlockEnabled(context, true)
+        assertTrue(BrowserStorage.isAdBlockEnabled(context))
+        BrowserStorage.clearCache()
+        assertTrue(BrowserStorage.isAdBlockEnabled(context))
+    }
+
+    @Test
+    fun testAdBlockEnabledUsesCacheUntilCleared() {
+        assertTrue(BrowserStorage.isAdBlockEnabled(context))
+        val prefs = context.getSharedPreferences("teleflip_browser_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("pref_browser_ad_block_enabled", false).commit()
+        // Cached value is returned without re-reading SharedPreferences.
+        assertTrue(BrowserStorage.isAdBlockEnabled(context))
+        BrowserStorage.clearCache()
+        // After clearCache, the updated SharedPreferences value is observed.
+        assertFalse(BrowserStorage.isAdBlockEnabled(context))
+    }
+
+    @Test
     fun testBookmarkRoundTrip() {
         BrowserStorage.addBookmark(context, BrowserEntry("example.com", "Example"))
         assertEquals(

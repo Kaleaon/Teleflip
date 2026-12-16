@@ -454,8 +454,30 @@ class MessageAdapter(
                 row.visibility = View.GONE
                 return
             }
+            if (!progress.isActive && !progress.isFailed) {
+                row.visibility = View.GONE
+                return
+            }
             row.visibility = View.VISIBLE
             val context = itemView.context
+            if (progress.isFailed) {
+                pbDownload?.visibility = View.GONE
+                val reason = progress.errorMessage?.trim().orEmpty()
+                tvDownloadProgress?.text =
+                    if (reason.isNotEmpty()) {
+                        context.getString(R.string.download_failed_with_reason, reason)
+                    } else {
+                        context.getString(R.string.download_failed_label)
+                    }
+                row.contentDescription =
+                    if (reason.isNotEmpty()) {
+                        context.getString(R.string.download_failed_description_with_reason, reason)
+                    } else {
+                        context.getString(R.string.download_failed_description)
+                    }
+                return
+            }
+            pbDownload?.visibility = View.VISIBLE
             val downloaded = DownloadProgressFormatter.formatBytes(progress.downloadedBytes)
             if (progress.totalBytes > 0) {
                 val percent = DownloadProgressFormatter.percentOf(progress.downloadedBytes, progress.totalBytes)

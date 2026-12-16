@@ -1,5 +1,6 @@
 package com.teleflip.app.browser
 
+import android.content.Context
 import android.content.pm.PackageInfo
 import android.text.InputType
 import android.view.KeyEvent
@@ -10,6 +11,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.ui.KeypadTextDialog
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -335,6 +337,96 @@ class BrowserFormBridgeTest {
             formController.handleInspectionResult(index = i, rawJson = payload)
             assertNull("Action element must not open a dialog", ShadowDialog.getLatestDialog())
             assertEquals("window.__teleflip.click($i)", shadowOf(webView).lastEvaluatedJavascript)
+        }
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun emailAndUrlInputs_startInLowercaseModeAndTypeLowercase() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        for ((index, type) in listOf("email", "url").withIndex()) {
+            formController.handleInspectionResult(
+                index = index,
+                rawJson = """{"kind":"text","inputType":"$type","label":"Field","value":""}""",
+            )
+            val dialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+            assertEquals("Expected LOWER mode for $type", InputMode.LOWER, dialog.engine!!.currentMode)
+
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            ShadowLooper.idleMainLooper()
+
+            assertEquals("window.__teleflip.setValue($index, \"a\")", shadowOf(webView).lastEvaluatedJavascript)
+        }
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun textarea_insertsNewlinesOnCenterAndEnterAndSubmitsViaLeftSoftkey() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        formController.handleInspectionResult(
+            index = 8,
+            rawJson = """{"kind":"textarea","inputType":"","label":"Comment","value":""}""",
+        )
+        val dialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals("Newline", dialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(dialog.isShowing)
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        assertTrue(dialog.isShowing)
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(dialog.isShowing)
+        assertEquals("window.__teleflip.setValue(8, \"A\\nD\\nG\")", shadowOf(webView).lastEvaluatedJavascript)
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun formAndFindDialogs_honorSavedKeypadTimeoutPreferences() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val prefs = activity.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+        val formController = BrowserFormController(activity, webView) {}
+        val findController = BrowserFindController(webView, activity, {}, {})
+
+        for (timeout in listOf(300L, 900L)) {
+            prefs.edit().putLong("keypad_timeout_ms", timeout).commit()
+
+            formController.handleInspectionResult(
+                index = 1,
+                rawJson = """{"kind":"text","inputType":"text","label":"Search","value":""}""",
+            )
+            val formDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+            assertEquals(timeout, formDialog.engine!!.timeoutMs)
+            formDialog.dismiss()
+
+            findController.prompt()
+            val findDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+            assertEquals(timeout, findDialog.engine!!.timeoutMs)
+            findDialog.dismiss()
         }
 
         activityController.destroy()

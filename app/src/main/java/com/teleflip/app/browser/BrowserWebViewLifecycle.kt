@@ -68,16 +68,19 @@ object BrowserWebViewLifecycle {
 
     /**
      * Teardown after the renderer process died. The instance is
-     * never usable again and most of [destroy]'s sequence (loading
-     * `about:blank`, clearing history and cache) is meaningless or
-     * unsafe on it, so this only detaches it from its container,
-     * drops its child views, and destroys it. The caller builds a
-     * fresh WebView in its place.
+     * never usable again and most of [destroy]'s sequence (stopping
+     * loads, loading `about:blank`, clearing history and cache) is
+     * meaningless or unsafe on it, so this detaches Activity-capturing
+     * clients, removes it from its container, drops its child views,
+     * and destroys it. The caller builds a fresh WebView in its place.
      */
     fun destroyAfterRenderProcessGone(
         container: ViewGroup,
         webView: WebView,
     ) {
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = null
+        webView.setDownloadListener(null)
         container.removeView(webView)
         webView.removeAllViews()
         webView.destroy()

@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
@@ -364,27 +365,9 @@ class AudioCaptureModeFlowTest {
         var mode = AudioCaptureMode.VOICE_REVIEW
         val composeInput = EditText(activity)
         val keypadFlow =
-            ConversationKeypadSoftkeyFlow(
-                activity = activity,
-                state =
-                    ConversationKeypadState(
-                        audioCaptureMode = { mode },
-                        etComposeInput = { composeInput },
-                        composeInputEngine = { null },
-                        inlineDrawerVisible = { false },
-                        replyOrEditActive = { false },
-                    ),
-                actions =
-                    ConversationKeypadActions(
-                        seekFocusedVoiceMessage = { false },
-                        softkeyManager = { softkeyManager },
-                        showAttachMenu = {},
-                        dispatchOutbound = {},
-                        jumpToQuotedMessage = { false },
-                        handleTranscribeVoiceMessage = {},
-                        showReactionPickerDialog = {},
-                        showMessageOptionsMenu = {},
-                    ),
+            buildKeypadFlow(
+                audioCaptureMode = { mode },
+                composeInput = composeInput,
             )
         val msg =
             MessageModel(
@@ -416,6 +399,131 @@ class AudioCaptureModeFlowTest {
         assertEquals("React", tvCenter.text.toString())
         assertEquals("Back", tvRight.text.toString())
     }
+
+    @Test
+    fun conversationKeypadSoftkeyFlow_consumesVoiceSeekKeyUpWithoutFocusingCompose() {
+        var mode = AudioCaptureMode.NONE
+        var canSeek = true
+        val seekDeltas = mutableListOf<Int>()
+        val (messageRow, composeInput) = attachMessageAndComposeViews()
+        val inputEngine = mock(KeypadInputEngine::class.java)
+        val keypadFlow =
+            buildKeypadFlow(
+                audioCaptureMode = { mode },
+                composeInput = composeInput,
+                composeInputEngine = { inputEngine },
+                seekFocusedVoiceMessage = { delta ->
+                    if (!composeInput.hasFocus() && canSeek) {
+                        seekDeltas.add(delta)
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
+
+        val key4Down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)
+        val key4Up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4)
+        val key6Down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_6)
+        val key6Up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_6)
+
+        // Seeking backward and forward consumes both DOWN and UP and keeps focus off compose
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Down))
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Up))
+        assertFalse(composeInput.hasFocus())
+        assertTrue(messageRow.hasFocus())
+
+        // Repeated seek presses continue working
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_6, key6Down))
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_6, key6Up))
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Down))
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Up))
+        assertEquals(listOf(-5000, 5000, -5000), seekDeltas)
+        assertFalse(composeInput.hasFocus())
+        verify(inputEngine, never()).handleKeyEvent(KeyEvent.KEYCODE_4, key4Up)
+        verify(inputEngine, never()).handleKeyEvent(KeyEvent.KEYCODE_6, key6Up)
+
+        // If playback ends while key 6 is held, ACTION_UP is still consumed without stealing focus
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_6, key6Down))
+        canSeek = false
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_6, key6Up))
+        assertFalse(composeInput.hasFocus())
+        assertEquals(listOf(-5000, 5000, -5000, 5000), seekDeltas)
+
+        // If voice capture starts while key 4 is held, tracked keys clear and stray ACTION_UP does not focus compose
+        canSeek = true
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Down))
+        mode = AudioCaptureMode.VOICE_RECORDING
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Down))
+        mode = AudioCaptureMode.NONE
+        keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Up)
+        assertFalse(composeInput.hasFocus())
+    }
+
+    @Test
+    fun conversationKeypadSoftkeyFlow_nonSeekingPressStillFocusesComposeAndRoutesToEngine() {
+        val (_, composeInput) = attachMessageAndComposeViews()
+        val inputEngine = mock(KeypadInputEngine::class.java)
+        val keypadFlow =
+            buildKeypadFlow(
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                composeInput = composeInput,
+                composeInputEngine = { inputEngine },
+            )
+
+        val key4Down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)
+        val key4Up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4)
+        `when`(inputEngine.handleKeyEvent(KeyEvent.KEYCODE_4, key4Down)).thenReturn(true)
+        `when`(inputEngine.handleKeyEvent(KeyEvent.KEYCODE_4, key4Up)).thenReturn(true)
+
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Down))
+        assertTrue(composeInput.hasFocus())
+        assertTrue(keypadFlow.handleConversationKeypadEvent(KeyEvent.KEYCODE_4, key4Up))
+        verify(inputEngine).handleKeyEvent(KeyEvent.KEYCODE_4, key4Down)
+        verify(inputEngine).handleKeyEvent(KeyEvent.KEYCODE_4, key4Up)
+    }
+
+    private fun attachMessageAndComposeViews(): Pair<View, EditText> {
+        val container = LinearLayout(activity)
+        val messageRow = View(activity).apply { isFocusable = true }
+        val composeInput = EditText(activity)
+        container.addView(messageRow)
+        container.addView(composeInput)
+        activity.setContentView(container)
+        messageRow.requestFocus()
+        assertTrue(messageRow.hasFocus())
+        assertFalse(composeInput.hasFocus())
+        return messageRow to composeInput
+    }
+
+    private fun buildKeypadFlow(
+        audioCaptureMode: () -> AudioCaptureMode,
+        composeInput: EditText,
+        composeInputEngine: () -> KeypadInputEngine? = { null },
+        seekFocusedVoiceMessage: (Int) -> Boolean = { false },
+    ): ConversationKeypadSoftkeyFlow =
+        ConversationKeypadSoftkeyFlow(
+            activity = activity,
+            state =
+                ConversationKeypadState(
+                    audioCaptureMode = audioCaptureMode,
+                    etComposeInput = { composeInput },
+                    composeInputEngine = composeInputEngine,
+                    inlineDrawerVisible = { false },
+                    replyOrEditActive = { false },
+                ),
+            actions =
+                ConversationKeypadActions(
+                    seekFocusedVoiceMessage = seekFocusedVoiceMessage,
+                    softkeyManager = { softkeyManager },
+                    showAttachMenu = {},
+                    dispatchOutbound = {},
+                    jumpToQuotedMessage = { false },
+                    handleTranscribeVoiceMessage = {},
+                    showReactionPickerDialog = {},
+                    showMessageOptionsMenu = {},
+                ),
+        )
 
     @Test
     fun overlaySoftkeySync_restoresDictationAndVoiceReviewSoftkeysByMode() {

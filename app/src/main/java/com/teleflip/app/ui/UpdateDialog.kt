@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.update.UpdateDialogContent
@@ -67,6 +68,9 @@ class UpdateDialog(
         tvMessage = findViewById(R.id.tv_update_message)
         tvDetail = findViewById(R.id.tv_update_detail)
         progressBar = findViewById(R.id.pb_update_progress)
+        findViewById<ScrollView>(R.id.scroll_update_body)?.let {
+            registerDpadScroll(it, requestInitialFocus = true)
+        }
         applyState(currentState)
     }
 
@@ -90,6 +94,7 @@ class UpdateDialog(
     }
 
     private fun applyContent(content: UpdateDialogContent) {
+        resetDpadScroll()
         tvTitle?.text = content.title
         tvMessage?.text = content.message
         tvMessage?.announceForAccessibility(content.message)
