@@ -15,6 +15,13 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -240,6 +247,156 @@ class LiveMessageRetentionTest {
             assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, openMsgs.size)
             assertEquals(151L, openMsgs.first().id)
             assertEquals(400L, openMsgs.last().id)
+        }
+
+    private fun buildHistoryFlow(
+        messagesFlow: MutableStateFlow<Map<Long, List<MessageModel>>>,
+        replacedIds: BoundedCache<Pair<Long, Long>, Long> = BoundedCache(32),
+        toModel: (TdApi.Message) -> MessageModel = { msg ->
+            modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
+        },
+        extractMedia: (TdApi.MessageContent?) -> Pair<Int, String?> = { 0 to null },
+        requestDownload: (Int, Int) -> Unit = { _, _ -> },
+        isActiveChat: () -> Boolean = { true },
+    ): HistoryFlow =
+        HistoryFlow(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            context = mockContext,
+            tdClient = { mockClient },
+            messages = messagesFlow,
+            chats = MutableStateFlow(emptyList()),
+            chatMap = mutableMapOf(),
+            pendingChats = mutableMapOf(),
+            replacedMessageIds = replacedIds,
+            downloadedFilePaths = BoundedCache(32),
+            sendQuery = { TdApi.Ok() },
+            toMessageModel = toModel,
+            getSenderDisplayName = { "Alice" },
+            extractMediaFileInfo = extractMedia,
+            requestFileDownload = requestDownload,
+            downloadFileSuspending = { null },
+            activeChatCacheStore = { ChatCacheStore(cacheDir) },
+            sortChatList = { it },
+            reportOperationError = {},
+            applyMessageRetention = { current, cid, updated ->
+                val trimmed = LiveMessageRetentionPolicy.trimMessages(updated, isActiveChat = isActiveChat())
+                current + (cid to trimmed)
+            },
+        )
+
+    @Test
+    fun importChatHistoryFromCloudStreamsBoundedConversionsPreservesExistingAndMediaCounts(): Unit =
+        runBlocking {
+            val chatId = 778L
+            val allCloud = (600L downTo 1L).map { id -> tdMessage(chatId, id, "cloud-$id") }
+            doAnswer { invocation ->
+                val query = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (query is TdApi.GetChatHistory) {
+                    val page =
+                        if (query.fromMessageId == 0L) {
+                            allCloud.take(100)
+                        } else {
+                            allCloud.filter { it.id < query.fromMessageId }.take(100)
+                        }
+                    handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val existing = listOf(modelMessage(chatId, 10L, "local-10"), modelMessage(chatId, 550L, "local-550"))
+            val messagesFlow = MutableStateFlow(mapOf(chatId to existing))
+            val replacedIds = BoundedCache<Pair<Long, Long>, Long>(16).apply { this[chatId to 500L] = 999L }
+            var conversionCount = 0
+            val queuedDownloads = mutableListOf<Int>()
+            val progressEvents = mutableListOf<Pair<Int, Int>>()
+
+            val flow =
+                buildHistoryFlow(
+                    messagesFlow = messagesFlow,
+                    replacedIds = replacedIds,
+                    toModel = { msg ->
+                        conversionCount++
+                        modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
+                    },
+                    extractMedia = { content ->
+                        val id = (content as? TdApi.MessageText)?.text?.text?.removePrefix("cloud-")?.toLongOrNull() ?: 0L
+                        when {
+                            id % 10L == 0L -> id.toInt() to null
+                            id % 10L == 5L -> id.toInt() to "/already/downloaded/$id"
+                            else -> 0 to null
+                        }
+                    },
+                    requestDownload = { fileId, _ -> queuedDownloads.add(fileId) },
+                )
+
+            val result =
+                flow.importChatHistoryFromCloud(chatId, autoDownloadMedia = true) { loaded, media ->
+                    progressEvents.add(loaded to media)
+                }
+
+            assertEquals(600, result.first)
+            assertEquals(60, result.second)
+            assertEquals(60, queuedDownloads.size)
+            assertEquals(6, progressEvents.size)
+            assertEquals(600 to 60, progressEvents.last())
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, conversionCount)
+
+            val retained = messagesFlow.value.getValue(chatId)
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, retained.size)
+            assertEquals(350L, retained.first().id)
+            assertEquals(600L, retained.last().id)
+            assertFalse("Replaced message ID 500 must be excluded", retained.any { it.id == 500L })
+            assertEquals("Existing message must win over cloud duplicate", "local-550", retained.first { it.id == 550L }.text)
+        }
+
+    @Test
+    fun importChatHistoryFromCloudHandlesOutOfOrderBatchesAndCancellationSafely(): Unit =
+        runBlocking {
+            val chatId = 779L
+            val outOfOrderBatches =
+                listOf(
+                    (100L downTo 1L).map { tdMessage(chatId, it) },
+                    (200L downTo 101L).map { tdMessage(chatId, it) },
+                    (300L downTo 201L).map { tdMessage(chatId, it) },
+                    (400L downTo 301L).map { tdMessage(chatId, it) },
+                )
+            var batchIndex = 0
+            doAnswer { invocation ->
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                val page = outOfOrderBatches.getOrElse(batchIndex++) { emptyList() }
+                handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val outOfOrderFlow = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
+            val result = buildHistoryFlow(messagesFlow = outOfOrderFlow).importChatHistoryFromCloud(chatId, autoDownloadMedia = false)
+            assertEquals(400, result.first)
+            val retained = outOfOrderFlow.value.getValue(chatId)
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, retained.size)
+            assertEquals(151L, retained.first().id)
+            assertEquals(400L, retained.last().id)
+
+            // Cancellation mid-stream must throw CancellationException and leave existing state intact
+            batchIndex = 0
+            val initial = listOf(modelMessage(chatId, 42L, "keep-me"))
+            val cancelFlow = MutableStateFlow(mapOf(chatId to initial))
+            val cancelHistoryFlow = buildHistoryFlow(messagesFlow = cancelFlow)
+            var caughtCancellation = false
+            val job =
+                launch {
+                    try {
+                        cancelHistoryFlow.importChatHistoryFromCloud(chatId, autoDownloadMedia = false) { _, _ ->
+                            cancel("user cancelled")
+                        }
+                    } catch (_: CancellationException) {
+                        caughtCancellation = true
+                    }
+                }
+            job.join()
+
+            assertTrue("Cancelled import must throw CancellationException", caughtCancellation)
+            assertEquals("Cancelled import must not overwrite live messages", initial, cancelFlow.value[chatId])
         }
 
     @Test
