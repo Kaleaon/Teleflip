@@ -10,7 +10,7 @@
         android:id="@+id/tv_symbols_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Page 1/4 (1-9)"
+        android:text="Page 1/5 (1-9)"
         android:textColor="?attr/tfFocusGold"
         android:textSize="14sp"
         android:textStyle="bold"
