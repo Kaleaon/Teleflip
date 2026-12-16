@@ -6,6 +6,8 @@ import android.widget.TextView
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.QuoteChunk
+import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.telegram.MarkdownEntitySerializer
 import com.teleflip.app.telegram.TelegramManager
 
@@ -21,7 +23,12 @@ interface ReplyEditComposeViews {
 }
 
 /** MainActivity seams for the reply/edit + compose flow. */
+@Suppress("ComplexInterface")
 interface ReplyEditComposeHost {
+    var activeReplyQuote: QuoteChunk?
+        get() = null
+        set(_) {}
+
     fun activeReplyMessage(): MessageModel?
 
     fun setActiveReplyMessage(msg: MessageModel?)
@@ -63,12 +70,22 @@ class ReplyEditComposeFlow(
     private val host: ReplyEditComposeHost,
     private val mentionDraftTracker: MentionDraftTracker? = null,
 ) {
-    fun startReplyToMessage(msg: MessageModel) {
+    @JvmOverloads
+    fun startReplyToMessage(
+        msg: MessageModel,
+        quote: QuoteChunk? = null,
+    ) {
         host.setActiveReplyMessage(msg)
+        host.activeReplyQuote = quote
         host.setActiveEditMessage(null)
         views.layoutReplyEditBar()?.visibility = View.VISIBLE
-        val snippet = msg.text.ifBlank { msg.mediaCaption }.take(35)
-        views.tvReplyEditPreview()?.text = "↩ Reply to ${msg.senderName}: $snippet"
+        views.tvReplyEditPreview()?.text =
+            if (quote != null) {
+                QuoteReplyPolicy.formatReplyBarPreview(msg.senderName, quote)
+            } else {
+                val snippet = msg.text.ifBlank { msg.mediaCaption }.take(35)
+                "↩ Reply to ${msg.senderName}: $snippet"
+            }
         views.etComposeInput()?.requestFocus()
         host.activeChat()?.let { host.updateComposeSoftkeys(it) }
     }
@@ -87,6 +104,7 @@ class ReplyEditComposeFlow(
         mentionDraftTracker?.clear()
         host.setActiveEditMessage(msg)
         host.setActiveReplyMessage(null)
+        host.activeReplyQuote = null
         views.layoutReplyEditBar()?.visibility = View.VISIBLE
         if (isCaptionableMedia(msg)) {
             val editableCaption = MarkdownEntitySerializer.serialize(msg.mediaCaption, msg.formatting)
@@ -106,7 +124,9 @@ class ReplyEditComposeFlow(
     fun clearReplyOrEditMode() {
         val wasEditing = host.activeEditMessage() != null
         host.setActiveReplyMessage(null)
+        host.activeReplyQuote = null
         host.setActiveEditMessage(null)
+        views.tvReplyEditPreview()?.text = ""
         views.layoutReplyEditBar()?.visibility = View.GONE
         if (wasEditing) {
             mentionDraftTracker?.clear()
@@ -199,19 +219,16 @@ class ReplyEditComposeFlow(
             clearReplyOrEditMode()
             views.etComposeInput()?.setText("")
         } else if (replying != null) {
-            val entities = consumeOutboundEntities(rawText)
-            telegramManager.sendMessage(
-                chatId = chat.id,
+            dispatchReplyMessage(
+                chat = chat,
+                rawText = rawText,
                 text = text,
-                replyToMessageId = replying.id,
+                replying = replying,
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
                 disableLinkPreview = disableLinkPreview,
                 effectId = effectId,
-                entities = entities,
             )
-            clearReplyOrEditMode()
-            views.etComposeInput()?.setText("")
         } else {
             val entities = consumeOutboundEntities(rawText)
             telegramManager.sendMessage(
@@ -284,6 +301,35 @@ class ReplyEditComposeFlow(
             },
         )
         return true
+    }
+
+    @Suppress("LongParameterList")
+    private fun dispatchReplyMessage(
+        chat: ChatModel,
+        rawText: String,
+        text: String,
+        replying: MessageModel,
+        disableNotification: Boolean,
+        schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
+        disableLinkPreview: Boolean,
+        effectId: Long,
+    ) {
+        val entities = consumeOutboundEntities(rawText)
+        val quote = host.activeReplyQuote
+        telegramManager.sendMessage(
+            chatId = chat.id,
+            text = text,
+            replyToMessageId = replying.id,
+            disableNotification = disableNotification,
+            schedulingState = schedulingState,
+            disableLinkPreview = disableLinkPreview,
+            effectId = effectId,
+            entities = entities,
+            quoteText = quote?.text,
+            quotePosition = quote?.position ?: 0,
+        )
+        clearReplyOrEditMode()
+        views.etComposeInput()?.setText("")
     }
 
     private fun consumeOutboundEntities(rawText: String): List<org.drinkless.tdlib.TdApi.TextEntity> {

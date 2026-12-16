@@ -987,6 +987,8 @@ class TelegramManager(
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
         entities: List<TdApi.TextEntity> = emptyList(),
+        quoteText: String? = null,
+        quotePosition: Int = 0,
     ) = messageSendFlow.sendMessage(
         chatId,
         text,
@@ -996,6 +998,8 @@ class TelegramManager(
         disableLinkPreview,
         effectId,
         entities,
+        quoteText,
+        quotePosition,
     )
 
     private val _operationError = MutableStateFlow<String?>(null)
