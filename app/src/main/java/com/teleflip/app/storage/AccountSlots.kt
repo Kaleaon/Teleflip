@@ -68,6 +68,21 @@ object AccountSlots {
         return true
     }
 
+    /** Remove a signed-out slot from the occupied set (falls back to slot 1 if empty). */
+    fun unmarkOccupied(
+        context: Context,
+        slot: Int,
+    ): Boolean {
+        if (slot !in AccountSlotPolicy.PRIMARY_SLOT..AccountSlotPolicy.MAX_ACCOUNTS) return false
+        val updated = AccountSlotPolicy.releaseSlot(occupiedSlots(context), slot)
+        context
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(AccountSlotPolicy.PREF_OCCUPIED_SLOTS, AccountSlotPolicy.encodeOccupied(updated))
+            .apply()
+        return true
+    }
+
     fun label(
         context: Context,
         slot: Int,

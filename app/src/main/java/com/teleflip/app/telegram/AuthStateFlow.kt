@@ -131,6 +131,10 @@ class AuthStateFlow(
                     )
             }
             TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
+                com.teleflip.app.storage.AccountSlots.markOccupied(
+                    context,
+                    com.teleflip.app.storage.AccountSlots.activeSlot(context),
+                )
                 authState.value = AuthState.Ready
                 loadChats(100)
                 loadActiveStories()

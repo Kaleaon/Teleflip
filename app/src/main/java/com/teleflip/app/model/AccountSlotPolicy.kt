@@ -19,6 +19,7 @@ package com.teleflip.app.model
  * Android classes) and plain-JUnit testable. The prefs-backed
  * registry lives in storage/AccountSlots.
  */
+@Suppress("TooManyFunctions")
 object AccountSlotPolicy {
     /** Official clients cap at three accounts; match that. */
     const val MAX_ACCOUNTS = 3
@@ -92,9 +93,9 @@ object AccountSlotPolicy {
         }
 
     /**
-     * Decode the occupied-slot pref. The primary slot is always
-     * occupied (it is where the first login lands); junk and
-     * out-of-range entries are dropped.
+     * Decode the occupied-slot pref. Junk and out-of-range entries are
+     * dropped; if the set becomes empty (or pref is missing), fall back
+     * to the primary slot so fresh single-account installs keep slot 1.
      */
     fun decodeOccupied(raw: String?): Set<Int> {
         val parsed =
@@ -104,13 +105,55 @@ object AccountSlotPolicy {
                 ?.filter { it in PRIMARY_SLOT..MAX_ACCOUNTS }
                 ?.toSet()
                 ?: emptySet()
-        return parsed + PRIMARY_SLOT
+        return parsed.ifEmpty { setOf(PRIMARY_SLOT) }
     }
 
-    fun encodeOccupied(occupied: Set<Int>): String =
-        (occupied.filter { it in PRIMARY_SLOT..MAX_ACCOUNTS }.toSet() + PRIMARY_SLOT)
+    fun encodeOccupied(occupied: Set<Int>): String {
+        val valid = occupied.filter { it in PRIMARY_SLOT..MAX_ACCOUNTS }.toSet()
+        return valid
+            .ifEmpty { setOf(PRIMARY_SLOT) }
             .sorted()
             .joinToString(",")
+    }
+
+    /**
+     * Release a signed-out slot from the occupied set. Any slot (including
+     * slot 1) may be removed while another occupied slot remains; fall back
+     * to slot 1 only when the set becomes empty.
+     */
+    fun releaseSlot(
+        occupied: Set<Int>,
+        slot: Int,
+    ): Set<Int> {
+        val remaining =
+            occupied
+                .filter { it in PRIMARY_SLOT..MAX_ACCOUNTS && it != slot }
+                .toSet()
+        return remaining.ifEmpty { setOf(PRIMARY_SLOT) }
+    }
+
+    /**
+     * Lowest remaining occupied slot to switch to after logging out of
+     * [loggedOutSlot], or null when no other occupied slot exists.
+     */
+    fun fallbackSlotAfterLogout(
+        occupied: Set<Int>,
+        loggedOutSlot: Int,
+    ): Int? {
+        val normalized = normalizeSlot(loggedOutSlot)
+        return occupied
+            .filter { it in PRIMARY_SLOT..MAX_ACCOUNTS && it != normalized }
+            .minOrNull()
+    }
+
+    /** True when at least one valid occupied slot differs from [activeSlot]. */
+    fun hasOtherOccupiedSlot(
+        activeSlot: Int,
+        occupied: Set<Int>,
+    ): Boolean {
+        val normalized = normalizeSlot(activeSlot)
+        return occupied.any { it in PRIMARY_SLOT..MAX_ACCOUNTS && it != normalized }
+    }
 
     /** Lowest free slot, or null when all three are taken. */
     fun nextFreeSlot(occupied: Set<Int>): Int? = (PRIMARY_SLOT..MAX_ACCOUNTS).firstOrNull { it !in occupied }

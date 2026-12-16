@@ -2176,6 +2176,8 @@ class MainActivity : AppCompatActivity() {
                                 this@MainActivity.openConversation(chat, targetMessageId)
                             }
 
+                            override fun showAccounts() = accountSwitchDialogs.showAccountsDialog()
+
                             override fun showSettings() = showSettingsScreen()
 
                             override fun showChatFoldersManager(openerView: View?) {
@@ -2493,6 +2495,7 @@ class MainActivity : AppCompatActivity() {
                 LoginRenderActionsB(
                     updateLoginProgressState = { updateLoginProgressState(it) },
                     showSettingsScreen = { showSettingsScreen() },
+                    showAccountsDialog = { accountSwitchDialogs.showAccountsDialog() },
                     loginCenterSoftkeyForView = { focusedView, state, doSubmit ->
                         loginCenterSoftkeyForView(focusedView, state, doSubmit)
                     },
