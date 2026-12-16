@@ -54,6 +54,9 @@ class TelegramFeatureMenus(
     // Telegram Premium gift codes: on-demand preview, copy link, and confirmed redemption.
     val giftCodes by lazy { GiftCodeDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify) }
 
+    // Channel/supergroup boosts: on-demand status, slot selection, copy link, and boost links.
+    val boosts by lazy { BoostDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify, openChat) }
+
     // Seen by / Read Info: on-demand group viewers and private chat read dates.
     val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
 
@@ -136,7 +139,7 @@ class TelegramFeatureMenus(
         // either. Normalise first; BrowserUrl only prepends https:// for
         // dotted input, which a routed Telegram link always is, and leaves
         // tg:// links untouched.
-        if (giftCodes.tryOpenLink(url)) return
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink).any { it(url) }) return
         val normalizedUrl = BrowserUrl.normalize(url) ?: url
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)
@@ -145,11 +148,12 @@ class TelegramFeatureMenus(
         val uri = Uri.parse(normalizedUrl)
         if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
-            if (path.firstOrNull()?.startsWith("+") == true || path.firstOrNull() == "joinchat") {
+            val first = path.firstOrNull().orEmpty()
+            if (first.startsWith("+") || first == "joinchat") {
                 inviteLink(normalizedUrl)
                 return
             }
-            if (path.size >= 2 && (path.last().toLongOrNull() != null)) {
+            if (path.size >= 2 && path.last().toLongOrNull() != null) {
                 openLinkedMessage(normalizedUrl)
                 return
             }
