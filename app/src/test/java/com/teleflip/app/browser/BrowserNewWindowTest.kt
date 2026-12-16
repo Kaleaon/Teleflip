@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserNewWindowTest {
@@ -64,5 +66,77 @@ class BrowserNewWindowTest {
             BrowserNewWindow.Action.WAIT_FOR_ADDRESS,
             BrowserNewWindow.actionFor(null),
         )
+    }
+
+    @Test
+    fun `window opens only while browser is there`() {
+        assertTrue(BrowserNewWindow.shouldOpen(activityGone = false))
+        assertFalse(BrowserNewWindow.shouldOpen(activityGone = true))
+    }
+
+    @Test
+    fun `real address applies while browser is there`() {
+        assertTrue(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
+                BrowserNewWindow.Action.LOAD_IN_PLACE,
+            ),
+        )
+        assertTrue(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
+                BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            ),
+        )
+        assertTrue(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
+                BrowserNewWindow.Action.BLOCK,
+            ),
+        )
+    }
+
+    @Test
+    fun `waiting address never applies`() {
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
+                BrowserNewWindow.Action.WAIT_FOR_ADDRESS,
+            ),
+        )
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.WAIT_FOR_ADDRESS,
+            ),
+        )
+    }
+
+    @Test
+    fun `late address after leaving applies nothing`() {
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.LOAD_IN_PLACE,
+            ),
+        )
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            ),
+        )
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.BLOCK,
+            ),
+        )
+    }
+
+    @Test
+    fun `close goes back only while browser is there`() {
+        assertTrue(BrowserNewWindow.shouldClose(activityGone = false))
+        assertFalse(BrowserNewWindow.shouldClose(activityGone = true))
     }
 }

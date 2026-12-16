@@ -41,6 +41,14 @@ import com.teleflip.app.ui.StatusMessageDispatcher
  * Back to the opener when there is one, which is
  * where a sign-in or payment window closing itself
  * means to land him.
+ *
+ * A request that arrives while the browser is
+ * finishing or destroyed is refused without
+ * opening a capture window, an address that lands
+ * after Joe has left the browser takes no effect
+ * instead of loading in or handing out of a gone
+ * page, and a late window.close() goes nowhere
+ * (see [BrowserNewWindow]).
  */
 class BrowserNewWindowController(
     private val webView: WebView,
@@ -56,6 +64,7 @@ class BrowserNewWindowController(
     /** A page asked for a new window: capture its address, load it here. */
     fun onCreateWindow(resultMsg: Message): Boolean {
         discardPending()
+        if (!BrowserNewWindow.shouldOpen(activityGone())) return false
         val capture =
             WebView(activity).apply {
                 webViewClient =
@@ -86,6 +95,7 @@ class BrowserNewWindowController(
 
     /** The page closed itself: Back to the opener, when there is one. */
     fun onCloseWindow() {
+        if (!BrowserNewWindow.shouldClose(activityGone())) return
         if (!webView.canGoBack()) return
         webView.goBack()
         announce(activity.getString(R.string.browser_new_window_closed))
@@ -95,7 +105,18 @@ class BrowserNewWindowController(
     private fun captureAddress(url: String?) {
         if (pending == null) return
         val address = url?.trim().orEmpty()
-        when (BrowserNewWindow.actionFor(address)) {
+        val action = BrowserNewWindow.actionFor(address)
+        if (action == BrowserNewWindow.Action.WAIT_FOR_ADDRESS) {
+            // Still waiting while the browser is there;
+            // a gone browser waits for nothing.
+            if (activityGone()) discardPending()
+            return
+        }
+        if (!BrowserNewWindow.shouldApply(activityGone(), action)) {
+            discardPending()
+            return
+        }
+        when (action) {
             BrowserNewWindow.Action.WAIT_FOR_ADDRESS -> Unit
             BrowserNewWindow.Action.LOAD_IN_PLACE -> {
                 discardPending()
@@ -116,6 +137,9 @@ class BrowserNewWindowController(
             }
         }
     }
+
+    /** Whether the browser a window would open in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** Destroy the throwaway window, if one is still pending. */
     private fun discardPending() {

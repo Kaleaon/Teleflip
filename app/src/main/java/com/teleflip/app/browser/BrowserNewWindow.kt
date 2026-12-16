@@ -22,6 +22,18 @@ package com.teleflip.app.browser
  * else follows the same scheme gate as a tapped link:
  * http/https loads here, tel:/mailto:/sms:/tg: go to
  * the phone's own apps, the rest is refused.
+ *
+ * A request can also arrive while the browser is
+ * finishing, and the address it asks for can land
+ * after Joe has left the browser altogether.
+ * Neither step was guarded: a capture window was
+ * still opened from a finishing browser, and a
+ * late address still loaded in, or was handed out
+ * of, a browser that no longer existed. Now a gone
+ * browser opens nothing, a late address takes no
+ * effect whatever it asks for, and a late
+ * window.close() goes nowhere either. Private-mode
+ * and mini-app sessions follow the same rule.
  */
 object BrowserNewWindow {
     /** What the browser does with a new window's address. */
@@ -51,4 +63,36 @@ object BrowserNewWindow {
             BrowserUrlPolicy.UrlAction.BLOCK -> Action.BLOCK
         }
     }
+
+    /**
+     * Whether a new window may be opened at all:
+     * only while the browser is still there to open
+     * it in. A request that arrives as the browser
+     * is finishing or after it is destroyed is
+     * refused instead of opening a capture window
+     * from a dead screen.
+     */
+    fun shouldOpen(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether the address a pending window asked
+     * for may take effect: only a real address
+     * while the browser it would open in is still
+     * there. A waiting address never acts, and an
+     * address that lands after Joe left neither
+     * loads here nor goes to the phone's apps,
+     * whatever it asks for.
+     */
+    fun shouldApply(
+        activityGone: Boolean,
+        action: Action,
+    ): Boolean = !activityGone && action != Action.WAIT_FOR_ADDRESS
+
+    /**
+     * Whether window.close() may go Back to the
+     * opener: only while the browser Joe is
+     * looking at is still there. A close that
+     * lands after he left navigates nothing.
+     */
+    fun shouldClose(activityGone: Boolean): Boolean = !activityGone
 }
