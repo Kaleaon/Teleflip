@@ -902,12 +902,7 @@ class BrowserActivity : AppCompatActivity() {
             readerMode = true
             controller.forceScrollMode()
             BrowserFocusIndexer.enableReaderMode(webView)
-            val token = modeControllers.beginLinkCollect()
-            BrowserFocusIndexer.collect(webView) { count ->
-                if (!modeControllers.shouldApplyReaderCount(token, readerMode, isFinishing || isDestroyed)) return@collect
-                controller.onPageLoaded(count)
-                updateSoftkeys()
-            }
+            controller.onPageLoaded(0)
             announce(getString(R.string.browser_reader_on))
         }
         updateSoftkeys()
