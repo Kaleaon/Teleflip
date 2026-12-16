@@ -352,12 +352,12 @@ class CallsScreenTest {
             android.view.View.MeasureSpec.makeMeasureSpec(640, android.view.View.MeasureSpec.EXACTLY),
         )
         rv.layout(0, 0, 320, 640)
-        val secondRow = rv.findViewHolderForAdapterPosition(1)?.itemView
-        assertNotNull(secondRow)
-        val label = secondRow!!.findViewById<TextView>(R.id.tv_option_label)?.text?.toString().orEmpty()
+        val callsRow = rv.findViewHolderForAdapterPosition(2)?.itemView
+        assertNotNull(callsRow)
+        val label = callsRow!!.findViewById<TextView>(R.id.tv_option_label)?.text?.toString().orEmpty()
         assertEquals("📞 Calls (1 missed)", label)
 
-        secondRow.performClick()
+        callsRow.performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(Screen.CALLS, activity.currentScreen)
         assertEquals(0, activity.telegramManager.missedCallCount.value)

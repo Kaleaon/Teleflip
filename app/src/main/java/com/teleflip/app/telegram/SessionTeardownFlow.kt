@@ -31,6 +31,8 @@ internal class SessionTeardownFlow(
     private val clearCallFlowSession: () -> Unit,
     private val clearPaidMediaQuotes: () -> Unit,
     private val clearAllChatActions: () -> Unit,
+    private val clearAccountScopedState: () -> Unit,
+    private val start: () -> Unit,
 ) {
     fun clearCallSession() {
         clearCallFlowSession()
@@ -39,18 +41,39 @@ internal class SessionTeardownFlow(
 
     fun logOut() {
         clearCallSession()
+        val loggedOutSlot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+        val occupiedBefore = com.teleflip.app.storage.AccountSlots.occupiedSlots(context)
+        val fallbackSlot =
+            com.teleflip.app.model.AccountSlotPolicy.fallbackSlotAfterLogout(
+                occupiedBefore,
+                loggedOutSlot,
+            )
         // B12 slice 2: the slot keeps its (now signed-out)
-        // database, but its account-list name goes with the login.
-        com.teleflip.app.storage.AccountSlots.clearLabel(
-            context,
-            com.teleflip.app.storage.AccountSlots.activeSlot(context),
-        )
+        // database, but its account-list name goes with the login,
+        // and the slot is released so another occupied account can
+        // take over automatically.
+        com.teleflip.app.storage.AccountSlots.clearLabel(context, loggedOutSlot)
+        com.teleflip.app.storage.AccountSlots.unmarkOccupied(context, loggedOutSlot)
+        if (fallbackSlot != null) {
+            com.teleflip.app.storage.AccountSlots.setActiveSlot(context, fallbackSlot)
+            clearAccountScopedState()
+        } else if (loggedOutSlot != com.teleflip.app.model.AccountSlotPolicy.PRIMARY_SLOT) {
+            com.teleflip.app.storage.AccountSlots.setActiveSlot(
+                context,
+                com.teleflip.app.model.AccountSlotPolicy.PRIMARY_SLOT,
+            )
+        }
         currentUser.value = null
         clearAllChatActions()
+        val client = tdClient()
         synchronized(clientLock) {
-            setReconnectPending(false)
+            setReconnectPending(fallbackSlot != null && client != null)
         }
-        tdClient()?.send(TdApi.LogOut(), resultHandler)
+        if (client != null) {
+            client.send(TdApi.LogOut(), resultHandler)
+        } else if (fallbackSlot != null) {
+            start()
+        }
     }
 
     fun close() {

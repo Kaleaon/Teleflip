@@ -10,7 +10,6 @@ import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UserProfileModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
@@ -58,7 +57,8 @@ class AccountSwitchFlow(
     private val supergroupToChatIdMap: BoundedCache<Long, Long>,
     private val forumCheckedSupergroups: BoundedSet<Long>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
-    private val customEmojiCache: BoundedCache<String, StickerItem>,
+    private val clearCustomEmojiCache: () -> Unit,
+    private val clearFileReferenceIndex: () -> Unit,
     private val lastReadOutboxIds: BoundedCache<Long, Long>,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
@@ -85,10 +85,9 @@ class AccountSwitchFlow(
      * primary chat cache) under the new account, then TDLib is
      * closed and restarted — the auth handler resolves the new
      * slot's database/files/key on the fresh client, and a free
-     * slot lands in the normal login flow. A free slot is marked
-     * occupied as soon as login starts, so abandoning the login
-     * and coming back resumes on that slot instead of offering it
-     * as untouched.
+     * slot lands in the normal login flow. A free slot is not
+     * marked occupied until login succeeds (AuthorizationStateReady),
+     * so cancelling an incomplete login leaves the slot free.
      */
     fun switchAccountSlot(
         slot: Int,
@@ -113,7 +112,6 @@ class AccountSwitchFlow(
             onComplete(false, "That account slot does not exist")
             return
         }
-        com.teleflip.app.storage.AccountSlots.markOccupied(context, slot)
         clearCallSession()
         clearAccountScopedState()
         authState.value = AuthState.Initial
@@ -133,6 +131,7 @@ class AccountSwitchFlow(
     fun clearAccountScopedState() {
         synchronized(chatMap) { chatMap.clear() }
         synchronized(pendingChats) { pendingChats.clear() }
+        clearFileReferenceIndex()
         clearDeadChatIds()
         chats.value = emptyList()
         messages.value = emptyMap()
@@ -165,7 +164,7 @@ class AccountSwitchFlow(
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
         downloadedFilePaths.clear()
-        customEmojiCache.clear()
+        clearCustomEmojiCache()
         clearRequestedReplyPreviews()
         clearPinnedSeedRequested()
         lastReadOutboxIds.clear()

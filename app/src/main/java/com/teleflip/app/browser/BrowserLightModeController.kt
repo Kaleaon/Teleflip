@@ -62,14 +62,16 @@ class BrowserLightModeController(
 
     /**
      * Runs page-finished link indexing: skips [BrowserFocusIndexer] while
-     * light mode is active (JS off), otherwise installs and collects links.
+     * light mode is active (JS off) or while in [BrowserMode.SCROLL] (lazy
+     * indexing on `*`), otherwise installs and collects links in
+     * [BrowserMode.LINK_JUMP].
      * The collect is asynchronous, so its count answers to the same
-     * generation as the reader- and link-mode collects (see
-     * [BrowserLinkCollect]): [beginCollect] starts that generation and
-     * [shouldApplyCount] is asked, with the generation and whether light
-     * mode has since come on, before a count may land — a page superseded
-     * meanwhile, a mode toggle, or a finishing browser drops it instead
-     * of overwriting the current page's count, highlight, and softkeys.
+     * generation as the link-mode collect (see [BrowserLinkCollect]):
+     * [beginCollect] starts that generation and [shouldApplyCount] is asked,
+     * with the generation and whether light mode has since come on, before a
+     * count may land — a page superseded meanwhile, a mode toggle, or a
+     * finishing browser drops it instead of overwriting the current page's
+     * count, highlight, and softkeys.
      */
     fun onPageFinished(
         controller: DpadWebViewController,
@@ -78,7 +80,7 @@ class BrowserLightModeController(
         shouldApplyCount: (Int, Boolean) -> Boolean,
     ) {
         (webView as? BrowserWebView)?.clearNativeTextInput()
-        if (isLightMode()) {
+        if (isLightMode() || controller.mode != BrowserMode.LINK_JUMP) {
             controller.onPageLoaded(0)
             onReady()
         } else {
@@ -87,6 +89,9 @@ class BrowserLightModeController(
             BrowserFocusIndexer.collect(webView) { count ->
                 if (!shouldApplyCount(token, isLightMode())) return@collect
                 controller.onPageLoaded(count)
+                if (controller.mode == BrowserMode.LINK_JUMP && controller.currentIndex >= 0) {
+                    BrowserFocusIndexer.highlight(webView, controller.currentIndex)
+                }
                 onReady()
             }
         }

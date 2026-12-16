@@ -98,12 +98,19 @@ class AddContactDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertEquals("[#] abc", tvMode.text.toString())
 
-        // Phone field defaults to NUMERIC mode
+        // Phone field stays locked to NUMERIC mode and hides shared mode badge
         etPhone.requestFocus()
+        assertEquals(View.GONE, tvMode.visibility)
         assertEquals("[#] 123", tvMode.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
         assertEquals("5", etPhone.text.toString())
+
+        // Focusing a text field restores the shared mode badge
+        etFirst.requestFocus()
+        assertEquals(View.VISIBLE, tvMode.visibility)
 
         dialog.dismiss()
     }

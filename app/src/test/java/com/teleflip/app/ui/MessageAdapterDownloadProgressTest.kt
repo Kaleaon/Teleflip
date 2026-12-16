@@ -124,4 +124,56 @@ class MessageAdapterDownloadProgressTest {
         adapter.onViewRecycled(holder)
         assertEquals(View.GONE, progressRow(holder).visibility)
     }
+
+    @Test
+    fun bindShowsStaticFailedLabelAndHidesProgressBar() {
+        adapter.progressByFileId =
+            mapOf(
+                7 to
+                    DownloadProgress(
+                        fileId = 7,
+                        downloadedBytes = 1_258_291,
+                        totalBytes = 5_033_164,
+                        isActive = false,
+                        isFailed = true,
+                        errorMessage = "Network lost",
+                    ),
+            )
+        val holder = bindAt()
+        assertEquals(View.VISIBLE, progressRow(holder).visibility)
+        val bar = holder.itemView.findViewById<ProgressBar>(R.id.pb_download_progress)
+        assertEquals(View.GONE, bar.visibility)
+        val label = holder.itemView.findViewById<TextView>(R.id.tv_download_progress)
+        assertEquals("Download failed: Network lost", label.text.toString())
+        assertEquals(
+            "Download failed: Network lost. Retry from Settings Downloads.",
+            progressRow(holder).contentDescription.toString(),
+        )
+    }
+
+    @Test
+    fun bindFailedWithBlankReasonFallsBackToGenericLabelAndRetryRestoresBar() {
+        adapter.progressByFileId =
+            mapOf(
+                7 to
+                    DownloadProgress(
+                        fileId = 7,
+                        downloadedBytes = 0,
+                        totalBytes = 0,
+                        isActive = false,
+                        isFailed = true,
+                        errorMessage = "",
+                    ),
+            )
+        val holder = bindAt()
+        val bar = holder.itemView.findViewById<ProgressBar>(R.id.pb_download_progress)
+        val label = holder.itemView.findViewById<TextView>(R.id.tv_download_progress)
+        assertEquals(View.GONE, bar.visibility)
+        assertEquals("Download failed — retry in Downloads", label.text.toString())
+
+        adapter.progressByFileId = mapOf(7 to progress25)
+        adapter.onBindViewHolder(holder, 0, mutableListOf(MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS))
+        assertEquals(View.VISIBLE, bar.visibility)
+        assertEquals("1.2 MB of 4.8 MB · 25%", label.text.toString())
+    }
 }

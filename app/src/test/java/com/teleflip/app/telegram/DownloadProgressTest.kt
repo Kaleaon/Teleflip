@@ -63,4 +63,25 @@ class DownloadProgressTest {
     fun shouldEmitProgressEmitsSamePercentAfterWindow() {
         assertTrue(shouldEmitProgress(1_250L, 1_000L, 25, 25))
     }
+
+    @Test
+    fun downloadProgressDefaultsAndFailedState() {
+        val active = DownloadProgress(fileId = 7, downloadedBytes = 512L, totalBytes = 1024L, isActive = true)
+        assertFalse(active.isPaused)
+        assertFalse(active.isFailed)
+        assertEquals(null, active.errorMessage)
+
+        val failed =
+            DownloadProgress(
+                fileId = 7,
+                downloadedBytes = 512L,
+                totalBytes = 1024L,
+                isActive = false,
+                isFailed = true,
+                errorMessage = "Network lost",
+            )
+        assertFalse(failed.isActive)
+        assertTrue(failed.isFailed)
+        assertEquals("Network lost", failed.errorMessage)
+    }
 }

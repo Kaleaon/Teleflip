@@ -130,6 +130,78 @@ class TelegramFeatureRequestsTest {
             assertEquals("caption", (sent.inputMessageContents[0] as TdApi.InputMessagePhoto).caption.text)
             assertEquals("", (sent.inputMessageContents[1] as TdApi.InputMessagePhoto).caption.text)
             assertEquals(55L, (sent.replyTo as TdApi.InputMessageReplyToMessage).messageId)
+            assertFalse(sent.options.disableNotification)
+            assertNull(sent.options.schedulingState)
+        } finally {
+            photo.delete()
+        }
+    }
+
+    @Test fun albumSilentSetsDisableNotification() {
+        val photo = File.createTempFile("teleflip", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(1, listOf(photo.path, photo.path), "quiet", 0, disableNotification = true) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            assertTrue(sent.options.disableNotification)
+            assertNull(sent.options.schedulingState)
+        } finally {
+            photo.delete()
+        }
+    }
+
+    @Test fun albumScheduledPreservesFutureTimestamp() {
+        val photo = File.createTempFile("teleflip", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        val futureSec = (System.currentTimeMillis() / 1000).toInt() + 600
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(
+                1,
+                listOf(photo.path, photo.path),
+                "later",
+                0,
+                schedulingState = TdApi.MessageSchedulingStateSendAtDate(futureSec, 0),
+            ) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            assertFalse(sent.options.disableNotification)
+            val scheduled = sent.options.schedulingState as TdApi.MessageSchedulingStateSendAtDate
+            assertEquals(futureSec, scheduled.sendDate)
+        } finally {
+            photo.delete()
+        }
+    }
+
+    @Test fun albumSendWhenOnlinePreservesSchedulingState() {
+        val photo = File.createTempFile("teleflip", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(
+                1,
+                listOf(photo.path, photo.path),
+                "online",
+                0,
+                schedulingState = TdApi.MessageSchedulingStateSendWhenOnline(),
+            ) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            assertTrue(sent.options.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline)
+        } finally {
+            photo.delete()
+        }
+    }
+
+    @Test fun albumPastScheduleTimestampClearsSchedulingState() {
+        val photo = File.createTempFile("teleflip", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(
+                1,
+                listOf(photo.path, photo.path),
+                "stale",
+                0,
+                schedulingState = TdApi.MessageSchedulingStateSendAtDate(1, 0),
+            ) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            assertNull(sent.options.schedulingState)
         } finally {
             photo.delete()
         }

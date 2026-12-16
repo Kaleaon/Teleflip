@@ -41,6 +41,8 @@ data class KeypadInputConfig(
     val secret: Boolean,
     val numeric: Boolean,
     val inputType: KeypadInputType = if (numeric) KeypadInputType.INTEGER else KeypadInputType.TEXT,
+    val preferLowercase: Boolean = false,
+    val multiline: Boolean = false,
 )
 
 /** Native action to take when a focused DOM element is activated in link-jump mode. */
@@ -176,6 +178,8 @@ object BrowserFormParser {
                 else -> KeypadInputType.TEXT
             }
         val numeric = inputType != KeypadInputType.TEXT
+        val preferLowercase = isInput && (type == "email" || type == "url")
+        val multiline = element.kind == BrowserElementKind.TEXTAREA || element.kind == BrowserElementKind.CONTENTEDITABLE
         val title = element.label.ifBlank { defaultInputTitle(element.kind, type) }
         return BrowserFormAction.OpenTextDialog(
             KeypadInputConfig(
@@ -184,6 +188,8 @@ object BrowserFormParser {
                 secret = secret,
                 numeric = numeric,
                 inputType = inputType,
+                preferLowercase = preferLowercase,
+                multiline = multiline,
             ),
         )
     }

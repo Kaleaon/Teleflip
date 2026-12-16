@@ -3,7 +3,9 @@
 package com.teleflip.app.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountSlotPolicyTest {
@@ -40,21 +42,56 @@ class AccountSlotPolicyTest {
     }
 
     @Test
-    fun occupiedDecodeAlwaysIncludesPrimaryAndDropsJunk() {
+    fun occupiedDecodeFallsBackToPrimaryOnlyWhenEmptyAndDropsJunk() {
         assertEquals(setOf(1), AccountSlotPolicy.decodeOccupied(null))
         assertEquals(setOf(1), AccountSlotPolicy.decodeOccupied(""))
-        assertEquals(setOf(1, 3), AccountSlotPolicy.decodeOccupied("3, junk, 9"))
-        assertEquals(setOf(1, 2), AccountSlotPolicy.decodeOccupied(" 2 "))
+        assertEquals(setOf(1), AccountSlotPolicy.decodeOccupied("junk, 9"))
+        assertEquals(setOf(3), AccountSlotPolicy.decodeOccupied("3, junk, 9"))
+        assertEquals(setOf(2), AccountSlotPolicy.decodeOccupied(" 2 "))
+        assertEquals(setOf(1, 3), AccountSlotPolicy.decodeOccupied("1, 3, junk, 9"))
     }
 
     @Test
     fun occupiedEncodeRoundTripsSorted() {
         assertEquals("1,3", AccountSlotPolicy.encodeOccupied(setOf(3, 1)))
+        assertEquals("2", AccountSlotPolicy.encodeOccupied(setOf(2)))
         assertEquals("1", AccountSlotPolicy.encodeOccupied(emptySet()))
         assertEquals(
             setOf(1, 2, 3),
             AccountSlotPolicy.decodeOccupied(AccountSlotPolicy.encodeOccupied(setOf(1, 2, 3))),
         )
+        assertEquals(
+            setOf(2),
+            AccountSlotPolicy.decodeOccupied(AccountSlotPolicy.encodeOccupied(setOf(2))),
+        )
+    }
+
+    @Test
+    fun releaseSlotRemovesAnySignedOutSlotAndFallsBackOnlyWhenEmpty() {
+        assertEquals(setOf(1), AccountSlotPolicy.releaseSlot(setOf(1, 2), 2))
+        assertEquals(setOf(2), AccountSlotPolicy.releaseSlot(setOf(1, 2), 1))
+        assertEquals(setOf(1, 3), AccountSlotPolicy.releaseSlot(setOf(1, 2, 3), 2))
+        assertEquals(setOf(1), AccountSlotPolicy.releaseSlot(setOf(1), 1))
+        assertEquals(setOf(1), AccountSlotPolicy.releaseSlot(setOf(2), 2))
+        assertEquals(setOf(1, 2), AccountSlotPolicy.releaseSlot(setOf(1, 2), 99))
+    }
+
+    @Test
+    fun fallbackSlotAfterLogoutSelectsLowestRemainingOrNull() {
+        assertEquals(1, AccountSlotPolicy.fallbackSlotAfterLogout(setOf(1, 2), 2))
+        assertEquals(2, AccountSlotPolicy.fallbackSlotAfterLogout(setOf(1, 2), 1))
+        assertEquals(1, AccountSlotPolicy.fallbackSlotAfterLogout(setOf(1, 2, 3), 2))
+        assertEquals(2, AccountSlotPolicy.fallbackSlotAfterLogout(setOf(1, 2, 3), 1))
+        assertNull(AccountSlotPolicy.fallbackSlotAfterLogout(setOf(1), 1))
+        assertNull(AccountSlotPolicy.fallbackSlotAfterLogout(setOf(2), 2))
+    }
+
+    @Test
+    fun hasOtherOccupiedSlotDetectsDifferentOccupiedSlots() {
+        assertFalse(AccountSlotPolicy.hasOtherOccupiedSlot(1, setOf(1)))
+        assertTrue(AccountSlotPolicy.hasOtherOccupiedSlot(2, setOf(1)))
+        assertTrue(AccountSlotPolicy.hasOtherOccupiedSlot(1, setOf(1, 2)))
+        assertFalse(AccountSlotPolicy.hasOtherOccupiedSlot(2, setOf(2)))
     }
 
     @Test
@@ -82,6 +119,28 @@ class AccountSlotPolicyTest {
         assertEquals(
             AccountSlotPolicy.SwitchDecision.INVALID,
             AccountSlotPolicy.switchDecision(1, 4, occupied),
+        )
+    }
+
+    @Test
+    fun switchDecisionsFromUnauthenticatedActiveSlot() {
+        // User started adding an account on slot 2 while only slot 1 is occupied.
+        val occupied = setOf(1)
+        assertEquals(
+            AccountSlotPolicy.SwitchDecision.SWITCH,
+            AccountSlotPolicy.switchDecision(currentSlot = 2, targetSlot = 1, occupied = occupied),
+        )
+        assertEquals(
+            AccountSlotPolicy.SwitchDecision.SAME_SLOT,
+            AccountSlotPolicy.switchDecision(currentSlot = 2, targetSlot = 2, occupied = occupied),
+        )
+        assertEquals(
+            AccountSlotPolicy.SwitchDecision.ADD_ACCOUNT,
+            AccountSlotPolicy.switchDecision(currentSlot = 2, targetSlot = 3, occupied = occupied),
+        )
+        assertEquals(
+            AccountSlotPolicy.SwitchDecision.INVALID,
+            AccountSlotPolicy.switchDecision(currentSlot = 2, targetSlot = 0, occupied = occupied),
         )
     }
 

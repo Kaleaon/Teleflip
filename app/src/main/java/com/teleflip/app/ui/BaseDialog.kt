@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -27,6 +28,31 @@ abstract class BaseDialog(
         protected set
 
     private val keypadEngines = LinkedHashMap<EditText, KeypadInputEngine>()
+    private var dpadScrollController: DialogDpadScrollController? = null
+    private var dpadScrollEntryView: (() -> View?)? = null
+    private var dpadScrollOnAtTop: (() -> Boolean)? = null
+    private var dpadScrollOnAtBottom: (() -> Boolean)? = null
+
+    protected fun registerDpadScroll(
+        scrollView: ScrollView,
+        requestInitialFocus: Boolean = true,
+        entryFocusView: (() -> View?)? = null,
+        onAtTop: (() -> Boolean)? = null,
+        onAtBottom: (() -> Boolean)? = null,
+    ) {
+        val controller = DialogDpadScrollController(scrollView)
+        dpadScrollController = controller
+        dpadScrollEntryView = entryFocusView
+        dpadScrollOnAtTop = onAtTop
+        dpadScrollOnAtBottom = onAtBottom
+        if (requestInitialFocus) {
+            controller.focus()
+        }
+    }
+
+    protected fun resetDpadScroll() {
+        dpadScrollController?.resetScroll()
+    }
 
     protected fun registerKeypadInput(
         editText: EditText,
@@ -159,6 +185,7 @@ abstract class BaseDialog(
                 true
             }
             resolveKeypadEngine(event)?.handleKeyEvent(event.keyCode, event) == true -> true
+            event.action == KeyEvent.ACTION_DOWN && handleDpadScrollKey(event.keyCode) -> true
             else -> super.dispatchKeyEvent(event)
         }
 
@@ -175,8 +202,48 @@ abstract class BaseDialog(
                 }
                 true
             }
+            handleDpadScrollKey(keyCode) -> true
             else -> super.onKeyDown(keyCode, event)
         }
+
+    private fun handleDpadScrollKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> handleDpadScrollUp()
+            KeyEvent.KEYCODE_DPAD_DOWN -> handleDpadScrollDown()
+            else -> false
+        }
+
+    private fun handleDpadScrollUp(): Boolean {
+        val controller = dpadScrollController ?: return false
+        return if (controller.isFocused()) {
+            controller.handleDpadUpWhenFocused(dpadScrollOnAtTop)
+        } else {
+            val entryView = dpadScrollEntryView?.invoke()
+            if (entryView != null && focusedDialogView() == entryView && controller.canScroll()) {
+                controller.focus()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun handleDpadScrollDown(): Boolean {
+        val controller = dpadScrollController ?: return false
+        return if (!controller.isFocused()) {
+            false
+        } else {
+            controller.handleDpadDownWhenFocused {
+                dpadScrollOnAtBottom?.invoke()
+                    ?: run {
+                        dpadScrollEntryView?.invoke()?.requestFocus()
+                        true
+                    }
+            }
+        }
+    }
+
+    private fun focusedDialogView(): View? = currentFocus ?: window?.decorView?.findFocus()
 
     protected fun isSoftLeftKey(keyCode: Int): Boolean = SoftkeyUtils.isSoftLeftKey(keyCode)
 

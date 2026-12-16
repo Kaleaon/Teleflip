@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
-import android.widget.Spinner
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -57,7 +56,7 @@ class ConversationFocusFlow(
 ) {
     fun isCenterClickableView(view: View): Boolean =
         when {
-            view is Button || view is Spinner -> true
+            view is Button -> true
             isConversationBannerView(view) -> true
             isMessageInlineControlView(view) -> true
             isCallsTabView(view) -> true
