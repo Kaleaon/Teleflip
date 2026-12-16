@@ -188,8 +188,10 @@ class BrowserModeControllers(
     // redirect loop stops on the error page,
     // page errors are listed while they exist, and
     // a load in progress can be stopped, the
-    // page stack survives process death, and
-    // cookies reach disk before a kill.
+    // page stack survives process death,
+    // cookies reach disk before a kill, and
+    // service-worker requests meet the same
+    // ad-block as page requests.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -211,6 +213,15 @@ class BrowserModeControllers(
         BrowserSavedStateController(webView, privateModeUsed = { privateModeController.privateModeUsed })
     private val cookieFlushController =
         BrowserCookieFlushController(privateModeUsed = { privateModeController.privateModeUsed })
+
+    init {
+        // Registration is process-global and the
+        // platform client keeps the controller
+        // alive, so nothing here holds it: the
+        // newest session's client replaces the
+        // last one's.
+        BrowserServiceWorkerController(adBlockController)
+    }
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
