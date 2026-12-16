@@ -29,6 +29,7 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -105,7 +106,16 @@ class SettingsRenderFlow(
     private val actionsA: SettingsRenderActionsA,
     private val actionsB: SettingsRenderActionsB,
 ) {
+    private var currentUserJob: Job? = null
+
+    /** Stop the Settings profile collector (re-render, exit, lock, or destroy). */
+    fun clearSettingsState() {
+        currentUserJob?.cancel()
+        currentUserJob = null
+    }
+
     fun renderSettingsScreen() {
+        clearSettingsState()
         actionsA.commitActiveInputEngines()
         stateA.setCurrentScreen(Screen.SETTINGS)
         stateA.mainContainer().removeAllViews()
@@ -161,21 +171,22 @@ class SettingsRenderFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
 
         stateA.telegramManager().loadCurrentUser()
-        activity.lifecycleScope.launch {
-            stateA.telegramManager().currentUser.collectLatest { profile ->
-                if (profile != null) {
-                    val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
-                    val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                    tvUser?.text = "Account: $name$phone"
-                    val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                    tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
-                    btnProfilePhoto?.text =
-                        ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
-                    btnChangePhone?.text =
-                        ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+        currentUserJob =
+            activity.lifecycleScope.launch {
+                stateA.telegramManager().currentUser.collectLatest { profile ->
+                    if (profile != null) {
+                        val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
+                        val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
+                        tvUser?.text = "Account: $name$phone"
+                        val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
+                        tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                        btnProfilePhoto?.text =
+                            ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
+                        btnChangePhone?.text =
+                            ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+                    }
                 }
             }
-        }
 
         fun updateStorageLabels() {
             val currentStorage = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity)
