@@ -578,6 +578,8 @@ class BrowserActivity : AppCompatActivity() {
 
                 override fun onCloseWindow(view: WebView) = modeControllers.onCloseWindow()
 
+                override fun onRequestFocus(view: WebView) = modeControllers.onRequestFocus(addressBar.editText.hasFocus(), ::focusWebView)
+
                 override fun onShowCustomView(
                     view: View,
                     callback: CustomViewCallback,

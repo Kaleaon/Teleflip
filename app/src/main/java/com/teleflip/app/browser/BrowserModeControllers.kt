@@ -193,8 +193,10 @@ class BrowserModeControllers(
     // service-worker requests meet the same
     // ad-block as page requests, the
     // navigation rows exist only while they
-    // can act and name where they go, and
-    // 0 and # jump to the page edges.
+    // can act and name where they go,
+    // 0 and # jump to the page edges, and a
+    // page asking for focus gets it unless
+    // Joe is typing or watching fullscreen.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -218,6 +220,7 @@ class BrowserModeControllers(
         BrowserCookieFlushController(privateModeUsed = { privateModeController.privateModeUsed })
     private val navMenuController = BrowserNavMenuController(webView)
     private val pageJumpController = BrowserPageJumpController(webView, announce)
+    private val focusRequestController = BrowserFocusRequestController(webView, announce)
 
     init {
         // Registration is process-global and the
@@ -236,6 +239,12 @@ class BrowserModeControllers(
 
     /** 0 or # was pressed: jump to the top or bottom of the page. */
     fun jumpToPageEdge(top: Boolean): Boolean = pageJumpController.jumpTo(if (top) BrowserPageJump.Edge.TOP else BrowserPageJump.Edge.BOTTOM)
+
+    /** The page asked for focus: grant it unless typing or fullscreen guards it. */
+    fun onRequestFocus(
+        addressBarFocused: Boolean,
+        focusPage: () -> Unit,
+    ) = focusRequestController.onRequestFocus(addressBarFocused, fullscreenController.isShowing, focusPage)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
