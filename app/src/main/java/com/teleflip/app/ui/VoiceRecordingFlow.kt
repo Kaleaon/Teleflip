@@ -14,6 +14,7 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -69,7 +70,7 @@ class VoiceRecordingFlow(
     private val voiceRecorder: () -> VoiceRecorder,
     private val voicePlayer: () -> VoicePlayer,
     private val softkeyManager: () -> SoftkeyManager,
-    private val sendVoiceNote: (Long, String, Int, Long) -> Unit,
+    private val sendVoiceNote: (Long, String, Int, Long, Boolean) -> Unit,
     private val views: VoiceRecordingViews,
     private val host: VoiceRecordingHost,
 ) {
@@ -162,8 +163,23 @@ class VoiceRecordingFlow(
             right = "Send",
             onLeft = { discardPendingVoiceRecording(chat) },
             onCenter = { togglePendingVoicePlayback(chat) },
-            onRight = { sendPendingVoiceRecording(chat) },
+            onRight = {
+                if (chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+                    showVoiceSendOptions(chat)
+                } else {
+                    sendPendingVoiceRecording(chat, isViewOnce = false)
+                }
+            },
         )
+    }
+
+    private fun showVoiceSendOptions(chat: ChatModel) {
+        val options =
+            listOf(
+                MenuOption(1, "🎤 Send Voice Note") { sendPendingVoiceRecording(chat, isViewOnce = false) },
+                MenuOption(2, "1️⃣ Send View Once") { sendPendingVoiceRecording(chat, isViewOnce = true) },
+            )
+        OptionsMenuDialog(activity, "Send Voice Note", options).show()
     }
 
     fun togglePendingVoicePlayback(chat: ChatModel) {
@@ -273,7 +289,10 @@ class VoiceRecordingFlow(
         }
     }
 
-    fun sendPendingVoiceRecording(chat: ChatModel) {
+    fun sendPendingVoiceRecording(
+        chat: ChatModel,
+        isViewOnce: Boolean = false,
+    ) {
         val recording = pendingRecording ?: return
         pendingRecording = null
         voicePlayer().stop()
@@ -282,9 +301,15 @@ class VoiceRecordingFlow(
 
         if (recording.file.exists() && recording.file.length() > 0L) {
             val replyId = host.activeReplyMessageId()
-            sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds, replyId)
+            sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds, replyId, isViewOnce)
             if (replyId != 0L) host.clearReplyOrEditMode()
-            notify("Sending voice note (${recording.durationSeconds}s)…", false)
+            val statusText =
+                if (isViewOnce) {
+                    "Sending view-once voice note (${recording.durationSeconds}s)…"
+                } else {
+                    "Sending voice note (${recording.durationSeconds}s)…"
+                }
+            notify(statusText, false)
         } else {
             recording.file.delete()
             notify("Recording was too short or empty", true)

@@ -239,12 +239,26 @@ class MessageExtractFlow {
             else -> model
         }
 
+    fun isExpiredMediaContent(content: TdApi.MessageContent?): Boolean =
+        when (content) {
+            is TdApi.MessageExpiredPhoto,
+            is TdApi.MessageExpiredVideo,
+            is TdApi.MessageExpiredVoiceNote,
+            is TdApi.MessageExpiredVideoNote,
+            -> true
+            else -> false
+        }
+
     fun isNonEditContentUpdate(content: TdApi.MessageContent): Boolean =
         when (content) {
             is TdApi.MessageLiveLocation,
             is TdApi.MessageInvoice,
             is TdApi.MessagePaymentSuccessful,
             is TdApi.MessagePaymentSuccessfulBot,
+            is TdApi.MessageExpiredPhoto,
+            is TdApi.MessageExpiredVideo,
+            is TdApi.MessageExpiredVoiceNote,
+            is TdApi.MessageExpiredVideoNote,
             -> true
             else -> false
         }
@@ -493,6 +507,10 @@ class MessageExtractFlow {
             TdApi.MessageBasicGroupChatCreate.CONSTRUCTOR -> "👥 [Group created]"
             TdApi.MessageSupergroupChatCreate.CONSTRUCTOR -> "👥 [Chat created]"
             TdApi.MessageCustomServiceAction.CONSTRUCTOR -> (content as TdApi.MessageCustomServiceAction).text.ifBlank { "ℹ️ [Service message]" }
+            TdApi.MessageExpiredPhoto.CONSTRUCTOR -> "📷 [Photo expired]"
+            TdApi.MessageExpiredVideo.CONSTRUCTOR -> "📹 [Video expired]"
+            TdApi.MessageExpiredVoiceNote.CONSTRUCTOR -> "🎤 [Voice message expired]"
+            TdApi.MessageExpiredVideoNote.CONSTRUCTOR -> "📹 [Video note expired]"
             else -> "[Message]"
         }
     }

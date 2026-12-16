@@ -103,6 +103,7 @@ class TelegramStateActionsB(
 class TelegramStateActionsC(
     val updateActiveCallOverlay: () -> Unit,
     val restoreCurrentScreenSoftkeys: () -> Unit,
+    val stopVoiceIfExpired: (List<MessageModel>) -> Unit = {},
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
@@ -423,6 +424,7 @@ class TelegramStateFlow(
                             } else {
                                 rawList
                             }
+                        actionsC.stopVoiceIfExpired(rawList)
                         val rv = stateC.rvMessages()
                         val lm = rv?.layoutManager as? LinearLayoutManager
                         val previousCount = stateC.messageAdapter()?.itemCount ?: 0

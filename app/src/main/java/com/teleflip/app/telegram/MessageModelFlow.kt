@@ -58,6 +58,7 @@ class MessageModelFlow(
         val starCount = messageExtractFlow.extractStarCount(newContent)
         val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
         val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
+        val isExpired = messageExtractFlow.isExpiredMediaContent(newContent)
         messages.update { current ->
             val list = current[chatId] ?: return@update current
             current + (
@@ -70,20 +71,25 @@ class MessageModelFlow(
                                 messageExtractFlow.applyLocationFields(
                                     old.copy(
                                         text = if (newText.isNotBlank()) newText else old.text,
-                                        mediaCaption = newCaption,
+                                        mediaCaption = if (isExpired) "" else newCaption,
                                         formatting = messageExtractFlow.extractFormatting(newContent),
                                         mediaType = newMediaType,
-                                        mediaFileId = newMediaInfo.first,
+                                        mediaFileId = if (isExpired) 0 else newMediaInfo.first,
                                         mediaFilePath =
-                                            newMediaInfo.second
-                                                ?: downloadedFilePaths[newMediaInfo.first]
-                                                ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first },
+                                            if (isExpired) {
+                                                null
+                                            } else {
+                                                newMediaInfo.second
+                                                    ?: downloadedFilePaths[newMediaInfo.first]
+                                                    ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first }
+                                            },
                                         mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
                                         starCount = starCount,
                                         isPaidMediaLocked = isLocked,
+                                        isExpiredMedia = isExpired || old.isExpiredMedia,
                                         transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
                                         linkPreview = extractLinkPreview(newContent),
-                                        // Live-location and invoice payment status updates arrive as
+                                        // Live-location, invoice payment, and view-once expiration updates arrive as
                                         // content updates; they are not user text edits.
                                         isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
                                     ),
@@ -94,6 +100,37 @@ class MessageModelFlow(
                     }
             )
         }
+    }
+
+    fun handleMessageContentOpened(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            if (list.none { isUnreadOutboundViewOnce(it, messageId) }) {
+                current
+            } else {
+                current + (
+                    chatId to
+                        list.map { old ->
+                            if (isUnreadOutboundViewOnce(old, messageId)) {
+                                old.copy(status = MessageStatus.READ)
+                            } else {
+                                old
+                            }
+                        }
+                )
+            }
+        }
+    }
+
+    private fun isUnreadOutboundViewOnce(
+        message: MessageModel,
+        messageId: Long,
+    ): Boolean {
+        val isOutboundViewOnce = message.isOutbound && message.isViewOnce
+        return message.id == messageId && isOutboundViewOnce && message.status == MessageStatus.SENT
     }
 
     fun handleMessageEditedFlag(
@@ -288,6 +325,8 @@ class MessageModelFlow(
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
                 linkPreview = extractLinkPreview(msg.content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
+                isViewOnce = msg.selfDestructType is TdApi.MessageSelfDestructTypeImmediately,
+                isExpiredMedia = messageExtractFlow.isExpiredMediaContent(msg.content),
                 isEdited = msg.editDate > 0,
                 isPinned = msg.isPinned,
                 reactions = mappedReactions,

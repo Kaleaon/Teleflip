@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
@@ -278,7 +279,7 @@ class SendOptionsDialogs(
         isGif: Boolean,
         caption: String,
     ) {
-        val dispatch = { hasSpoiler: Boolean ->
+        val dispatch = { hasSpoiler: Boolean, isViewOnce: Boolean ->
             if (isGif) {
                 telegramManager.sendAnimation(
                     chat.id,
@@ -299,11 +300,15 @@ class SendOptionsDialogs(
                     caption,
                     hasSpoiler = hasSpoiler,
                     replyToMessageId = host.activeReplyMessageId(),
+                    isViewOnce = isViewOnce,
                 )
-                notify(
-                    if (hasSpoiler) "Sending spoiler video: $fileName" else "Sending video: $fileName",
-                    false,
-                )
+                val statusMessage =
+                    when {
+                        isViewOnce -> "Sending view-once video: $fileName"
+                        hasSpoiler -> "Sending spoiler video: $fileName"
+                        else -> "Sending video: $fileName"
+                    }
+                notify(statusMessage, false)
             }
             if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
             if (caption.isNotEmpty()) {
@@ -313,10 +318,13 @@ class SendOptionsDialogs(
         val normalLabel = if (isGif) "🎞️ Send GIF" else "📹 Send Video"
         val title = if (isGif) "Send GIF" else "Send Video"
         val sendOptions =
-            listOf(
-                MenuOption(1, normalLabel) { dispatch(false) },
-                MenuOption(2, "🙈 Send as Spoiler") { dispatch(true) },
-            )
+            buildList {
+                add(MenuOption(1, normalLabel) { dispatch(false, false) })
+                add(MenuOption(2, "🙈 Send as Spoiler") { dispatch(true, false) })
+                if (!isGif && chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+                    add(MenuOption(3, "1️⃣ Send View Once") { dispatch(false, true) })
+                }
+            }
         OptionsMenuDialog(activity, title, sendOptions).show()
     }
 }

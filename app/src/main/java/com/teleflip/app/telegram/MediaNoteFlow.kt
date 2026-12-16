@@ -34,6 +34,7 @@ class MediaNoteFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) {
         // Live TDLib Send Voice Note
         try {
@@ -46,6 +47,9 @@ class MediaNoteFlow(
             val voiceContent =
                 TdApi.InputMessageVoiceNote().apply {
                     this.voiceNote = inputVoice
+                    if (isViewOnce) {
+                        this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
+                    }
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -61,6 +65,7 @@ class MediaNoteFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendVideoNote(
         chatId: Long,
         filePath: String,
@@ -69,6 +74,7 @@ class MediaNoteFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) {
         // Live TDLib Send Video Note (parity queue A3, step 1; shapes
         // verified by javap against tdlib-android core 0.1.3).
@@ -83,6 +89,9 @@ class MediaNoteFlow(
             val videoContent =
                 TdApi.InputMessageVideoNote().apply {
                     this.videoNote = inputVideo
+                    if (isViewOnce) {
+                        this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
+                    }
                 }
             val sendReq =
                 TdApi.SendMessage().apply {

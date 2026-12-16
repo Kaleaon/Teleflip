@@ -558,7 +558,8 @@ class MessageAdapter(
                 bindInlineControlFocus(tvReplyQuote, message, visible = false)
             }
 
-            val isMediaSpoilerHidden = isUnrevealedMediaSpoiler(message, isMediaSpoilerRevealed(message.id))
+            val isViewOnceHidden = message.isViewOnce && !message.isExpiredMedia
+            val isMediaSpoilerHidden = !isViewOnceHidden && isUnrevealedMediaSpoiler(message, isMediaSpoilerRevealed(message.id))
 
             // Media attachment preview
             when (message.mediaType) {
@@ -569,7 +570,9 @@ class MessageAdapter(
                     val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
                     val icon = playbackStateText(message)
                     tvMedia.text =
-                        if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
+                        if (isViewOnceHidden && message.mediaType == MediaType.VOICE) {
+                            "🔒 [1x View-once voice] $icon"
+                        } else if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
                             mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
                         } else if (message.mediaType == MediaType.AUDIO) {
                             "🎵 [Audio] $icon"
@@ -618,10 +621,10 @@ class MessageAdapter(
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
                     tvMedia.text =
-                        if (isMediaSpoilerHidden) {
-                            formatSpoilerMediaLabel(message)
-                        } else {
-                            "📷 [Photo • OK to Zoom]"
+                        when {
+                            isViewOnceHidden -> "🔒 [1x View-once photo • OK to View]"
+                            isMediaSpoilerHidden -> formatSpoilerMediaLabel(message)
+                            else -> "📷 [Photo • OK to Zoom]"
                         }
                 }
                 MediaType.DOCUMENT -> {
@@ -648,6 +651,7 @@ class MessageAdapter(
                     val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
                     tvMedia.text =
                         when {
+                            isViewOnceHidden -> "🔒 [1x View-once video$dur • OK to View]"
                             isMediaSpoilerHidden -> formatSpoilerMediaLabel(message)
                             message.mediaCaption.isNotBlank() -> mediaTextWithCaption("📹 [Video$dur] ", message)
                             else -> "📹 [Video$dur] ▶ Press OK to Play"
@@ -729,8 +733,9 @@ class MessageAdapter(
                 }
             }
 
-            // Photo, Sticker, GIF, Paid Media, Invoice, and masked spoiler media display with accessibility contentDescription
-            val isVisualMedia = isVisualMediaSlot(message.mediaType, isMediaSpoilerHidden)
+            // Photo, Sticker, GIF, Paid Media, Invoice, and masked spoiler media display with accessibility contentDescription.
+            // Unviewed view-once photos and videos never load thumbnail bitmaps through Coil.
+            val isVisualMedia = !isViewOnceHidden && isVisualMediaSlot(message.mediaType, isMediaSpoilerHidden)
             if (isVisualMedia) {
                 ivPhoto.contentDescription =
                     if (isMediaSpoilerHidden) {
@@ -893,6 +898,7 @@ class MessageAdapter(
 
             val metaPrefix =
                 buildString {
+                    if (message.isViewOnce) append("1x ")
                     if (message.selfDestructSeconds > 0) append("⏱️${message.selfDestructSeconds}s ")
                     MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)
                         ?.let { append(it) }

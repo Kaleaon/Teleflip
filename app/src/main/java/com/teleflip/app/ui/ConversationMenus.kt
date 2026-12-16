@@ -244,28 +244,35 @@ class ConversationMenus(
         fileName: String,
         caption: String,
     ) {
-        val sendPhotoWithSpoiler = { hasSpoiler: Boolean ->
+        val dispatchPhoto = { hasSpoiler: Boolean, isViewOnce: Boolean ->
             telegramManager.sendPhoto(
                 chat.id,
                 filePath,
                 caption,
                 hasSpoiler = hasSpoiler,
                 replyToMessageId = host.activeReplyMessageId(),
+                isViewOnce = isViewOnce,
             )
             if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-            notify(
-                if (hasSpoiler) "Sending spoiler photo: $fileName" else "Sending photo: $fileName",
-                false,
-            )
+            val statusMessage =
+                when {
+                    isViewOnce -> "Sending view-once photo: $fileName"
+                    hasSpoiler -> "Sending spoiler photo: $fileName"
+                    else -> "Sending photo: $fileName"
+                }
+            notify(statusMessage, false)
             if (caption.isNotEmpty()) {
                 views.etComposeInput()?.setText("")
             }
         }
         val sendOptions =
-            listOf(
-                MenuOption(1, "📷 Send Photo") { sendPhotoWithSpoiler(false) },
-                MenuOption(2, "🙈 Send as Spoiler") { sendPhotoWithSpoiler(true) },
-            )
+            buildList {
+                add(MenuOption(1, "📷 Send Photo") { dispatchPhoto(false, false) })
+                add(MenuOption(2, "🙈 Send as Spoiler") { dispatchPhoto(true, false) })
+                if (chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+                    add(MenuOption(3, "1️⃣ Send View Once") { dispatchPhoto(false, true) })
+                }
+            }
         OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
     }
 

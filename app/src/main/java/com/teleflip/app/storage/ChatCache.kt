@@ -208,6 +208,8 @@ data class CachedMessage(
     val canGetAddedReactions: Boolean = false,
     val hasSpoiler: Boolean = false,
     val senderUserId: Long = 0L,
+    val isViewOnce: Boolean = false,
+    val isExpiredMedia: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -258,6 +260,8 @@ data class CachedMessage(
             venueAddress = venueAddress,
             hasSpoiler = hasSpoiler,
             senderUserId = senderUserId,
+            isViewOnce = isViewOnce,
+            isExpiredMedia = isExpiredMedia,
         )
 
     companion object {
@@ -310,6 +314,8 @@ data class CachedMessage(
                 canGetAddedReactions = model.canGetAddedReactions,
                 hasSpoiler = model.hasSpoiler,
                 senderUserId = model.senderUserId,
+                isViewOnce = model.isViewOnce,
+                isExpiredMedia = model.isExpiredMedia,
             )
     }
 }
@@ -846,6 +852,8 @@ object ChatCacheCodec {
         w.stringField("venueTitle", message.venueTitle)
         w.stringField("venueAddress", message.venueAddress)
         w.booleanField("hasSpoiler", message.hasSpoiler)
+        w.booleanField("isViewOnce", message.isViewOnce)
+        w.booleanField("isExpiredMedia", message.isExpiredMedia)
         return w.build()
     }
 
@@ -911,6 +919,8 @@ object ChatCacheCodec {
             venueTitle = fieldString(fields, "venueTitle", ""),
             venueAddress = fieldString(fields, "venueAddress", ""),
             hasSpoiler = fieldBoolean(fields, "hasSpoiler", false),
+            isViewOnce = fieldBoolean(fields, "isViewOnce", false),
+            isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
         )
     }
 }

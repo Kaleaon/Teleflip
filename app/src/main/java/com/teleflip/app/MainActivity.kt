@@ -1348,6 +1348,7 @@ class MainActivity : AppCompatActivity() {
                 TelegramStateActionsC(
                     updateActiveCallOverlay = { updateActiveCallOverlay() },
                     restoreCurrentScreenSoftkeys = { restoreCurrentScreenSoftkeys() },
+                    stopVoiceIfExpired = { voicePlaybackFlow.stopIfExpired(it) },
                 ),
             siblings =
                 TelegramStateSiblings(
@@ -2112,7 +2113,7 @@ class MainActivity : AppCompatActivity() {
                     media =
                         object : MessageMediaHost {
                             override fun openMediaViewer(msg: MessageModel) {
-                                this@MainActivity.openMediaViewer(msg)
+                                mediaMessageActions.openChatMedia(msg)
                             }
 
                             override fun handlePaidMedia(msg: MessageModel) = paidMediaDialogs.handlePaidMediaAction(msg)
@@ -2286,6 +2287,11 @@ class MainActivity : AppCompatActivity() {
                         msg: String,
                         isError: Boolean,
                     ) = this@MainActivity.showToast(msg, isError)
+
+                    override fun openMessageContent(
+                        chatId: Long,
+                        messageId: Long,
+                    ) = telegramManager.openMessageContent(chatId, messageId)
                 },
             views =
                 VoicePlaybackViews(
@@ -2307,8 +2313,14 @@ class MainActivity : AppCompatActivity() {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId ->
-                telegramManager.sendVoiceNote(chatId, path, durationSeconds, replyToMessageId = replyToMessageId)
+            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce ->
+                telegramManager.sendVoiceNote(
+                    chatId,
+                    path,
+                    durationSeconds,
+                    replyToMessageId = replyToMessageId,
+                    isViewOnce = isViewOnce,
+                )
             },
             views =
                 VoiceRecordingViews(
@@ -2630,7 +2642,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun openMediaViewer(msg: MessageModel) {
-                        this@MainActivity.openMediaViewer(msg)
+                        mediaMessageActions.openChatMedia(msg)
                     }
 
                     override fun openDocument(msg: MessageModel) {

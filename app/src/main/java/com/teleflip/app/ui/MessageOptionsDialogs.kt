@@ -198,18 +198,23 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        options.add(
-            MenuOption(options.size + 1, "↪ Forward Message") {
-                forwardSaveDialogs.showForwardDialog(msg)
-            },
-        )
+        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
+        if (!isProtectedViewOnce) {
+            options.add(
+                MenuOption(options.size + 1, "↪ Forward Message") {
+                    forwardSaveDialogs.showForwardDialog(msg)
+                },
+            )
+        }
 
         val isMediaSpoilerHidden =
-            msg.hasSpoiler &&
+            !isProtectedViewOnce &&
+                msg.hasSpoiler &&
                 msg.mediaType in setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION) &&
                 !hosts.media.isMediaSpoilerRevealed(msg.id)
         val viewableMedia =
-            msg.mediaType in
+            !msg.isExpiredMedia &&
+                msg.mediaType in
                 setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER)
         if (isMediaSpoilerHidden) {
             options.add(
@@ -218,13 +223,14 @@ class MessageOptionsDialogs(
                 },
             )
         } else if (viewableMedia) {
+            val viewLabel = if (msg.isViewOnce) "🔒 View Once" else "🔍 View Full-Screen / Play Media"
             options.add(
-                MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
+                MenuOption(options.size + 1, viewLabel) {
                     hosts.media.openMediaViewer(msg)
                 },
             )
         }
-        if (msg.mediaType == MediaType.PHOTO && hosts.assist.hasLocalPhotoFile(msg)) {
+        if (!isProtectedViewOnce && msg.mediaType == MediaType.PHOTO && hosts.assist.hasLocalPhotoFile(msg)) {
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_describe_image)) {
                     hosts.assist.describeImage(msg)
@@ -312,18 +318,20 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT, MediaType.PREMIUM_GIFT_CODE)) {
-            options.add(
-                MenuOption(options.size + 1, "💾 Save Media to Device") {
-                    forwardSaveDialogs.saveMessageToDevice(msg)
-                },
-            )
-        } else if (msg.text.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "💾 Save Text to File") {
-                    forwardSaveDialogs.saveMessageToDevice(msg)
-                },
-            )
+        if (!isProtectedViewOnce) {
+            if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT, MediaType.PREMIUM_GIFT_CODE)) {
+                options.add(
+                    MenuOption(options.size + 1, "💾 Save Media to Device") {
+                        forwardSaveDialogs.saveMessageToDevice(msg)
+                    },
+                )
+            } else if (msg.text.isNotBlank()) {
+                options.add(
+                    MenuOption(options.size + 1, "💾 Save Text to File") {
+                        forwardSaveDialogs.saveMessageToDevice(msg)
+                    },
+                )
+            }
         }
 
         if (msg.mediaType == MediaType.LOCATION) {

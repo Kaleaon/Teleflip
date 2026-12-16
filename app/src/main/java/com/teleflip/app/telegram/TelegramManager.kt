@@ -1095,6 +1095,7 @@ class TelegramManager(
 
     fun getChatDraft(chatId: Long): String = draftFlow.getChatDraft(chatId)
 
+    @Suppress("LongParameterList")
     fun sendPhoto(
         chatId: Long,
         filePath: String,
@@ -1103,7 +1104,8 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
-    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler, replyToMessageId)
+        isViewOnce: Boolean = false,
+    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler, replyToMessageId, isViewOnce)
 
     fun sendDocument(
         chatId: Long,
@@ -1325,6 +1327,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1334,6 +1337,7 @@ class TelegramManager(
         schedulingState,
         hasSpoiler,
         replyToMessageId,
+        isViewOnce,
     )
 
     fun sendAnimation(
@@ -1791,6 +1795,7 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) = mediaNoteFlow.sendVoiceNote(
         chatId,
         filePath,
@@ -1798,8 +1803,10 @@ class TelegramManager(
         disableNotification,
         schedulingState,
         replyToMessageId,
+        isViewOnce,
     )
 
+    @Suppress("LongParameterList")
     fun sendVideoNote(
         chatId: Long,
         filePath: String,
@@ -1808,6 +1815,7 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) = mediaNoteFlow.sendVideoNote(
         chatId,
         filePath,
@@ -1816,6 +1824,7 @@ class TelegramManager(
         disableNotification,
         schedulingState,
         replyToMessageId,
+        isViewOnce,
     )
 
     fun recognizeSpeech(
@@ -2340,6 +2349,11 @@ class TelegramManager(
         forumTopicId: Long = 0L,
     ) = chatOpsFlow.markMessagesAsRead(chatId, messageIds, forceRead, forumTopicId)
 
+    fun openMessageContent(
+        chatId: Long,
+        messageId: Long,
+    ) = chatOpsFlow.openMessageContent(chatId, messageId)
+
     // Chat actions live in ChatActionFlow (CODE-01 slice 70);
     // these stubs keep every call site and signature unchanged.
     fun sendChatAction(
@@ -2647,6 +2661,9 @@ class TelegramManager(
             pollOptions = { poll -> pollOptions(poll) },
             handleMessageContentUpdated = { chatId, messageId, newContent ->
                 handleMessageContentUpdated(chatId, messageId, newContent)
+            },
+            handleMessageContentOpened = { chatId, messageId ->
+                messageModelFlow.handleMessageContentOpened(chatId, messageId)
             },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)

@@ -37,6 +37,7 @@ class MediaSendFlow(
     private val resultHandler: Client.ResultHandler,
     private val reportOperationError: (String) -> Unit,
 ) {
+    @Suppress("LongParameterList")
     fun sendPhoto(
         chatId: Long,
         filePath: String,
@@ -45,6 +46,7 @@ class MediaSendFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) {
         try {
             val inputPhoto =
@@ -56,6 +58,9 @@ class MediaSendFlow(
                     this.photo = inputPhoto
                     this.caption = parseFormattedText(caption)
                     this.hasSpoiler = hasSpoiler
+                    if (isViewOnce) {
+                        this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
+                    }
                 }
             val sendReq =
                 TdApi.SendMessage().apply {
@@ -225,6 +230,7 @@ class MediaSendFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendVideo(
         chatId: Long,
         filePath: String,
@@ -234,6 +240,7 @@ class MediaSendFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        isViewOnce: Boolean = false,
     ) {
         try {
             val inputVideo =
@@ -246,6 +253,9 @@ class MediaSendFlow(
                     this.video = inputVideo
                     this.caption = parseFormattedText(caption)
                     this.hasSpoiler = hasSpoiler
+                    if (isViewOnce) {
+                        this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
+                    }
                 }
             val sendReq =
                 TdApi.SendMessage().apply {

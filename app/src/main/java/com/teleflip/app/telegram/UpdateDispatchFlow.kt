@@ -79,6 +79,7 @@ class UpdateDispatchFlow(
     private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
     private val pollOptions: (TdApi.Poll) -> List<PollOption>,
     private val handleMessageContentUpdated: (Long, Long, TdApi.MessageContent?) -> Unit,
+    private val handleMessageContentOpened: (Long, Long) -> Unit = { _, _ -> },
     private val handleMessageEditedFlag: (Long, Long, Int) -> Unit,
     private val reconcileSentMessage: (Long, TdApi.Message) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -367,6 +368,10 @@ class UpdateDispatchFlow(
             TdApi.UpdateMessageContent.CONSTRUCTOR -> {
                 val updateContent = obj as TdApi.UpdateMessageContent
                 handleMessageContentUpdated(updateContent.chatId, updateContent.messageId, updateContent.newContent)
+            }
+            TdApi.UpdateMessageContentOpened.CONSTRUCTOR -> {
+                val updateOpened = obj as TdApi.UpdateMessageContentOpened
+                handleMessageContentOpened(updateOpened.chatId, updateOpened.messageId)
             }
             TdApi.UpdateMessageEdited.CONSTRUCTOR -> {
                 val updateEdited = obj as TdApi.UpdateMessageEdited
