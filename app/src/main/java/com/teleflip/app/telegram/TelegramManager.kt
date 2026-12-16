@@ -40,6 +40,7 @@ import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
@@ -3037,6 +3038,8 @@ class TelegramManager(
     // (CODE-01 slice 124); stubs keep the original signatures.
     private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair<Int, String?> = mediaFileInfoFlow.extractMediaFileInfo(content)
 
+    private fun extractPaidMediaItems(content: TdApi.MessageContent?): List<PaidMediaItem> = mediaFileInfoFlow.extractPaidMediaItems(content)
+
     private val downloadedFilePaths = BoundedCache<Int, String>(DOWNLOADED_PATH_CACHE_LIMIT)
 
     private fun localFilePath(file: TdApi.File): String? = mediaFileInfoFlow.localFilePath(file)
@@ -3301,6 +3304,7 @@ class TelegramManager(
             availableMessageEffectIds = _availableMessageEffectIds,
             messageExtractFlow = messageExtractFlow,
             extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
+            extractPaidMediaItems = { content -> extractPaidMediaItems(content) },
             extractLinkPreview = { content -> extractLinkPreview(content) },
             fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
