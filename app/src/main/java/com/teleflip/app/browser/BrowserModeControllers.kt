@@ -189,9 +189,11 @@ class BrowserModeControllers(
     // page errors are listed while they exist, and
     // a load in progress can be stopped, the
     // page stack survives process death,
-    // cookies reach disk before a kill, and
+    // cookies reach disk before a kill,
     // service-worker requests meet the same
-    // ad-block as page requests.
+    // ad-block as page requests, and the
+    // navigation rows exist only while they
+    // can act and name where they go.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -213,6 +215,7 @@ class BrowserModeControllers(
         BrowserSavedStateController(webView, privateModeUsed = { privateModeController.privateModeUsed })
     private val cookieFlushController =
         BrowserCookieFlushController(privateModeUsed = { privateModeController.privateModeUsed })
+    private val navMenuController = BrowserNavMenuController(webView)
 
     init {
         // Registration is process-global and the
@@ -222,6 +225,12 @@ class BrowserModeControllers(
         // last one's.
         BrowserServiceWorkerController(adBlockController)
     }
+
+    /** Back, Forward, and Reload rows first in the LSK menu; dead rows are left out. */
+    fun addNavMenuEntries(
+        options: MutableList<MenuOption>,
+        onReload: () -> Unit,
+    ) = navMenuController.addMenuEntries(options, onReload)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {

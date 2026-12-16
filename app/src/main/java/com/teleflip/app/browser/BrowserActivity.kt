@@ -972,24 +972,14 @@ class BrowserActivity : AppCompatActivity() {
     private fun showBrowserMenu() {
         inputEngine?.commitCurrentChar()
         val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(options.size + 1, "◀ Back") {
-                if (webView.canGoBack()) webView.goBack()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "▶ Forward") {
-                if (webView.canGoForward()) webView.goForward()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "↻ Reload") {
-                // On the error page Reload retries the failed
-                // address — reloading the error HTML would just
-                // show the same page again.
-                if (errorUrl != null) retryErrorPage() else webView.reload()
-            },
-        )
+        // Back/Forward only while they can act,
+        // naming their destination; Reload
+        // retries the failed address on the
+        // error page — reloading the error HTML
+        // would just show the same page again.
+        modeControllers.addNavMenuEntries(options) {
+            if (errorUrl != null) retryErrorPage() else webView.reload()
+        }
         options.add(
             MenuOption(options.size + 1, "📖 Reader mode") {
                 toggleReaderMode()
