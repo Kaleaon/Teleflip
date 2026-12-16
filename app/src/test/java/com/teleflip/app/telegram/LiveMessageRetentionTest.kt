@@ -41,6 +41,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.io.File
 
+@Suppress("LargeClass")
 class LiveMessageRetentionTest {
     private lateinit var mockContext: Context
     private lateinit var mockPrefs: SharedPreferences
