@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserGeolocationTest {
@@ -38,5 +40,53 @@ class BrowserGeolocationTest {
         assertEquals("This site", BrowserGeolocation.originLabel(null))
         assertEquals("This site", BrowserGeolocation.originLabel(""))
         assertEquals("This site", BrowserGeolocation.originLabel("https://"))
+    }
+
+    @Test
+    fun testOnlyAnExplicitAllowShares() {
+        assertTrue(BrowserGeolocation.allows(BrowserGeolocation.Choice.ALLOW))
+        assertFalse(BrowserGeolocation.allows(BrowserGeolocation.Choice.DENY))
+    }
+
+    @Test
+    fun testAsksOnlyWhileBrowserIsThere() {
+        assertTrue(BrowserGeolocation.shouldAsk(activityGone = false))
+        assertFalse(BrowserGeolocation.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun testAllowSharesWhileBrowserIsThere() {
+        assertTrue(
+            BrowserGeolocation.shouldShare(
+                activityGone = false,
+                BrowserGeolocation.Choice.ALLOW,
+            ),
+        )
+    }
+
+    @Test
+    fun testDenyNeverShares() {
+        assertFalse(
+            BrowserGeolocation.shouldShare(
+                activityGone = false,
+                BrowserGeolocation.Choice.DENY,
+            ),
+        )
+        assertFalse(
+            BrowserGeolocation.shouldShare(
+                activityGone = true,
+                BrowserGeolocation.Choice.DENY,
+            ),
+        )
+    }
+
+    @Test
+    fun testLateAllowAfterLeavingRefuses() {
+        assertFalse(
+            BrowserGeolocation.shouldShare(
+                activityGone = true,
+                BrowserGeolocation.Choice.ALLOW,
+            ),
+        )
     }
 }

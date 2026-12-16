@@ -20,6 +20,17 @@ package com.teleflip.app.browser
  * asked, naming the site, and the answer is never
  * remembered for the origin — the next request asks
  * again.
+ *
+ * A request can also arrive while the browser is
+ * finishing, and an answer can land after Joe has
+ * left the browser altogether. Neither step was
+ * guarded: the question was shown on a finishing
+ * browser, and a late yes still shared his location
+ * with the page from a browser that no longer
+ * existed. Now a gone browser is never asked, its
+ * request is refused unasked, and a late yes
+ * refuses too, whatever it said. Private-mode and
+ * mini-app sessions follow the same rule.
  */
 object BrowserGeolocation {
     /** What happens to one location request from a page. */
@@ -46,4 +57,36 @@ object BrowserGeolocation {
         val label = withoutScheme.trimEnd('/').trim()
         return label.ifEmpty { "This site" }
     }
+
+    /** What Joe can choose when a page asks. */
+    enum class Choice {
+        DENY,
+        ALLOW,
+    }
+
+    /** Only an explicit allow shares the location. */
+    fun allows(choice: Choice): Boolean = choice == Choice.ALLOW
+
+    /**
+     * Whether the question may be shown at all: only
+     * while the browser is still there to ask it.
+     * A request that arrives as the browser is
+     * finishing or after it is destroyed is refused
+     * unasked instead of being shown on a dead
+     * screen.
+     */
+    fun shouldAsk(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether the location may be shared: only on
+     * an explicit allow while the browser Joe
+     * answered in is still there. An answer that
+     * lands after he left refuses, whatever it
+     * said, so no location leaves a browser that
+     * is gone.
+     */
+    fun shouldShare(
+        activityGone: Boolean,
+        choice: Choice,
+    ): Boolean = !activityGone && allows(choice)
 }
