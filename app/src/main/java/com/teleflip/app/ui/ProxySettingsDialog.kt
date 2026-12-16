@@ -157,10 +157,15 @@ class ProxySettingsDialog(
             }
         }
 
-        fun refreshSavedProxiesList() {
+        fun refreshSavedProxiesList(
+            focusProxyId: Int? = null,
+            focusRowIndex: Int? = null,
+        ) {
             containerSaved?.removeAllViews()
             val proxies = telegramManager.getProxies()
             val active = telegramManager.getEnabledProxy()
+            val restoreFocus = focusProxyId != null || focusRowIndex != null
+            val emptyFallback = btnAutoFailoverToggle ?: btnDisable ?: btnClose
 
             if (active != null) {
                 tvStatus?.text = "Status: Active Proxy [${active.type.name}] ${active.server}:${active.port}"
@@ -185,11 +190,18 @@ class ProxySettingsDialog(
                         setPadding(0, 8, 0, 8)
                     }
                 containerSaved?.addView(emptyTv)
+                if (restoreFocus) {
+                    emptyFallback?.requestFocus()
+                    updateSoftkeys()
+                }
                 return
             }
 
             var prevToggleBtn: Button? = null
             var prevDelBtn: Button? = null
+            var firstToggleBtn: Button? = null
+            var focusTarget: View? = null
+            val targetRowIndex = focusRowIndex?.coerceIn(0, proxies.lastIndex)
 
             for ((index, proxy) in proxies.withIndex()) {
                 val row =
@@ -248,14 +260,14 @@ class ProxySettingsDialog(
                         setOnClickListener {
                             if (proxy.isEnabled) {
                                 telegramManager.disableProxy { _, _ ->
-                                    refreshSavedProxiesList()
+                                    refreshSavedProxiesList(focusProxyId = proxy.id)
                                     onProxyChanged?.invoke()
                                 }
                             } else {
                                 telegramManager.enableProxy(proxy.id) { success, err ->
                                     if (success) {
                                         clearDialogError()
-                                        refreshSavedProxiesList()
+                                        refreshSavedProxiesList(focusProxyId = proxy.id)
                                         onProxyChanged?.invoke()
                                     } else {
                                         showDialogError(err ?: "Error enabling proxy")
@@ -279,7 +291,7 @@ class ProxySettingsDialog(
                         layoutParams = lp
                         setOnClickListener {
                             telegramManager.deleteProxy(proxy.id) { _, _ ->
-                                refreshSavedProxiesList()
+                                refreshSavedProxiesList(focusRowIndex = index)
                                 onProxyChanged?.invoke()
                             }
                         }
@@ -289,6 +301,7 @@ class ProxySettingsDialog(
                 btnDel.nextFocusLeftId = btnToggle.id
 
                 if (index == 0) {
+                    firstToggleBtn = btnToggle
                     if (btnAutoFailoverToggle != null) {
                         btnDisable?.nextFocusDownId = R.id.btn_auto_failover_toggle
                         btnAutoFailoverToggle.nextFocusDownId = btnToggle.id
@@ -296,11 +309,18 @@ class ProxySettingsDialog(
                         btnDisable?.nextFocusDownId = btnToggle.id
                     }
                     btnToggle.nextFocusUpId = prevAboveId
+                    btnDel.nextFocusUpId = prevAboveId
                 } else {
                     prevToggleBtn?.nextFocusDownId = btnToggle.id
                     prevDelBtn?.nextFocusDownId = btnDel.id
                     btnToggle.nextFocusUpId = prevToggleBtn?.id ?: View.NO_ID
                     btnDel.nextFocusUpId = prevDelBtn?.id ?: View.NO_ID
+                }
+
+                if (focusProxyId != null && proxy.id == focusProxyId) {
+                    focusTarget = btnToggle
+                } else if (focusProxyId == null && targetRowIndex == index) {
+                    focusTarget = btnToggle
                 }
 
                 prevToggleBtn = btnToggle
@@ -316,6 +336,11 @@ class ProxySettingsDialog(
             prevToggleBtn?.nextFocusDownId = R.id.btn_proxy_close
             prevDelBtn?.nextFocusDownId = R.id.btn_proxy_close
             btnClose?.nextFocusUpId = prevToggleBtn?.id ?: prevAboveId
+
+            if (restoreFocus) {
+                (focusTarget ?: firstToggleBtn ?: emptyFallback)?.requestFocus()
+                updateSoftkeys()
+            }
         }
 
         refreshSavedProxiesList()
