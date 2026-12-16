@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Message
 import android.view.View
 import android.webkit.ClientCertRequest
@@ -186,7 +187,8 @@ class BrowserModeControllers(
     // pages are told the real network state, and a
     // redirect loop stops on the error page,
     // page errors are listed while they exist, and
-    // a load in progress can be stopped.
+    // a load in progress can be stopped, and the
+    // page stack survives process death.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -204,6 +206,8 @@ class BrowserModeControllers(
     private val redirectLoopController = BrowserRedirectLoopController(activity, showErrorPage)
     private val pageErrorsController = BrowserPageErrorsController(activity)
     private val stopLoadingController = BrowserStopLoadingController(webView, activity, announce)
+    private val savedStateController =
+        BrowserSavedStateController(webView, privateModeUsed = { privateModeController.privateModeUsed })
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -441,6 +445,20 @@ class BrowserModeControllers(
 
     /** The browser came back to the front: re-tell the page the network state. */
     fun refreshNetworkAvailability() = networkAvailabilityController.refresh()
+
+    /** The Activity is saving state: keep the page stack unless this session must not. */
+    fun saveState(
+        outState: Bundle,
+        miniAppSession: Boolean,
+        errorUrl: String?,
+    ) = savedStateController.save(outState, miniAppSession, errorUrl)
+
+    /** The Activity was recreated: restore the stack or retry the failed address. */
+    fun restoreSavedState(
+        savedState: Bundle?,
+        miniAppSession: Boolean,
+        loadPage: (String) -> Unit,
+    ): Boolean = savedStateController.restore(savedState, miniAppSession, loadPage)
 
     /** Whether a page may be written to history (see [onPageFinished]). */
     fun shouldRecordHistory(

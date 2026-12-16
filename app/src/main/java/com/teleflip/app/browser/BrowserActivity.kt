@@ -245,10 +245,8 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         val startUrl = intent.getStringExtra(EXTRA_URL)
-        if (!startUrl.isNullOrBlank()) {
-            loadPage(startUrl)
-        } else {
-            loadTestPage()
+        if (!modeControllers.restoreSavedState(savedInstanceState, miniAppSession, ::loadPage)) {
+            if (!startUrl.isNullOrBlank()) loadPage(startUrl) else loadTestPage()
         }
         webView.requestFocus()
         updateSoftkeys()
@@ -268,6 +266,11 @@ class BrowserActivity : AppCompatActivity() {
             if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::modeControllers.isInitialized) modeControllers.saveState(outState, miniAppSession, errorUrl)
     }
 
     override fun onTrimMemory(level: Int) {

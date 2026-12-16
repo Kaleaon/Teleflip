@@ -35,11 +35,21 @@ class BrowserPrivateModeController(
     var isPrivateMode: Boolean = false
         private set
 
+    /**
+     * Whether private mode was on at any point this session.
+     * The saved page stack (see [BrowserSavedState]) is kept
+     * only when this is false: turning private mode back off
+     * must not resurrect its pages after process death.
+     */
+    var privateModeUsed: Boolean = false
+        private set
+
     fun shouldRecordHistory(miniAppSession: Boolean): Boolean = BrowserPrivateMode.shouldRecordHistory(isPrivateMode, miniAppSession)
 
     fun toggle() {
         if (!allowPrivateMode) return
         isPrivateMode = !isPrivateMode
+        if (isPrivateMode) privateModeUsed = true
         apply(isPrivateMode)
         webView.reload()
         announce(
