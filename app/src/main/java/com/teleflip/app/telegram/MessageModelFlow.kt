@@ -6,6 +6,7 @@ import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -44,7 +45,20 @@ class MessageModelFlow(
     private val resultHandler: Client.ResultHandler,
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val formatTime: (Long) -> String,
+    private val extractPaidMediaItems: (TdApi.MessageContent?) -> List<PaidMediaItem> = { emptyList() },
 ) {
+    private fun resolveUpdatedPaidMediaItems(
+        newItems: List<PaidMediaItem>,
+        oldItems: List<PaidMediaItem>,
+    ): List<PaidMediaItem> =
+        newItems.map { item ->
+            val resolvedPath =
+                item.filePath
+                    ?: downloadedFilePaths[item.fileId]
+                    ?: oldItems.find { it.fileId == item.fileId }?.filePath
+            if (resolvedPath == item.filePath) item else item.copy(filePath = resolvedPath)
+        }
+
     fun handleMessageContentUpdated(
         chatId: Long,
         messageId: Long,
@@ -54,7 +68,14 @@ class MessageModelFlow(
         val newText = messageExtractFlow.extractMessageText(newContent)
         val newCaption = messageExtractFlow.extractMediaCaption(newContent)
         val newMediaType = messageExtractFlow.extractMediaType(newContent)
-        val newMediaInfo = extractMediaFileInfo(newContent)
+        val newPaidMediaItems = extractPaidMediaItems(newContent)
+        val newPaidMediaCount = messageExtractFlow.extractPaidMediaCount(newContent)
+        val newMediaInfo =
+            if (newContent is TdApi.MessagePaidMedia) {
+                newPaidMediaItems.firstOrNull()?.let { Pair(it.fileId, it.filePath) } ?: Pair(0, null)
+            } else {
+                extractMediaFileInfo(newContent)
+            }
         val starCount = messageExtractFlow.extractStarCount(newContent)
         val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
         val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
@@ -66,6 +87,7 @@ class MessageModelFlow(
                         if (old.id != messageId) {
                             old
                         } else {
+                            val resolvedPaidItems = resolveUpdatedPaidMediaItems(newPaidMediaItems, old.paidMediaItems)
                             val updatedModel =
                                 messageExtractFlow.applyLocationFields(
                                     old.copy(
@@ -81,6 +103,8 @@ class MessageModelFlow(
                                         mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
                                         starCount = starCount,
                                         isPaidMediaLocked = isLocked,
+                                        paidMediaCount = newPaidMediaCount,
+                                        paidMediaItems = resolvedPaidItems,
                                         transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
                                         linkPreview = extractLinkPreview(newContent),
                                         // Live-location and invoice payment status updates arrive as
@@ -223,7 +247,14 @@ class MessageModelFlow(
     fun toMessageModel(msg: TdApi.Message): MessageModel {
         (msg.content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
         val mediaType = messageExtractFlow.extractMediaType(msg.content)
-        val mediaInfo = extractMediaFileInfo(msg.content)
+        val paidMediaItems = extractPaidMediaItems(msg.content)
+        val paidMediaCount = messageExtractFlow.extractPaidMediaCount(msg.content)
+        val mediaInfo =
+            if (msg.content is TdApi.MessagePaidMedia) {
+                paidMediaItems.firstOrNull()?.let { Pair(it.fileId, it.filePath) } ?: Pair(0, null)
+            } else {
+                extractMediaFileInfo(msg.content)
+            }
         val stickerInfo = messageExtractFlow.extractStickerInfo(msg.content)
         val pollData = extractPollData(msg.content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
@@ -253,6 +284,8 @@ class MessageModelFlow(
                 isPremiumSticker = stickerInfo.second,
                 starCount = messageExtractFlow.extractStarCount(msg.content),
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(msg.content),
+                paidMediaCount = paidMediaCount,
+                paidMediaItems = paidMediaItems,
                 hasSpoiler = messageExtractFlow.extractHasSpoiler(msg.content),
                 transcript = messageExtractFlow.extractVoiceTranscript(msg.content),
                 durationSeconds =
@@ -262,6 +295,7 @@ class MessageModelFlow(
                         is TdApi.MessageVideo -> content.video?.duration ?: 0
                         is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
                         is TdApi.MessageAnimation -> content.animation?.duration ?: 0
+                        is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
                         else -> 0
                     },
                 latitude = messageExtractFlow.extractLatitude(msg.content),

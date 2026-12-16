@@ -39,7 +39,7 @@ class MediaViewerDialog(
     private val onSaveMedia: (MessageModel) -> Unit,
     private val onRequestDownload: (Int) -> Unit,
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
-    private val playlist: List<MessageModel> = emptyList(),
+    playlist: List<MessageModel> = emptyList(),
     playlistPosition: Int = 0,
     /**
      * Stories stepping (parity A2 step 5): when set, D-pad
@@ -70,21 +70,22 @@ class MediaViewerDialog(
                 CoroutineFailureHandler.handler("MediaViewerDialog"),
         )
 
+    private var playlist: List<MessageModel> = playlist
+
     /**
      * Position inside [playlist] of the picture on screen. Only
      * meaningful when the playlist is non-empty — the Pictures browser
-     * passes its list, a chat-opened viewer has none and `7`/`9` do
-     * nothing there. The updates collector only fires for chat
-     * messages, so a gallery playlist (chatId 0) can never desync it.
+     * and multi-item unlocked paid media pass a list, a single-item
+     * chat-opened viewer has none and `7`/`9` do nothing there.
      */
-    internal var playlistIndex: Int = if (playlist.isEmpty()) 0 else playlistPosition.coerceIn(0, playlist.size - 1)
+    internal var playlistIndex: Int = if (this.playlist.isEmpty()) 0 else playlistPosition.coerceIn(0, this.playlist.size - 1)
         private set
 
     init {
         // The dialog always shows playlist[playlistIndex] when a
         // playlist is present, so a caller passing both cannot
         // desync the two.
-        if (playlist.isNotEmpty()) message = playlist[playlistIndex]
+        if (this.playlist.isNotEmpty()) message = this.playlist[playlistIndex]
     }
 
     private var ivPhoto: ImageView? = null
@@ -274,8 +275,22 @@ class MediaViewerDialog(
     }
 
     internal fun updateMessage(updated: MessageModel) {
-        val needsRender = updated.mediaFilePath != message.mediaFilePath || updated.isPaidMediaLocked != message.isPaidMediaLocked || updated.mediaFileId != message.mediaFileId || updated.mediaMimeType != message.mediaMimeType || updated.mediaType != message.mediaType
-        message = updated
+        val target =
+            if (updated.mediaType == MediaType.PAID_MEDIA && !updated.isPaidMediaLocked && updated.paidMediaItems.size > 1) {
+                val updatedPlaylist = buildPaidMediaPlaylist(updated)
+                playlist = updatedPlaylist
+                playlistIndex = playlistIndex.coerceIn(0, updatedPlaylist.lastIndex)
+                updatedPlaylist[playlistIndex]
+            } else {
+                updated
+            }
+        val needsRender =
+            target.mediaFilePath != message.mediaFilePath ||
+                target.isPaidMediaLocked != message.isPaidMediaLocked ||
+                target.mediaFileId != message.mediaFileId ||
+                target.mediaMimeType != message.mediaMimeType ||
+                target.mediaType != message.mediaType
+        message = target
         if (needsRender) renderMedia()
     }
 
@@ -323,7 +338,8 @@ class MediaViewerDialog(
                     tvTitle?.text = "🔒 Locked Media (⭐ ${message.starCount} Stars)"
                     updateSoftkeysForLocked()
                 } else {
-                    tvTitle?.text = "🔓 Unlocked Paid Media"
+                    val positionTag = if (playlist.size > 1) " (${playlistIndex + 1}/${playlist.size})" else ""
+                    tvTitle?.text = "🔓 Unlocked Paid Media$positionTag"
                     if (isVideoMedia) {
                         updateSoftkeysForVideo()
                     } else {
@@ -865,6 +881,13 @@ class MediaViewerDialog(
         if (next == playlistIndex) {
             announce(if (delta < 0) "First picture" else "Last picture")
             return true
+        }
+        if (isVideoMedia) {
+            saveVideoResumePosition()
+            stopProgressTracking()
+            isVideoPlaying = false
+            mediaPlayer = null
+            videoAudioController.abandonVideoAudioFocus()
         }
         playlistIndex = next
         message = playlist[next]

@@ -44,13 +44,15 @@ class MediaMessageActions(
         onStepAdjacent: ((Int) -> Boolean)? = null,
     ): MediaViewerDialog {
         commitInputEngines()
+        val effectivePlaylist = if (playlist.isEmpty()) buildPaidMediaPlaylist(msg) else playlist
+        val effectivePosition = if (playlist.isEmpty()) 0 else playlistPosition
         val dialog =
             MediaViewerDialog(
                 context = activity,
                 message = msg,
                 messageUpdates = telegramManager.messages,
-                playlist = playlist,
-                playlistPosition = playlistPosition,
+                playlist = effectivePlaylist,
+                playlistPosition = effectivePosition,
                 onStepAdjacent = onStepAdjacent,
                 onSaveMedia = { targetMsg ->
                     if (targetMsg.mediaType == MediaType.STICKER) {
@@ -312,5 +314,19 @@ class MediaMessageActions(
 
     companion object {
         private const val POLL_MENU_PAGE_SIZE = 9
+    }
+}
+
+internal fun buildPaidMediaPlaylist(msg: MessageModel): List<MessageModel> {
+    if (msg.mediaType != MediaType.PAID_MEDIA || msg.isPaidMediaLocked || msg.paidMediaItems.size <= 1) {
+        return emptyList()
+    }
+    return msg.paidMediaItems.map { item ->
+        msg.copy(
+            mediaFileId = item.fileId,
+            mediaFilePath = item.filePath,
+            mediaMimeType = item.mimeType,
+            durationSeconds = item.durationSeconds,
+        )
     }
 }

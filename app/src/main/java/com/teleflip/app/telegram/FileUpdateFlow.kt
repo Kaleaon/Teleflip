@@ -116,35 +116,7 @@ class FileUpdateFlow(
         if (chatUpdated) {
             scheduleChatListFlush()
         }
-        messages.update { current ->
-            fun matches(m: MessageModel) =
-                (m.mediaFileId == file.id && m.mediaFilePath != path) ||
-                    (m.linkPreview?.photoFileId == file.id && m.linkPreview.photoFilePath != path)
-            val hasMatch = current.values.any { list -> list.any(::matches) }
-            if (!hasMatch) {
-                current
-            } else {
-                current.mapValues { (_, messages) ->
-                    if (messages.none(::matches)) {
-                        messages
-                    } else {
-                        messages.map { m ->
-                            if (!matches(m)) {
-                                m
-                            } else {
-                                m.copy(
-                                    mediaFilePath = if (m.mediaFileId == file.id) path else m.mediaFilePath,
-                                    linkPreview =
-                                        m.linkPreview?.let { lp ->
-                                            if (lp.photoFileId == file.id) lp.copy(photoFilePath = path) else lp
-                                        },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        updateMessagesForFile(file.id, path)
         if (path != null && com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(context)) {
             scope.launch(Dispatchers.IO) {
                 try {
@@ -153,6 +125,60 @@ class FileUpdateFlow(
                     if (!destination.exists()) source.copyTo(destination)
                 } catch (e: Exception) {
                     Log.w(tag, "Could not save downloaded media: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun matchesFileUpdate(
+        m: MessageModel,
+        fileId: Int,
+        path: String?,
+    ): Boolean =
+        (m.mediaFileId == fileId && m.mediaFilePath != path) ||
+            (m.linkPreview?.photoFileId == fileId && m.linkPreview.photoFilePath != path) ||
+            m.paidMediaItems.any { it.fileId == fileId && it.filePath != path }
+
+    private fun patchMessageForFile(
+        m: MessageModel,
+        fileId: Int,
+        path: String?,
+    ): MessageModel {
+        val updatedPaidItems =
+            if (m.paidMediaItems.any { it.fileId == fileId && it.filePath != path }) {
+                m.paidMediaItems.map { item ->
+                    if (item.fileId == fileId) item.copy(filePath = path) else item
+                }
+            } else {
+                m.paidMediaItems
+            }
+        return m.copy(
+            mediaFilePath = if (m.mediaFileId == fileId) path else m.mediaFilePath,
+            linkPreview =
+                m.linkPreview?.let { lp ->
+                    if (lp.photoFileId == fileId) lp.copy(photoFilePath = path) else lp
+                },
+            paidMediaItems = updatedPaidItems,
+        )
+    }
+
+    private fun updateMessagesForFile(
+        fileId: Int,
+        path: String?,
+    ) {
+        messages.update { current ->
+            val hasMatch = current.values.any { list -> list.any { matchesFileUpdate(it, fileId, path) } }
+            if (!hasMatch) {
+                current
+            } else {
+                current.mapValues { (_, messages) ->
+                    if (messages.none { matchesFileUpdate(it, fileId, path) }) {
+                        messages
+                    } else {
+                        messages.map { m ->
+                            if (matchesFileUpdate(m, fileId, path)) patchMessageForFile(m, fileId, path) else m
+                        }
+                    }
                 }
             }
         }
