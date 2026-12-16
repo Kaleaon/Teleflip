@@ -177,8 +177,9 @@ class BrowserModeControllers(
     // a sign-in ask prompts in every session, a
     // flagged page warns in every session, a
     // form resend asks in every session, a
-    // certificate ask prompts in every session, and
-    // same-document route changes reach history.
+    // certificate ask prompts in every session,
+    // same-document route changes reach history, and
+    // pages are told the real network state.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -192,6 +193,7 @@ class BrowserModeControllers(
     private val formResubmissionController = BrowserFormResubmissionController(activity)
     private val clientCertController = BrowserClientCertController(activity)
     private val visitedHistoryController = BrowserVisitedHistoryController()
+    private val networkAvailabilityController = BrowserNetworkAvailabilityController(webView, activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -404,6 +406,9 @@ class BrowserModeControllers(
         url: String?,
         isReload: Boolean,
     ): Boolean = shouldRecordHistory(miniAppSession, url) && visitedHistoryController.onUpdateVisitedHistory(url, isReload)
+
+    /** The browser came back to the front: re-tell the page the network state. */
+    fun refreshNetworkAvailability() = networkAvailabilityController.refresh()
 
     /** Whether a page may be written to history (see [onPageFinished]). */
     fun shouldRecordHistory(

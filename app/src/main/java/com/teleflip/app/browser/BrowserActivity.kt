@@ -264,6 +264,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onResume()
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onResume(webView)
+            if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
     }
