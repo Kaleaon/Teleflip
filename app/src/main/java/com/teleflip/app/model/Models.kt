@@ -255,6 +255,8 @@ data class MessageModel(
     val hasSpoiler: Boolean = false,
     val isViewOnce: Boolean = false,
     val isExpiredMedia: Boolean = false,
+    val storySenderChatId: Long = 0L,
+    val storyId: Int = 0,
 ) {
     @Transient
     @Volatile

@@ -369,7 +369,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             holder.itemView.contentDescription = sticker.emoji.ifBlank { "Sticker ${position + 1}" }
 
             if (!path.isNullOrEmpty()) {
-                holder.ivSticker.loadMediaFromFile(path)
+                val stickerPx = (STICKER_TILE_SIZE_DP * holder.ivSticker.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                holder.ivSticker.loadMediaFromFile(path, maxWidthPx = stickerPx, maxHeightPx = stickerPx)
                 holder.ivSticker.visibility = View.VISIBLE
                 holder.tvEmojiFallback.visibility = View.GONE
             } else if (sticker.emoji.isNotEmpty()) {
@@ -416,7 +417,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             holder.tvCaption.text = gif.caption.ifBlank { "GIF ${position + 1}" }
 
             if (!gif.filePath.isNullOrEmpty()) {
-                holder.ivGif.loadMediaFromFile(gif.filePath)
+                val gifPx = (GIF_TILE_SIZE_DP * holder.ivGif.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                holder.ivGif.loadMediaFromFile(gif.filePath, maxWidthPx = gifPx, maxHeightPx = gifPx)
             } else {
                 holder.ivGif.setImageResource(android.R.drawable.ic_menu_gallery)
             }
@@ -476,6 +478,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         private const val GRID_SPAN_GIFS = 2
         private const val GRID_SPAN_EMOJIS = 4
         private const val MIN_ANIMATION_FILE_ID = 10
+        private const val STICKER_TILE_SIZE_DP = 72
+        private const val GIF_TILE_SIZE_DP = 100
 
         fun newInstance(
             chatId: Long,

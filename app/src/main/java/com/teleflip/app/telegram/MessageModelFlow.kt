@@ -61,6 +61,7 @@ class MessageModelFlow(
         val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
         val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
         val isExpired = messageExtractFlow.isExpiredMediaContent(newContent)
+        val updatedStory = newContent as? TdApi.MessageStory
         fileReferenceIndex.indexMessageFileIds(
             chatId = chatId,
             mediaFileId = newMediaInfo.first,
@@ -82,20 +83,15 @@ class MessageModelFlow(
                                         formatting = messageExtractFlow.extractFormatting(newContent),
                                         mediaType = newMediaType,
                                         mediaFileId = if (isExpired) 0 else newMediaInfo.first,
-                                        mediaFilePath =
-                                            if (isExpired) {
-                                                null
-                                            } else {
-                                                newMediaInfo.second
-                                                    ?: downloadedFilePaths[newMediaInfo.first]
-                                                    ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first }
-                                            },
+                                        mediaFilePath = resolveUpdatedMediaFilePath(old, isExpired, newMediaInfo),
                                         mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
                                         starCount = starCount,
                                         isPaidMediaLocked = isLocked,
                                         isExpiredMedia = isExpired || old.isExpiredMedia,
                                         transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
                                         linkPreview = newLinkPreview,
+                                        storySenderChatId = updatedStory?.storyPosterChatId ?: old.storySenderChatId,
+                                        storyId = updatedStory?.storyId ?: old.storyId,
                                         // Live-location, invoice payment, and view-once expiration updates arrive as
                                         // content updates; they are not user text edits.
                                         isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
@@ -107,6 +103,17 @@ class MessageModelFlow(
                     }
             )
         }
+    }
+
+    private fun resolveUpdatedMediaFilePath(
+        old: MessageModel,
+        isExpired: Boolean,
+        newMediaInfo: Pair<Int, String?>,
+    ): String? {
+        if (isExpired) return null
+        return newMediaInfo.second
+            ?: downloadedFilePaths[newMediaInfo.first]
+            ?: old.mediaFilePath.takeIf { old.mediaFileId == newMediaInfo.first }
     }
 
     fun handleMessageContentOpened(
@@ -344,6 +351,8 @@ class MessageModelFlow(
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
+                storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)

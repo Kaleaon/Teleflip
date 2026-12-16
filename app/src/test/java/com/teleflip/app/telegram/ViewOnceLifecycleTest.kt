@@ -90,7 +90,7 @@ class ViewOnceLifecycleTest {
                 TdApi.MessageExpiredPhoto() to "📷 [Photo expired]",
                 TdApi.MessageExpiredVideo() to "📹 [Video expired]",
                 TdApi.MessageExpiredVoiceNote() to "🎤 [Voice message expired]",
-                TdApi.MessageExpiredVideoNote() to "📹 [Video note expired]",
+                TdApi.MessageExpiredVideoNote() to "📹 [Video message expired]",
             )
 
         cases.forEach { (content, expectedLabel) ->

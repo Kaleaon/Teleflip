@@ -49,6 +49,9 @@ class BrowserLightModeController(
     fun handleLightModeLinkToggle(controller: DpadWebViewController): Boolean {
         if (!isLightMode()) return false
         val after = controller.toggleNativeFocusMode()
+        if (after != BrowserMode.NATIVE_FOCUS) {
+            (webView as? BrowserWebView)?.clearNativeTextInput()
+        }
         announce(
             context.getString(
                 if (after == BrowserMode.NATIVE_FOCUS) R.string.browser_link_mode else R.string.browser_scroll_mode,
@@ -76,6 +79,7 @@ class BrowserLightModeController(
         beginCollect: () -> Int,
         shouldApplyCount: (Int, Boolean) -> Boolean,
     ) {
+        (webView as? BrowserWebView)?.clearNativeTextInput()
         if (isLightMode() || controller.mode != BrowserMode.LINK_JUMP) {
             controller.onPageLoaded(0)
             onReady()
