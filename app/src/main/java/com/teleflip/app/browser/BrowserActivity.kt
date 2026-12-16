@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ClientCertRequest
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -584,6 +585,8 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     icon: Bitmap?,
                 ) = modeControllers.onReceivedIcon(view.url, icon)
+
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = modeControllers.onConsoleMessage(consoleMessage)
 
                 override fun onReceivedTitle(
                     view: WebView,

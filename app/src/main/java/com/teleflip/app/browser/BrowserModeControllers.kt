@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Message
 import android.view.View
 import android.webkit.ClientCertRequest
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -183,7 +184,8 @@ class BrowserModeControllers(
     // certificate ask prompts in every session,
     // same-document route changes reach history, and
     // pages are told the real network state, and a
-    // redirect loop stops on the error page.
+    // redirect loop stops on the error page, and
+    // page errors are listed while they exist.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -199,6 +201,7 @@ class BrowserModeControllers(
     private val visitedHistoryController = BrowserVisitedHistoryController()
     private val networkAvailabilityController = BrowserNetworkAvailabilityController(webView, activity)
     private val redirectLoopController = BrowserRedirectLoopController(activity, showErrorPage)
+    private val pageErrorsController = BrowserPageErrorsController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -251,6 +254,7 @@ class BrowserModeControllers(
         fitPageWidthController.addMenuEntry(options)
         softwareRenderingController.addMenuEntry(options)
         pageBackgroundController.addMenuEntry(options)
+        pageErrorsController.addMenuEntry(options)
     }
 
     /** A page asked for Joe's location: prompt, or refuse at once. */
@@ -369,6 +373,7 @@ class BrowserModeControllers(
     fun onPageStarted(url: String?) {
         faviconController.onPageStarted(url)
         visitedHistoryController.onPageStarted(url)
+        pageErrorsController.onPageStarted()
     }
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
@@ -419,6 +424,9 @@ class BrowserModeControllers(
         cancelMsg: Message,
         continueMsg: Message,
     ) = redirectLoopController.onTooManyRedirects(url, cancelMsg, continueMsg)
+
+    /** A console message arrived: page errors are kept for the menu. */
+    fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = pageErrorsController.onConsoleMessage(consoleMessage)
 
     /** The browser came back to the front: re-tell the page the network state. */
     fun refreshNetworkAvailability() = networkAvailabilityController.refresh()
