@@ -171,7 +171,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var modeControllers: BrowserModeControllers
     private lateinit var renderRecovery: BrowserRenderRecoveryController
     internal var readerMode = false
-    internal var currentTitle = ""
+    internal val currentTitle: String get() = if (::modeControllers.isInitialized) modeControllers.currentTitle else ""
     internal var linkCollectToken = 0
 
     /**
@@ -598,10 +598,9 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     title: String?,
                 ) {
-                    currentTitle = title ?: ""
-                    tvTitle.text = currentTitle
+                    val received = modeControllers.onReceivedTitle(view.url, title)
                     val url = view.url?.takeIf { modeControllers.shouldRecordHistory(miniAppSession, it) }?.let(BrowserUrl::normalize) ?: return
-                    BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, currentTitle)
+                    BrowserStorage.refreshHistoryTitle(this@BrowserActivity, url, received)
                 }
             }
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
@@ -618,7 +617,6 @@ class BrowserActivity : AppCompatActivity() {
     internal fun loadPage(url: String) {
         linkCollectToken++
         readerMode = false
-        currentTitle = ""
         errorUrl = null
         if (::findController.isInitialized) findController.onPageLoad()
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)

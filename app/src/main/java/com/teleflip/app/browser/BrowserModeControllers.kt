@@ -196,7 +196,9 @@ class BrowserModeControllers(
     // can act and name where they go,
     // 0 and # jump to the page edges, and a
     // page asking for focus gets it unless
-    // Joe is typing or watching fullscreen.
+    // Joe is typing or watching fullscreen,
+    // and the title bar names the page that
+    // is actually loading, never the last one.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -221,6 +223,7 @@ class BrowserModeControllers(
     private val navMenuController = BrowserNavMenuController(webView)
     private val pageJumpController = BrowserPageJumpController(webView, announce)
     private val focusRequestController = BrowserFocusRequestController(webView, announce)
+    private val pageTitleController = BrowserPageTitleController(titleView)
 
     init {
         // Registration is process-global and the
@@ -245,6 +248,12 @@ class BrowserModeControllers(
         addressBarFocused: Boolean,
         focusPage: () -> Unit,
     ) = focusRequestController.onRequestFocus(addressBarFocused, fullscreenController.isShowing, focusPage)
+
+    /** The current page's title, for history and bookmarks; empty while it has none. */
+    val currentTitle: String get() = pageTitleController.currentTitle
+
+    /** The page reported its title: show and hold it, sanitized. A property, not a delegate function: this class sits at detekt's function threshold. */
+    val onReceivedTitle: (String?, String?) -> String = pageTitleController::onReceivedTitle
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -413,9 +422,10 @@ class BrowserModeControllers(
     /** A site asked for a certificate: keypad question, Don't use one first. */
     fun onReceivedClientCertRequest(request: ClientCertRequest) = clientCertController.onReceivedClientCertRequest(request)
 
-    /** A new page started: another host takes the old favicon down. */
+    /** A new page started: another host takes the old favicon down, another address the old title. */
     fun onPageStarted(url: String?) {
         faviconController.onPageStarted(url)
+        pageTitleController.onPageStarted(url)
         visitedHistoryController.onPageStarted(url)
         pageErrorsController.onPageStarted()
         stopLoadingController.onPageStarted()
