@@ -2,7 +2,11 @@ package com.teleflip.app.browser
 
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.text.InputType
 import android.view.KeyEvent
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -53,6 +57,12 @@ class RecordingShadowWebView : ShadowWebView() {
         super.reload()
     }
 
+    @Implementation
+    fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        nextInputType?.let { outAttrs.inputType = it }
+        return nextInputConnection
+    }
+
     companion object {
         val evaluatedScripts = mutableListOf<String>()
         val pendingCallbacks = mutableListOf<Pair<String, ValueCallback<String>>>()
@@ -60,6 +70,8 @@ class RecordingShadowWebView : ShadowWebView() {
         var nextCollectCount = 0
         var nextInspectJson: String? = null
         var reloadCount = 0
+        var nextInputConnection: InputConnection? = null
+        var nextInputType: Int? = null
 
         fun reset() {
             evaluatedScripts.clear()
@@ -68,6 +80,8 @@ class RecordingShadowWebView : ShadowWebView() {
             nextCollectCount = 0
             nextInspectJson = null
             reloadCount = 0
+            nextInputConnection = null
+            nextInputType = null
         }
 
         fun deliverScriptCallback(
@@ -215,6 +229,151 @@ class BrowserActivityLightModeTest {
         val scrollBefore = webView.scrollY
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
         assertTrue(webView.scrollY > scrollBefore)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testNativeTextInputReleasesKeypadKeysInNativeFocusAndResumesOnClear() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = focusWebViewContainer(activity) as BrowserWebView
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Enter NATIVE_FOCUS mode in light mode
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
+        assertEquals("Open", tvCenter.text.toString())
+
+        // Focus an HTML text control via onCreateInputConnection
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(webView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        assertNotNull(webView.onCreateInputConnection(EditorInfo()))
+        assertTrue(webView.isNativeTextInputActive)
+
+        // Keys 1-9, 0, *, and # pass through to WebView without triggering shortcuts
+        val scrollBefore = webView.scrollY
+        val zoomBefore = webView.settings.textZoom
+        val keypadKeys =
+            listOf(
+                KeyEvent.KEYCODE_1,
+                KeyEvent.KEYCODE_2,
+                KeyEvent.KEYCODE_3,
+                KeyEvent.KEYCODE_4,
+                KeyEvent.KEYCODE_5,
+                KeyEvent.KEYCODE_6,
+                KeyEvent.KEYCODE_7,
+                KeyEvent.KEYCODE_8,
+                KeyEvent.KEYCODE_9,
+                KeyEvent.KEYCODE_0,
+                KeyEvent.KEYCODE_STAR,
+                KeyEvent.KEYCODE_POUND,
+            )
+        for (keyCode in keypadKeys) {
+            assertFalse("Expected DOWN $keyCode to pass through", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)))
+            assertFalse("Expected UP $keyCode to pass through", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode)))
+        }
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
+        assertEquals("Open", tvCenter.text.toString())
+        assertFalse(webView.settings.javaScriptEnabled)
+        assertEquals(scrollBefore, webView.scrollY)
+        assertEquals(zoomBefore, webView.settings.textZoom)
+
+        // TYPE_NULL inputType clears native text input and restores * mode toggle
+        RecordingShadowWebView.nextInputType = InputType.TYPE_NULL
+        webView.onCreateInputConnection(EditorInfo())
+        assertFalse(webView.isNativeTextInputActive)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+        assertEquals("", tvCenter.text.toString())
+
+        // Re-enter NATIVE_FOCUS and native text input, then clear via null InputConnection
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(webView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+
+        RecordingShadowWebView.nextInputConnection = null
+        webView.onCreateInputConnection(EditorInfo())
+        assertFalse(webView.isNativeTextInputActive)
+
+        // Key 7 shortcut resumes and toggles light mode off
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7)))
+        assertTrue(webView.settings.javaScriptEnabled)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testNativeTextInputResetsOnPageFinishLoadPageAndMenuToggle() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = focusWebViewContainer(activity) as BrowserWebView
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Enter NATIVE_FOCUS and activate text input
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(webView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+
+        // onPageFinished clears native text input so shortcuts resume
+        webView.webViewClient.onPageFinished(webView, "https://example.test/submitted")
+        assertFalse(webView.isNativeTextInputActive)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+
+        // Re-enter NATIVE_FOCUS and text input, then loadPage clears native text input
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+        activity.loadPage("https://example.test/next")
+        assertFalse(webView.isNativeTextInputActive)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+
+        // Re-activate text input in NATIVE_FOCUS, then exit via Menu -> Toggle link mode
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        tvLeft.performClick()
+        ShadowLooper.idleMainLooper()
+        val menu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(menu)
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val menuOptions = optionsField.get(menu) as List<MenuOption>
+        val toggleOption = menuOptions.first { it.title.contains("Toggle link mode") }
+        toggleOption.action()
+        menu!!.dismiss()
+
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+        assertEquals("", tvCenter.text.toString())
+        assertFalse(webView.isNativeTextInputActive)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testNativeTextInputDoesNotReleaseShortcutsOutsideNativeFocus() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = focusWebViewContainer(activity) as BrowserWebView
+
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(webView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+
+        // In SCROLL mode, * and number keys remain browser-owned
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
 
         controller.destroy()
     }

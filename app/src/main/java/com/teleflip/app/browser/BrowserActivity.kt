@@ -156,7 +156,7 @@ internal fun openExternally(
 
 class BrowserActivity : AppCompatActivity() {
     internal lateinit var webViewContainer: FrameLayout
-    internal lateinit var webView: WebView
+    internal lateinit var webView: BrowserWebView
     internal lateinit var addressBar: LabeledInputView
     internal lateinit var tvTitle: TextView
     internal lateinit var tvProgress: TextView
@@ -324,7 +324,8 @@ class BrowserActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(event)
         }
 
-        if (isBrowserOwnedKey(keyCode, controller.mode) && isDownOrUp) {
+        val nativeTextInputActive = ::webView.isInitialized && webView.isNativeTextInputActive
+        if (isBrowserOwnedKey(keyCode, controller.mode, nativeTextInputActive) && isDownOrUp) {
             modeControllers.dispatchBrowserKey(isInitialDown) { handleBrowserKey(keyCode) }
             return true
         }
@@ -335,7 +336,7 @@ class BrowserActivity : AppCompatActivity() {
         // Renderer-death rebuild: the old fullscreen view
         // must not cover the fresh WebView built below.
         if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
-        webView = WebView(this)
+        webView = BrowserWebView(this)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
         zoomController = BrowserZoomController(webView, this, ::announce)
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
@@ -344,6 +345,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
                 readerMode = false
                 controller.forceScrollMode()
+                webView.clearNativeTextInput()
                 updateSoftkeys()
             }
         webView.layoutParams =
@@ -624,6 +626,7 @@ class BrowserActivity : AppCompatActivity() {
         modeControllers.invalidateLinkCollect()
         readerMode = false
         errorUrl = null
+        webView.clearNativeTextInput()
         if (::findController.isInitialized) findController.onPageLoad()
         webView.loadUrl(BrowserUrl.normalize(url) ?: url)
     }
@@ -866,6 +869,7 @@ class BrowserActivity : AppCompatActivity() {
         if (controller.mode != BrowserMode.SCROLL) {
             modeControllers.invalidateLinkCollect()
             controller.toggleMode()
+            webView.clearNativeTextInput()
             BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
             announce(getString(R.string.browser_scroll_mode))
             updateSoftkeys()
@@ -1156,6 +1160,7 @@ private fun handleAddressBarShortcut(
 private fun isBrowserOwnedKey(
     keyCode: Int,
     mode: BrowserMode,
+    nativeTextInputActive: Boolean = false,
 ): Boolean =
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -1165,6 +1170,6 @@ private fun isBrowserOwnedKey(
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-        -> true
+        -> !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
         else -> false
     }
