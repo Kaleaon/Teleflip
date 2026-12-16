@@ -2,9 +2,11 @@ package com.teleflip.app.ui
 
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -223,5 +225,109 @@ class DestructiveActionDialogTest {
         confirmDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue(confirmedExplicit)
         assertFalse(confirmDialog.isShowing)
+    }
+
+    @Test
+    fun singleScopeOverflowingMessageAllowsDpadUpFromCancelToScrollAndReturnsAtBottom() {
+        val longSpec =
+            ChatDeletionPolicy.buildLogoutSpec().copy(
+                message = (1..25).joinToString("\n") { "Warning line $it about irreversible logout." },
+            )
+        val dialog = DestructiveActionDialog(context = activity, spec = longSpec, onConfirm = {})
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollMessage = dialog.findViewById<ScrollView>(R.id.scroll_destructive_message)
+        val tvMessage = dialog.findViewById<TextView>(R.id.tv_destructive_message)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_destructive_cancel)
+
+        assertNotNull(scrollMessage)
+        assertTrue(scrollMessage.isFocusable)
+        assertTrue(scrollMessage.isFocusableInTouchMode)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollMessage.descendantFocusability)
+        assertNotNull(scrollMessage.background)
+        assertFalse(tvMessage.isFocusable)
+        assertTrue("Initial focus must remain on Cancel", btnCancel.isFocused)
+
+        scrollMessage.layout(0, 0, 240, 160)
+        tvMessage.layout(0, 0, 240, 560)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from Cancel should focus overflowing warning ScrollView", scrollMessage.isFocused)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected warning ScrollView to scroll down", scrollMessage.scrollY > 0)
+        assertTrue(scrollMessage.isFocused)
+
+        scrollMessage.scrollTo(0, 220)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected warning ScrollView to scroll up", scrollMessage.scrollY < 220)
+
+        val maxScroll = tvMessage.height - (scrollMessage.height - scrollMessage.paddingTop - scrollMessage.paddingBottom)
+        scrollMessage.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should return focus to Cancel", btnCancel.isFocused)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun multiScopeOverflowingMessageHandsFocusThroughFirstRadioButtonAndKeepsInitialCancelFocus() {
+        val baseSpec = ChatDeletionPolicy.buildPromptSpec(directChatBothScopes(), DeletionActionType.DELETE_CHAT)
+        val longSpec =
+            baseSpec.copy(
+                message = (1..25).joinToString("\n") { "Deletion warning line $it for both scopes." },
+            )
+        val dialog = DestructiveActionDialog(context = activity, spec = longSpec, onConfirm = {})
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollMessage = dialog.findViewById<ScrollView>(R.id.scroll_destructive_message)
+        val tvMessage = dialog.findViewById<TextView>(R.id.tv_destructive_message)
+        val rgScopes = dialog.findViewById<RadioGroup>(R.id.rg_destructive_scopes)
+        val firstRadio = rgScopes.getChildAt(0) as RadioButton
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_destructive_cancel)
+
+        scrollMessage.layout(0, 0, 240, 160)
+        tvMessage.layout(0, 0, 240, 560)
+        assertTrue("Initial focus must remain on Cancel when scopes are visible", btnCancel.isFocused)
+
+        // Pressing D-pad Up from Cancel must not jump directly to ScrollView while scopes sit above it.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertFalse(scrollMessage.isFocused)
+
+        // Moving to the topmost interactive control (first RadioButton) then pressing Up enters the ScrollView.
+        firstRadio.requestFocus()
+        assertTrue(firstRadio.isFocused)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from first RadioButton should focus overflowing warning ScrollView", scrollMessage.isFocused)
+
+        val maxScroll = tvMessage.height - (scrollMessage.height - scrollMessage.paddingTop - scrollMessage.paddingBottom)
+        scrollMessage.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should return focus to first RadioButton", firstRadio.isFocused)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun shortWarningMessageDoesNotTakeFocusOnDpadUp() {
+        val spec = ChatDeletionPolicy.buildLogoutSpec().copy(message = "Short warning.")
+        val dialog = DestructiveActionDialog(context = activity, spec = spec, onConfirm = {})
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollMessage = dialog.findViewById<ScrollView>(R.id.scroll_destructive_message)
+        val tvMessage = dialog.findViewById<TextView>(R.id.tv_destructive_message)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_destructive_cancel)
+        scrollMessage.layout(0, 0, 240, 200)
+        tvMessage.layout(0, 0, 240, 60)
+
+        assertTrue(btnCancel.isFocused)
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertFalse("Non-overflowing warning ScrollView should not take focus on D-pad Up", scrollMessage.isFocused)
+        dialog.dismiss()
     }
 }
