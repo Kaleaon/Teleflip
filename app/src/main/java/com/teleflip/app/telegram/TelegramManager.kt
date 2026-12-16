@@ -2597,6 +2597,8 @@ class TelegramManager(
             clearCallFlowSession = { callFlow.clearCallSession() },
             clearPaidMediaQuotes = { paymentsFlow.clearPaidMediaQuotes() },
             clearAllChatActions = { clearAllChatActions() },
+            clearAccountScopedState = { clearAccountScopedState() },
+            start = { start() },
         )
     }
 

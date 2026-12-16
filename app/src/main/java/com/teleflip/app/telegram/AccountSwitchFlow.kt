@@ -85,10 +85,9 @@ class AccountSwitchFlow(
      * primary chat cache) under the new account, then TDLib is
      * closed and restarted — the auth handler resolves the new
      * slot's database/files/key on the fresh client, and a free
-     * slot lands in the normal login flow. A free slot is marked
-     * occupied as soon as login starts, so abandoning the login
-     * and coming back resumes on that slot instead of offering it
-     * as untouched.
+     * slot lands in the normal login flow. A free slot is not
+     * marked occupied until login succeeds (AuthorizationStateReady),
+     * so cancelling an incomplete login leaves the slot free.
      */
     fun switchAccountSlot(
         slot: Int,
@@ -113,7 +112,6 @@ class AccountSwitchFlow(
             onComplete(false, "That account slot does not exist")
             return
         }
-        com.teleflip.app.storage.AccountSlots.markOccupied(context, slot)
         clearCallSession()
         clearAccountScopedState()
         authState.value = AuthState.Initial
