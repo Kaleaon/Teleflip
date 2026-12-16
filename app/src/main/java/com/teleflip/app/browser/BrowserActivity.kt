@@ -481,6 +481,20 @@ class BrowserActivity : AppCompatActivity() {
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
 
+                override fun doUpdateVisitedHistory(
+                    view: WebView,
+                    url: String?,
+                    isReload: Boolean,
+                ) {
+                    // A same-document route change never finishes a
+                    // load, so history is written here instead; the
+                    // error page writes nothing, and the address bar
+                    // is left alone so typing is never clobbered.
+                    if (errorUrl == null && url != null && modeControllers.onUpdateVisitedHistory(miniAppSession, url, isReload)) {
+                        recordHistory(url)
+                    }
+                }
+
                 // Returning false here crashes the whole app;
                 // recovery always handles it instead.
                 override fun onRenderProcessGone(
@@ -732,7 +746,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun recordHistory(url: String) {
         val normalized = BrowserUrl.normalize(url) ?: return
-        if (normalized == TEST_PAGE_BASE_URL) return
+        if (normalized.startsWith(TEST_PAGE_BASE_URL)) return
         BrowserStorage.addHistory(this, BrowserEntry(normalized, currentTitle))
     }
 

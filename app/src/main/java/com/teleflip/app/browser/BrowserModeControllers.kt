@@ -176,8 +176,9 @@ class BrowserModeControllers(
     // the page favicon sits beside its title in every session,
     // a sign-in ask prompts in every session, a
     // flagged page warns in every session, a
-    // form resend asks in every session, and a
-    // certificate ask prompts in every session.
+    // form resend asks in every session, a
+    // certificate ask prompts in every session, and
+    // same-document route changes reach history.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -190,6 +191,7 @@ class BrowserModeControllers(
     private val safeBrowsingHitController = BrowserSafeBrowsingHitController(activity)
     private val formResubmissionController = BrowserFormResubmissionController(activity)
     private val clientCertController = BrowserClientCertController(activity)
+    private val visitedHistoryController = BrowserVisitedHistoryController()
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -356,7 +358,10 @@ class BrowserModeControllers(
     fun onReceivedClientCertRequest(request: ClientCertRequest) = clientCertController.onReceivedClientCertRequest(request)
 
     /** A new page started: another host takes the old favicon down. */
-    fun onPageStarted(url: String?) = faviconController.onPageStarted(url)
+    fun onPageStarted(url: String?) {
+        faviconController.onPageStarted(url)
+        visitedHistoryController.onPageStarted(url)
+    }
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
     fun dispatchBrowserKey(
@@ -383,8 +388,22 @@ class BrowserModeControllers(
         url: String? = null,
     ): Boolean {
         nightModeController.onPageFinished(url)
+        visitedHistoryController.onPageFinished(url)
         return shouldRecordHistory(miniAppSession, url)
     }
+
+    /**
+     * The visited URL moved without a page load (a
+     * single-page app route change): report whether
+     * it may be written to history, under the same
+     * private-mode, mini-app, and view-source gate
+     * as a finished page.
+     */
+    fun onUpdateVisitedHistory(
+        miniAppSession: Boolean,
+        url: String?,
+        isReload: Boolean,
+    ): Boolean = shouldRecordHistory(miniAppSession, url) && visitedHistoryController.onUpdateVisitedHistory(url, isReload)
 
     /** Whether a page may be written to history (see [onPageFinished]). */
     fun shouldRecordHistory(
