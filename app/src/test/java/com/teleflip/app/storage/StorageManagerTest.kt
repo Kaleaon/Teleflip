@@ -378,15 +378,16 @@ class StorageManagerTest {
             // Expire TTL
             nowMs += StorageManager.DEFAULT_CACHE_TTL_MS + 1_000L
 
-            // Must return stale fakeSdDir1 immediately without blocking on the second detection
-            val startNs = System.nanoTime()
+            // Must return stale fakeSdDir1 without blocking on the second
+            // detection: it cannot finish until allowAsyncFinish counts
+            // down below, so returning at all proves the read did not
+            // wait for it (a wall-clock bound flakes under CI load).
             val staleDir = StorageManager.detectSdCardDirectory(context, forceRefresh = false)
             val staleAvailable = StorageManager.isSdCardAvailable(context, forceRefresh = false)
-            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
             assertEquals(fakeSdDir1, staleDir)
             assertTrue(staleAvailable)
-            assertTrue("Expired cache read blocked synchronously (${elapsedMs}ms)", elapsedMs < 500L)
+            assertEquals("Refresh finished before it was allowed to", 1L, refreshDone.count)
 
             // Wait for deduplicated background refresh to start and finish
             assertTrue("Async refresh did not start", asyncStarted.await(5, TimeUnit.SECONDS))
