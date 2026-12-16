@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Message
 import android.view.View
 import android.webkit.GeolocationPermissions
@@ -18,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.annotation.RequiresApi
 import com.teleflip.app.ui.MenuOption
 
 /**
@@ -330,7 +332,8 @@ class BrowserModeControllers(
         realm: String?,
     ) = httpAuthController.onReceivedHttpAuthRequest(handler, host, realm)
 
-    /** A page was flagged: keypad warning, Go back first. */
+    /** A page was flagged: keypad warning, Go back first (API 27+). */
+    @RequiresApi(Build.VERSION_CODES.O_MR1)
     fun onSafeBrowsingHit(
         url: String?,
         threatType: Int,

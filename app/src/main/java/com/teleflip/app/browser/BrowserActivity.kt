@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.KeyEvent
@@ -29,6 +30,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
@@ -440,6 +442,7 @@ class BrowserActivity : AppCompatActivity() {
                     realm: String?,
                 ) = modeControllers.onReceivedHttpAuthRequest(handler, host, realm)
 
+                @RequiresApi(Build.VERSION_CODES.O_MR1)
                 override fun onSafeBrowsingHit(
                     view: WebView,
                     request: WebResourceRequest,

@@ -3,7 +3,9 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.os.Build
 import android.webkit.SafeBrowsingResponse
+import androidx.annotation.RequiresApi
 import com.teleflip.app.R
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -34,7 +36,8 @@ class BrowserSafeBrowsingHitController(
 ) {
     private var showing = false
 
-    /** A page was flagged by Safe Browsing. */
+    /** A page was flagged by Safe Browsing (API 27+ only). */
+    @RequiresApi(Build.VERSION_CODES.O_MR1)
     fun onSafeBrowsingHit(
         url: String?,
         threatType: Int,
