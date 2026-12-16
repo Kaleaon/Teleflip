@@ -109,6 +109,7 @@ class BrowserSafeBrowsingHitController(
     }
 
     /** Answer the hit once and free the next warning. */
+    @RequiresApi(Build.VERSION_CODES.O_MR1)
     private fun answer(
         choice: BrowserSafeBrowsingHit.Choice,
         callback: SafeBrowsingResponse,
