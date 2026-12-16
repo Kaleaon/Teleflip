@@ -656,4 +656,47 @@ class LoginKeypadDispatchTest {
         btnEditPhone.performClick()
         assertTrue(activity.telegramManager.authState.value is AuthState.WaitPhoneNumber)
     }
+
+    @Test
+    fun testWaitPhoneNumberLocksNumericModeHidesBadgeAndKeepsZeroPlus() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.window.callback?.onWindowFocusChanged(true)
+
+        setAuthState(activity, AuthState.WaitPhoneNumber(null))
+        val inputContainer = activity.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val etLoginInput = inputContainer.editText
+        assertEquals(View.GONE, inputContainer.modeView.visibility)
+
+        etLoginInput.setText("")
+        etLoginInput.requestFocus()
+
+        // Pressing '#' must not switch phone input into letter mode
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND))
+        assertEquals(View.GONE, inputContainer.modeView.visibility)
+
+        val digitKeys =
+            listOf(
+                KeyEvent.KEYCODE_2,
+                KeyEvent.KEYCODE_3,
+                KeyEvent.KEYCODE_4,
+                KeyEvent.KEYCODE_5,
+                KeyEvent.KEYCODE_6,
+                KeyEvent.KEYCODE_7,
+                KeyEvent.KEYCODE_8,
+                KeyEvent.KEYCODE_9,
+            )
+        digitKeys.forEach { key ->
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+        assertEquals("23456789", etLoginInput.text.toString())
+
+        // Key 0 still cycles 0 -> +
+        etLoginInput.setText("")
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
+        assertEquals("+", etLoginInput.text.toString())
+    }
 }

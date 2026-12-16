@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 
@@ -32,6 +33,9 @@ class McpImageDescriptionDialog(
         val tvDescription = findViewById<TextView>(R.id.tv_mcp_image_description)
         tvDescription?.text = description
         tvDescription?.announceForAccessibility(description)
+        findViewById<ScrollView>(R.id.scroll_mcp_image_description)?.let {
+            registerDpadScroll(it, requestInitialFocus = true)
+        }
         updateSoftkeys()
     }
 

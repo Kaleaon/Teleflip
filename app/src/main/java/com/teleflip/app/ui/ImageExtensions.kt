@@ -7,6 +7,7 @@ import android.widget.TextView
 import coil.dispose
 import coil.load
 import coil.transform.CircleCropTransformation
+import com.teleflip.app.media.TgsDecoder
 import java.io.File
 
 /**
@@ -134,6 +135,7 @@ fun ImageView.loadMediaFromFile(
             // size while capping at 480x360 so recycled views never decode
             // full-resolution files into the heap.
             size(decodeWidthPx, decodeHeightPx)
+            setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
             listener(
                 onSuccess = { _, _ ->
                     visibility = View.VISIBLE

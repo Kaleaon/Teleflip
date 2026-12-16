@@ -38,6 +38,14 @@
     <string name="cd_symbol_period">Period</string>
     <string name="cd_symbol_tilde">Tilde</string>
     <string name="cd_symbol_underscore">Underscore</string>
+    <string name="cd_symbol_open_bracket">Open square bracket</string>
+    <string name="cd_symbol_close_bracket">Close square bracket</string>
+    <string name="cd_symbol_open_brace">Open curly brace</string>
+    <string name="cd_symbol_close_brace">Close curly brace</string>
+    <string name="cd_symbol_backslash">Backslash</string>
+    <string name="cd_symbol_pipe">Vertical bar</string>
+    <string name="cd_symbol_caret">Caret</string>
+    <string name="cd_symbol_backtick">Backtick</string>
     <string name="cd_emoji_smiling_face">Smiling face</string>
     <string name="cd_emoji_joy_face">Face with tears of joy</string>
     <string name="cd_emoji_thumbs_up">Thumbs up</string>
@@ -199,6 +207,10 @@
     <string name="download_progress_unknown_total">%1$s downloaded</string>
     <string name="download_progress_description">Downloading, %1$d percent, %2$s of %3$s</string>
     <string name="download_progress_unknown_description">Downloading, %1$s downloaded</string>
+    <string name="download_failed_label">Download failed — retry in Downloads</string>
+    <string name="download_failed_with_reason">Download failed: %1$s</string>
+    <string name="download_failed_description">Download failed. Retry from Settings Downloads.</string>
+    <string name="download_failed_description_with_reason">Download failed: %1$s. Retry from Settings Downloads.</string>
     <string name="mcp_image_unreadable">Could not read this photo</string>
     <string name="mcp_image_too_large">Photo too large to send</string>
     <string name="mcp_image_description_title">Image description</string>

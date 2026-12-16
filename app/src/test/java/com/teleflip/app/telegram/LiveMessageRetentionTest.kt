@@ -15,6 +15,13 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -23,16 +30,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 class LiveMessageRetentionTest {
     private lateinit var mockContext: Context
@@ -238,6 +249,156 @@ class LiveMessageRetentionTest {
             assertEquals(400L, openMsgs.last().id)
         }
 
+    private fun buildHistoryFlow(
+        messagesFlow: MutableStateFlow<Map<Long, List<MessageModel>>>,
+        replacedIds: BoundedCache<Pair<Long, Long>, Long> = BoundedCache(32),
+        toModel: (TdApi.Message) -> MessageModel = { msg ->
+            modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
+        },
+        extractMedia: (TdApi.MessageContent?) -> Pair<Int, String?> = { 0 to null },
+        requestDownload: (Int, Int) -> Unit = { _, _ -> },
+        isActiveChat: () -> Boolean = { true },
+    ): HistoryFlow =
+        HistoryFlow(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            context = mockContext,
+            tdClient = { mockClient },
+            messages = messagesFlow,
+            chats = MutableStateFlow(emptyList()),
+            chatMap = mutableMapOf(),
+            pendingChats = mutableMapOf(),
+            replacedMessageIds = replacedIds,
+            downloadedFilePaths = BoundedCache(32),
+            sendQuery = { TdApi.Ok() },
+            toMessageModel = toModel,
+            getSenderDisplayName = { "Alice" },
+            extractMediaFileInfo = extractMedia,
+            requestFileDownload = requestDownload,
+            downloadFileSuspending = { null },
+            activeChatCacheStore = { ChatCacheStore(cacheDir) },
+            sortChatList = { it },
+            reportOperationError = {},
+            applyMessageRetention = { current, cid, updated ->
+                val trimmed = LiveMessageRetentionPolicy.trimMessages(updated, isActiveChat = isActiveChat())
+                current + (cid to trimmed)
+            },
+        )
+
+    @Test
+    fun importChatHistoryFromCloudStreamsBoundedConversionsPreservesExistingAndMediaCounts(): Unit =
+        runBlocking {
+            val chatId = 778L
+            val allCloud = (600L downTo 1L).map { id -> tdMessage(chatId, id, "cloud-$id") }
+            doAnswer { invocation ->
+                val query = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (query is TdApi.GetChatHistory) {
+                    val page =
+                        if (query.fromMessageId == 0L) {
+                            allCloud.take(100)
+                        } else {
+                            allCloud.filter { it.id < query.fromMessageId }.take(100)
+                        }
+                    handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val existing = listOf(modelMessage(chatId, 10L, "local-10"), modelMessage(chatId, 550L, "local-550"))
+            val messagesFlow = MutableStateFlow(mapOf(chatId to existing))
+            val replacedIds = BoundedCache<Pair<Long, Long>, Long>(16).apply { this[chatId to 500L] = 999L }
+            var conversionCount = 0
+            val queuedDownloads = mutableListOf<Int>()
+            val progressEvents = mutableListOf<Pair<Int, Int>>()
+
+            val flow =
+                buildHistoryFlow(
+                    messagesFlow = messagesFlow,
+                    replacedIds = replacedIds,
+                    toModel = { msg ->
+                        conversionCount++
+                        modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
+                    },
+                    extractMedia = { content ->
+                        val id = (content as? TdApi.MessageText)?.text?.text?.removePrefix("cloud-")?.toLongOrNull() ?: 0L
+                        when {
+                            id % 10L == 0L -> id.toInt() to null
+                            id % 10L == 5L -> id.toInt() to "/already/downloaded/$id"
+                            else -> 0 to null
+                        }
+                    },
+                    requestDownload = { fileId, _ -> queuedDownloads.add(fileId) },
+                )
+
+            val result =
+                flow.importChatHistoryFromCloud(chatId, autoDownloadMedia = true) { loaded, media ->
+                    progressEvents.add(loaded to media)
+                }
+
+            assertEquals(600, result.first)
+            assertEquals(60, result.second)
+            assertEquals(60, queuedDownloads.size)
+            assertEquals(6, progressEvents.size)
+            assertEquals(600 to 60, progressEvents.last())
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, conversionCount)
+
+            val retained = messagesFlow.value.getValue(chatId)
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, retained.size)
+            assertEquals(350L, retained.first().id)
+            assertEquals(600L, retained.last().id)
+            assertFalse("Replaced message ID 500 must be excluded", retained.any { it.id == 500L })
+            assertEquals("Existing message must win over cloud duplicate", "local-550", retained.first { it.id == 550L }.text)
+        }
+
+    @Test
+    fun importChatHistoryFromCloudHandlesOutOfOrderBatchesAndCancellationSafely(): Unit =
+        runBlocking {
+            val chatId = 779L
+            val outOfOrderBatches =
+                listOf(
+                    (100L downTo 1L).map { tdMessage(chatId, it) },
+                    (200L downTo 101L).map { tdMessage(chatId, it) },
+                    (300L downTo 201L).map { tdMessage(chatId, it) },
+                    (400L downTo 301L).map { tdMessage(chatId, it) },
+                )
+            var batchIndex = 0
+            doAnswer { invocation ->
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                val page = outOfOrderBatches.getOrElse(batchIndex++) { emptyList() }
+                handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val outOfOrderFlow = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
+            val result = buildHistoryFlow(messagesFlow = outOfOrderFlow).importChatHistoryFromCloud(chatId, autoDownloadMedia = false)
+            assertEquals(400, result.first)
+            val retained = outOfOrderFlow.value.getValue(chatId)
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, retained.size)
+            assertEquals(151L, retained.first().id)
+            assertEquals(400L, retained.last().id)
+
+            // Cancellation mid-stream must throw CancellationException and leave existing state intact
+            batchIndex = 0
+            val initial = listOf(modelMessage(chatId, 42L, "keep-me"))
+            val cancelFlow = MutableStateFlow(mapOf(chatId to initial))
+            val cancelHistoryFlow = buildHistoryFlow(messagesFlow = cancelFlow)
+            var caughtCancellation = false
+            val job =
+                launch {
+                    try {
+                        cancelHistoryFlow.importChatHistoryFromCloud(chatId, autoDownloadMedia = false) { _, _ ->
+                            cancel("user cancelled")
+                        }
+                    } catch (_: CancellationException) {
+                        caughtCancellation = true
+                    }
+                }
+            job.join()
+
+            assertTrue("Cancelled import must throw CancellationException", caughtCancellation)
+            assertEquals("Cancelled import must not overwrite live messages", initial, cancelFlow.value[chatId])
+        }
+
     @Test
     fun jumpToOlderMessageTargetRemainsInWindowUntilChatCloses() {
         val manager = newManager()
@@ -363,5 +524,282 @@ class LiveMessageRetentionTest {
         assertEquals(true, manager.subscriberCache[2L])
         assertEquals(2L, manager.chatIdToUserId[1L])
         assertEquals("+15550001", manager.userPhoneCache[2L])
+    }
+
+    private fun anyMessageSequence(): Sequence<CachedMessage> {
+        any<Sequence<CachedMessage>>()
+        return emptySequence()
+    }
+
+    private fun tdPoll(
+        pollId: Long,
+        questionText: String,
+        totalVoterCount: Int = 1,
+        isClosed: Boolean = false,
+    ): TdApi.Poll =
+        TdApi.Poll().apply {
+            id = pollId
+            question = TdApi.FormattedText(questionText, emptyArray())
+            options =
+                arrayOf(
+                    TdApi.PollOption().apply {
+                        text = TdApi.FormattedText("Yes", emptyArray())
+                        voterCount = totalVoterCount
+                        votePercentage = 100
+                    },
+                    TdApi.PollOption().apply {
+                        text = TdApi.FormattedText("No", emptyArray())
+                        voterCount = 0
+                        votePercentage = 0
+                    },
+                )
+            this.totalVoterCount = totalVoterCount
+            this.isClosed = isClosed
+            isAnonymous = true
+            type = TdApi.PollTypeRegular()
+        }
+
+    private fun tdPollMessage(
+        chatId: Long,
+        messageId: Long,
+        poll: TdApi.Poll,
+    ): TdApi.Message =
+        TdApi.Message().apply {
+            id = messageId
+            this.chatId = chatId
+            date = (1_700_000_000L + messageId).toInt()
+            isOutgoing = false
+            content = TdApi.MessagePoll().apply { this.poll = poll }
+        }
+
+    @Test
+    fun backgroundPinDeleteEditAndPollForClosedChatsDoNotInsertIntoMessagesOrWipeDiskCache() {
+        val store = ChatCacheStore(cacheDir)
+        val manager = newManager()
+
+        val closedDiskByChat =
+            (201L..204L).associateWith { chatId ->
+                (1L..3L).map { id -> modelMessage(chatId, id, "cached-$chatId-$id") }
+            }
+        closedDiskByChat.forEach { (chatId, msgs) ->
+            store.saveMessages(chatId, msgs.map { CachedMessage.fromModel(it) })
+        }
+
+        val closedPinChat = ChatModel(201L, "Closed Pin Chat", "cached-201-3", "10:00", 0, ChatType.GROUP, "CP")
+        manager.setChatsForTesting(listOf(closedPinChat))
+        manager.setMessagesForTesting(mapOf(1L to listOf(modelMessage(1L, 10L, "resident"))))
+        manager.snapshotMessagesForTesting()
+
+        val beforeMap = manager.messages.value
+
+        manager.onResult(
+            TdApi.UpdateMessageIsPinned().apply {
+                chatId = 201L
+                messageId = 2L
+                isPinned = true
+            },
+        )
+        manager.onResult(
+            TdApi.UpdateDeleteMessages().apply {
+                chatId = 202L
+                messageIds = longArrayOf(1L, 2L)
+                isPermanent = true
+                fromCache = false
+            },
+        )
+        manager.onResult(
+            TdApi.UpdateMessageEdited().apply {
+                chatId = 203L
+                messageId = 1L
+                editDate = 1_700_000_200
+                replyMarkup = TdApi.ReplyMarkupInlineKeyboard()
+            },
+        )
+        manager.onResult(TdApi.UpdatePoll(tdPoll(pollId = 9001L, questionText = "Closed chat poll")))
+
+        assertSame("Non-resident updates must preserve _messages map identity", beforeMap, manager.messages.value)
+        assertEquals(setOf(1L), manager.messages.value.keys)
+        assertEquals(
+            "UpdateMessageIsPinned must still mirror pinned IDs into chatMap for closed chats",
+            listOf(2L),
+            manager.chatMap[201L]?.getEffectivePinnedMessageIds(),
+        )
+
+        manager.snapshotMessagesForTesting()
+        closedDiskByChat.forEach { (chatId, expected) ->
+            assertEquals(
+                "Disk cache for closed chat $chatId must stay intact",
+                expected,
+                store.loadMessages(chatId).map { it.toModel() },
+            )
+        }
+    }
+
+    @Test
+    fun nonMatchingUpdatePollPreservesMapIdentityAndMatchingUpdatePollCopiesOnlyMatchingChats() {
+        val saveCalls = AtomicInteger(0)
+        val storeSpy = spy(ChatCacheStore(cacheDir))
+        doAnswer { invocation ->
+            saveCalls.incrementAndGet()
+            invocation.callRealMethod()
+        }.`when`(storeSpy).saveMessages(anyLong(), anyMessageSequence())
+
+        val manager =
+            TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> storeSpy }).apply {
+                setTdClientForTesting(mockClient)
+            }
+
+        val initialPoll = tdPoll(pollId = 500L, questionText = "Initial question", totalVoterCount = 1)
+        manager.handleIncomingMessageForTesting(tdPollMessage(chatId = 1L, messageId = 11L, poll = initialPoll))
+        manager.handleIncomingMessageForTesting(tdPollMessage(chatId = 2L, messageId = 22L, poll = initialPoll))
+        manager.handleIncomingMessageForTesting(tdMessage(chatId = 3L, id = 33L, text = "plain-chat"))
+        manager.snapshotMessagesForTesting()
+        saveCalls.set(0)
+
+        val beforeMap = manager.messages.value
+        val chat1Before = beforeMap.getValue(1L)
+        val chat2Before = beforeMap.getValue(2L)
+        val chat3Before = beforeMap.getValue(3L)
+
+        // Non-matching poll update must preserve map identity, copy zero lists, and trigger zero disk writes
+        manager.onResult(TdApi.UpdatePoll(tdPoll(pollId = 999L, questionText = "Unrelated poll", totalVoterCount = 9)))
+        assertSame(beforeMap, manager.messages.value)
+        assertSame(chat1Before, manager.messages.value.getValue(1L))
+        assertSame(chat2Before, manager.messages.value.getValue(2L))
+        assertSame(chat3Before, manager.messages.value.getValue(3L))
+        manager.snapshotMessagesForTesting()
+        assertEquals(0, saveCalls.get())
+
+        // Matching poll update updates every matching resident chat while keeping unrelated chat list reference
+        manager.onResult(
+            TdApi.UpdatePoll(
+                tdPoll(pollId = 500L, questionText = "Updated question", totalVoterCount = 42, isClosed = true),
+            ),
+        )
+        assertEquals("Updated question", manager.messages.value.getValue(1L).single().pollQuestion)
+        assertEquals(42, manager.messages.value.getValue(1L).single().pollTotalVoters)
+        assertTrue(manager.messages.value.getValue(1L).single().pollIsClosed)
+        assertEquals("Updated question", manager.messages.value.getValue(2L).single().pollQuestion)
+        assertEquals(42, manager.messages.value.getValue(2L).single().pollTotalVoters)
+        assertTrue(manager.messages.value.getValue(2L).single().pollIsClosed)
+        assertSame(
+            "Unrelated resident chat list must not be copied",
+            chat3Before,
+            manager.messages.value.getValue(3L),
+        )
+    }
+
+    @Test
+    fun snapshotMessagesSkipsUninitializedEmptyListButPersistsResidentPermanentDeletion() {
+        val store = ChatCacheStore(cacheDir)
+        val manager = newManager()
+
+        // Uninitialized empty list in _messages must NOT overwrite an existing disk cache
+        val uninitializedDisk = (1L..5L).map { id -> modelMessage(301L, id, "keep-$id") }
+        store.saveMessages(301L, uninitializedDisk.map { CachedMessage.fromModel(it) })
+        manager.setMessagesForTesting(mapOf(301L to emptyList()))
+        manager.snapshotMessagesForTesting()
+        assertEquals(uninitializedDisk, store.loadMessages(301L).map { it.toModel() })
+
+        // Resident chat with prior saved fingerprint MUST persist empty list when all messages are deleted
+        val residentMsgs = listOf(modelMessage(302L, 1L, "first"), modelMessage(302L, 2L, "second"))
+        manager.setMessagesForTesting(mapOf(302L to residentMsgs))
+        manager.snapshotMessagesForTesting()
+        assertEquals(residentMsgs, store.loadMessages(302L).map { it.toModel() })
+
+        manager.onResult(
+            TdApi.UpdateDeleteMessages().apply {
+                chatId = 302L
+                messageIds = longArrayOf(1L, 2L)
+                isPermanent = true
+                fromCache = false
+            },
+        )
+        assertEquals(emptyList<MessageModel>(), manager.messages.value[302L])
+
+        manager.snapshotMessagesForTesting()
+        assertEquals(emptyList<MessageModel>(), store.loadMessages(302L).map { it.toModel() })
+    }
+
+    @Test
+    fun burstOf50ClosedChatUpdatesPreservesSizeMapIdentityAndZeroSaveWrites() {
+        val saveCalls = AtomicInteger(0)
+        val storeSpy = spy(ChatCacheStore(cacheDir))
+        doAnswer { invocation ->
+            saveCalls.incrementAndGet()
+            invocation.callRealMethod()
+        }.`when`(storeSpy).saveMessages(anyLong(), anyMessageSequence())
+
+        val manager =
+            TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> storeSpy }).apply {
+                setTdClientForTesting(mockClient)
+            }
+
+        // Seed 50 closed chats on disk and 2 resident chats in memory
+        for (chatId in 1001L..1050L) {
+            storeSpy.saveMessages(
+                chatId,
+                listOf(CachedMessage.fromModel(modelMessage(chatId, 1L, "disk-$chatId"))),
+            )
+        }
+        manager.setMessagesForTesting(
+            mapOf(
+                1L to listOf(modelMessage(1L, 10L, "resident-1")),
+                2L to listOf(modelMessage(2L, 20L, "resident-2")),
+            ),
+        )
+        manager.snapshotMessagesForTesting()
+        saveCalls.set(0)
+
+        val beforeSize = manager.messages.value.size
+        val beforeMap = manager.messages.value
+
+        for (i in 0 until 50) {
+            val closedChatId = 1001L + i
+            when (i % 4) {
+                0 -> {
+                    manager.onResult(
+                        TdApi.UpdateMessageIsPinned().apply {
+                            chatId = closedChatId
+                            messageId = 1L
+                            isPinned = true
+                        },
+                    )
+                }
+                1 -> {
+                    manager.onResult(
+                        TdApi.UpdateDeleteMessages().apply {
+                            chatId = closedChatId
+                            messageIds = longArrayOf(1L)
+                            isPermanent = true
+                            fromCache = false
+                        },
+                    )
+                }
+                2 -> {
+                    manager.onResult(
+                        TdApi.UpdateMessageEdited().apply {
+                            chatId = closedChatId
+                            messageId = 1L
+                            editDate = 1_700_000_500 + i
+                            replyMarkup = TdApi.ReplyMarkupInlineKeyboard()
+                        },
+                    )
+                }
+                else -> {
+                    manager.onResult(
+                        TdApi.UpdatePoll(tdPoll(pollId = 50_000L + i, questionText = "Closed poll $i")),
+                    )
+                }
+            }
+        }
+
+        manager.snapshotMessagesForTesting()
+
+        assertEquals(beforeSize, manager.messages.value.size)
+        assertSame(beforeMap, manager.messages.value)
+        assertEquals(0, saveCalls.get())
+        assertEquals(1, storeSpy.loadMessages(1001L).size)
+        assertEquals(1, storeSpy.loadMessages(1050L).size)
     }
 }

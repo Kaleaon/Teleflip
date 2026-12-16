@@ -12,12 +12,26 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil.Coil
+import coil.EventListener
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.size.Dimension
+import coil.size.Size
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
+import com.airbnb.lottie.model.LottieCompositionCache
+import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.addTeleFlipMediaResolver
 import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.StorageManager
+import kotlinx.coroutines.Dispatchers
+import okio.Path.Companion.toOkioPath
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -29,6 +43,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.GZIPOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class ImageExtensionsTest {
@@ -388,5 +403,85 @@ class ImageExtensionsTest {
         assertNotNull(drawable)
         val decodedBitmap = drawable!!.bitmap
         assertEquals(Bitmap.Config.ARGB_8888, decodedBitmap.config)
+    }
+
+    @Test
+    fun loadMediaFromFile_withTgsSticker_decodesBoundedStaticFrameWithoutPopulatingLottieCache() {
+        val tgsFile = tempFolder.newFile("chat_sticker_512.tgs")
+        val json = """{"v":"5.5.7","fr":30,"ip":0,"op":30,"w":512,"h":512,"nm":"ChatTgs","ddd":0,"assets":[],"layers":[]}"""
+        GZIPOutputStream(FileOutputStream(tgsFile)).use { it.write(json.toByteArray()) }
+
+        LottieCompositionFactory.clearCache(context)
+
+        val recordedRequests = mutableListOf<ImageRequest>()
+        val recordedSizes = mutableListOf<Size>()
+        val recordingLoader =
+            ImageLoader.Builder(activity)
+                .dispatcher(Dispatchers.Unconfined)
+                .components { add(TgsDecoder.Factory()) }
+                .eventListener(
+                    object : EventListener {
+                        override fun onStart(request: ImageRequest) {
+                            recordedRequests.add(request)
+                        }
+
+                        override fun resolveSizeEnd(
+                            request: ImageRequest,
+                            size: Size,
+                        ) {
+                            recordedSizes.add(size)
+                        }
+                    },
+                )
+                .build()
+
+        val (expectedWidthPx, expectedHeightPx) =
+            resolveMediaDecodeBoundsPx(
+                density = imageView.resources.displayMetrics.density,
+                layoutWidthPx = imageView.layoutParams?.width ?: 0,
+                layoutHeightPx = imageView.layoutParams?.height ?: 0,
+            )
+
+        val previousLoader = Coil.imageLoader(activity)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            imageView.loadMediaFromFile(tgsFile.absolutePath, textView)
+            ShadowLooper.idleMainLooper()
+
+            assertTrue("Expected at least one Coil request", recordedRequests.isNotEmpty())
+            val req = recordedRequests.first()
+            assertEquals(tgsFile, req.data)
+            assertEquals(true, req.parameters.value<Boolean>(TgsDecoder.PARAM_STATIC_FRAME))
+            assertTrue("Expected resolved decode size", recordedSizes.isNotEmpty())
+            assertEquals(Dimension.Pixels(expectedWidthPx), recordedSizes.first().width)
+            assertEquals(Dimension.Pixels(expectedHeightPx), recordedSizes.first().height)
+
+            assertEquals(View.VISIBLE, imageView.visibility)
+            assertFalse("TGS media row must not hold an infinite LottieDrawable", imageView.drawable is LottieDrawable)
+            assertTrue("TGS media row should render a static BitmapDrawable", imageView.drawable is BitmapDrawable)
+            val bitmap = (imageView.drawable as BitmapDrawable).bitmap
+            assertTrue(
+                "Decoded width (${bitmap.width}) must be positive and <= $expectedWidthPx",
+                bitmap.width in 1..expectedWidthPx,
+            )
+            assertTrue(
+                "Decoded height (${bitmap.height}) must be positive and <= $expectedHeightPx",
+                bitmap.height in 1..expectedHeightPx,
+            )
+
+            val lottieCache = LottieCompositionCache.getInstance()
+            assertNull(
+                "Static TGS decode via loadMediaFromFile must not populate LottieCompositionCache by okio path",
+                lottieCache.get(tgsFile.toOkioPath().toString()),
+            )
+            assertNull(
+                "Static TGS decode via loadMediaFromFile must not populate LottieCompositionCache by file path",
+                lottieCache.get(tgsFile.absolutePath),
+            )
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
+            LottieCompositionFactory.clearCache(context)
+        }
     }
 }

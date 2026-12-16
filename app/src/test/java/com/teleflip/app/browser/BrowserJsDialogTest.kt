@@ -2,11 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import androidx.appcompat.app.AppCompatActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoMoreInteractions
+import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowDialog
 
+@RunWith(AndroidJUnit4::class)
 class BrowserJsDialogTest {
     @Test
     fun `message is trimmed`() {
@@ -190,5 +204,49 @@ class BrowserJsDialogTest {
                 choice = BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.ALERT),
             ),
         )
+    }
+
+    @Test
+    fun `destroy dismisses options dialog and cancels JsResult once`() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        val controller = BrowserJsDialogController(activity)
+        val result = mock(JsResult::class.java)
+
+        assertTrue(controller.onJsConfirm("https://example.com", "Proceed?", result))
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing)
+
+        controller.destroy()
+        controller.destroy()
+
+        assertFalse(dialog.isShowing)
+        verify(result, times(1)).cancel()
+        verifyNoMoreInteractions(result)
+    }
+
+    @Test
+    fun `destroy dismisses prompt KeypadTextDialog and cancels JsPromptResult once`() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        val controller = BrowserJsDialogController(activity)
+        val result = mock(JsPromptResult::class.java)
+
+        assertTrue(controller.onJsPrompt("https://example.com", "Name?", "Joe", result))
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing)
+
+        controller.destroy()
+        controller.destroy()
+
+        assertFalse(dialog.isShowing)
+        verify(result, times(1)).cancel()
+        verifyNoMoreInteractions(result)
     }
 }

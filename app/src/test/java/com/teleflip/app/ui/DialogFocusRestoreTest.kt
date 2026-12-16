@@ -2,14 +2,22 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -100,6 +108,12 @@ class DialogFocusRestoreTest {
 
     @Test
     fun testDetachedTriggerViewFallsBackGracefully() {
+        val fallbackButton =
+            Button(activity).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
         val testButton =
             Button(activity).apply {
                 id = View.generateViewId()
@@ -107,6 +121,7 @@ class DialogFocusRestoreTest {
                 isFocusableInTouchMode = true
             }
         val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        mainContainer.addView(fallbackButton)
         mainContainer.addView(testButton)
         testButton.requestFocus()
         shadowOf(Looper.getMainLooper()).idle()
@@ -125,8 +140,187 @@ class DialogFocusRestoreTest {
 
         assertNull("savedFocusView should be cleared", activity.savedFocusView)
         assertEquals(0, activity.activeDialogCount)
-        assertTrue("Fallback view should regain focus when trigger view is detached", mainContainer.hasFocus())
+        assertFalse("mainContainer must remain non-focusable", mainContainer.isFocusable)
+        assertFalse("mainContainer must remain non-focusable in touch mode", mainContainer.isFocusableInTouchMode)
+        val focused = currentFocusedView()
+        assertNotNull("An interactive view should gain focus when trigger view is detached", focused)
+        assertNotEquals("Focus must not rest on mainContainer", mainContainer, focused)
+        assertEquals("Interactive fallback view inside mainContainer should gain focus", fallbackButton, focused)
     }
+
+    @Test
+    fun testDetachedTriggerOnConversationRestoresInteractiveFocusAndDpadWorks() {
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        activity.openConversation(testChat(101L, "Alice"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.CONVERSATION, activity.currentScreen)
+
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        showAndDismissDialogWithDetachedTrigger(mainContainer)
+
+        assertFalse("mainContainer must stay non-focusable on Conversation", mainContainer.isFocusable)
+        assertFalse("mainContainer must stay non-focusable in touch mode on Conversation", mainContainer.isFocusableInTouchMode)
+        val composeInput = activity.findViewById<View>(R.id.et_message_input)
+        val sendButton = activity.findViewById<View>(R.id.btn_send)
+        assertEquals("Conversation top target should focus compose input when list is empty", composeInput, currentFocusedView())
+
+        val handled = dispatchKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("D-pad right should be handled after dialog dismissal on Conversation", handled)
+        assertEquals("D-pad right from empty compose input should move focus to send button", sendButton, currentFocusedView())
+    }
+
+    @Test
+    fun testDetachedTriggerOnSettingsRestoresInteractiveFocusAndDpadWorks() {
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        invokeNoArg("showSettingsScreen")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        showAndDismissDialogWithDetachedTrigger(mainContainer)
+
+        assertFalse("mainContainer must stay non-focusable on Settings", mainContainer.isFocusable)
+        assertFalse("mainContainer must stay non-focusable in touch mode on Settings", mainContainer.isFocusableInTouchMode)
+        val initialFocus = currentFocusedView()
+        assertNotNull("Settings should restore focus to an interactive control", initialFocus)
+        assertNotEquals("Focus must not rest on mainContainer on Settings", mainContainer, initialFocus)
+
+        dispatchKeyDown(KeyEvent.KEYCODE_DPAD_DOWN)
+        val afterDpad = currentFocusedView()
+        assertNotNull("Focus should remain on an interactive Settings control after D-pad down", afterDpad)
+        assertNotEquals("D-pad down should advance focus to the next Settings control", initialFocus, afterDpad)
+    }
+
+    @Test
+    fun testDetachedTriggerOnProfileRestoresInteractiveFocusAndDpadWorks() {
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        invokeWithChat("showProfileScreen", testChat(202L, "Bob"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.PROFILE, activity.currentScreen)
+
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        showAndDismissDialogWithDetachedTrigger(mainContainer)
+
+        assertFalse("mainContainer must stay non-focusable on Profile", mainContainer.isFocusable)
+        assertFalse("mainContainer must stay non-focusable in touch mode on Profile", mainContainer.isFocusableInTouchMode)
+        val initialFocus = currentFocusedView()
+        assertNotNull("Profile should restore focus to an interactive control", initialFocus)
+        assertNotEquals("Focus must not rest on mainContainer on Profile", mainContainer, initialFocus)
+
+        dispatchKeyDown(KeyEvent.KEYCODE_DPAD_DOWN)
+        val afterDpad = currentFocusedView()
+        assertNotNull("Focus should remain on an interactive Profile control after D-pad down", afterDpad)
+        assertNotEquals("D-pad down should advance focus to the next Profile control", initialFocus, afterDpad)
+    }
+
+    @Test
+    fun testDetachedTriggerOnEmptyCallsScreenRestoresTabFocusAndDpadWorks() {
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        activity.showCallsScreen()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.CALLS, activity.currentScreen)
+
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        showAndDismissDialogWithDetachedTrigger(mainContainer)
+
+        assertFalse("mainContainer must stay non-focusable on Calls", mainContainer.isFocusable)
+        assertFalse("mainContainer must stay non-focusable in touch mode on Calls", mainContainer.isFocusableInTouchMode)
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        assertEquals("Empty Calls screen should restore focus to selected All tab", tabAll, currentFocusedView())
+
+        val handled = dispatchKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("D-pad right should be handled on empty Calls screen after dialog dismissal", handled)
+        assertEquals("D-pad right should switch focus to Missed tab", tabMissed, currentFocusedView())
+    }
+
+    @Test
+    fun testDetachedTriggerWithNoFocusableDescendantsLeavesContainerNonFocusable() {
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        mainContainer.removeAllViews()
+        val detachedButton =
+            Button(activity).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        mainContainer.addView(detachedButton)
+        detachedButton.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = TestDialog(activity)
+        dialog.show()
+        mainContainer.removeView(detachedButton)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("mainContainer must remain non-focusable when no descendants exist", mainContainer.isFocusable)
+        assertFalse("mainContainer must remain non-focusable in touch mode when no descendants exist", mainContainer.isFocusableInTouchMode)
+        assertFalse("mainContainer must not hold focus when no descendants exist", mainContainer.hasFocus())
+    }
+
+    private fun showAndDismissDialogWithDetachedTrigger(mainContainer: FrameLayout) {
+        val detachedTrigger =
+            Button(activity).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        mainContainer.addView(detachedTrigger)
+        detachedTrigger.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = TestDialog(activity)
+        dialog.show()
+        assertEquals(detachedTrigger, activity.savedFocusView)
+
+        mainContainer.removeView(detachedTrigger)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(activity.savedFocusView)
+        assertEquals(0, activity.activeDialogCount)
+    }
+
+    private fun currentFocusedView(): View? = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+
+    private fun dispatchKeyDown(keyCode: Int): Boolean {
+        val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        shadowOf(Looper.getMainLooper()).idle()
+        return handled
+    }
+
+    private fun invokeNoArg(methodName: String) {
+        val method = MainActivity::class.java.getDeclaredMethod(methodName)
+        method.isAccessible = true
+        method.invoke(activity)
+    }
+
+    private fun invokeWithChat(
+        methodName: String,
+        chat: ChatModel,
+    ) {
+        val method = MainActivity::class.java.getDeclaredMethod(methodName, ChatModel::class.java)
+        method.isAccessible = true
+        method.invoke(activity, chat)
+    }
+
+    private fun testChat(
+        id: Long,
+        title: String,
+    ): ChatModel =
+        ChatModel(
+            id = id,
+            title = title,
+            lastMessage = "",
+            time = "",
+            unreadCount = 0,
+            avatarLetters = title.take(2).uppercase(),
+            chatType = ChatType.DIRECT,
+        )
 
     @Test
     fun testSearchDialogFocusRestorationLifecycle() {

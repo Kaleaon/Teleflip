@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -11,6 +12,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.browser.KeypadInputType
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import org.junit.Assert.assertEquals
@@ -278,6 +280,92 @@ class KeypadFeatureUiTest {
         assertEquals(btnSubmit.id, btnCancel.nextFocusUpId)
         assertEquals(livInput.editText.id, btnCancel.nextFocusDownId)
         dialog.dismiss()
+    }
+
+    @Test fun keypadTextDialogUsesSavedTimeoutPreference() {
+        val ctx = context()
+        val prefs = ctx.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+
+        prefs.edit().putLong("keypad_timeout_ms", 300L).commit()
+        val fastDialog = KeypadTextDialog(ctx, "Fast") {}
+        fastDialog.show()
+        assertEquals(300L, fastDialog.engine!!.timeoutMs)
+        fastDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val slowDialog = KeypadTextDialog(ctx, "Slow") {}
+        slowDialog.show()
+        assertEquals(900L, slowDialog.engine!!.timeoutMs)
+        slowDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 750L).commit()
+        val fallbackDialog = KeypadTextDialog(ctx, "Fallback") {}
+        fallbackDialog.show()
+        assertEquals(500L, fallbackDialog.engine!!.timeoutMs)
+        fallbackDialog.dismiss()
+    }
+
+    @Test fun initialLowerModeStartsInLowercaseAndTypesLowercaseText() {
+        var submitted: String? = null
+        val dialog = KeypadTextDialog(context(), "Email", initialMode = InputMode.LOWER) { submitted = it }
+        dialog.show()
+
+        assertEquals(InputMode.LOWER, dialog.engine!!.currentMode)
+        repeat(2) {
+            dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        }
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("b", submitted)
+    }
+
+    @Test fun multilineDialogInsertsNewlinesOnCenterAndEnterAndSubmitsOnLeftSoftkey() {
+        var submitted: String? = null
+        val dialog =
+            KeypadTextDialog(
+                context(),
+                "Comment",
+                submitLabel = "Save",
+                multiline = true,
+            ) { submitted = it }
+        dialog.show()
+
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val btnSubmit = dialog.findViewById<Button>(R.id.btn_keypad_text_submit)
+
+        assertEquals("Save", tvLeft.text.toString())
+        assertEquals("Newline", tvCenter.text.toString())
+
+        // Pending multi-tap 'B' is committed before Center inserts newline
+        repeat(2) {
+            dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        }
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(dialog.isShowing)
+
+        // Enter also commits pending char and inserts newline
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_ENTER))
+        assertTrue(dialog.isShowing)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_4))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4))
+
+        // Moving focus to submit button restores Center label to submitLabel
+        assertTrue(btnSubmit.requestFocus())
+        assertEquals("Save", tvCenter.text.toString())
+
+        // Moving focus back to input restores Center label to Newline; LSK submits
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+        assertTrue(input.requestFocus())
+        assertEquals("Newline", tvCenter.text.toString())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        assertFalse(dialog.isShowing)
+        assertEquals("B\nD\nG", submitted)
     }
 
     @Test fun spoilersStayMaskedWithUtf16OffsetsAndMalformedEntitiesAreIgnored() {

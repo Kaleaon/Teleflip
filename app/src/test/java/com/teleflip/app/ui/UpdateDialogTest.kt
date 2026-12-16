@@ -4,6 +4,8 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.view.KeyEvent
+import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,9 +13,12 @@ import com.teleflip.app.R
 import com.teleflip.app.update.UpdateInfo
 import com.teleflip.app.update.UpdateState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 class UpdateDialogTest {
@@ -85,6 +90,56 @@ class UpdateDialogTest {
         dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue(downloaded.isEmpty())
         dialog.dismiss()
+    }
+
+    @Test
+    fun overflowingUpdateDialogScrollsWithDpadResetsOnRenderAndPreservesSoftkeys() {
+        val downloaded = mutableListOf<UpdateInfo>()
+        var closed = false
+        val dialog =
+            UpdateDialog(
+                appContext(),
+                onDownload = { downloaded.add(it) },
+                onClosed = { closed = true },
+            )
+        dialog.show()
+        dialog.render(UpdateState.UpdateAvailable(UPDATE_INFO))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollView = dialog.findViewById<ScrollView>(R.id.scroll_update_body)
+        assertNotNull(scrollView)
+        assertTrue(scrollView.isFocused)
+        assertTrue(scrollView.isFocusable)
+        assertTrue(scrollView.isFocusableInTouchMode)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollView.descendantFocusability)
+        assertNotNull(scrollView.background)
+
+        scrollView.layout(0, 0, 240, 180)
+        scrollView.getChildAt(0).layout(0, 0, 240, 600)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected update ScrollView to scroll down", scrollView.scrollY > 0)
+
+        scrollView.scrollTo(0, 220)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected update ScrollView to scroll up", scrollView.scrollY < 220)
+
+        // Rendering a new state must reset the scroll offset to 0.
+        scrollView.scrollTo(0, 180)
+        assertEquals(180, scrollView.scrollY)
+        dialog.render(UpdateState.Error("Download failed: timeout", UPDATE_INFO))
+        assertEquals(0, scrollView.scrollY)
+
+        // Softkeys still work after scrolling and re-rendering.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertEquals(listOf(UPDATE_INFO), downloaded)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertTrue(closed)
+        assertFalse(dialog.isShowing)
     }
 
     companion object {
