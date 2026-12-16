@@ -29,6 +29,7 @@ data class PromptSpec(
     val onCancel: (() -> Unit)? = null,
     val onStepLeft: (() -> Boolean)? = null,
     val onStepRight: (() -> Boolean)? = null,
+    val onMenu: (() -> Unit)? = null,
 )
 
 class PromptDialog(
@@ -121,7 +122,7 @@ class PromptDialog(
                 left = leftLabel,
                 center = centerLabel,
                 right = rightLabel,
-                onLeft = if (spec.onStepLeft != null && spec.neutral != null) ({ handleStepLeft() }) else null,
+                onLeft = if (spec.neutral != null) ({ triggerAction(spec.neutral.onClick) }) else null,
                 onCenter = { triggerFocusedOrFallback(defaultFocusButton()) },
                 onRight = { triggerNegative() },
             )
@@ -246,6 +247,13 @@ class PromptDialog(
 
     private fun handlePromptKeyDown(keyCode: Int): Boolean =
         when (keyCode) {
+            KeyEvent.KEYCODE_MENU ->
+                if (spec.onMenu != null) {
+                    spec.onMenu.invoke()
+                    true
+                } else {
+                    false
+                }
             KeyEvent.KEYCODE_DPAD_LEFT -> spec.onStepLeft != null && handleStepLeft()
             KeyEvent.KEYCODE_DPAD_RIGHT -> spec.onStepRight != null && handleStepRight()
             KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()

@@ -42,6 +42,7 @@ class MediaMessageActions(
         playlist: List<MessageModel> = emptyList(),
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
+        onOptions: (() -> Unit)? = null,
     ): MediaViewerDialog {
         commitInputEngines()
         val effectivePlaylist = if (playlist.isEmpty()) buildPaidMediaPlaylist(msg) else playlist
@@ -54,6 +55,7 @@ class MediaMessageActions(
                 playlist = effectivePlaylist,
                 playlistPosition = effectivePosition,
                 onStepAdjacent = onStepAdjacent,
+                onOptions = onOptions,
                 onSaveMedia = { targetMsg ->
                     if (targetMsg.mediaType == MediaType.STICKER) {
                         telegramManager.saveSticker(

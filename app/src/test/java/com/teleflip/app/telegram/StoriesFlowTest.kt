@@ -1,0 +1,291 @@
+package com.teleflip.app.telegram
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.drinkless.tdlib.TdApi
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StoriesFlowTest {
+    private val testDispatcher = UnconfinedTestDispatcher()
+    private lateinit var testScope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        testScope = CoroutineScope(SupervisorJob() + testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun fetchStoryDetailMapsPermissionsCountsAndChosenReaction() {
+        val story =
+            TdApi.Story().apply {
+                id = 7
+                posterChatId = 100L
+                date = 1_800_000_000
+                canBeDeleted = true
+                canBeReplied = true
+                canBeEdited = true
+                canGetInteractions = true
+                chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
+                interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
+                content = TdApi.StoryContentLive()
+                caption = TdApi.FormattedText("Live from Tokyo", emptyArray())
+            }
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    when (fn) {
+                        is TdApi.GetStory -> story
+                        else -> TdApi.Ok()
+                    }
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        var detail: StorySummary.StoryDetail? = null
+        var err: String? = "unset"
+        flow.fetchStoryDetail(100L, 7) { d, e ->
+            detail = d
+            err = e
+        }
+
+        assertNull(err)
+        assertNotNull(detail)
+        assertTrue(detail!!.canBeDeleted)
+        assertTrue(detail!!.canBeReplied)
+        assertTrue(detail!!.canBeEdited)
+        assertTrue(detail!!.canGetInteractions)
+        assertEquals("🔥", detail!!.chosenReactionKey)
+        assertEquals(42, detail!!.viewCount)
+        assertEquals(9, detail!!.reactionCount)
+        assertEquals("Live from Tokyo", detail!!.caption)
+    }
+
+    @Test
+    fun deleteStorySendsDeleteStoryAndPrunesPosterStateImmediately() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        flow.applyChatActiveStories(
+            TdApi.ChatActiveStories().apply {
+                chatId = 55L
+                order = 10L
+                maxReadStoryId = 0
+                list = TdApi.StoryListMain()
+                stories =
+                    arrayOf(
+                        TdApi.StoryInfo(1, now - 60, false, false),
+                        TdApi.StoryInfo(2, now - 30, false, false),
+                    )
+            },
+        )
+        assertEquals(listOf(1, 2), flow.storyPosters.value.single().stories.map { it.storyId })
+
+        var ok = false
+        var err: String? = "unset"
+        flow.deleteStory(55L, 1) { success, error ->
+            ok = success
+            err = error
+        }
+
+        assertTrue(ok)
+        assertNull(err)
+        val req = sent.single() as TdApi.DeleteStory
+        assertEquals(55L, req.storyPosterChatId)
+        assertEquals(1, req.storyId)
+        assertEquals(listOf(2), flow.storyPosters.value.single().stories.map { it.storyId })
+    }
+
+    @Test
+    fun deleteStoryPropagatesTdlibErrorWithoutPruning() {
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { throw IllegalStateException("FORBIDDEN") },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        flow.applyChatActiveStories(
+            TdApi.ChatActiveStories().apply {
+                chatId = 55L
+                order = 10L
+                list = TdApi.StoryListMain()
+                stories = arrayOf(TdApi.StoryInfo(1, now - 60, false, false))
+            },
+        )
+
+        var ok = true
+        var err: String? = null
+        flow.deleteStory(55L, 1) { success, error ->
+            ok = success
+            err = error
+        }
+
+        assertFalse(ok)
+        assertEquals("FORBIDDEN", err)
+        assertEquals(1, flow.storyPosters.value.size)
+    }
+
+    @Test
+    fun setStoryReactionSendsEmojiAndNullToRemove() {
+        val sent = mutableListOf<TdApi.SetStoryReaction>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn as TdApi.SetStoryReaction)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        var ok = false
+        flow.setStoryReaction(10L, 5, "❤️") { success, _ -> ok = success }
+        assertTrue(ok)
+        assertEquals("❤️", (sent[0].reactionType as TdApi.ReactionTypeEmoji).emoji)
+
+        ok = false
+        flow.setStoryReaction(10L, 5, null) { success, _ -> ok = success }
+        assertTrue(ok)
+        assertNull(sent[1].reactionType)
+    }
+
+    @Test
+    fun replyToStorySendsMessageWithInputMessageReplyToStory() {
+        val sent = mutableListOf<TdApi.SendMessage>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn as TdApi.SendMessage)
+                    TdApi.Message()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        var ok = false
+        flow.replyToStory(77L, 9, "  Nice shot!  ") { success, _ -> ok = success }
+        assertTrue(ok)
+        val req = sent.single()
+        assertEquals(77L, req.chatId)
+        val reply = req.replyTo as TdApi.InputMessageReplyToStory
+        assertEquals(77L, reply.storyPosterChatId)
+        assertEquals(9, reply.storyId)
+        val content = req.inputMessageContent as TdApi.InputMessageText
+        assertEquals("Nice shot!", content.text.text)
+    }
+
+    @Test
+    fun getStoryInteractionsCapsLimitTo27AndMapsActorsAndNextOffset() {
+        var capturedRequest: TdApi.GetStoryInteractions? = null
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    capturedRequest = fn as TdApi.GetStoryInteractions
+                    TdApi.StoryInteractions(
+                        35,
+                        1,
+                        5,
+                        arrayOf(
+                            TdApi.StoryInteraction(
+                                TdApi.MessageSenderUser(1L),
+                                1000,
+                                null,
+                                TdApi.StoryInteractionTypeView(TdApi.ReactionTypeEmoji("👍")),
+                            ),
+                            TdApi.StoryInteraction(
+                                TdApi.MessageSenderUser(2L),
+                                1001,
+                                null,
+                                TdApi.StoryInteractionTypeForward(TdApi.Message()),
+                            ),
+                        ),
+                        "page_2",
+                    )
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+                resolveSenderName = { sender ->
+                    when ((sender as? TdApi.MessageSenderUser)?.userId) {
+                        1L -> "Alice"
+                        2L -> "Bob"
+                        else -> ""
+                    }
+                },
+            )
+
+        var page: StorySummary.StoryInteractionsPage? = null
+        flow.getStoryInteractions(storyId = 12, offset = "", limit = 100) { p, _ -> page = p }
+
+        assertNotNull(capturedRequest)
+        assertEquals(12, capturedRequest!!.storyId)
+        assertEquals(ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT, capturedRequest!!.limit)
+        assertNotNull(page)
+        assertEquals(35, page!!.totalCount)
+        assertEquals("page_2", page!!.nextOffset)
+        assertEquals(2, page!!.items.size)
+        assertEquals("Alice", page!!.items[0].actorName)
+        assertEquals("👍", page!!.items[0].reactionKey)
+        assertEquals("Bob", page!!.items[1].actorName)
+        assertTrue(page!!.items[1].isForward)
+    }
+
+    @Test
+    fun editStoryCaptionSendsEditStoryWithNullContentAndCaption() {
+        var captured: TdApi.EditStory? = null
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    captured = fn as TdApi.EditStory
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        var ok = false
+        flow.editStoryCaption(88L, 4, "Updated caption") { success, _ -> ok = success }
+        assertTrue(ok)
+        assertNotNull(captured)
+        assertEquals(88L, captured!!.storyPosterChatId)
+        assertEquals(4, captured!!.storyId)
+        assertNull(captured!!.content)
+        assertNull(captured!!.areas)
+        assertEquals("Updated caption", captured!!.caption.text)
+    }
+}

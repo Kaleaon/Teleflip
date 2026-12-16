@@ -81,6 +81,23 @@ object ChatDeletionPolicy {
             defaultScopeIndex = 0,
         )
 
+    fun buildDeleteStorySpec(): DeletionPromptSpec =
+        DeletionPromptSpec(
+            title = "Delete Story?",
+            message = "Delete this story? It will be permanently removed for everyone.",
+            confirmLabel = "Delete Story",
+            cancelLabel = "Cancel",
+            scopes =
+                listOf(
+                    DeletionScopeOption(
+                        label = "Delete story",
+                        description = "Permanently deletes this story for everyone.",
+                        revoke = true,
+                    ),
+                ),
+            defaultScopeIndex = 0,
+        )
+
     private fun buildClearHistorySpec(chat: ChatModel): DeletionPromptSpec {
         val scopes = mutableListOf<DeletionScopeOption>()
         val allowSelf = chat.canBeDeletedOnlyForSelf || !chat.canBeDeletedForAllUsers
