@@ -35,12 +35,12 @@ class SymbolsDialogTest {
 
         assertTrue(dialog.isShowing)
         assertEquals(0, dialog.currentPage)
-        assertEquals(4, dialog.totalPages)
-        assertEquals(4, dialog.pageCount)
+        assertEquals(5, dialog.totalPages)
+        assertEquals(5, dialog.pageCount)
 
         val tvHeader = dialog.findViewById<TextView>(R.id.tv_symbols_header)
         assertNotNull(tvHeader)
-        assertEquals("Page 1/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 1/5 (1-9)", tvHeader.text.toString())
 
         val rvGrid = dialog.findViewById<RecyclerView>(R.id.rv_symbols_grid)
         assertNotNull(rvGrid)
@@ -126,42 +126,47 @@ class SymbolsDialogTest {
         val tvHeader = dialog.findViewById<TextView>(R.id.tv_symbols_header)
         val rvGrid = dialog.findViewById<RecyclerView>(R.id.rv_symbols_grid)
 
-        assertEquals("Page 1/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 1/5 (1-9)", tvHeader.text.toString())
 
         // Press '#' to cycle to Page 2
         val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
-        assertEquals("Page 2/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 2/5 (1-9)", tvHeader.text.toString())
         assertEquals(9, rvGrid.adapter?.itemCount)
 
         // Press '#' to cycle to Page 3
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
-        assertEquals("Page 3/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 3/5 (1-9)", tvHeader.text.toString())
         assertEquals(9, rvGrid.adapter?.itemCount)
 
-        // Press '#' to cycle to Page 4 (5 items)
+        // Press '#' to cycle to Page 4
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
-        assertEquals("Page 4/4 (1-5)", tvHeader.text.toString())
-        assertEquals(5, rvGrid.adapter?.itemCount)
+        assertEquals("Page 4/5 (1-9)", tvHeader.text.toString())
+        assertEquals(9, rvGrid.adapter?.itemCount)
+
+        // Press '#' to cycle to Page 5 (4 items)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
+        assertEquals("Page 5/5 (1-4)", tvHeader.text.toString())
+        assertEquals(4, rvGrid.adapter?.itemCount)
 
         // Press '#' to wrap around to Page 1
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent))
-        assertEquals("Page 1/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 1/5 (1-9)", tvHeader.text.toString())
         assertEquals(9, rvGrid.adapter?.itemCount)
 
-        // Press '*' to cycle back wrapping to Page 4
+        // Press '*' to cycle back wrapping to Page 5
         val starEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, starEvent))
-        assertEquals("Page 4/4 (1-5)", tvHeader.text.toString())
-        assertEquals(5, rvGrid.adapter?.itemCount)
+        assertEquals("Page 5/5 (1-4)", tvHeader.text.toString())
+        assertEquals(4, rvGrid.adapter?.itemCount)
 
-        // Press '*' to cycle back to Page 3
+        // Press '*' to cycle back to Page 4
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, starEvent))
-        assertEquals("Page 3/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 4/5 (1-9)", tvHeader.text.toString())
     }
 
     @Test
-    fun testSymbolsDialog_page4PartialPageKeyFiltering() {
+    fun testSymbolsDialog_page5PartialPageKeyFiltering() {
         var selectedSymbol: String? = null
         val dialog =
             SymbolsDialog(context) { symbol ->
@@ -170,30 +175,64 @@ class SymbolsDialogTest {
         dialog.show()
         ShadowLooper.idleMainLooper()
 
-        // Navigate to Page 4
+        // Navigate to Page 5
         val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent) // Page 2
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent) // Page 3
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent) // Page 4
+        repeat(4) {
+            dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        }
 
         val tvHeader = dialog.findViewById<TextView>(R.id.tv_symbols_header)
-        assertEquals("Page 4/4 (1-5)", tvHeader.text.toString())
+        assertEquals("Page 5/5 (1-4)", tvHeader.text.toString())
+        assertEquals(listOf("🔥", "🎉", "👏", "🙏"), dialog.visibleSymbols)
 
-        // Key 6 is invalid on Page 4 (only 5 items)
-        val event6 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_6)
-        val handled6 = dialog.onKeyDown(KeyEvent.KEYCODE_6, event6)
+        // Keys 5..9 are invalid on Page 5 (only 4 items)
+        for (keyCode in KeyEvent.KEYCODE_5..KeyEvent.KEYCODE_9) {
+            val event = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+            val handled = dialog.onKeyDown(keyCode, event)
+            assertTrue(handled) // Handled/consumed safely
+            assertTrue(dialog.isShowing) // Dialog remains open
+            assertNull(selectedSymbol)
+        }
 
-        assertTrue(handled6) // Handled/consumed safely
-        assertTrue(dialog.isShowing) // Dialog remains open
-        assertNull(selectedSymbol)
-
-        // Key 1 is valid on Page 4 (index 0 on page 4 is "❤️")
+        // Key 1 is valid on Page 5 (index 0 on page 5 is "🔥")
         val event1 = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)
         val handled1 = dialog.onKeyDown(KeyEvent.KEYCODE_1, event1)
 
         assertTrue(handled1)
         assertFalse(dialog.isShowing)
-        assertEquals("❤️", selectedSymbol)
+        assertEquals("🔥", selectedSymbol)
+    }
+
+    @Test
+    fun testSymbolsDialog_selectAllEightNewAsciiSymbols() {
+        val cases =
+            listOf(
+                Triple(2, KeyEvent.KEYCODE_7, "["),
+                Triple(2, KeyEvent.KEYCODE_8, "]"),
+                Triple(2, KeyEvent.KEYCODE_9, "{"),
+                Triple(3, KeyEvent.KEYCODE_1, "}"),
+                Triple(3, KeyEvent.KEYCODE_2, "\\"),
+                Triple(3, KeyEvent.KEYCODE_3, "|"),
+                Triple(3, KeyEvent.KEYCODE_4, "^"),
+                Triple(3, KeyEvent.KEYCODE_5, "`"),
+            )
+
+        for ((pageAdvances, keyCode, expectedSymbol) in cases) {
+            var selectedSymbol: String? = null
+            val dialog = SymbolsDialog(context) { selectedSymbol = it }
+            dialog.show()
+            ShadowLooper.idleMainLooper()
+
+            val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
+            repeat(pageAdvances) {
+                dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+            }
+
+            val handled = dialog.onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            assertTrue(handled)
+            assertFalse(dialog.isShowing)
+            assertEquals(expectedSymbol, selectedSymbol)
+        }
     }
 
     @Test
@@ -208,7 +247,7 @@ class SymbolsDialogTest {
 
         // Click LSK ("Page")
         tvLeft.performClick()
-        assertEquals("Page 2/4 (1-9)", tvHeader.text.toString())
+        assertEquals("Page 2/5 (1-9)", tvHeader.text.toString())
 
         // Click RSK ("Back")
         tvRight.performClick()
@@ -281,15 +320,27 @@ class SymbolsDialogTest {
         assertEquals("1.", holder.tvShortcutBadge?.text?.toString())
         assertEquals("1. Question mark", holder.itemView.contentDescription)
 
-        // Navigate to Page 4 (starts with "❤️") and verify emoji content description
+        // Navigate to Page 4 (starts with "}" and "\") and verify new symbol content descriptions
         val poundEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
-        dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        repeat(3) {
+            dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
+        }
+        rv.adapter?.bindViewHolder(holder, 0)
+        assertEquals("}", holder.tvSymbol.text.toString())
+        assertEquals("1.", holder.tvShortcut?.text?.toString())
+        assertEquals("1. Close curly brace", holder.itemView.contentDescription)
+
+        rv.adapter?.bindViewHolder(holder, 1)
+        assertEquals("\\", holder.tvSymbol.text.toString())
+        assertEquals("2.", holder.tvShortcut?.text?.toString())
+        assertEquals("2. Backslash", holder.itemView.contentDescription)
+
+        // Navigate to Page 5 (starts with "🔥") and verify emoji content description
         dialog.onKeyDown(KeyEvent.KEYCODE_POUND, poundEvent)
         rv.adapter?.bindViewHolder(holder, 0)
 
-        assertEquals("❤️", holder.tvSymbol.text.toString())
+        assertEquals("🔥", holder.tvSymbol.text.toString())
         assertEquals("1.", holder.tvShortcut?.text?.toString())
-        assertEquals("1. Red heart", holder.itemView.contentDescription)
+        assertEquals("1. Fire", holder.itemView.contentDescription)
     }
 }

@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -59,6 +60,9 @@ class PasscodeResetConfirmDialog(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_passcode_reset_confirm)
+        findViewById<ScrollView>(R.id.scroll_passcode_reset_confirm)?.let {
+            registerDpadScroll(it, requestInitialFocus = true)
+        }
         setupSoftkeys(
             left = "Log Out & Reset",
             center = "",

@@ -61,6 +61,7 @@ class ConversationMenus(
     private val commitInputEngines: () -> Unit,
     private val views: ConversationMenusViews,
     private val host: ConversationMenusHost,
+    private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
 ) {
     fun formatAutoDeleteTimer(sec: Int): String {
         return when {
@@ -214,21 +215,13 @@ class ConversationMenus(
                     if (isSticker) {
                         telegramManager.sendLocalSticker(chat.id, file.absolutePath, host.activeReplyMessageId())
                         if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                        if (caption.isNotEmpty()) {
+                            views.etComposeInput()?.setText("")
+                        }
                     } else if (isPhoto) {
                         showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
-                        return@MenuOption
                     } else {
-                        telegramManager.sendDocument(
-                            chat.id,
-                            file.absolutePath,
-                            caption,
-                            replyToMessageId = host.activeReplyMessageId(),
-                        )
-                        if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                        notify("Sending document: ${file.name}", false)
-                    }
-                    if (caption.isNotEmpty()) {
-                        views.etComposeInput()?.setText("")
+                        showDocumentSendOptions(chat, file.absolutePath, file.name, caption)
                     }
                 },
             )
@@ -244,29 +237,62 @@ class ConversationMenus(
         fileName: String,
         caption: String,
     ) {
-        val sendPhotoWithSpoiler = { hasSpoiler: Boolean ->
+        val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             telegramManager.sendPhoto(
                 chat.id,
                 filePath,
                 caption,
-                hasSpoiler = hasSpoiler,
+                disableNotification = selection.disableNotification,
+                schedulingState = selection.schedulingState,
+                hasSpoiler = selection.hasSpoiler,
                 replyToMessageId = host.activeReplyMessageId(),
             )
             if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-            notify(
-                if (hasSpoiler) "Sending spoiler photo: $fileName" else "Sending photo: $fileName",
-                false,
-            )
+            notify(formatMediaDeliveryToast("photo", fileName, selection), false)
             if (caption.isNotEmpty()) {
                 views.etComposeInput()?.setText("")
             }
         }
-        val sendOptions =
-            listOf(
-                MenuOption(1, "📷 Send Photo") { sendPhotoWithSpoiler(false) },
-                MenuOption(2, "🙈 Send as Spoiler") { sendPhotoWithSpoiler(true) },
+        val dialogs = sendOptionsDialogs?.invoke()
+        if (dialogs != null) {
+            dialogs.showMediaDeliveryMenu(chat, "Send Photo", "📷 Send Photo", allowSpoiler = true, onSelected = dispatch)
+        } else {
+            val sendOptions =
+                listOf(
+                    MenuOption(1, "📷 Send Photo") { dispatch(MediaDeliverySelection()) },
+                    MenuOption(2, "🙈 Send as Spoiler") { dispatch(MediaDeliverySelection(hasSpoiler = true)) },
+                )
+            OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
+        }
+    }
+
+    private fun showDocumentSendOptions(
+        chat: ChatModel,
+        filePath: String,
+        fileName: String,
+        caption: String,
+    ) {
+        val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
+            telegramManager.sendDocument(
+                chat.id,
+                filePath,
+                caption,
+                disableNotification = selection.disableNotification,
+                schedulingState = selection.schedulingState,
+                replyToMessageId = host.activeReplyMessageId(),
             )
-        OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
+            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+            notify(formatMediaDeliveryToast("document", fileName, selection), false)
+            if (caption.isNotEmpty()) {
+                views.etComposeInput()?.setText("")
+            }
+        }
+        val dialogs = sendOptionsDialogs?.invoke()
+        if (dialogs != null) {
+            dialogs.showMediaDeliveryMenu(chat, "Send Document", "📄 Send Document", allowSpoiler = false, onSelected = dispatch)
+        } else {
+            dispatch(MediaDeliverySelection())
+        }
     }
 
     fun showGifStickerPickerDialog(

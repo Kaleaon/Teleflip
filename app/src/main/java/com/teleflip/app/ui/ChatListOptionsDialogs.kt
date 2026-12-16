@@ -4,12 +4,15 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.export.ExportFormat
+import com.teleflip.app.model.AccountListLabels
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
 /** Navigation host seams for [ChatListOptionsDialogs]. */
+@Suppress("ComplexInterface")
 interface ChatListNavHost {
     fun focusedOrTopChat(): ChatModel?
 
@@ -17,6 +20,8 @@ interface ChatListNavHost {
         chat: ChatModel,
         targetMessageId: Long? = null,
     )
+
+    fun showAccounts() {}
 
     fun showSettings()
 
@@ -186,6 +191,18 @@ class ChatListOptionsDialogs(
     }
 
     private fun addGeneralChatListOptions(options: MutableList<MenuOption>) {
+        val activeSlot = AccountSlots.activeSlot(activity)
+        val accountsLabel =
+            AccountListLabels.settingsLabel(
+                activeSlot = activeSlot,
+                occupied = AccountSlots.occupiedSlots(activity),
+                savedLabel = AccountSlots.label(activity, activeSlot),
+            )
+        options.add(
+            MenuOption(options.size + 1, accountsLabel) {
+                hosts.nav.showAccounts()
+            },
+        )
         options.add(
             MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
                 hosts.nav.showSettings()

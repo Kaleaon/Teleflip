@@ -88,6 +88,14 @@ class BrowserMediaPermissionController(
         answer(BrowserMediaPermission.Choice.DENY, announceResult = false, respond = false)
     }
 
+    /** WebView teardown/rebuild: dismiss any open prompt and deny the pending request silently. */
+    fun destroy() {
+        val activeDialog = dialog
+        dialog = null
+        answer(BrowserMediaPermission.Choice.DENY, announceResult = false, respond = true)
+        activeDialog?.dismiss()
+    }
+
     private fun ask(
         request: PermissionRequest,
         action: BrowserMediaPermission.Action.Ask,

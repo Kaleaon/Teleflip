@@ -59,6 +59,7 @@ class RecordingShadowWebView : ShadowWebView() {
         var deferCallbacks = false
         var nextCollectCount = 0
         var nextInspectJson: String? = null
+        var nextStepSpatialResult: String? = null
         var reloadCount = 0
 
         fun reset() {
@@ -67,6 +68,7 @@ class RecordingShadowWebView : ShadowWebView() {
             deferCallbacks = false
             nextCollectCount = 0
             nextInspectJson = null
+            nextStepSpatialResult = null
             reloadCount = 0
         }
 
@@ -77,6 +79,7 @@ class RecordingShadowWebView : ShadowWebView() {
             when {
                 script == "window.__teleflip.collect()" -> callback.onReceiveValue(nextCollectCount.toString())
                 script.contains("window.__teleflip.inspect(") -> callback.onReceiveValue(nextInspectJson)
+                script.contains("window.__teleflip.stepSpatial(") -> callback.onReceiveValue(nextStepSpatialResult)
             }
         }
     }
@@ -235,13 +238,16 @@ class BrowserActivityLightModeTest {
         assertTrue(webView.settings.javaScriptEnabled)
         assertFalse(BrowserStorage.isJavaScriptEnabled(context))
 
+        // Scroll-mode page load skips indexer install/collect (lazy indexing on *)
         RecordingShadowWebView.nextCollectCount = 2
         webView.webViewClient.onPageFinished(webView, "https://miniapp.example/")
+        assertFalse(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip =") })
+        assertFalse(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"))
+
+        // Press * -> installs indexer, collects, enters LINK_JUMP (highlights index 0) rather than NATIVE_FOCUS
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip =") })
         assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"))
-
-        // Press * -> enters LINK_JUMP (highlights index 0) rather than NATIVE_FOCUS
-        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         assertEquals("Open", tvCenter.text.toString())
         assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(0)"))
 

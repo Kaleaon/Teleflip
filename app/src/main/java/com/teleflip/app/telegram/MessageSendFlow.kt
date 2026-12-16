@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.model.SlowModeState
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
@@ -33,6 +34,8 @@ class MessageSendFlow(
     private val reportOperationError: (String) -> Unit,
     private val tag: String,
 ) {
+    internal var quoteClassNameForTesting: String = DEFAULT_QUOTE_CLASS_NAME
+
     @Suppress("LongParameterList")
     fun sendMessage(
         chatId: Long,
@@ -43,6 +46,8 @@ class MessageSendFlow(
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
         entities: List<TdApi.TextEntity> = emptyList(),
+        quoteText: String? = null,
+        quotePosition: Int = 0,
     ) {
         if (text.isBlank()) return
 
@@ -90,7 +95,7 @@ class MessageSendFlow(
                 this.options =
                     createSendOptions(disableNotification, schedulingState, effectId)
                 if (replyToMessageId != 0L) {
-                    applyReplyToMessageId(this, replyToMessageId)
+                    applyReplyToMessageId(this, replyToMessageId, quoteText, quotePosition)
                 }
             }
         dispatchMessage(sendReq)
@@ -131,6 +136,8 @@ class MessageSendFlow(
     private fun applyReplyToMessageId(
         sendReq: TdApi.SendMessage,
         replyToMessageId: Long,
+        quoteText: String? = null,
+        quotePosition: Int = 0,
     ) {
         try {
             val field = sendReq.javaClass.getField("replyToMessageId")
@@ -141,10 +148,35 @@ class MessageSendFlow(
                 val replyClass = Class.forName("org.drinkless.tdlib.TdApi\$InputMessageReplyToMessage")
                 val replyObj = replyClass.getDeclaredConstructor().newInstance()
                 replyClass.getField("messageId").setLong(replyObj, replyToMessageId)
+                if (!quoteText.isNullOrEmpty()) {
+                    applyReplyQuote(replyClass, replyObj, quoteText, quotePosition)
+                }
                 replyToField.set(sendReq, replyObj)
             } catch (ex: Throwable) {
                 Log.w(tag, "Reply field mapping not supported in this TDLib build: ${ex.message}")
             }
         }
+    }
+
+    private fun applyReplyQuote(
+        replyClass: Class<*>,
+        replyObj: Any,
+        quoteText: String,
+        quotePosition: Int,
+    ) {
+        try {
+            val clampedQuote = QuoteReplyPolicy.clampQuoteText(quoteText)
+            val quoteClass = Class.forName(quoteClassNameForTesting)
+            val quoteObj = quoteClass.getDeclaredConstructor().newInstance()
+            quoteClass.getField("text").set(quoteObj, TdApi.FormattedText(clampedQuote, emptyArray()))
+            quoteClass.getField("position").setInt(quoteObj, quotePosition.coerceAtLeast(0))
+            replyClass.getField("quote").set(replyObj, quoteObj)
+        } catch (ex: Throwable) {
+            Log.w(tag, "Reply quote mapping not supported in this TDLib build: ${ex.message}")
+        }
+    }
+
+    companion object {
+        private const val DEFAULT_QUOTE_CLASS_NAME = "org.drinkless.tdlib.TdApi\$InputTextQuote"
     }
 }

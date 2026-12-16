@@ -35,6 +35,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.PhoneNumberFormat
@@ -605,7 +606,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             softkeyManager = { softkeyManager },
             mainContainer = { mainContainer },
-            rvChats = { rvChats },
+            focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
         )
@@ -1188,7 +1189,10 @@ class MainActivity : AppCompatActivity() {
             composeState =
                 ConversationRenderComposeState(
                     activeReplyMessage = { activeReplyMessage },
-                    setActiveReplyMessage = { activeReplyMessage = it },
+                    setActiveReplyMessage = {
+                        activeReplyMessage = it
+                        if (it == null) activeReplyQuote = null
+                    },
                     activeEditMessage = { activeEditMessage },
                     setActiveEditMessage = { activeEditMessage = it },
                     draftSyncJob = { draftSyncJob },
@@ -1423,7 +1427,10 @@ class MainActivity : AppCompatActivity() {
                     setActiveChat = { activeChat = it },
                     activeEditMessage = { activeEditMessage },
                     setActiveEditMessage = { activeEditMessage = it },
-                    setActiveReplyMessage = { activeReplyMessage = it },
+                    setActiveReplyMessage = {
+                        activeReplyMessage = it
+                        if (it == null) activeReplyQuote = null
+                    },
                     focusedChatId = { focusedChatId },
                     setFocusedChatId = { focusedChatId = it },
                 ),
@@ -1875,7 +1882,8 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun showChatBoost(chat: ChatModel) {
-                        reportStatsDialogs.showChatBoostMenu(chat)
+                        commitActiveInputEngines()
+                        featureMenus.boosts.openForChat(chat)
                     }
 
                     override fun openConversation(chat: ChatModel) {
@@ -2091,6 +2099,11 @@ class MainActivity : AppCompatActivity() {
 
                             override fun startReply(msg: MessageModel) = startReplyToMessage(msg)
 
+                            override fun startQuotedReply(
+                                msg: MessageModel,
+                                quote: QuoteChunk,
+                            ) = startReplyToMessage(msg, quote)
+
                             override fun jumpToQuotedMessage(quotedMessageId: Long) {
                                 this@MainActivity.jumpToQuotedMessage(quotedMessageId)
                             }
@@ -2184,6 +2197,8 @@ class MainActivity : AppCompatActivity() {
                                 this@MainActivity.openConversation(chat, targetMessageId)
                             }
 
+                            override fun showAccounts() = accountSwitchDialogs.showAccountsDialog()
+
                             override fun showSettings() = showSettingsScreen()
 
                             override fun showChatFoldersManager(openerView: View?) {
@@ -2269,40 +2284,45 @@ class MainActivity : AppCompatActivity() {
 
     // CODE-01 slice 26: voice/audio playback + 4/6 seek, extracted
     // into ui/VoicePlaybackFlow (same lazy-holder pattern).
-    private val voicePlaybackFlow by lazy {
-        VoicePlaybackFlow(
-            activity = this,
-            voicePlayer = { voicePlayer },
-            readAloud = { readAloudDialogs },
-            host =
-                object : VoicePlaybackHost {
-                    override fun currentScreen(): Screen = this@MainActivity.currentScreen
+    private val voicePlaybackFlowLazy =
+        lazy {
+            VoicePlaybackFlow(
+                activity = this,
+                voicePlayer = { voicePlayer },
+                readAloud = { readAloudDialogs },
+                host =
+                    object : VoicePlaybackHost {
+                        override fun currentScreen(): Screen = this@MainActivity.currentScreen
 
-                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+                        override fun activeChat(): ChatModel? = this@MainActivity.activeChat
 
-                    override fun withDownloadedMedia(
-                        msg: MessageModel,
-                        onReady: (MessageModel) -> Unit,
-                    ) = this@MainActivity.withDownloadedMedia(msg, onReady)
+                        override fun withDownloadedMedia(
+                            msg: MessageModel,
+                            onReady: (MessageModel) -> Unit,
+                        ) = this@MainActivity.withDownloadedMedia(msg, onReady)
 
-                    override fun updateSoftkeysForFocusedMessage(
-                        chat: ChatModel,
-                        msg: MessageModel,
-                    ) = this@MainActivity.updateSoftkeysForFocusedMessage(chat, msg)
+                        override fun updateSoftkeysForFocusedMessage(
+                            chat: ChatModel,
+                            msg: MessageModel,
+                        ) = this@MainActivity.updateSoftkeysForFocusedMessage(chat, msg)
 
-                    override fun showToast(
-                        msg: String,
-                        isError: Boolean,
-                    ) = this@MainActivity.showToast(msg, isError)
-                },
-            views =
-                VoicePlaybackViews(
-                    rvMessages = { rvMessages },
-                    etComposeInput = { etComposeInput },
-                    messageAdapter = { messageAdapter },
-                ),
-        )
-    }
+                        override fun focusMessageAt(position: Int) = this@MainActivity.focusMessageAt(position)
+
+                        override fun showToast(
+                            msg: String,
+                            isError: Boolean,
+                        ) = this@MainActivity.showToast(msg, isError)
+                    },
+                views =
+                    VoicePlaybackViews(
+                        rvMessages = { rvMessages },
+                        etComposeInput = { etComposeInput },
+                        messageAdapter = { messageAdapter },
+                    ),
+            )
+        }
+    private val voicePlaybackFlow: VoicePlaybackFlow
+        get() = voicePlaybackFlowLazy.value
 
     // CODE-01 slice 28: voice-note recording, extracted into
     // ui/VoiceRecordingFlow (same lazy-holder pattern); the pending
@@ -2504,6 +2524,7 @@ class MainActivity : AppCompatActivity() {
                 LoginRenderActionsB(
                     updateLoginProgressState = { updateLoginProgressState(it) },
                     showSettingsScreen = { showSettingsScreen() },
+                    showAccountsDialog = { accountSwitchDialogs.showAccountsDialog() },
                     loginCenterSoftkeyForView = { focusedView, state, doSubmit ->
                         loginCenterSoftkeyForView(focusedView, state, doSubmit)
                     },
@@ -2514,62 +2535,64 @@ class MainActivity : AppCompatActivity() {
     }
 
     // CODE-01 slice 68: settings screen render.
-    private val settingsRenderFlow by lazy {
-        SettingsRenderFlow(
-            activity = this,
-            stateA =
-                SettingsRenderStateA(
-                    telegramManager = { telegramManager },
-                    setCurrentScreen = { currentScreen = it },
-                    mainContainer = { mainContainer },
-                    softkeyManager = { softkeyManager },
-                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
-                    settingsCenterLabels = { SETTINGS_CENTER_LABELS },
-                    extraReopenSettings = EXTRA_REOPEN_SETTINGS,
-                ),
-            stateB =
-                SettingsRenderStateB(
-                    bytesPerMb = BYTES_PER_MB,
-                    reqPhonePerm = REQ_PHONE_PERM,
-                ),
-            dialogsA =
-                SettingsRenderDialogsA(
-                    featureMenus = { featureMenus },
-                    contactsProfileDialogs = { contactsProfileDialogs },
-                    accountSwitchDialogs = { accountSwitchDialogs },
-                    chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
-                    passcodeLockDialogs = { passcodeLockDialogs },
-                    voiceModelSettings = { voiceModelSettings },
-                    storageSettingsDialogs = { storageSettingsDialogs },
-                    downloadManagerDialogs = { downloadManagerDialogs },
-                    sessionBackupDialogs = { sessionBackupDialogs },
-                ),
-            dialogsB =
-                SettingsRenderDialogsB(
-                    selfUpdateReportFlow = { selfUpdateReportFlow },
-                ),
-            actionsA =
-                SettingsRenderActionsA(
-                    commitActiveInputEngines = { commitActiveInputEngines() },
-                    showChatFoldersManagerDialog = { onChanged ->
-                        showChatFoldersManagerDialog(onChanged = onChanged)
-                    },
-                    showActiveSessionsMenu = { showActiveSessionsMenu() },
-                    showToast = { msg, isError -> showToast(msg, isError) },
-                    showAskQuestionDialog = { showAskQuestionDialog() },
-                    showChatListScreen = { showChatListScreen() },
-                    showLoginScreen = { showLoginScreen(it) },
-                    showLogoutConfirmation = { onAfterLogout, onCancel ->
-                        showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
-                    },
-                    updateActiveCallOverlay = { updateActiveCallOverlay() },
-                ),
-            actionsB =
-                SettingsRenderActionsB(
-                    rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
-                ),
-        )
-    }
+    private val settingsRenderFlowLazy =
+        lazy {
+            SettingsRenderFlow(
+                activity = this,
+                stateA =
+                    SettingsRenderStateA(
+                        telegramManager = { telegramManager },
+                        setCurrentScreen = { currentScreen = it },
+                        mainContainer = { mainContainer },
+                        softkeyManager = { softkeyManager },
+                        swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                        settingsCenterLabels = { SETTINGS_CENTER_LABELS },
+                        extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                    ),
+                stateB =
+                    SettingsRenderStateB(
+                        bytesPerMb = BYTES_PER_MB,
+                        reqPhonePerm = REQ_PHONE_PERM,
+                    ),
+                dialogsA =
+                    SettingsRenderDialogsA(
+                        featureMenus = { featureMenus },
+                        contactsProfileDialogs = { contactsProfileDialogs },
+                        accountSwitchDialogs = { accountSwitchDialogs },
+                        chatMuteBlockedUsersDialogs = { chatMuteBlockedUsersDialogs },
+                        passcodeLockDialogs = { passcodeLockDialogs },
+                        voiceModelSettings = { voiceModelSettings },
+                        storageSettingsDialogs = { storageSettingsDialogs },
+                        downloadManagerDialogs = { downloadManagerDialogs },
+                        sessionBackupDialogs = { sessionBackupDialogs },
+                    ),
+                dialogsB =
+                    SettingsRenderDialogsB(
+                        selfUpdateReportFlow = { selfUpdateReportFlow },
+                    ),
+                actionsA =
+                    SettingsRenderActionsA(
+                        commitActiveInputEngines = { commitActiveInputEngines() },
+                        showChatFoldersManagerDialog = { onChanged ->
+                            showChatFoldersManagerDialog(onChanged = onChanged)
+                        },
+                        showActiveSessionsMenu = { showActiveSessionsMenu() },
+                        showToast = { msg, isError -> showToast(msg, isError) },
+                        showAskQuestionDialog = { showAskQuestionDialog() },
+                        showChatListScreen = { showChatListScreen() },
+                        showLoginScreen = { showLoginScreen(it) },
+                        showLogoutConfirmation = { onAfterLogout, onCancel ->
+                            showLogoutConfirmationDialog(onAfterLogout = onAfterLogout, onCancel = onCancel)
+                        },
+                        updateActiveCallOverlay = { updateActiveCallOverlay() },
+                    ),
+                actionsB =
+                    SettingsRenderActionsB(
+                        rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
+                    ),
+            )
+        }
+    private val settingsRenderFlow: SettingsRenderFlow by settingsRenderFlowLazy
 
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
@@ -2699,6 +2722,12 @@ class MainActivity : AppCompatActivity() {
                     override fun setActiveReplyMessage(msg: MessageModel?) {
                         this@MainActivity.activeReplyMessage = msg
                     }
+
+                    override var activeReplyQuote: QuoteChunk?
+                        get() = this@MainActivity.activeReplyQuote
+                        set(value) {
+                            this@MainActivity.activeReplyQuote = value
+                        }
 
                     override fun activeEditMessage(): MessageModel? = this@MainActivity.activeEditMessage
 
@@ -2886,6 +2915,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -2992,6 +3022,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -3113,22 +3144,67 @@ class MainActivity : AppCompatActivity() {
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "jpg", "Sending photo…") { id, path, caption, replyId ->
-                telegramManager.sendPhoto(id, path, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "jpg",
+                title = "Send Photo",
+                normalLabel = "📷 Send Photo",
+                allowSpoiler = true,
+                itemKind = "photo",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendPhoto(
+                    id,
+                    path,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    hasSpoiler = selection.hasSpoiler,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
     private val videoPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "mp4", "Sending video…") { id, path, caption, replyId ->
-                telegramManager.sendVideo(id, path, 0, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "mp4",
+                title = "Send Video",
+                normalLabel = "📹 Send Video",
+                allowSpoiler = true,
+                itemKind = "video",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendVideo(
+                    id,
+                    path,
+                    0,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    hasSpoiler = selection.hasSpoiler,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
     private val documentPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            pickerResultHandlers.handlePickerResult(result, "bin", "Sending file…") { id, path, caption, replyId ->
-                telegramManager.sendDocument(id, path, caption, replyToMessageId = replyId)
+            pickerResultHandlers.handlePickerResultWithOptions(
+                result = result,
+                ext = "bin",
+                title = "Send Document",
+                normalLabel = "📄 Send Document",
+                allowSpoiler = false,
+                itemKind = "file",
+            ) { id, path, caption, replyId, selection ->
+                telegramManager.sendDocument(
+                    id,
+                    path,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    replyToMessageId = replyId,
+                )
             }
         }
 
@@ -3225,14 +3301,19 @@ class MainActivity : AppCompatActivity() {
         ScreenBindingHost(
             mainContainer = { if (::mainContainer.isInitialized) mainContainer else null },
             onBeforeUnbind = { outgoing ->
-                if (outgoing is ConversationBinding && activeEditMessage == null && ::telegramManager.isInitialized) {
-                    val currentDraft =
-                        outgoing.etComposeInput
-                            ?.text
-                            ?.toString()
-                            ?.trim()
-                            .orEmpty()
-                    telegramManager.saveChatDraft(outgoing.chatId, currentDraft)
+                if (outgoing is ConversationBinding) {
+                    if (voicePlaybackFlowLazy.isInitialized()) {
+                        voicePlaybackFlow.cancelPendingPlayback()
+                    }
+                    if (activeEditMessage == null && ::telegramManager.isInitialized) {
+                        val currentDraft =
+                            outgoing.etComposeInput
+                                ?.text
+                                ?.toString()
+                                ?.trim()
+                                .orEmpty()
+                        telegramManager.saveChatDraft(outgoing.chatId, currentDraft)
+                    }
                 }
             },
             onClearSoftkeys = {
@@ -3327,6 +3408,7 @@ class MainActivity : AppCompatActivity() {
     private val tvConvSubtitle: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvConvSubtitle
     private var activeReplyMessage: MessageModel? = null
+    private var activeReplyQuote: QuoteChunk? = null
     private var activeEditMessage: MessageModel? = null
     private val layoutReplyEditBar: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutReplyEditBar
@@ -3458,7 +3540,7 @@ class MainActivity : AppCompatActivity() {
         internal val SETTINGS_CENTER_LABELS: Map<Int, String> =
             mapOf(
                 R.id.layout_settings_profile_card to "Edit",
-                R.id.sp_keypad_timeout to "Select",
+                R.id.btn_keypad_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_edit_profile to "Edit",
@@ -3477,6 +3559,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_voice_model to "Open",
                 R.id.btn_storage_location to "Select",
                 R.id.btn_theme to "Switch",
+                R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
@@ -3918,6 +4001,13 @@ class MainActivity : AppCompatActivity() {
     // fields, which stay here) unchanged.
     private fun startReplyToMessage(msg: MessageModel) {
         replyEditComposeFlow.startReplyToMessage(msg)
+    }
+
+    private fun startReplyToMessage(
+        msg: MessageModel,
+        quote: QuoteChunk,
+    ) {
+        replyEditComposeFlow.startReplyToMessage(msg, quote)
     }
 
     private fun isCaptionableMedia(msg: MessageModel?): Boolean = replyEditComposeFlow.isCaptionableMedia(msg)

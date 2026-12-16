@@ -139,6 +139,7 @@ class ChatNotificationSettingsDialog(
                         SymbolsDialog(context) { sym -> engine?.insertSymbol(sym) }.show()
                     },
                 ).apply {
+                    isModeSwitchingEnabled = false
                     setMode(InputMode.NUMERIC)
                 }
             engine = customEngine

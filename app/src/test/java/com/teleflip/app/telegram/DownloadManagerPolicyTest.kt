@@ -13,7 +13,9 @@ class DownloadManagerPolicyTest {
         total: Long,
         isActive: Boolean = true,
         isPaused: Boolean = false,
-    ) = DownloadProgress(fileId, downloaded, total, isActive, isPaused)
+        isFailed: Boolean = false,
+        errorMessage: String? = null,
+    ) = DownloadProgress(fileId, downloaded, total, isActive, isPaused, isFailed, errorMessage)
 
     @Test
     fun rowsSkipInactiveAndNameFromMapWithFallback() {
@@ -32,7 +34,7 @@ class DownloadManagerPolicyTest {
     }
 
     @Test
-    fun rowsSortRunningLeastCompleteFirstPausedLast() {
+    fun rowsSortRunningLeastCompleteFirstPausedThenFailedLast() {
         val rows =
             DownloadManagerPolicy.rows(
                 listOf(
@@ -40,15 +42,16 @@ class DownloadManagerPolicyTest {
                     progress(2, 10, 100),
                     progress(3, 0, 100, isPaused = true),
                     progress(4, 10, 500),
+                    progress(5, 50, 100, isActive = false, isFailed = true, errorMessage = "Timeout"),
                 ),
                 emptyMap(),
             )
-        // 10% rows first (larger file ahead), then 90%, paused last.
-        assertEquals(listOf(4, 2, 1, 3), rows.map { it.fileId })
+        // 10% rows first (larger file ahead), then 90%, paused next, failed last.
+        assertEquals(listOf(4, 2, 1, 3, 5), rows.map { it.fileId })
     }
 
     @Test
-    fun labelShowsProgressAndPausedState() {
+    fun labelShowsProgressPausedAndFailedStates() {
         val running =
             DownloadManagerPolicy.rows(
                 listOf(progress(1, 512, 1024)),
@@ -62,6 +65,18 @@ class DownloadManagerPolicyTest {
                 mapOf(1 to "song.mp3"),
             ).single()
         assertTrue(paused.label().startsWith("⏸ Paused · song.mp3"))
+        val failed =
+            DownloadManagerPolicy.rows(
+                listOf(progress(2, 0, 1024, isActive = false, isFailed = true, errorMessage = "Connection reset")),
+                mapOf(2 to "report.pdf"),
+            ).single()
+        assertEquals("⚠ Failed · report.pdf\n   Connection reset", failed.label())
+        val failedBlankReason =
+            DownloadManagerPolicy.rows(
+                listOf(progress(3, 0, 1024, isActive = false, isFailed = true, errorMessage = "   ")),
+                mapOf(3 to "photo.jpg"),
+            ).single()
+        assertEquals("⚠ Failed · photo.jpg\n   Download failed", failedBlankReason.label())
     }
 
     @Test
@@ -78,11 +93,30 @@ class DownloadManagerPolicyTest {
         assertEquals("No active downloads", DownloadManagerPolicy.summary(emptyList()))
         assertEquals("⬇ Downloads", DownloadManagerPolicy.settingsLabel(0))
         assertEquals("⬇ Downloads (2 active)", DownloadManagerPolicy.settingsLabel(2))
+        assertEquals("⬇ Downloads (3 failed)", DownloadManagerPolicy.settingsLabel(0, 3))
+        assertEquals("⬇ Downloads (2 active, 3 failed)", DownloadManagerPolicy.settingsLabel(2, 3))
         val rows =
             DownloadManagerPolicy.rows(
                 listOf(progress(1, 512, 1024), progress(2, 512, 1024)),
                 emptyMap(),
             )
         assertEquals("2 downloads · 1.0 KB of 2.0 KB · 50%", DownloadManagerPolicy.summary(rows))
+
+        val failedOnly =
+            DownloadManagerPolicy.rows(
+                listOf(progress(3, 0, 1024, isActive = false, isFailed = true, errorMessage = "Timeout")),
+                emptyMap(),
+            )
+        assertEquals("1 failed", DownloadManagerPolicy.summary(failedOnly))
+
+        val mixed =
+            DownloadManagerPolicy.rows(
+                listOf(
+                    progress(1, 512, 1024),
+                    progress(3, 0, 1024, isActive = false, isFailed = true, errorMessage = "Timeout"),
+                ),
+                emptyMap(),
+            )
+        assertEquals("1 active · 1 failed", DownloadManagerPolicy.summary(mixed))
     }
 }

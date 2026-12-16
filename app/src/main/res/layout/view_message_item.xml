@@ -19,6 +19,7 @@
         android:paddingEnd="10dp"
         android:paddingTop="6dp"
         android:paddingBottom="6dp"
+        android:duplicateParentState="true"
         android:background="@drawable/bg_inbound_bubble">
 
         <!-- Sender Name (shown in group chats for inbound) -->

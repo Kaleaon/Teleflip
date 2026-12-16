@@ -21,11 +21,13 @@ class KeypadTextDialog(
     private val title: String,
     private val initial: String = "",
     private val secret: Boolean = false,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val submitLabel: String = "OK",
     private val numeric: Boolean = false,
     private val hint: String = "",
     private val numericProfile: KeypadInputType? = null,
+    private val initialMode: InputMode = InputMode.CAP_FIRST,
+    private val multiline: Boolean = false,
     private val onCancel: (() -> Unit)? = null,
     private val onSubmit: (String) -> Unit,
 ) : BaseDialog(context) {
@@ -164,30 +166,42 @@ class KeypadTextDialog(
                     modeIndicator = livInput.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = openSymbols,
-                )
+                ).apply {
+                    setMode(initialMode)
+                }
         }
     }
 
     private fun updateSoftkeys() {
         if (!::btnCancel.isInitialized) return
-        if (btnCancel.hasFocus()) {
-            setupSoftkeys(
-                left = "",
-                center = "Cancel",
-                right = "Cancel",
-                onLeft = null,
-                onCenter = { dismiss() },
-                onRight = { dismiss() },
-            )
-        } else {
-            setupSoftkeys(
-                left = submitLabel,
-                center = submitLabel,
-                right = "Cancel",
-                onLeft = { submit() },
-                onCenter = { submit() },
-                onRight = { dismiss() },
-            )
+        when {
+            btnCancel.hasFocus() ->
+                setupSoftkeys(
+                    left = "",
+                    center = "Cancel",
+                    right = "Cancel",
+                    onLeft = null,
+                    onCenter = { dismiss() },
+                    onRight = { dismiss() },
+                )
+            multiline && ::input.isInitialized && input.hasFocus() ->
+                setupSoftkeys(
+                    left = submitLabel,
+                    center = "Newline",
+                    right = "Cancel",
+                    onLeft = { submit() },
+                    onCenter = { engine?.insertText("\n") },
+                    onRight = { dismiss() },
+                )
+            else ->
+                setupSoftkeys(
+                    left = submitLabel,
+                    center = submitLabel,
+                    right = "Cancel",
+                    onLeft = { submit() },
+                    onCenter = { submit() },
+                    onRight = { dismiss() },
+                )
         }
     }
 
