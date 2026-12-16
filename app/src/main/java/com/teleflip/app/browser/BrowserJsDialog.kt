@@ -28,6 +28,21 @@ package com.teleflip.app.browser
  * with a generic warning; when that generic text
  * arrives it is dropped, so the title does not say
  * the same warning twice.
+ *
+ * A dialog can also arrive while the browser is
+ * finishing, and an answer can land after Joe has
+ * left the browser altogether. Neither step was
+ * guarded: the question was shown on a finishing
+ * browser, and a late yes, prompt answer, or
+ * leave-page go-ahead still reached the page from
+ * a browser that no longer existed. Now a gone
+ * browser is never asked, and its dialog gets the
+ * safe answer unasked — an alert is acknowledged,
+ * the only answer it has, while confirm, prompt,
+ * and leave-page all cancel, so no yes, no typed
+ * text, and no departure is handed over late.
+ * Private-mode and mini-app sessions follow the
+ * same rule.
  */
 object BrowserJsDialog {
     /** Longest page message shown; the rest is cut. */
@@ -89,4 +104,56 @@ object BrowserJsDialog {
         val host = withoutScheme.substringBefore('/').substringBefore('?').trim()
         return host.ifEmpty { "This site" }
     }
+
+    /** Which script dialog a page asked for. */
+    enum class Kind {
+        ALERT,
+        CONFIRM,
+        PROMPT,
+        BEFORE_UNLOAD,
+    }
+
+    /** What Joe can choose when a page asks. */
+    enum class Choice {
+        CANCEL,
+        CONFIRM,
+    }
+
+    /**
+     * Backing out of a dialog: an alert is only
+     * acknowledged, the one answer it has, while
+     * confirm answers no, prompt gives no answer,
+     * and leave-page stays.
+     */
+    fun choiceForCancel(kind: Kind): Choice = if (kind == Kind.ALERT) Choice.CONFIRM else Choice.CANCEL
+
+    /** Only an explicit confirm says yes, sends the text, or leaves. */
+    fun confirms(choice: Choice): Boolean = choice == Choice.CONFIRM
+
+    /**
+     * Whether the dialog may be shown at all: only
+     * while the browser is still there to ask it.
+     * A dialog that arrives as the browser is
+     * finishing or after it is destroyed gets its
+     * safe answer unasked instead of being shown
+     * on a dead screen.
+     */
+    fun shouldAsk(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether the page may be confirmed: an alert
+     * always is, since acknowledging it is its only
+     * answer and the page's script is blocked until
+     * it lands. Every other dialog confirms only
+     * on an explicit confirm while the browser Joe
+     * answered in is still there; an answer that
+     * lands after he left cancels, whatever it
+     * said, so no yes, prompt text, or leave-page
+     * go-ahead leaves a browser that is gone.
+     */
+    fun shouldConfirm(
+        activityGone: Boolean,
+        kind: Kind,
+        choice: Choice,
+    ): Boolean = kind == Kind.ALERT || (!activityGone && confirms(choice))
 }

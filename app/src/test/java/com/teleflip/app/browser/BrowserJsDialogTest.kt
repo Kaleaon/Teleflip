@@ -3,6 +3,7 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,5 +66,129 @@ class BrowserJsDialogTest {
         assertEquals("This site", BrowserJsDialog.siteLabel(null))
         assertEquals("This site", BrowserJsDialog.siteLabel("  "))
         assertEquals("This site", BrowserJsDialog.siteLabel("https:///page"))
+    }
+
+    @Test
+    fun `backing out acknowledges an alert and cancels the rest`() {
+        assertEquals(
+            BrowserJsDialog.Choice.CONFIRM,
+            BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.ALERT),
+        )
+        assertEquals(
+            BrowserJsDialog.Choice.CANCEL,
+            BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.CONFIRM),
+        )
+        assertEquals(
+            BrowserJsDialog.Choice.CANCEL,
+            BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.PROMPT),
+        )
+        assertEquals(
+            BrowserJsDialog.Choice.CANCEL,
+            BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.BEFORE_UNLOAD),
+        )
+    }
+
+    @Test
+    fun `only confirm says yes, sends the text, or leaves`() {
+        assertTrue(BrowserJsDialog.confirms(BrowserJsDialog.Choice.CONFIRM))
+        assertFalse(BrowserJsDialog.confirms(BrowserJsDialog.Choice.CANCEL))
+    }
+
+    @Test
+    fun `a dialog is asked only while the browser is still there`() {
+        assertTrue(BrowserJsDialog.shouldAsk(activityGone = false))
+        assertFalse(BrowserJsDialog.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `confirm says yes only while the browser is still there`() {
+        assertTrue(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = false,
+                kind = BrowserJsDialog.Kind.CONFIRM,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+        assertFalse(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = true,
+                kind = BrowserJsDialog.Kind.CONFIRM,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+    }
+
+    @Test
+    fun `prompt text and leave page go only while the browser is still there`() {
+        assertTrue(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = false,
+                kind = BrowserJsDialog.Kind.PROMPT,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+        assertFalse(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = true,
+                kind = BrowserJsDialog.Kind.PROMPT,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+        assertTrue(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = false,
+                kind = BrowserJsDialog.Kind.BEFORE_UNLOAD,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+        assertFalse(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = true,
+                kind = BrowserJsDialog.Kind.BEFORE_UNLOAD,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+    }
+
+    @Test
+    fun `cancel never confirms, gone or not`() {
+        for (kind in listOf(
+            BrowserJsDialog.Kind.CONFIRM,
+            BrowserJsDialog.Kind.PROMPT,
+            BrowserJsDialog.Kind.BEFORE_UNLOAD,
+        )) {
+            assertFalse(
+                BrowserJsDialog.shouldConfirm(
+                    activityGone = false,
+                    kind = kind,
+                    choice = BrowserJsDialog.Choice.CANCEL,
+                ),
+            )
+            assertFalse(
+                BrowserJsDialog.shouldConfirm(
+                    activityGone = true,
+                    kind = kind,
+                    choice = BrowserJsDialog.choiceForCancel(kind),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `an alert is acknowledged, gone or not`() {
+        assertTrue(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = false,
+                kind = BrowserJsDialog.Kind.ALERT,
+                choice = BrowserJsDialog.Choice.CONFIRM,
+            ),
+        )
+        assertTrue(
+            BrowserJsDialog.shouldConfirm(
+                activityGone = true,
+                kind = BrowserJsDialog.Kind.ALERT,
+                choice = BrowserJsDialog.choiceForCancel(BrowserJsDialog.Kind.ALERT),
+            ),
+        )
     }
 }
