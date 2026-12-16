@@ -21,11 +21,28 @@ import org.json.JSONTokener
  * Kept in its own object so no JavaScript lives inside the Activity.
  */
 object BrowserFocusIndexer {
+    /** Debounce window for DOM MutationObserver re-indexing (ms; >= 150 ms for Android Go). */
+    internal const val MUTATION_DEBOUNCE_MS = 200
+
+    /** JS interface name for debounced MutationObserver re-index notifications. */
+    internal const val DOM_BRIDGE_NAME = "__teleflipDomBridge"
+
+    /** CSS selector matching native interactive controls and ARIA interactive widgets. */
+    internal const val INTERACTIVE_SELECTOR =
+        "a, button, input, textarea, select, " +
+            "[contenteditable=\"true\"], [contenteditable=\"\"], " +
+            "[role=\"button\"], [role=\"tab\"], [role=\"checkbox\"], [role=\"radio\"], " +
+            "[role=\"switch\"], [role=\"menuitem\"], [role=\"option\"], [role=\"link\"], " +
+            "[role=\"combobox\"], [role=\"slider\"], [tabindex]"
+
     /** Installs `window.__teleflip` on the current page. Idempotent. */
     internal const val INSTALL_SCRIPT =
         """
         window.__teleflip = (function () {
           var items = [];
+          var observer = null;
+          var debounceTimer = null;
+          var observerPaused = false;
           var actionTypes = { button: 1, submit: 1, reset: 1, image: 1, checkbox: 1, radio: 1, file: 1, hidden: 1 };
           function isEditable(el) {
             return Boolean(el.isContentEditable) ||
@@ -39,7 +56,7 @@ object BrowserFocusIndexer {
           }
           function collect() {
             items = Array.prototype.filter.call(
-              document.querySelectorAll('a, button, input, textarea, select, [contenteditable="true"], [contenteditable=""], [role=button], [tabindex]'),
+              document.querySelectorAll('$INTERACTIVE_SELECTOR'),
               function (el) {
                 if (el.hidden || isDisabled(el)) return false;
                 var tag = (el.tagName || '').toLowerCase();
@@ -51,6 +68,39 @@ object BrowserFocusIndexer {
                 return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
               });
             return items.length;
+          }
+          function scheduleReindex() {
+            if (observerPaused) return;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function () {
+              debounceTimer = null;
+              if (observerPaused) return;
+              var count = collect();
+              if (window.$DOM_BRIDGE_NAME && typeof window.$DOM_BRIDGE_NAME.onDomChanged === 'function') {
+                window.$DOM_BRIDGE_NAME.onDomChanged(count);
+              }
+            }, $MUTATION_DEBOUNCE_MS);
+          }
+          function startObserver() {
+            observerPaused = false;
+            if (typeof MutationObserver !== 'function' || !document.body) return false;
+            if (observer) observer.disconnect();
+            observer = new MutationObserver(function () { scheduleReindex(); });
+            observer.observe(document.body, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['hidden', 'disabled', 'aria-disabled', 'aria-hidden', 'class', 'role']
+            });
+            return true;
+          }
+          function pauseObserver() {
+            observerPaused = true;
+            if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
+            if (observer) { observer.disconnect(); observer = null; }
+          }
+          function resumeObserver() {
+            return startObserver();
           }
           function cleanLabelText(lbl) {
             var clone = lbl.cloneNode(true);
@@ -198,6 +248,9 @@ object BrowserFocusIndexer {
             inspect: inspect,
             setValue: setValue,
             selectOption: selectOption,
+            startObserver: startObserver,
+            pauseObserver: pauseObserver,
+            resumeObserver: resumeObserver,
             count: function () { return items.length; },
             click: function (i) { var el = items[i]; if (el) { el.click(); return true; } return false; }
           };
@@ -337,5 +390,45 @@ object BrowserFocusIndexer {
     /** Replaces the page body with its largest text container, in large type. */
     fun enableReaderMode(webView: WebView) {
         webView.evaluateJavascript(READER_SCRIPT, null)
+    }
+}
+
+/** Starts the debounced DOM MutationObserver on [webView]. */
+internal fun startBrowserDomObserver(webView: WebView) {
+    webView.evaluateJavascript("window.__teleflip && window.__teleflip.startObserver && window.__teleflip.startObserver()", null)
+}
+
+/** Pauses the DOM MutationObserver while the activity is paused. */
+internal fun pauseBrowserDomObserver(webView: WebView) {
+    webView.evaluateJavascript("window.__teleflip && window.__teleflip.pauseObserver && window.__teleflip.pauseObserver()", null)
+}
+
+/** Resumes the DOM MutationObserver when the activity resumes. */
+internal fun resumeBrowserDomObserver(webView: WebView) {
+    webView.evaluateJavascript("window.__teleflip && window.__teleflip.resumeObserver && window.__teleflip.resumeObserver()", null)
+}
+
+/**
+ * Lightweight JS bridge receiving debounced DOM element counts from the
+ * page's `MutationObserver` and forwarding them to the UI thread.
+ */
+internal class BrowserDomObserverBridge(
+    private val webView: WebView,
+    private val onDomChangedUi: (Int) -> Unit,
+) {
+    private val jsBridge =
+        object {
+            @android.webkit.JavascriptInterface
+            fun onDomChanged(count: Int) {
+                webView.post { onDomChangedUi(count) }
+            }
+        }
+
+    fun attach() {
+        webView.addJavascriptInterface(jsBridge, BrowserFocusIndexer.DOM_BRIDGE_NAME)
+    }
+
+    fun detach() {
+        webView.removeJavascriptInterface(BrowserFocusIndexer.DOM_BRIDGE_NAME)
     }
 }

@@ -170,6 +170,9 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var lightModeController: BrowserLightModeController
     private lateinit var modeControllers: BrowserModeControllers
     private lateinit var renderRecovery: BrowserRenderRecoveryController
+    internal lateinit var miniAppBridge: MiniAppBridgeController
+    internal lateinit var scrollController: BrowserScrollController
+    private var domObserverBridge: BrowserDomObserverBridge? = null
     internal var readerMode = false
     internal val currentTitle: String get() = if (::modeControllers.isInitialized) modeControllers.currentTitle else ""
 
@@ -231,6 +234,7 @@ class BrowserActivity : AppCompatActivity() {
             )
 
         renderRecovery = BrowserRenderRecoveryController(this)
+        if (miniAppSession) hideAddressBarForMiniApp(addressBar)
         setupWebView()
         inputEngine = createAddressBarEngine(this, addressBar, ::updateSoftkeys)
 
@@ -253,6 +257,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         if (::webView.isInitialized) {
+            if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
             BrowserWebViewLifecycle.onPause(webView)
         }
         if (::modeControllers.isInitialized) modeControllers.flushCookiesOnPause()
@@ -263,6 +268,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onResume()
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onResume(webView)
+            if (webView.settings.javaScriptEnabled) resumeBrowserDomObserver(webView)
             if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
@@ -290,6 +296,8 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
+            if (::miniAppBridge.isInitialized) miniAppBridge.detach()
+            domObserverBridge?.detach()
             if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
@@ -336,12 +344,20 @@ class BrowserActivity : AppCompatActivity() {
         // must not cover the fresh WebView built below.
         if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
         webView = WebView(this)
-        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, BrowserFormController(this, webView, ::focusWebView))
+        scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
+        miniAppBridge = MiniAppBridgeController(this, webView, miniAppSession, ::updateSoftkeys)
+        domObserverBridge =
+            BrowserDomObserverBridge(webView) { count ->
+                applyReactiveDomCount(this, controller, webView, lightModeController.isLightMode(), readerMode, count, ::updateSoftkeys)
+            }.also { it.attach() }
+        val forms = BrowserFormController(this, webView, ::focusWebView)
+        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, forms, onReindexed = { updateSoftkeys() })
         zoomController = BrowserZoomController(webView, this, ::announce)
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
             BrowserLightModeController(webView, this, ::announce, forceJavaScript = miniAppSession) {
                 if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
+                scrollController.onModeReset()
                 readerMode = false
                 controller.forceScrollMode()
                 updateSoftkeys()
@@ -482,7 +498,10 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     url: String,
                     favicon: Bitmap?,
-                ) = modeControllers.onPageStarted(url)
+                ) {
+                    scrollController.onPageStarted()
+                    modeControllers.onPageStarted(url)
+                }
 
                 override fun onPageFinished(
                     view: WebView,
@@ -492,6 +511,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (url == errorUrl) return
                     errorUrl = null
                     renderRecovery.onPageFinished()
+                    scrollController.onPageFinished()
                     modeControllers.invalidateLinkCollect()
                     lightModeController.onPageFinished(controller, ::updateSoftkeys, modeControllers.beginLinkCollect) { token, lightModeOn ->
                         modeControllers.shouldApplyPageCount(token, lightModeOn, isFinishing || isDestroyed)
@@ -791,6 +811,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun focusAddressBar() {
+        if (miniAppSession) return
         modeControllers.invalidateLinkCollect()
         addressBar.editText.requestFocus()
         updateSoftkeys()
@@ -814,26 +835,10 @@ class BrowserActivity : AppCompatActivity() {
         }
 
     private fun handleDpadKey(keyCode: Int): Boolean {
-        val linkJump = controller.mode == BrowserMode.LINK_JUMP
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (linkJump) {
-                    linkStepper.stepSpatialLink(SpatialDirection.UP)
-                } else if (webView.scrollY <= 0) {
-                    focusAddressBar()
-                } else {
-                    webView.scrollBy(0, -pageStep())
-                }
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.DOWN) else webView.scrollBy(0, pageStep())
-            }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.LEFT) else webView.scrollBy(-pageStep(), 0)
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (linkJump) linkStepper.stepSpatialLink(SpatialDirection.RIGHT) else webView.scrollBy(pageStep(), 0)
-            }
+        if (controller.mode == BrowserMode.LINK_JUMP) {
+            dpadToSpatialDirection(keyCode)?.let(linkStepper::stepSpatialLink)
+        } else {
+            scrollController.handleDpadScroll(keyCode)
         }
         return true
     }
@@ -853,13 +858,11 @@ class BrowserActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_4 -> findController.previous()
             KeyEvent.KEYCODE_6 -> findController.next()
             KeyEvent.KEYCODE_9 -> findController.clear()
-            KeyEvent.KEYCODE_2 -> webView.scrollBy(0, -pageStep())
-            KeyEvent.KEYCODE_8 -> webView.scrollBy(0, pageStep())
+            KeyEvent.KEYCODE_2 -> scrollController.scrollPage(up = true)
+            KeyEvent.KEYCODE_8 -> scrollController.scrollPage(up = false)
         }
         return true
     }
-
-    private fun pageStep(): Int = webView.height.coerceAtLeast(1)
 
     private fun toggleLinkMode() {
         if (lightModeController.handleLightModeLinkToggle(controller)) return updateSoftkeys()
@@ -934,6 +937,7 @@ class BrowserActivity : AppCompatActivity() {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelling))
             }
             ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
+            ::miniAppBridge.isInitialized && miniAppBridge.handleBack() -> Unit
             // A page is still loading: first Back stops the
             // load and keeps what arrived; a second goes back.
             ::modeControllers.isInitialized && modeControllers.stopLoadingForBack() -> Unit
@@ -962,12 +966,14 @@ class BrowserActivity : AppCompatActivity() {
             )
             return
         }
+        val mainButton = if (::miniAppBridge.isInitialized) miniAppBridge.mainButtonSoftkey() else null
         val (center, onCenter) =
             when {
                 errorUrl != null -> "Retry" to { retryErrorPage() }
                 controller.mode != BrowserMode.SCROLL ->
                     "Open" to { lightModeController.activateLink(controller.mode, linkStepper::clickCurrentLink) }
                 ::findController.isInitialized && findController.isActive -> "Next" to { findController.next() }
+                mainButton != null -> mainButton
                 else -> "" to null
             }
         softkeyManager.update(
@@ -983,6 +989,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun showBrowserMenu() {
         inputEngine?.commitCurrentChar()
         val options = mutableListOf<MenuOption>()
+        if (::miniAppBridge.isInitialized) miniAppBridge.addMenuEntry(options)
         // Back/Forward only while they can act,
         // naming their destination; Reload
         // retries the failed address on the
@@ -1004,13 +1011,7 @@ class BrowserActivity : AppCompatActivity() {
         lightModeController.addMenuEntry(options)
         findController.addMenuEntry(options)
         zoomController.addMenuEntries(options)
-        options.add(
-            MenuOption(options.size + 1, "✏️ Edit address") {
-                addressBar.text = webView.url ?: ""
-                addressBar.editText.setSelection(addressBar.text.length)
-                addressBar.editText.requestFocus()
-            },
-        )
+        if (!miniAppSession) addEditAddressOption(options, addressBar, webView)
         val pageUrl = currentPageUrl()
         if (pageUrl != null) {
             val bookmarked = BrowserStorage.isBookmarked(this, pageUrl)
@@ -1168,3 +1169,52 @@ private fun isBrowserOwnedKey(
         -> true
         else -> false
     }
+
+private fun dpadToSpatialDirection(keyCode: Int): SpatialDirection? =
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> SpatialDirection.UP
+        KeyEvent.KEYCODE_DPAD_DOWN -> SpatialDirection.DOWN
+        KeyEvent.KEYCODE_DPAD_LEFT -> SpatialDirection.LEFT
+        KeyEvent.KEYCODE_DPAD_RIGHT -> SpatialDirection.RIGHT
+        else -> null
+    }
+
+private fun hideAddressBarForMiniApp(addressBar: LabeledInputView) {
+    addressBar.visibility = View.GONE
+    addressBar.isFocusable = false
+    addressBar.editText.isFocusable = false
+}
+
+private fun addEditAddressOption(
+    options: MutableList<MenuOption>,
+    addressBar: LabeledInputView,
+    webView: WebView,
+) {
+    options.add(
+        MenuOption(options.size + 1, "✏️ Edit address") {
+            addressBar.text = webView.url ?: ""
+            addressBar.editText.setSelection(addressBar.text.length)
+            addressBar.editText.requestFocus()
+        },
+    )
+}
+
+private fun applyReactiveDomCount(
+    activity: BrowserActivity,
+    controller: DpadWebViewController,
+    webView: WebView,
+    lightModeOn: Boolean,
+    readerModeOn: Boolean,
+    count: Int,
+    onSoftkeysChanged: () -> Unit,
+) {
+    if (activity.isFinishing || activity.isDestroyed) return
+    if (lightModeOn || readerModeOn) return
+    val updatedIndex = controller.onDomReindexed(count)
+    if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
+        BrowserFocusIndexer.highlight(webView, updatedIndex)
+    } else if (count == 0) {
+        BrowserFocusIndexer.highlight(webView, -1)
+        onSoftkeysChanged()
+    }
+}
