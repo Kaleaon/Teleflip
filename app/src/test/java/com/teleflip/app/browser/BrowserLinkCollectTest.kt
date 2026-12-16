@@ -65,4 +65,52 @@ class BrowserLinkCollectTest {
             ),
         )
     }
+
+    @Test
+    fun `a current page-finished count applies while light mode is off`() {
+        assertTrue(
+            BrowserLinkCollect.shouldApplyPageCount(
+                started = 3,
+                current = 3,
+                lightModeOn = false,
+                activityGone = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a page-finished count that arrives after moving on is dropped`() {
+        assertFalse(
+            BrowserLinkCollect.shouldApplyPageCount(
+                started = 3,
+                current = 4,
+                lightModeOn = false,
+                activityGone = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a page-finished count is dropped once light mode is on`() {
+        assertFalse(
+            BrowserLinkCollect.shouldApplyPageCount(
+                started = 3,
+                current = 3,
+                lightModeOn = true,
+                activityGone = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a page-finished count is dropped once the browser is gone`() {
+        assertFalse(
+            BrowserLinkCollect.shouldApplyPageCount(
+                started = 3,
+                current = 3,
+                lightModeOn = false,
+                activityGone = true,
+            ),
+        )
+    }
 }

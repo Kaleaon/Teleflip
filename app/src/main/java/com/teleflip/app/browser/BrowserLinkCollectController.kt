@@ -7,8 +7,9 @@ package com.teleflip.app.browser
  * outside [BrowserActivity] behind
  * [BrowserModeControllers] like the other
  * page-state handlers: every asynchronous
- * link count — link mode's and reader
- * mode's alike — starts in a generation
+ * link count — link mode's, reader
+ * mode's, and page-finished alike —
+ * starts in a generation
  * and may only apply while that
  * generation is still current, so a count
  * for a page Joe has left can no longer
@@ -52,6 +53,13 @@ class BrowserLinkCollectController {
         readerModeOn: Boolean,
         activityGone: Boolean,
     ): Boolean = BrowserLinkCollect.shouldApplyReaderCount(started, generation, readerModeOn, activityGone)
+
+    /** Whether a page-finished count from [started] may be applied now. */
+    fun shouldApplyPageCount(
+        started: Int,
+        lightModeOn: Boolean,
+        activityGone: Boolean,
+    ): Boolean = BrowserLinkCollect.shouldApplyPageCount(started, generation, lightModeOn, activityGone)
 
     private companion object {
         var sharedGeneration = 0

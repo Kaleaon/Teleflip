@@ -60,17 +60,28 @@ class BrowserLightModeController(
     /**
      * Runs page-finished link indexing: skips [BrowserFocusIndexer] while
      * light mode is active (JS off), otherwise installs and collects links.
+     * The collect is asynchronous, so its count answers to the same
+     * generation as the reader- and link-mode collects (see
+     * [BrowserLinkCollect]): [beginCollect] starts that generation and
+     * [shouldApplyCount] is asked, with the generation and whether light
+     * mode has since come on, before a count may land — a page superseded
+     * meanwhile, a mode toggle, or a finishing browser drops it instead
+     * of overwriting the current page's count, highlight, and softkeys.
      */
     fun onPageFinished(
         controller: DpadWebViewController,
         onReady: () -> Unit,
+        beginCollect: () -> Int,
+        shouldApplyCount: (Int, Boolean) -> Boolean,
     ) {
         if (isLightMode()) {
             controller.onPageLoaded(0)
             onReady()
         } else {
+            val token = beginCollect()
             BrowserFocusIndexer.install(webView)
             BrowserFocusIndexer.collect(webView) { count ->
+                if (!shouldApplyCount(token, isLightMode())) return@collect
                 controller.onPageLoaded(count)
                 onReady()
             }

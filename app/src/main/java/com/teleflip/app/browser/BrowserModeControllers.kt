@@ -281,6 +281,9 @@ class BrowserModeControllers(
     /** Whether a reader-mode link count may be applied now. A property, like the title delegate above. */
     val shouldApplyReaderCount: (Int, Boolean, Boolean) -> Boolean = linkCollectController::shouldApplyReaderCount
 
+    /** Whether a page-finished link count may be applied now. A property, like the title delegate above. */
+    val shouldApplyPageCount: (Int, Boolean, Boolean) -> Boolean = linkCollectController::shouldApplyPageCount
+
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
         stopLoadingController.addMenuEntry(options)

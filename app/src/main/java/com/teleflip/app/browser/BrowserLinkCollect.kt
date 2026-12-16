@@ -22,14 +22,19 @@ package com.teleflip.app.browser
  * count, reset the highlighted link to
  * the first one under Joe's D-pad, and a
  * stale zero dropped link-jump mode back
- * to scroll. Now both collects answer to
- * the same generation, and a reader count
+ * to scroll. The page-finished collect in
+ * the light-mode controller was the last
+ * unguarded one: its count landed even
+ * after the page was superseded, light or
+ * reader mode was toggled, or the browser
+ * was finishing. Now every collect answers
+ * to the same generation, and a count
  * applies only while its generation is
- * current, reader mode is still on, and
- * the browser is still there to hear it.
- * Nothing new is stored or logged;
- * private-mode and mini-app sessions
- * follow the same rule.
+ * current, the mode it counted for still
+ * holds, and the browser is still there
+ * to hear it. Nothing new is stored or
+ * logged; private-mode and mini-app
+ * sessions follow the same rule.
  */
 object BrowserLinkCollect {
     /**
@@ -58,4 +63,21 @@ object BrowserLinkCollect {
         readerModeOn: Boolean,
         activityGone: Boolean,
     ): Boolean = isCurrent(started, current) && readerModeOn && !activityGone
+
+    /**
+     * Whether a page-finished link count
+     * may be applied: its generation is
+     * current, light mode has not since
+     * come on (its page counts zero links
+     * by design, and the reload it starts
+     * finishes with its own collect), and
+     * the Activity is neither finishing
+     * nor destroyed.
+     */
+    fun shouldApplyPageCount(
+        started: Int,
+        current: Int,
+        lightModeOn: Boolean,
+        activityGone: Boolean,
+    ): Boolean = isCurrent(started, current) && !lightModeOn && !activityGone
 }

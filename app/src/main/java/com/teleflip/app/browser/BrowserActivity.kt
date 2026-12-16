@@ -493,7 +493,9 @@ class BrowserActivity : AppCompatActivity() {
                     errorUrl = null
                     renderRecovery.onPageFinished()
                     modeControllers.invalidateLinkCollect()
-                    lightModeController.onPageFinished(controller, ::updateSoftkeys)
+                    lightModeController.onPageFinished(controller, ::updateSoftkeys, modeControllers.beginLinkCollect) { token, lightModeOn ->
+                        modeControllers.shouldApplyPageCount(token, lightModeOn, isFinishing || isDestroyed)
+                    }
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
 
