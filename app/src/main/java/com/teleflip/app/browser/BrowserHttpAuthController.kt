@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
-import android.content.Context
+import android.app.Activity
 import android.webkit.HttpAuthHandler
 import com.teleflip.app.R
 import com.teleflip.app.ui.KeypadTextDialog
@@ -26,9 +26,16 @@ import com.teleflip.app.ui.KeypadTextDialog
  * stacking dialogs or swapping the site named
  * in the question. Every handler is answered
  * exactly once — the load is blocked until it is.
+ * A request that arrives while the browser is
+ * finishing or destroyed is cancelled without
+ * asking, the password step does not follow
+ * when Joe left after the username, and a
+ * sign-in that lands after he has left the
+ * browser cancels instead of sending the
+ * credentials (see [BrowserHttpAuth]).
  */
 class BrowserHttpAuthController(
-    private val context: Context,
+    private val activity: Activity,
 ) {
     private var showing = false
 
@@ -38,12 +45,16 @@ class BrowserHttpAuthController(
         host: String?,
         realm: String?,
     ) {
+        if (!BrowserHttpAuth.shouldAsk(activityGone())) {
+            handler.cancel()
+            return
+        }
         if (!claim()) {
             handler.cancel()
             return
         }
         KeypadTextDialog(
-            context,
+            activity,
             title(
                 host,
                 realm,
@@ -51,8 +62,8 @@ class BrowserHttpAuthController(
                 R.string.browser_http_auth_username_title_realm,
                 R.string.browser_http_auth_username_title_no_host,
             ),
-            submitLabel = context.getString(R.string.browser_http_auth_next),
-            onCancel = { answer { handler.cancel() } },
+            submitLabel = activity.getString(R.string.browser_http_auth_next),
+            onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
         ) { username -> askPassword(handler, host, realm, username) }.show()
     }
 
@@ -62,8 +73,12 @@ class BrowserHttpAuthController(
         realm: String?,
         username: String,
     ) {
+        if (!BrowserHttpAuth.shouldAsk(activityGone())) {
+            answer(BrowserHttpAuth.choiceForCancel(), handler)
+            return
+        }
         KeypadTextDialog(
-            context,
+            activity,
             title(
                 host,
                 realm,
@@ -72,9 +87,11 @@ class BrowserHttpAuthController(
                 R.string.browser_http_auth_password_title_no_host,
             ),
             secret = true,
-            submitLabel = context.getString(R.string.browser_http_auth_sign_in),
-            onCancel = { answer { handler.cancel() } },
-        ) { password -> answer { handler.proceed(username, password) } }.show()
+            submitLabel = activity.getString(R.string.browser_http_auth_sign_in),
+            onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
+        ) { password ->
+            answer(BrowserHttpAuth.Choice.SIGN_IN, handler, username, password)
+        }.show()
     }
 
     private fun title(
@@ -87,11 +104,14 @@ class BrowserHttpAuthController(
         val site = BrowserHttpAuth.hostLabel(host)
         val area = BrowserHttpAuth.realmText(realm)
         return when {
-            site.isEmpty() -> context.getString(noHostRes)
-            area.isEmpty() -> context.getString(plainRes, site)
-            else -> context.getString(realmRes, site, area)
+            site.isEmpty() -> activity.getString(noHostRes)
+            area.isEmpty() -> activity.getString(plainRes, site)
+            else -> activity.getString(realmRes, site, area)
         }
     }
+
+    /** Whether the browser Joe would answer in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** True when this prompt may show; false when one already is. */
     private fun claim(): Boolean {
@@ -100,10 +120,24 @@ class BrowserHttpAuthController(
         return true
     }
 
-    /** Answer the request once and free the next prompt. */
-    private fun answer(respond: () -> Unit) {
+    /**
+     * Answer the request once and free the next
+     * prompt. The credentials go out only on an
+     * explicit sign-in while the browser is still
+     * there; every other answer cancels.
+     */
+    private fun answer(
+        choice: BrowserHttpAuth.Choice,
+        handler: HttpAuthHandler,
+        username: String = "",
+        password: String = "",
+    ) {
         if (!showing) return
         showing = false
-        respond()
+        if (BrowserHttpAuth.shouldProceed(activityGone(), choice)) {
+            handler.proceed(username, password)
+        } else {
+            handler.cancel()
+        }
     }
 }

@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserHttpAuthTest {
@@ -43,5 +45,76 @@ class BrowserHttpAuthTest {
         val shown = BrowserHttpAuth.realmText(realm)
         assertEquals(BrowserHttpAuth.MAX_REALM_LENGTH + 1, shown.length)
         assertEquals("…", shown.takeLast(1))
+    }
+
+    @Test
+    fun `backing out of either step cancels, never signs in`() {
+        assertEquals(BrowserHttpAuth.Choice.CANCEL, BrowserHttpAuth.choiceForCancel())
+        assertFalse(BrowserHttpAuth.proceeds(BrowserHttpAuth.choiceForCancel()))
+    }
+
+    @Test
+    fun `only sign in sends the credentials`() {
+        assertTrue(BrowserHttpAuth.proceeds(BrowserHttpAuth.Choice.SIGN_IN))
+        assertFalse(BrowserHttpAuth.proceeds(BrowserHttpAuth.Choice.CANCEL))
+    }
+
+    @Test
+    fun `the username step is asked only while the browser is still there`() {
+        assertTrue(BrowserHttpAuth.shouldAsk(activityGone = false))
+        assertFalse(BrowserHttpAuth.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `the password step is asked only while the browser is still there`() {
+        // The same gate guards the second step: leaving after
+        // the username cancels instead of asking for a password
+        // on a dead screen.
+        assertTrue(BrowserHttpAuth.shouldAsk(activityGone = false))
+        assertFalse(BrowserHttpAuth.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `sign in sends the credentials only while the browser is still there`() {
+        assertTrue(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = false,
+                choice = BrowserHttpAuth.Choice.SIGN_IN,
+            ),
+        )
+        assertFalse(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = true,
+                choice = BrowserHttpAuth.Choice.SIGN_IN,
+            ),
+        )
+    }
+
+    @Test
+    fun `cancel never sends the credentials, gone or not`() {
+        assertFalse(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = false,
+                choice = BrowserHttpAuth.Choice.CANCEL,
+            ),
+        )
+        assertFalse(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = true,
+                choice = BrowserHttpAuth.Choice.CANCEL,
+            ),
+        )
+        assertFalse(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = false,
+                choice = BrowserHttpAuth.choiceForCancel(),
+            ),
+        )
+        assertFalse(
+            BrowserHttpAuth.shouldProceed(
+                activityGone = true,
+                choice = BrowserHttpAuth.choiceForCancel(),
+            ),
+        )
     }
 }
