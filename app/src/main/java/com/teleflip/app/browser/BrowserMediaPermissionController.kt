@@ -3,7 +3,7 @@
 package com.teleflip.app.browser
 
 import android.Manifest
-import android.content.Context
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.webkit.PermissionRequest
 import androidx.core.content.ContextCompat
@@ -35,10 +35,15 @@ import com.teleflip.app.ui.StatusMessageDispatcher
  *
  * One prompt at a time: a second request while the
  * dialog is up is refused rather than stacking dialogs
- * or swapping the site named in the question.
+ * or swapping the site named in the question. A
+ * request that arrives while the browser is finishing
+ * or destroyed is refused without asking, and an
+ * answer that lands after Joe has left the browser
+ * refuses instead of granting (see
+ * [BrowserMediaPermission]).
  */
 class BrowserMediaPermissionController(
-    private val context: Context,
+    private val activity: Activity,
     private val announce: (String) -> Unit,
 ) {
     private var dialog: OptionsMenuDialog? = null
@@ -46,6 +51,10 @@ class BrowserMediaPermissionController(
 
     /** A page asked for the camera and/or microphone. */
     fun onPermissionRequest(request: PermissionRequest) {
+        if (!BrowserMediaPermission.shouldAsk(activityGone())) {
+            request.deny()
+            return
+        }
         if (pending != null) {
             request.deny()
             return
@@ -62,8 +71,8 @@ class BrowserMediaPermissionController(
             BrowserMediaPermission.Action.DenyNoPermission -> {
                 request.deny()
                 StatusMessageDispatcher.showStatus(
-                    context,
-                    context.getString(R.string.browser_media_no_permission),
+                    activity,
+                    activity.getString(R.string.browser_media_no_permission),
                     isError = true,
                 )
             }
@@ -76,7 +85,7 @@ class BrowserMediaPermissionController(
         dialog?.dismiss()
         dialog = null
         // Already canceled by the page: nothing to answer.
-        answer(allow = false, announceResult = false, respond = false)
+        answer(BrowserMediaPermission.Choice.DENY, announceResult = false, respond = false)
     }
 
     private fun ask(
@@ -88,28 +97,31 @@ class BrowserMediaPermissionController(
         val device = deviceLabel(action.device)
         val options =
             listOf(
-                MenuOption(1, context.getString(R.string.browser_media_deny)) { answer(allow = false) },
-                MenuOption(2, context.getString(R.string.browser_media_allow_once, device)) {
-                    answer(allow = true)
+                MenuOption(1, activity.getString(R.string.browser_media_deny)) {
+                    answer(BrowserMediaPermission.Choice.DENY)
+                },
+                MenuOption(2, activity.getString(R.string.browser_media_allow_once, device)) {
+                    answer(BrowserMediaPermission.Choice.ALLOW)
                 },
             )
         dialog =
             OptionsMenuDialog(
-                context,
-                context.getString(R.string.browser_media_prompt, label, device),
+                activity,
+                activity.getString(R.string.browser_media_prompt, label, device),
                 options,
-                onCancel = { answer(allow = false) },
+                onCancel = { answer(BrowserMediaPermission.Choice.DENY) },
             ).also { it.show() }
     }
 
     private fun answer(
-        allow: Boolean,
+        choice: BrowserMediaPermission.Choice,
         announceResult: Boolean = true,
         respond: Boolean = true,
     ) {
         val request = pending ?: return
         pending = null
         dialog = null
+        val allow = BrowserMediaPermission.shouldGrant(activityGone(), choice)
         if (respond && allow) {
             request.request.grant(request.action.resources.toTypedArray())
         } else if (respond) {
@@ -120,15 +132,18 @@ class BrowserMediaPermissionController(
         val device = deviceLabel(request.action.device)
         announce(
             if (allow) {
-                context.getString(R.string.browser_media_allowed, device, label)
+                activity.getString(R.string.browser_media_allowed, device, label)
             } else {
-                context.getString(R.string.browser_media_not_allowed, device, label)
+                activity.getString(R.string.browser_media_not_allowed, device, label)
             },
         )
     }
 
+    /** Whether the browser Joe would answer in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
+
     private fun deviceLabel(device: BrowserMediaPermission.Device): String =
-        context.getString(
+        activity.getString(
             when (device) {
                 BrowserMediaPermission.Device.CAMERA -> R.string.browser_media_device_camera
                 BrowserMediaPermission.Device.MICROPHONE -> R.string.browser_media_device_microphone
@@ -136,7 +151,7 @@ class BrowserMediaPermissionController(
             },
         )
 
-    private fun hasPermission(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    private fun hasPermission(permission: String): Boolean = ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
 
     private class PendingRequest(
         val request: PermissionRequest,

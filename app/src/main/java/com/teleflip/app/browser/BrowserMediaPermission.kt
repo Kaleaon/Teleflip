@@ -22,6 +22,18 @@ package com.teleflip.app.browser
  * asks for both but only one phone permission is
  * present, only that one is offered; a yes never
  * grants more than the question named.
+ *
+ * A request can also arrive while the browser is
+ * finishing, and an answer can land after Joe has
+ * left the browser altogether. Neither step was
+ * guarded: the question was shown on a finishing
+ * browser, and a late yes still handed the camera
+ * or microphone to the page from a browser that no
+ * longer existed. Now a gone browser is never
+ * asked, its request is refused unasked, and a
+ * late yes refuses too, whatever it said.
+ * Private-mode and mini-app sessions follow the
+ * same rule.
  */
 object BrowserMediaPermission {
     // PermissionRequest resource names, spelled out so
@@ -74,4 +86,36 @@ object BrowserMediaPermission {
             }
         return Action.Ask(device, grantable)
     }
+
+    /** What Joe can choose when a page asks. */
+    enum class Choice {
+        DENY,
+        ALLOW,
+    }
+
+    /** Only an explicit allow grants the device. */
+    fun allows(choice: Choice): Boolean = choice == Choice.ALLOW
+
+    /**
+     * Whether the question may be shown at all: only
+     * while the browser is still there to ask it.
+     * A request that arrives as the browser is
+     * finishing or after it is destroyed is refused
+     * unasked instead of being shown on a dead
+     * screen.
+     */
+    fun shouldAsk(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether the page may be granted the device:
+     * only on an explicit allow while the browser
+     * Joe answered in is still there. An answer
+     * that lands after he left refuses, whatever
+     * it said, so no camera or microphone grant
+     * leaves a browser that is gone.
+     */
+    fun shouldGrant(
+        activityGone: Boolean,
+        choice: Choice,
+    ): Boolean = !activityGone && allows(choice)
 }

@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserMediaPermissionTest {
@@ -84,6 +86,54 @@ class BrowserMediaPermissionTest {
                 listOf(camera, "android.webkit.resource.PROTECTED_MEDIA_ID"),
                 hasCameraPermission = true,
                 hasMicrophonePermission = true,
+            ),
+        )
+    }
+
+    @Test
+    fun testOnlyAnExplicitAllowGrants() {
+        assertTrue(BrowserMediaPermission.allows(BrowserMediaPermission.Choice.ALLOW))
+        assertFalse(BrowserMediaPermission.allows(BrowserMediaPermission.Choice.DENY))
+    }
+
+    @Test
+    fun testAsksOnlyWhileBrowserIsThere() {
+        assertTrue(BrowserMediaPermission.shouldAsk(activityGone = false))
+        assertFalse(BrowserMediaPermission.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun testAllowGrantsWhileBrowserIsThere() {
+        assertTrue(
+            BrowserMediaPermission.shouldGrant(
+                activityGone = false,
+                BrowserMediaPermission.Choice.ALLOW,
+            ),
+        )
+    }
+
+    @Test
+    fun testDenyNeverGrants() {
+        assertFalse(
+            BrowserMediaPermission.shouldGrant(
+                activityGone = false,
+                BrowserMediaPermission.Choice.DENY,
+            ),
+        )
+        assertFalse(
+            BrowserMediaPermission.shouldGrant(
+                activityGone = true,
+                BrowserMediaPermission.Choice.DENY,
+            ),
+        )
+    }
+
+    @Test
+    fun testLateAllowAfterLeavingRefuses() {
+        assertFalse(
+            BrowserMediaPermission.shouldGrant(
+                activityGone = true,
+                BrowserMediaPermission.Choice.ALLOW,
             ),
         )
     }
