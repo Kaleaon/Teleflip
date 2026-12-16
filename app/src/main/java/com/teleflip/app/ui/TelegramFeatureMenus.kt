@@ -57,6 +57,9 @@ class TelegramFeatureMenus(
     // Seen by / Read Info: on-demand group viewers and private chat read dates.
     val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
 
+    // Two-step verification: unified password, hint, recovery email, and pending code flows.
+    val twoStepMenus by lazy { TwoStepMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
+
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,
@@ -716,79 +719,5 @@ class TelegramFeatureMenus(
         )
     }
 
-    fun twoStep() {
-        api.passwordState {
-            display(it) { state ->
-                menu(
-                    "Two-step verification: ${if (state.hasPassword) "On" else "Off"}",
-                    listOf(
-                        MenuOption(1, if (state.hasPassword) "Change password" else "Set password") {
-                            passwordOld(state.hasPassword) { old ->
-                                input("New two-step password", secret = true) { password ->
-                                    if (password.isBlank()) {
-                                        notify("Password cannot be blank", true)
-                                    } else {
-                                        input("Repeat new password", secret = true) { repeated ->
-                                            if (password != repeated) {
-                                                notify("Passwords do not match", true)
-                                            } else {
-                                                input("Password hint (optional)") { hint ->
-                                                    if (hint == password) {
-                                                        notify(
-                                                            "The hint must differ from your password",
-                                                            true,
-                                                        )
-                                                    } else {
-                                                        api.setPassword(old, password, hint) { display(it) { notify("Two-step password updated", false) } }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        MenuOption(3, "Recovery email") {
-                            passwordOld(state.hasPassword) { password ->
-                                input("Recovery email address") { email ->
-                                    if (email.isBlank()) {
-                                        notify("Enter a recovery email address", true)
-                                    } else {
-                                        api.recoveryEmail(password, email.trim()) {
-                                            display(it) { updated ->
-                                                if (updated.recoveryEmailAddressCodeInfo != null) {
-                                                    input(
-                                                        "Email verification code",
-                                                        numeric = true,
-                                                    ) { code -> api.verifyRecoveryEmail(code.trim()) { display(it) { notify("Recovery email verified", false) } } }
-                                                } else {
-                                                    notify("Recovery email updated", false)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        MenuOption(2, "Disable two-step verification") {
-                            if (!state.hasPassword) {
-                                notify("Two-step verification is already off", false)
-                            } else {
-                                confirm("Disable two-step verification?", "Your account will lose this additional password protection") {
-                                    passwordOld(true) { old -> api.setPassword(old, "", "") { display(it) { notify("Two-step verification disabled", false) } } }
-                                }
-                            }
-                        },
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun passwordOld(
-        required: Boolean,
-        next: (String) -> Unit,
-    ) {
-        if (required) input("Current two-step password", secret = true, action = next) else next("")
-    }
+    fun twoStep() = twoStepMenus.open()
 }

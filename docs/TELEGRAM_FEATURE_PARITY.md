@@ -16,7 +16,7 @@ TeleFlip targets operation with a D-pad, number keys, and softkeys. Full Telegra
 | Formatting | Send a whole draft with bold, italic, underline, strike, monospace, or spoiler formatting. Render supported received entities using UTF-16 offsets and mask spoilers until revealed. |
 | Bots | Load published private/group bot commands; handle text, ordinary/password callbacks, URLs, copy-text, user links, and phone/location request buttons with consent for personal data. |
 | Privacy | Update seven privacy audiences while retaining existing user/chat exceptions. |
-| Account security | Set/change/disable two-step verification; set a recovery email and submit its verification code. Password changes preserve the existing recovery email. |
+| Account security | Unified two-step verification setup (password, optional hint, and recovery email with skip confirmation); scrollable status header showing protection state, saved hint, and verified or pending recovery email; enter, resend, or cancel pending email verification codes from Settings; change or disable passwords (password changes preserve the existing recovery email); and logged-in password recovery via verified recovery email. |
 | Chat state | Mark chats unread and leave groups/channels after confirmation. |
 
 These actions use TDLib requests and report errors from Telegram. Request acceptance for an outgoing message means queued; final delivery comes from subsequent TDLib message updates. No demo success is substituted for a failed server operation.
