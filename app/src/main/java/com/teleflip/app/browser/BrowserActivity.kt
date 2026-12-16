@@ -12,6 +12,7 @@ import android.os.Message
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ClientCertRequest
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -455,6 +456,11 @@ class BrowserActivity : AppCompatActivity() {
                     dontResend: Message,
                     resend: Message,
                 ) = modeControllers.onFormResubmission(view.url, dontResend, resend)
+
+                override fun onReceivedClientCertRequest(
+                    view: WebView,
+                    request: ClientCertRequest,
+                ) = modeControllers.onReceivedClientCertRequest(request)
 
                 override fun onPageStarted(
                     view: WebView,

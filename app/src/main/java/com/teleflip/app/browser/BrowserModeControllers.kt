@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Message
 import android.view.View
+import android.webkit.ClientCertRequest
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -174,8 +175,9 @@ class BrowserModeControllers(
     // a new window loads in this one in every session, and
     // the page favicon sits beside its title in every session,
     // a sign-in ask prompts in every session, a
-    // flagged page warns in every session, and a
-    // form resend asks in every session.
+    // flagged page warns in every session, a
+    // form resend asks in every session, and a
+    // certificate ask prompts in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -187,6 +189,7 @@ class BrowserModeControllers(
     private val httpAuthController = BrowserHttpAuthController(activity)
     private val safeBrowsingHitController = BrowserSafeBrowsingHitController(activity)
     private val formResubmissionController = BrowserFormResubmissionController(activity)
+    private val clientCertController = BrowserClientCertController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -348,6 +351,9 @@ class BrowserModeControllers(
         dontResend: Message,
         resend: Message,
     ) = formResubmissionController.onFormResubmission(url, dontResend, resend)
+
+    /** A site asked for a certificate: keypad question, Don't use one first. */
+    fun onReceivedClientCertRequest(request: ClientCertRequest) = clientCertController.onReceivedClientCertRequest(request)
 
     /** A new page started: another host takes the old favicon down. */
     fun onPageStarted(url: String?) = faviconController.onPageStarted(url)
