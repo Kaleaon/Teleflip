@@ -17,6 +17,7 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SafeBrowsingResponse
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -438,6 +439,13 @@ class BrowserActivity : AppCompatActivity() {
                     host: String?,
                     realm: String?,
                 ) = modeControllers.onReceivedHttpAuthRequest(handler, host, realm)
+
+                override fun onSafeBrowsingHit(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    threatType: Int,
+                    callback: SafeBrowsingResponse,
+                ) = modeControllers.onSafeBrowsingHit(request.url.toString(), threatType, callback)
 
                 override fun onPageStarted(
                     view: WebView,

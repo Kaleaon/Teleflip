@@ -135,6 +135,14 @@
     <string name="browser_http_auth_password_title_no_host">Password for this site:</string>
     <string name="browser_http_auth_next">Next</string>
     <string name="browser_http_auth_sign_in">Sign in</string>
+    <string name="browser_safe_browsing_title">%1$s is flagged as %2$s. Go back, or visit anyway?</string>
+    <string name="browser_safe_browsing_malware">malware (it may harm your phone)</string>
+    <string name="browser_safe_browsing_phishing">a phishing site (it may steal passwords)</string>
+    <string name="browser_safe_browsing_unwanted">unwanted software (it may install things you did not ask for)</string>
+    <string name="browser_safe_browsing_billing">a billing trap (it may charge you)</string>
+    <string name="browser_safe_browsing_unknown">dangerous</string>
+    <string name="browser_safe_browsing_go_back">Go back</string>
+    <string name="browser_safe_browsing_visit_anyway">Visit anyway</string>
     <string name="browser_new_window_opened">Opened in this window — Back returns to the page before</string>
     <string name="browser_new_window_closed">Window closed — back to the page before</string>
     <string name="browser_new_window_unsupported">Unsupported link type</string>

@@ -11,6 +11,7 @@ import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
+import android.webkit.SafeBrowsingResponse
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
@@ -170,7 +171,8 @@ class BrowserModeControllers(
     // requests prompt in every session, mini-apps included,
     // a new window loads in this one in every session, and
     // the page favicon sits beside its title in every session,
-    // and a sign-in ask prompts in every session.
+    // a sign-in ask prompts in every session, and a
+    // flagged page warns in every session.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -180,6 +182,7 @@ class BrowserModeControllers(
         BrowserFullscreenVideoController(activity, container, webView, announce, onFullscreenChanged)
     private val faviconController = BrowserFaviconController(titleView)
     private val httpAuthController = BrowserHttpAuthController(activity)
+    private val safeBrowsingHitController = BrowserSafeBrowsingHitController(activity)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -326,6 +329,13 @@ class BrowserModeControllers(
         host: String?,
         realm: String?,
     ) = httpAuthController.onReceivedHttpAuthRequest(handler, host, realm)
+
+    /** A page was flagged: keypad warning, Go back first. */
+    fun onSafeBrowsingHit(
+        url: String?,
+        threatType: Int,
+        callback: SafeBrowsingResponse,
+    ) = safeBrowsingHitController.onSafeBrowsingHit(url, threatType, callback)
 
     /** A new page started: another host takes the old favicon down. */
     fun onPageStarted(url: String?) = faviconController.onPageStarted(url)
