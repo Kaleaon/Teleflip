@@ -82,6 +82,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_voice_model,
                 R.id.btn_storage_location,
                 R.id.btn_theme,
+                R.id.btn_night_mode,
                 R.id.btn_font_size,
                 R.id.btn_keypad,
                 R.id.btn_auto_download,
@@ -343,3 +344,4 @@ class SettingsSoftkeyFocusTest {
         assertTrue("Cancelling logout must restore focus to btn_logout", btnLogout.hasFocus())
     }
 }
+

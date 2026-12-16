@@ -3413,6 +3413,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_voice_model to "Open",
                 R.id.btn_storage_location to "Select",
                 R.id.btn_theme to "Switch",
+                R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
@@ -4354,3 +4355,4 @@ class MainActivity : AppCompatActivity() {
         permissionResultFlow.onRequestPermissionsResult(requestCode, grantResults)
     }
 }
+
