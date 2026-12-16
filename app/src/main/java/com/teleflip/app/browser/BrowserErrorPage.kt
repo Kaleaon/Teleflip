@@ -15,6 +15,14 @@ package com.teleflip.app.browser
  */
 object BrowserErrorPage {
     /**
+     * Whether an error page may be shown at all: a load, HTTP,
+     * SSL, or redirect-loop failure that lands after Joe has
+     * left the browser must paint nothing and arm no Retry
+     * softkey on the gone screen.
+     */
+    fun shouldShow(activityGone: Boolean): Boolean = !activityGone
+
+    /**
      * The error page for [url]: [title] and [detail] in large type,
      * the failed address, and [retryHint] telling Joe which key
      * retries. Every interpolated value is HTML-escaped, so a

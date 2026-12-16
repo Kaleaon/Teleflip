@@ -14,6 +14,16 @@ import org.junit.Test
  */
 class BrowserErrorPageTest {
     @Test
+    fun testErrorPageShowsWhileBrowserIsThere() {
+        assertTrue(BrowserErrorPage.shouldShow(activityGone = false))
+    }
+
+    @Test
+    fun testErrorPageNeverShowsAfterLeavingBrowser() {
+        assertFalse(BrowserErrorPage.shouldShow(activityGone = true))
+    }
+
+    @Test
     fun testPageCarriesTitleDetailUrlAndHint() {
         val html =
             BrowserErrorPage.htmlFor(

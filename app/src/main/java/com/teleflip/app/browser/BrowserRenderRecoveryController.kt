@@ -130,6 +130,13 @@ class BrowserRenderRecoveryController(
         title: String,
         detail: String,
     ) {
+        // Every caller funnels here — load, HTTP, and SSL
+        // errors, the redirect loop, renderer recovery — so
+        // the gone-browser guard lives here once: a failure
+        // landing after Joe left paints nothing and arms no
+        // Retry. The SSL handler's cancel stays unconditional
+        // in the activity, before this call.
+        if (!BrowserErrorPage.shouldShow(activity.isFinishing || activity.isDestroyed)) return
         activity.errorUrl = url
         activity.tvTitle.text = title
         val html = BrowserErrorPage.htmlFor(url, title, detail, activity.getString(R.string.browser_error_retry_hint))
