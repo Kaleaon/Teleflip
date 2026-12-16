@@ -283,6 +283,15 @@ class KeypadInputEngine(
         }
     }
 
+    /** Commit any pending character, drop handler callbacks, and detach view listeners on screen exit. */
+    fun release() {
+        commitCurrentChar()
+        handler.removeCallbacksAndMessages(null)
+        focusChangeListeners.clear()
+        editText.onFocusChangeListener = null
+        editText.accessibilityDelegate = null
+    }
+
     // D-Pad Right doubles as the multi-tap commit key, but only while a
     // multi-tap character is actually pending. With nothing pending it must
     // fall through untouched so the EditText can move the cursor right —

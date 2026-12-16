@@ -56,6 +56,7 @@ import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.AudioCaptureMode
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
+import com.teleflip.app.ui.CallsBinding
 import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.CallsScreenHost
 import com.teleflip.app.ui.ChatDeleteRefreshActions
@@ -68,6 +69,7 @@ import com.teleflip.app.ui.ChatFolderTabsHost
 import com.teleflip.app.ui.ChatHistoryDialogs
 import com.teleflip.app.ui.ChatHistoryHost
 import com.teleflip.app.ui.ChatListAdapter
+import com.teleflip.app.ui.ChatListBinding
 import com.teleflip.app.ui.ChatListChatHost
 import com.teleflip.app.ui.ChatListFolderActions
 import com.teleflip.app.ui.ChatListFolderFlow
@@ -87,6 +89,7 @@ import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
+import com.teleflip.app.ui.ConversationBinding
 import com.teleflip.app.ui.ConversationDpadActions
 import com.teleflip.app.ui.ConversationDpadFlow
 import com.teleflip.app.ui.ConversationDpadViews
@@ -155,6 +158,7 @@ import com.teleflip.app.ui.LifecycleState
 import com.teleflip.app.ui.LifecycleTeardown
 import com.teleflip.app.ui.LifecycleViews
 import com.teleflip.app.ui.LocationFlow
+import com.teleflip.app.ui.LoginBinding
 import com.teleflip.app.ui.LoginCountryPhoneFlow
 import com.teleflip.app.ui.LoginCountryPhoneViews
 import com.teleflip.app.ui.LoginFocusHost
@@ -190,6 +194,7 @@ import com.teleflip.app.ui.OverlaySoftkeyState
 import com.teleflip.app.ui.OverlaySoftkeySync
 import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
+import com.teleflip.app.ui.PasscodeLockBinding
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
 import com.teleflip.app.ui.PasscodeUnlockActions
@@ -207,6 +212,7 @@ import com.teleflip.app.ui.PickerResultHost
 import com.teleflip.app.ui.PinnedBannerFlow
 import com.teleflip.app.ui.PinnedBannerHost
 import com.teleflip.app.ui.PinnedBannerViews
+import com.teleflip.app.ui.ProfileBinding
 import com.teleflip.app.ui.ProfileScreenActions
 import com.teleflip.app.ui.ProfileScreenDialogs
 import com.teleflip.app.ui.ProfileScreenFlow
@@ -220,10 +226,12 @@ import com.teleflip.app.ui.ReplyEditComposeFlow
 import com.teleflip.app.ui.ReplyEditComposeHost
 import com.teleflip.app.ui.ReplyEditComposeViews
 import com.teleflip.app.ui.ReportStatsDialogs
+import com.teleflip.app.ui.ScreenBindingHost
 import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
+import com.teleflip.app.ui.SettingsBinding
 import com.teleflip.app.ui.SettingsRenderActionsA
 import com.teleflip.app.ui.SettingsRenderActionsB
 import com.teleflip.app.ui.SettingsRenderDialogsA
@@ -375,6 +383,8 @@ class MainActivity : AppCompatActivity() {
                         isError: Boolean,
                     ) = this@MainActivity.showToast(msg, isError)
                 },
+            getBinding = { screenBindingHost.current<ConversationBinding>()?.inlineBotDrawer },
+            setBinding = { screenBindingHost.current<ConversationBinding>()?.inlineBotDrawer = it },
         )
     }
 
@@ -446,10 +456,13 @@ class MainActivity : AppCompatActivity() {
     // be touched before telegramManager exists.
     private val chatListTabFilter by lazy {
         ChatListTabFilter(
-            this,
-            { telegramManager },
-            { chatId -> pendingUndoController.isChatHidden(chatId) },
-            { folderId -> pendingUndoController.isFolderHidden(folderId) },
+            activity = this,
+            telegramManager = { telegramManager },
+            isChatHidden = { chatId -> pendingUndoController.isChatHidden(chatId) },
+            isFolderHidden = { folderId -> pendingUndoController.isFolderHidden(folderId) },
+            getChatListAdapter = { chatListAdapter },
+            getTabDebounceJob = { tabDebounceJob },
+            setTabDebounceJob = { tabDebounceJob = it },
         )
     }
 
@@ -1038,10 +1051,7 @@ class MainActivity : AppCompatActivity() {
                     },
                     cancelMcpAssist = { mcpAssistDialogs.cancelAll() },
                     cancelJobs = {
-                        qrGenerationJob?.cancel()
-                        qrGenerationJob = null
-                        resendCountdownJob?.cancel()
-                        resendCountdownJob = null
+                        screenBindingHost.swapScreenBinding(null)
                     },
                     cancelActiveVoiceOperations = { cancelActiveVoiceOperations() },
                     cancelVoiceRecorder = { voiceRecorder.cancelRecording() },
@@ -1073,8 +1083,7 @@ class MainActivity : AppCompatActivity() {
                     telegramManager = { telegramManager },
                     activeChat = { activeChat },
                     setCurrentScreen = { currentScreen = it },
-                    setProfileFocusControls = { profileFocusControls = it },
-                    setProfileSoftkeyUpdater = { profileSoftkeyUpdater = it },
+                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                 ),
             views =
                 ProfileScreenViews(
@@ -1190,37 +1199,37 @@ class MainActivity : AppCompatActivity() {
             viewsA =
                 ConversationRenderViewsA(
                     mainContainer = { mainContainer },
-                    setTvConvSubtitle = { tvConvSubtitle = it },
+                    setTvConvSubtitle = {},
                     rvMessages = { rvMessages },
-                    setRvMessages = { rvMessages = it },
-                    setLayoutVoiceRecording = { layoutVoiceRecording = it },
-                    setLayoutCompose = { layoutCompose = it },
-                    setTvRecordTimer = { tvRecordTimer = it },
-                    setTvRecordStatus = { tvRecordStatus = it },
+                    setRvMessages = {},
+                    setLayoutVoiceRecording = {},
+                    setLayoutCompose = {},
+                    setTvRecordTimer = {},
+                    setTvRecordStatus = {},
                     layoutReplyEditBar = { layoutReplyEditBar },
                 ),
             viewsB =
                 ConversationRenderViewsB(
-                    setLayoutReplyEditBar = { layoutReplyEditBar = it },
-                    setTvReplyEditPreview = { tvReplyEditPreview = it },
+                    setLayoutReplyEditBar = {},
+                    setTvReplyEditPreview = {},
                     layoutPinnedBanner = { layoutPinnedBanner },
-                    setLayoutPinnedBanner = { layoutPinnedBanner = it },
-                    setTvPinnedBannerText = { tvPinnedBannerText = it },
-                    setLayoutSlowModeBanner = { layoutSlowModeBanner = it },
-                    setTvSlowModeBannerText = { tvSlowModeBannerText = it },
+                    setLayoutPinnedBanner = {},
+                    setTvPinnedBannerText = {},
+                    setLayoutSlowModeBanner = {},
+                    setTvSlowModeBannerText = {},
                     btnCancelReplyEdit = { btnCancelReplyEdit },
-                    setBtnCancelReplyEdit = { btnCancelReplyEdit = it },
+                    setBtnCancelReplyEdit = {},
                 ),
             viewsC =
                 ConversationRenderViewsC(
                     btnJumpToBottom = { btnJumpToBottom },
-                    setBtnJumpToBottom = { btnJumpToBottom = it },
+                    setBtnJumpToBottom = {},
                     messageAdapter = { messageAdapter },
                     setMessageAdapter = { messageAdapter = it },
                     etComposeInput = { etComposeInput },
-                    setEtComposeInput = { etComposeInput = it },
+                    setEtComposeInput = {},
                     btnSendMessage = { btnSendMessage },
-                    setBtnSendMessage = { btnSendMessage = it },
+                    setBtnSendMessage = {},
                     composeInputEngine = { composeInputEngine },
                 ),
             actions =
@@ -1265,7 +1274,7 @@ class MainActivity : AppCompatActivity() {
                     overlaySoftkeySync = { overlaySoftkeySync },
                     starsTopUpRecovery = { starsTopUpRecovery },
                     softkeyManager = { softkeyManager },
-                    clearConversationViews = { clearConversationViews() },
+                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                 ),
         )
     }
@@ -1421,14 +1430,7 @@ class MainActivity : AppCompatActivity() {
             views =
                 ChatListRenderViews(
                     mainContainer = { mainContainer },
-                    rvChats = { rvChats },
-                    setRvChats = { rvChats = it },
-                    chatListAdapter = { chatListAdapter },
-                    setChatListAdapter = { chatListAdapter = it },
-                    etComposeInput = { etComposeInput },
-                    setTvConvSubtitle = { tvConvSubtitle = it },
-                    draftSyncJob = { draftSyncJob },
-                    setDraftSyncJob = { draftSyncJob = it },
+                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                 ),
             host =
                 object : ChatListRenderHost {
@@ -1595,6 +1597,12 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onUnlocked() {
                         handlePasscodeUnlocked()
+                    }
+
+                    override fun activePasscodeLockBinding(): PasscodeLockBinding? = screenBindingHost.current()
+
+                    override fun swapScreenBinding(binding: PasscodeLockBinding) {
+                        screenBindingHost.swapScreenBinding(binding)
                     }
                 },
             mainContainer = mainContainer,
@@ -2402,6 +2410,8 @@ class MainActivity : AppCompatActivity() {
                 WaitCodeViews(
                     etLoginInput = { etLoginInput },
                     loginInputEngine = { loginInputEngine },
+                    getResendCountdownJob = { resendCountdownJob },
+                    setResendCountdownJob = { resendCountdownJob = it },
                 ),
         )
     }
@@ -2444,14 +2454,14 @@ class MainActivity : AppCompatActivity() {
                     mainContainer = { mainContainer },
                     softkeyManager = { softkeyManager },
                     etLoginInput = { etLoginInput },
-                    setEtLoginInput = { etLoginInput = it },
+                    setEtLoginInput = {},
                     etRegisterFirstName = { etRegisterFirstName },
-                    setEtRegisterFirstName = { etRegisterFirstName = it },
+                    setEtRegisterFirstName = {},
                     etRegisterLastName = { etRegisterLastName },
                 ),
             stateB =
                 LoginRenderStateB(
-                    setEtRegisterLastName = { etRegisterLastName = it },
+                    setEtRegisterLastName = {},
                     loginInputEngine = { loginInputEngine },
                     setLoginInputEngine = { loginInputEngine = it },
                     registerFirstNameEngine = { registerFirstNameEngine },
@@ -2468,6 +2478,7 @@ class MainActivity : AppCompatActivity() {
                     resendCountdownJob = { resendCountdownJob },
                     loginCountryCatalog = { loginCountryCatalog },
                     selectedLoginCountry = { selectedLoginCountry },
+                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                 ),
             actionsA =
                 LoginRenderActionsA(
@@ -2512,9 +2523,7 @@ class MainActivity : AppCompatActivity() {
                     setCurrentScreen = { currentScreen = it },
                     mainContainer = { mainContainer },
                     softkeyManager = { softkeyManager },
-                    settingsInputEngines = { settingsInputEngines },
-                    setSettingsFocusControls = { settingsFocusControls = it },
-                    setSettingsSoftkeyUpdater = { settingsSoftkeyUpdater = it },
+                    swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                     settingsCenterLabels = { SETTINGS_CENTER_LABELS },
                     extraReopenSettings = EXTRA_REOPEN_SETTINGS,
                 ),
@@ -3009,8 +3018,8 @@ class MainActivity : AppCompatActivity() {
                                 cancelActiveVoiceOperations(targetChat)
                             }
 
-                            override fun commitInputEngines() {
-                                commitActiveInputEngines()
+                            override fun clearScreenBinding() {
+                                screenBindingHost.swapScreenBinding(null)
                             }
 
                             override fun mainContainer(): FrameLayout = this@MainActivity.mainContainer
@@ -3079,8 +3088,10 @@ class MainActivity : AppCompatActivity() {
                         inCallScreen.initiateAudioCall(userId)
                     }
 
-                    override fun commitInputEngines() {
-                        commitActiveInputEngines()
+                    override fun activeCallsBinding(): CallsBinding? = screenBindingHost.current()
+
+                    override fun swapScreenBinding(binding: CallsBinding) {
+                        screenBindingHost.swapScreenBinding(binding)
                     }
                 },
         )
@@ -3210,15 +3221,26 @@ class MainActivity : AppCompatActivity() {
     private var pendingNavigationAction: (() -> Unit)? = null
     private var lastHandledCallId: Int? = null
 
-    internal fun clearConversationViews() {
-        if (chatFolderAppearanceDialogsLazy.isInitialized()) {
-            chatFolderAppearanceDialogs.clearWallpaperState()
-        }
-        rvMessages?.background = null
-        rvMessages?.adapter = null
-        rvMessages = null
-        messageAdapter = null
-    }
+    internal val screenBindingHost: ScreenBindingHost =
+        ScreenBindingHost(
+            mainContainer = { if (::mainContainer.isInitialized) mainContainer else null },
+            onBeforeUnbind = { outgoing ->
+                if (outgoing is ConversationBinding && activeEditMessage == null && ::telegramManager.isInitialized) {
+                    val currentDraft =
+                        outgoing.etComposeInput
+                            ?.text
+                            ?.toString()
+                            ?.trim()
+                            .orEmpty()
+                    telegramManager.saveChatDraft(outgoing.chatId, currentDraft)
+                }
+            },
+            onClearSoftkeys = {
+                if (::softkeyManager.isInitialized) {
+                    softkeyManager.update()
+                }
+            },
+        )
 
     private fun navigateTo(
         targetScreen: Screen,
@@ -3226,9 +3248,6 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
             inCallScreen.cleanupInCallAudio()
-        }
-        if (currentScreen == Screen.CONVERSATION && targetScreen != Screen.CONVERSATION) {
-            clearConversationViews()
         }
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
@@ -3269,52 +3288,86 @@ class MainActivity : AppCompatActivity() {
             chatListTabFilter.activeFolderFilter = value
         }
     private var chatListAdapter: ChatListAdapter?
-        get() = chatListTabFilter.chatListAdapter
+        get() = screenBindingHost.current<ChatListBinding>()?.chatListAdapter
         set(value) {
-            chatListTabFilter.chatListAdapter = value
+            screenBindingHost.current<ChatListBinding>()?.chatListAdapter = value
         }
-    private var rvChats: RecyclerView? = null
+    private val rvChats: RecyclerView?
+        get() = screenBindingHost.current<ChatListBinding>()?.rvChats
     private var tabDebounceJob: kotlinx.coroutines.Job?
-        get() = chatListTabFilter.tabDebounceJob
+        get() = screenBindingHost.current<ChatListBinding>()?.tabDebounceJob
         set(value) {
-            chatListTabFilter.tabDebounceJob = value
+            screenBindingHost.current<ChatListBinding>()?.tabDebounceJob = value
         }
     private var focusedChatId: Long? = null
 
-    // Conversation State
-    private var messageAdapter: MessageAdapter? = null
-    private var rvMessages: RecyclerView? = null
-    private var etComposeInput: EditText? = null
-    private var composeInputEngine: KeypadInputEngine? = null
+    // Conversation State (views/adapter/engine/job live in ConversationBinding)
+    private var messageAdapter: MessageAdapter?
+        get() = screenBindingHost.current<ConversationBinding>()?.messageAdapter
+        set(value) {
+            screenBindingHost.current<ConversationBinding>()?.messageAdapter = value
+        }
+    private val rvMessages: RecyclerView?
+        get() = screenBindingHost.current<ConversationBinding>()?.rvMessages
+    private val etComposeInput: EditText?
+        get() = screenBindingHost.current<ConversationBinding>()?.etComposeInput
+    private var composeInputEngine: KeypadInputEngine?
+        get() = screenBindingHost.current<ConversationBinding>()?.composeInputEngine
+        set(value) {
+            screenBindingHost.current<ConversationBinding>()?.composeInputEngine = value
+        }
     private val mentionDraftTracker = MentionDraftTracker()
     private var isApplyingMentionInsertion = false
     private var activeMentionPickerDialog: MentionPickerDialog? = null
-    private var draftSyncJob: Job? = null
-    private var tvConvSubtitle: TextView? = null
+    private var draftSyncJob: Job?
+        get() = screenBindingHost.current<ConversationBinding>()?.draftSyncJob
+        set(value) {
+            screenBindingHost.current<ConversationBinding>()?.draftSyncJob = value
+        }
+    private val tvConvSubtitle: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvConvSubtitle
     private var activeReplyMessage: MessageModel? = null
     private var activeEditMessage: MessageModel? = null
-    private var layoutReplyEditBar: View? = null
-    private var btnCancelReplyEdit: Button? = null
-    private var btnJumpToBottom: Button? = null
-    private var btnSendMessage: Button? = null
+    private val layoutReplyEditBar: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutReplyEditBar
+    private val btnCancelReplyEdit: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnCancelReplyEdit
+    private val btnJumpToBottom: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpToBottom
+    private val btnSendMessage: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnSendMessage
     private var focusedMessageId: Long? = null
     private var initialConversationScrollDone: Boolean = false
     private var lastAutoLoadedOldestMsgId: Long = 0L
-    private var tvReplyEditPreview: TextView? = null
-    private var layoutPinnedBanner: View? = null
-    private var tvPinnedBannerText: TextView? = null
-    private var layoutSlowModeBanner: View? = null
-    private var tvSlowModeBannerText: TextView? = null
+    private val tvReplyEditPreview: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvReplyEditPreview
+    private val layoutPinnedBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutPinnedBanner
+    private val tvPinnedBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvPinnedBannerText
+    private val layoutSlowModeBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutSlowModeBanner
+    private val tvSlowModeBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvSlowModeBannerText
 
-    // Voice Recording State
-    private var layoutVoiceRecording: LinearLayout? = null
-    private var layoutCompose: LinearLayout? = null
-    private var tvRecordTimer: TextView? = null
-    private var tvRecordStatus: TextView? = null
+    // Voice Recording Views (live in ConversationBinding)
+    private val layoutVoiceRecording: LinearLayout?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutVoiceRecording
+    private val layoutCompose: LinearLayout?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutCompose
+    private val tvRecordTimer: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvRecordTimer
+    private val tvRecordStatus: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvRecordStatus
 
-    // Login State
-    private var etLoginInput: EditText? = null
-    private var loginInputEngine: KeypadInputEngine? = null
+    // Login Views/Engines/Jobs (live in LoginBinding)
+    private val etLoginInput: EditText?
+        get() = screenBindingHost.current<LoginBinding>()?.etLoginInput
+    private var loginInputEngine: KeypadInputEngine?
+        get() = screenBindingHost.current<LoginBinding>()?.loginInputEngine
+        set(value) {
+            screenBindingHost.current<LoginBinding>()?.loginInputEngine = value
+        }
 
     // CODE-01 slice 36: selected country + catalog live in
     // ui/LoginCountryPhoneFlow; delegating properties keep
@@ -3329,10 +3382,20 @@ class MainActivity : AppCompatActivity() {
         set(value) {
             loginCountryPhoneFlow.loginCountryCatalog = value
         }
-    private var etRegisterFirstName: EditText? = null
-    private var etRegisterLastName: EditText? = null
-    private var registerFirstNameEngine: KeypadInputEngine? = null
-    private var registerLastNameEngine: KeypadInputEngine? = null
+    private val etRegisterFirstName: EditText?
+        get() = screenBindingHost.current<LoginBinding>()?.etRegisterFirstName
+    private val etRegisterLastName: EditText?
+        get() = screenBindingHost.current<LoginBinding>()?.etRegisterLastName
+    private var registerFirstNameEngine: KeypadInputEngine?
+        get() = screenBindingHost.current<LoginBinding>()?.registerFirstNameEngine
+        set(value) {
+            screenBindingHost.current<LoginBinding>()?.registerFirstNameEngine = value
+        }
+    private var registerLastNameEngine: KeypadInputEngine?
+        get() = screenBindingHost.current<LoginBinding>()?.registerLastNameEngine
+        set(value) {
+            screenBindingHost.current<LoginBinding>()?.registerLastNameEngine = value
+        }
 
     // CODE-01 slice 34: pending registration names live in
     // ui/RegistrationFlow; delegating properties keep the
@@ -3347,22 +3410,23 @@ class MainActivity : AppCompatActivity() {
         set(value) {
             registrationFlow.pendingLastName = value
         }
-    private var qrGenerationJob: Job? = null
-
-    // CODE-01 slice 35: the resend countdown job lives in
-    // ui/WaitCodeFlow; a delegating property keeps the cancel
-    // sites (destroy, login re-render) unchanged.
-    private var resendCountdownJob: Job?
-        get() = waitCodeFlow.resendCountdownJob
+    private var qrGenerationJob: Job?
+        get() = screenBindingHost.current<LoginBinding>()?.qrGenerationJob
         set(value) {
-            waitCodeFlow.resendCountdownJob = value
+            screenBindingHost.current<LoginBinding>()?.qrGenerationJob = value
+        }
+    private var resendCountdownJob: Job?
+        get() = screenBindingHost.current<LoginBinding>()?.resendCountdownJob
+        set(value) {
+            screenBindingHost.current<LoginBinding>()?.resendCountdownJob = value
         }
 
     @VisibleForTesting
     internal var loginClockMs: () -> Long = { System.currentTimeMillis() }
 
-    // Settings State
-    private val settingsInputEngines = mutableMapOf<Int, KeypadInputEngine>()
+    // Settings Input Engines (live in SettingsBinding)
+    private val settingsInputEngines: Map<Int, KeypadInputEngine>
+        get() = screenBindingHost.current<SettingsBinding>()?.settingsInputEngines ?: emptyMap()
 
     // Passcode Lock State — the entry stays here (not in
     // ui/PasscodeLockDialogs): NavigationInterceptorTest reaches it
@@ -3502,11 +3566,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun commitActiveInputEngines() {
-        composeInputEngine?.commitCurrentChar()
-        loginInputEngine?.commitCurrentChar()
-        registerFirstNameEngine?.commitCurrentChar()
-        registerLastNameEngine?.commitCurrentChar()
-        settingsInputEngines.values.forEach { it.commitCurrentChar() }
+        screenBindingHost.commitActiveInputEngines()
     }
 
     // =========================================================================
@@ -4168,10 +4228,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateInCallUI(call: ActiveCall) = inCallScreen.updateInCallUI(call)
 
-    private var settingsSoftkeyUpdater: ((View?) -> Unit)? = null
-    private var settingsFocusControls: List<View> = emptyList()
-    private var profileSoftkeyUpdater: ((View?) -> Unit)? = null
-    private var profileFocusControls: List<View> = emptyList()
+    private val settingsSoftkeyUpdater: ((View?) -> Unit)?
+        get() = screenBindingHost.current<SettingsBinding>()?.settingsSoftkeyUpdater
+    private val settingsFocusControls: List<View>
+        get() = screenBindingHost.current<SettingsBinding>()?.settingsFocusControls ?: emptyList()
+    private val profileSoftkeyUpdater: ((View?) -> Unit)?
+        get() = screenBindingHost.current<ProfileBinding>()?.profileSoftkeyUpdater
+    private val profileFocusControls: List<View>
+        get() = screenBindingHost.current<ProfileBinding>()?.profileFocusControls ?: emptyList()
 
     private fun setupActiveCallOverlay(): Unit = overlaySoftkeySync.setupActiveCallOverlay()
 

@@ -16,7 +16,6 @@ import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.security.PasscodeManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -42,6 +41,10 @@ interface PasscodeLockHost {
     fun onPasscodeReset()
 
     fun onUnlocked()
+
+    fun activePasscodeLockBinding(): PasscodeLockBinding?
+
+    fun swapScreenBinding(binding: PasscodeLockBinding)
 }
 
 class PasscodeResetConfirmDialog(
@@ -84,10 +87,14 @@ class PasscodeLockDialogs(
     private val setPasscodeEntry: (String) -> Unit,
     private val passcodePinLength: Int,
 ) {
-    private var tvPasscodeDots: TextView? = null
-    private var tvPasscodeError: TextView? = null
-    private var btnPasscodeForgot: Button? = null
-    private var unlockJob: Job? = null
+    private val binding: PasscodeLockBinding?
+        get() = host.activePasscodeLockBinding()
+    private val tvPasscodeDots: TextView?
+        get() = binding?.tvPasscodeDots
+    private val tvPasscodeError: TextView?
+        get() = binding?.tvPasscodeError
+    private val btnPasscodeForgot: Button?
+        get() = binding?.btnPasscodeForgot
     private var isUnlockInFlight: Boolean = false
     private var isPasscodeUpdateInFlight: Boolean = false
 
@@ -101,22 +108,17 @@ class PasscodeLockDialogs(
     }
 
     fun renderPasscodeUnlockScreen() {
-        unlockJob?.cancel()
-        unlockJob = null
         isUnlockInFlight = false
-        commitInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_passcode_lock, mainContainer, false)
+        val lockBinding = PasscodeLockBinding(view)
+        host.swapScreenBinding(lockBinding)
         host.setCurrentScreen(Screen.PASSCODE_LOCK)
-        mainContainer.removeAllViews()
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_passcode_lock, mainContainer, true)
 
         setPasscodeEntry("")
-        tvPasscodeDots = view.findViewById(R.id.tv_passcode_dots)
-        tvPasscodeError = view.findViewById(R.id.tv_passcode_error)
 
-        val btnForgot = view.findViewById<Button>(R.id.btn_passcode_forgot)
-        btnPasscodeForgot = btnForgot
-        btnForgot.setOnClickListener { showForgotPasscodeDialog() }
-        btnForgot.setOnFocusChangeListener { _, _ -> updateLockScreenSoftkeys() }
+        val btnForgot = lockBinding.btnPasscodeForgot
+        btnForgot?.setOnClickListener { showForgotPasscodeDialog() }
+        btnForgot?.setOnFocusChangeListener { _, _ -> updateLockScreenSoftkeys() }
 
         val canUseBiometric = PasscodeManager.canAuthenticate(activity)
         bindLockScreenKeypad(view, canUseBiometric)
@@ -284,8 +286,9 @@ class PasscodeLockDialogs(
     fun attemptPasscodeUnlock() {
         if (isUnlockInFlight) return
         val candidatePin = getPasscodeEntry()
+        val currentBinding = binding
         isUnlockInFlight = true
-        unlockJob =
+        val job =
             activity.lifecycleScope.launch(mainDispatcher + CoroutineFailureHandler.handler("PasscodeLockDialogs")) {
                 try {
                     val unlocked = PasscodeManager.unlockAsync(activity, candidatePin)
@@ -302,9 +305,10 @@ class PasscodeLockDialogs(
                     }
                 } finally {
                     isUnlockInFlight = false
-                    unlockJob = null
+                    currentBinding?.unlockJob = null
                 }
             }
+        currentBinding?.unlockJob = job
     }
 
     private fun launchSetPasscode(

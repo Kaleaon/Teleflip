@@ -62,16 +62,29 @@ class InlineBotDrawerController(
     private val softkeyManager: () -> SoftkeyManager,
     private val scope: () -> CoroutineScope,
     private val host: InlineBotDrawerHost,
+    private val getBinding: () -> InlineBotDrawerBinding? = { null },
+    private val setBinding: (InlineBotDrawerBinding?) -> Unit = {},
 ) {
-    private var drawerContainer: View? = null
-    private var tvHeader: TextView? = null
-    private var btnSwitchPm: Button? = null
-    private var tvStatus: TextView? = null
-    private var rvResults: RecyclerView? = null
-    private var etComposeInput: EditText? = null
-    private var adapter: InlineBotResultAdapter? = null
+    private val drawerContainer: View?
+        get() = getBinding()?.drawerContainer
+    private val tvHeader: TextView?
+        get() = getBinding()?.tvHeader
+    private val btnSwitchPm: Button?
+        get() = getBinding()?.btnSwitchPm
+    private val tvStatus: TextView?
+        get() = getBinding()?.tvStatus
+    private val rvResults: RecyclerView?
+        get() = getBinding()?.rvResults
+    private val etComposeInput: EditText?
+        get() = getBinding()?.etComposeInput
+    private val adapter: InlineBotResultAdapter?
+        get() = getBinding()?.adapter
+    private var debounceJob: Job?
+        get() = getBinding()?.debounceJob
+        set(value) {
+            getBinding()?.debounceJob = value
+        }
 
-    private var debounceJob: Job? = null
     private var requestGeneration: Long = 0L
     private var dismissedText: String? = null
     private var activeQuery: ParsedInlineQuery? = null
@@ -86,21 +99,17 @@ class InlineBotDrawerController(
         composeInput: EditText?,
     ) {
         unbind()
-        drawerContainer = conversationView.findViewById(R.id.layout_inline_bot_drawer)
-        tvHeader = conversationView.findViewById(R.id.tv_inline_drawer_header)
-        btnSwitchPm = conversationView.findViewById(R.id.btn_inline_switch_pm)
-        tvStatus = conversationView.findViewById(R.id.tv_inline_drawer_status)
-        rvResults = conversationView.findViewById(R.id.rv_inline_results)
-        etComposeInput = composeInput
+        val drawerBinding = InlineBotDrawerBinding(conversationView, composeInput)
+        setBinding(drawerBinding)
 
         val metrics = activity.resources.displayMetrics
         val maxListHeight = InlineBotPolicy.drawerMaxHeightPx(metrics.heightPixels, metrics.density)
-        rvResults?.layoutParams =
-            rvResults?.layoutParams?.apply {
+        drawerBinding.rvResults?.layoutParams =
+            drawerBinding.rvResults?.layoutParams?.apply {
                 height = maxListHeight
             }
-        rvResults?.layoutManager = LinearLayoutManager(activity)
-        rvResults?.itemAnimator = null
+        drawerBinding.rvResults?.layoutManager = LinearLayoutManager(activity)
+        drawerBinding.rvResults?.itemAnimator = null
 
         val resultAdapter =
             InlineBotResultAdapter(
@@ -109,28 +118,21 @@ class InlineBotDrawerController(
                 onLoadMoreFocused = { bindLoadMoreSoftkeys() },
                 onLoadMoreSelected = { loadNextPage() },
             )
-        adapter = resultAdapter
-        rvResults?.adapter = resultAdapter
+        drawerBinding.adapter = resultAdapter
+        drawerBinding.rvResults?.adapter = resultAdapter
 
-        btnSwitchPm?.setOnFocusChangeListener { _, hasFocus ->
+        drawerBinding.btnSwitchPm?.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) bindSwitchPmSoftkeys()
         }
-        btnSwitchPm?.setOnClickListener { triggerSwitchPm() }
+        drawerBinding.btnSwitchPm?.setOnClickListener { triggerSwitchPm() }
     }
 
     fun unbind() {
-        debounceJob?.cancel()
-        debounceJob = null
+        getBinding()?.unbind()
+        setBinding(null)
         requestGeneration++
         dismissedText = null
         clearState()
-        drawerContainer = null
-        tvHeader = null
-        btnSwitchPm = null
-        tvStatus = null
-        rvResults = null
-        etComposeInput = null
-        adapter = null
     }
 
     fun isVisible(): Boolean = drawerContainer?.visibility == View.VISIBLE

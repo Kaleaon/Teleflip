@@ -39,9 +39,7 @@ class SettingsRenderStateA(
     val setCurrentScreen: (Screen) -> Unit,
     val mainContainer: () -> FrameLayout,
     val softkeyManager: () -> SoftkeyManager,
-    val settingsInputEngines: () -> MutableMap<Int, KeypadInputEngine>,
-    val setSettingsFocusControls: (List<View>) -> Unit,
-    val setSettingsSoftkeyUpdater: ((View?) -> Unit) -> Unit,
+    val swapScreenBinding: (SettingsBinding) -> Unit,
     val settingsCenterLabels: () -> Map<Int, String>,
     val extraReopenSettings: String,
 )
@@ -106,11 +104,10 @@ class SettingsRenderFlow(
     private val actionsB: SettingsRenderActionsB,
 ) {
     fun renderSettingsScreen() {
-        actionsA.commitActiveInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), false)
+        val binding = SettingsBinding(view)
+        stateA.swapScreenBinding(binding)
         stateA.setCurrentScreen(Screen.SETTINGS)
-        stateA.mainContainer().removeAllViews()
-
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), true)
 
         val layoutProfileCard = view.findViewById<View>(R.id.layout_settings_profile_card)
         val livId = view.findViewById<LabeledInputView>(R.id.liv_api_id)
@@ -161,21 +158,22 @@ class SettingsRenderFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
 
         stateA.telegramManager().loadCurrentUser()
-        activity.lifecycleScope.launch {
-            stateA.telegramManager().currentUser.collectLatest { profile ->
-                if (profile != null) {
-                    val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
-                    val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                    tvUser?.text = "Account: $name$phone"
-                    val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                    tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
-                    btnProfilePhoto?.text =
-                        ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
-                    btnChangePhone?.text =
-                        ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+        binding.currentUserJob =
+            activity.lifecycleScope.launch {
+                stateA.telegramManager().currentUser.collectLatest { profile ->
+                    if (profile != null) {
+                        val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
+                        val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
+                        tvUser?.text = "Account: $name$phone"
+                        val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
+                        tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                        btnProfilePhoto?.text =
+                            ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
+                        btnChangePhone?.text =
+                            ChangePhonePolicy.settingsLabel(profile.phoneNumber)
+                    }
                 }
             }
-        }
 
         fun updateStorageLabels() {
             val currentStorage = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity)
@@ -439,7 +437,7 @@ class SettingsRenderFlow(
         }
 
         val tvSettingsInputMode = view.findViewById<TextView>(R.id.tv_settings_input_mode)
-        stateA.settingsInputEngines().clear()
+        binding.settingsInputEngines.clear()
         listOfNotNull(etId, etHash).forEach { field ->
             val modeIndicator = tvSettingsInputMode ?: if (field === etId) livId?.modeView else livHash?.modeView
             val engine =
@@ -449,7 +447,7 @@ class SettingsRenderFlow(
                     timeoutMs = stateA.telegramManager().keypadTimeoutMs,
                     onSymbolRequested = {
                         com.teleflip.app.ui.SymbolsDialog(activity) { sym ->
-                            stateA.settingsInputEngines()[field.id]?.insertSymbol(sym)
+                            binding.settingsInputEngines[field.id]?.insertSymbol(sym)
                         }.show()
                     },
                 )
@@ -458,7 +456,7 @@ class SettingsRenderFlow(
             } else if (field === etHash) {
                 engine.setMode(InputMode.LOWER)
             }
-            stateA.settingsInputEngines()[field.id] = engine
+            binding.settingsInputEngines[field.id] = engine
         }
 
         etId?.setText(stateA.telegramManager().apiId.toString())
@@ -484,7 +482,7 @@ class SettingsRenderFlow(
             val selIndex = spTimeout.selectedItemPosition
             if (selIndex in timeoutValues.indices) {
                 stateA.telegramManager().keypadTimeoutMs = timeoutValues[selIndex]
-                stateA.settingsInputEngines().values.forEach { it.timeoutMs = timeoutValues[selIndex] }
+                binding.settingsInputEngines.values.forEach { it.timeoutMs = timeoutValues[selIndex] }
             }
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
@@ -584,8 +582,8 @@ class SettingsRenderFlow(
                 btnBack,
             )
 
-        stateA.setSettingsFocusControls(focusableControls)
-        stateA.setSettingsSoftkeyUpdater(::updateSettingsSoftkeysForView)
+        binding.settingsFocusControls = focusableControls
+        binding.settingsSoftkeyUpdater = ::updateSettingsSoftkeysForView
 
         actionsA.updateActiveCallOverlay()
         actionsB.rebuildProfileFocusChain(focusableControls)
