@@ -382,69 +382,75 @@ class TelegramFeatureMenus(
     }
 
     fun buttons(message: MessageModel) {
-        api.buttons(message.chatId, message.id) {
-            display(it) { buttons ->
-                menu(
-                    "Bot buttons",
-                    buttons.mapIndexed { i, button ->
-                        MenuOption(i + 1, botButtons.label(button)) {
-                            when (val type = button.inlineType) {
-                                is TdApi.InlineKeyboardButtonTypeCallback ->
-                                    api.callback(message.chatId, message.id, type.data) {
-                                        display(it) { answer ->
-                                            if (!answer.text.isNullOrBlank()) menu("Bot response", listOf(MenuOption(1, answer.text) {}))
-                                            if (!answer.url.isNullOrBlank()) confirm("Open bot link?", answer.url) { browse(answer.url) }
-                                        }
-                                    }
-                                is TdApi.InlineKeyboardButtonTypeCallbackWithPassword ->
-                                    input("Two-step password for this bot action", secret = true) { password ->
-                                        api.passwordCallback(message.chatId, message.id, password, type.data) {
+        api.buttonRows(message.chatId, message.id) {
+            display(it) { rows ->
+                var nextId = 0
+                val grid =
+                    rows.map { row ->
+                        row.map { button ->
+                            MenuOption(++nextId, botButtons.label(button)) {
+                                when (val type = button.inlineType) {
+                                    is TdApi.InlineKeyboardButtonTypeCallback ->
+                                        api.callback(message.chatId, message.id, type.data) {
                                             display(it) { answer ->
                                                 if (!answer.text.isNullOrBlank()) menu("Bot response", listOf(MenuOption(1, answer.text) {}))
                                                 if (!answer.url.isNullOrBlank()) confirm("Open bot link?", answer.url) { browse(answer.url) }
                                             }
                                         }
-                                    }
-                                is TdApi.InlineKeyboardButtonTypeUser -> api.privateChat(type.userId) { display(it) { chat -> openChat(manager.featureChat(chat)) } }
-                                is TdApi.InlineKeyboardButtonTypeLoginUrl -> botButtons.loginUrl(message, type)
-                                is TdApi.InlineKeyboardButtonTypeUrl -> confirm("Open link?", type.url) { browse(type.url) }
-                                is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
-                                is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
-                                is TdApi.InlineKeyboardButtonTypeBuy -> payments.openInvoice(message)
-                                is TdApi.InlineKeyboardButtonTypeSwitchInline -> botButtons.switchInline(button, type)
-                                else ->
-                                    when (val keyboardType = button.keyboardType) {
-                                        is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)
-                                        is TdApi.KeyboardButtonTypeRequestPhoneNumber ->
-                                            confirm("Share your phone number?", "The bot will receive your Telegram contact card") {
-                                                manager.loadCurrentUser { profile ->
-                                                    if (profile == null) {
-                                                        notify(
-                                                            "Could not load your contact",
-                                                            true,
-                                                        )
-                                                    } else {
-                                                        api.sendContact(message.chatId, TdApi.Contact(profile.phoneNumber, profile.firstName, profile.lastName, "", profile.userId)) {
-                                                            display(it) { notify("Contact queued for sending", false) }
+                                    is TdApi.InlineKeyboardButtonTypeCallbackWithPassword ->
+                                        input("Two-step password for this bot action", secret = true) { password ->
+                                            api.passwordCallback(message.chatId, message.id, password, type.data) {
+                                                display(it) { answer ->
+                                                    if (!answer.text.isNullOrBlank()) menu("Bot response", listOf(MenuOption(1, answer.text) {}))
+                                                    if (!answer.url.isNullOrBlank()) confirm("Open bot link?", answer.url) { browse(answer.url) }
+                                                }
+                                            }
+                                        }
+                                    is TdApi.InlineKeyboardButtonTypeUser -> api.privateChat(type.userId) { display(it) { chat -> openChat(manager.featureChat(chat)) } }
+                                    is TdApi.InlineKeyboardButtonTypeLoginUrl -> botButtons.loginUrl(message, type)
+                                    is TdApi.InlineKeyboardButtonTypeUrl -> confirm("Open link?", type.url) { browse(type.url) }
+                                    is TdApi.InlineKeyboardButtonTypeCopyText -> copy(type.text)
+                                    is TdApi.InlineKeyboardButtonTypeWebApp -> miniApps.open(message, button, type.url, MiniAppPolicy.Source.INLINE)
+                                    is TdApi.InlineKeyboardButtonTypeBuy -> payments.openInvoice(message)
+                                    is TdApi.InlineKeyboardButtonTypeSwitchInline -> botButtons.switchInline(button, type)
+                                    else ->
+                                        when (val keyboardType = button.keyboardType) {
+                                            is TdApi.KeyboardButtonTypeText -> manager.sendMessage(message.chatId, button.label)
+                                            is TdApi.KeyboardButtonTypeRequestPhoneNumber ->
+                                                confirm("Share your phone number?", "The bot will receive your Telegram contact card") {
+                                                    manager.loadCurrentUser { profile ->
+                                                        if (profile == null) {
+                                                            notify(
+                                                                "Could not load your contact",
+                                                                true,
+                                                            )
+                                                        } else {
+                                                            api.sendContact(message.chatId, TdApi.Contact(profile.phoneNumber, profile.firstName, profile.lastName, "", profile.userId)) {
+                                                                display(it) { notify("Contact queued for sending", false) }
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
-                                        is TdApi.KeyboardButtonTypeRequestLocation ->
-                                            confirm(
-                                                "Share your current location?",
-                                                "The bot will receive your GPS coordinates",
-                                            ) { shareLocation(message.chatId) }
-                                        is TdApi.KeyboardButtonTypeRequestUsers -> botButtons.requestUsers(message, keyboardType)
-                                        is TdApi.KeyboardButtonTypeRequestChat -> botButtons.requestChat(message, keyboardType)
-                                        is TdApi.KeyboardButtonTypeRequestPoll -> botButtons.requestPoll(message, keyboardType)
-                                        is TdApi.KeyboardButtonTypeWebApp -> miniApps.open(message, button, keyboardType.url, MiniAppPolicy.Source.KEYBOARD)
-                                        else -> notify("This button requires an interaction not yet supported by TeleFlip", true)
-                                    }
+                                            is TdApi.KeyboardButtonTypeRequestLocation ->
+                                                confirm(
+                                                    "Share your current location?",
+                                                    "The bot will receive your GPS coordinates",
+                                                ) { shareLocation(message.chatId) }
+                                            is TdApi.KeyboardButtonTypeRequestUsers -> botButtons.requestUsers(message, keyboardType)
+                                            is TdApi.KeyboardButtonTypeRequestChat -> botButtons.requestChat(message, keyboardType)
+                                            is TdApi.KeyboardButtonTypeRequestPoll -> botButtons.requestPoll(message, keyboardType)
+                                            is TdApi.KeyboardButtonTypeWebApp -> miniApps.open(message, button, keyboardType.url, MiniAppPolicy.Source.KEYBOARD)
+                                            else -> notify("This button requires an interaction not yet supported by TeleFlip", true)
+                                        }
+                                }
                             }
                         }
-                    },
-                )
+                    }
+                if (grid.all { it.isEmpty() }) {
+                    notify("No items available", false)
+                } else if (!activity.isFinishing && !activity.isDestroyed) {
+                    BotControlsDialog(activity, "Bot buttons", grid).show()
+                }
             }
         }
     }

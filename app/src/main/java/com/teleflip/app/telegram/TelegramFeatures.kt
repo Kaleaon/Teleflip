@@ -247,15 +247,29 @@ class TelegramFeatures(
         messageId: Long,
         done: (Result<List<BotButton>>) -> Unit,
     ) {
+        buttonRows(chatId, messageId) { result -> done(result.map { rows -> rows.flatten() }) }
+    }
+
+    /**
+     * Bot controls grid (Joe, Dec 15 2026): the same buttons
+     * with the bot's keyboard rows preserved, so the controls
+     * surface can be walked Left/Right along a row and
+     * Up/Down between rows instead of one flattened list.
+     */
+    fun buttonRows(
+        chatId: Long,
+        messageId: Long,
+        done: (Result<List<List<BotButton>>>) -> Unit,
+    ) {
         message(chatId, messageId) { result ->
             done(
                 result.map { msg ->
                     val botUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L
                     when (val markup = msg.replyMarkup) {
                         is TdApi.ReplyMarkupInlineKeyboard ->
-                            markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, inlineType = b.type, botUserId = botUserId) } }
+                            markup.rows.orEmpty().map { row -> row.orEmpty().map { b -> BotButton(b.text, inlineType = b.type, botUserId = botUserId) } }
                         is TdApi.ReplyMarkupShowKeyboard ->
-                            markup.rows.orEmpty().flatMap { it.orEmpty().map { b -> BotButton(b.text, keyboardType = b.type, botUserId = botUserId) } }
+                            markup.rows.orEmpty().map { row -> row.orEmpty().map { b -> BotButton(b.text, keyboardType = b.type, botUserId = botUserId) } }
                         else -> emptyList()
                     }
                 },
