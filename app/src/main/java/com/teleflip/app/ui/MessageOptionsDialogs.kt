@@ -74,6 +74,8 @@ interface MessageMediaHost {
     fun isMediaSpoilerRevealed(messageId: Long): Boolean
 
     fun revealMediaSpoiler(msg: MessageModel)
+
+    fun openSharedStory(msg: MessageModel) = Unit
 }
 
 /** The three host seams, grouped (detekt interface thresholds). */
@@ -242,6 +244,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_describe_image)) {
                     hosts.assist.describeImage(msg)
+                },
+            )
+        }
+        if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
+            options.add(
+                MenuOption(options.size + 1, "📖 View Story") {
+                    hosts.media.openSharedStory(msg)
                 },
             )
         }

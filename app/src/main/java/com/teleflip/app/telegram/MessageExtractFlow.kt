@@ -495,6 +495,7 @@ class MessageExtractFlow {
             TdApi.MessageBasicGroupChatCreate.CONSTRUCTOR -> "👥 [Group created]"
             TdApi.MessageSupergroupChatCreate.CONSTRUCTOR -> "👥 [Chat created]"
             TdApi.MessageCustomServiceAction.CONSTRUCTOR -> (content as TdApi.MessageCustomServiceAction).text.ifBlank { "ℹ️ [Service message]" }
+            TdApi.MessageStory.CONSTRUCTOR -> StoryActionsHelper.sharedStoryLabel((content as TdApi.MessageStory).viaMention)
             else -> "[Message]"
         }
     }

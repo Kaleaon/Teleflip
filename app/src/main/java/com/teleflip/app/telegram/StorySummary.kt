@@ -165,6 +165,28 @@ object StorySummary {
         val fileId: Int = 0,
         val localPath: String? = null,
         val durationSeconds: Int = 0,
+        val canBeDeleted: Boolean = false,
+        val canBeReplied: Boolean = false,
+        val canBeEdited: Boolean = false,
+        val canGetInteractions: Boolean = false,
+        val chosenReactionKey: String? = null,
+        val viewCount: Int = 0,
+        val reactionCount: Int = 0,
+    )
+
+    data class StoryInteractionItem(
+        val actorName: String,
+        val reactionKey: String? = null,
+        val isForward: Boolean = false,
+        val isRepost: Boolean = false,
+        val dateSeconds: Int = 0,
+    )
+
+    data class StoryInteractionsPage(
+        val totalCount: Int,
+        val totalReactionCount: Int = 0,
+        val items: List<StoryInteractionItem>,
+        val nextOffset: String = "",
     )
 
     /** One PhotoSize as the manager maps it for [pickPhotoFileId]. */
@@ -300,6 +322,57 @@ object StorySummary {
             "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif" -> StoryKind.PHOTO
             "mp4", "mov", "mkv", "webm", "3gp", "avi" -> StoryKind.VIDEO
             else -> null
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin helpers for story actions, viewer lists, local
+ * deletion pruning, and shared-story chat labels (separate from
+ * [StorySummary] to keep object function counts under detekt limits).
+ */
+object StoryActionsHelper {
+    /**
+     * Prune a single deleted story from the local poster map.
+     * Drops the poster entirely if no stories remain.
+     */
+    fun removeStory(
+        current: Map<Long, StorySummary.PosterInput>,
+        chatId: Long,
+        storyId: Int,
+    ): Map<Long, StorySummary.PosterInput> {
+        val poster = current[chatId] ?: return current
+        val remaining = poster.stories.filterNot { it.storyId == storyId }
+        return if (remaining.isEmpty()) {
+            current - chatId
+        } else {
+            current + (chatId to poster.copy(stories = remaining))
+        }
+    }
+
+    /** Format one row in the story viewers and reactions menu. */
+    fun formatInteractionLabel(item: StorySummary.StoryInteractionItem): String {
+        val name = item.actorName.ifBlank { "Unknown" }
+        val suffix =
+            when {
+                !item.reactionKey.isNullOrBlank() -> " ${item.reactionKey}"
+                item.isRepost -> " 🔁 Reposted"
+                item.isForward -> " ↪ Forwarded"
+                else -> ""
+            }
+        return "$name$suffix"
+    }
+
+    /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
+    fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
+
+    /** User-facing message when a shared story can no longer be loaded. */
+    fun expiredStoryMessage(error: String?): String {
+        val msg = error?.trim().orEmpty()
+        return if (msg.isBlank() || msg.contains("not found", ignoreCase = true) || msg.contains("expired", ignoreCase = true)) {
+            "Story has expired or is no longer available"
+        } else {
+            msg
         }
     }
 }
