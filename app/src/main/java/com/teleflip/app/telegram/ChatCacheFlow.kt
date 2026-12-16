@@ -271,9 +271,11 @@ class ChatCacheFlow(
         try {
             val store = chatCacheStore(slot)
             for ((chatId, messages) in current) {
+                val priorFingerprint = lastSavedMessageFingerprints[chatId]
+                if (messages.isEmpty() && priorFingerprint == null) continue
                 val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
                 nextFingerprints[chatId] = fingerprint
-                if (fingerprint == lastSavedMessageFingerprints[chatId]) continue
+                if (fingerprint == priorFingerprint) continue
                 store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
                 if (messages.isNotEmpty()) store.touchChat(chatId)
             }
