@@ -184,8 +184,9 @@ class BrowserModeControllers(
     // certificate ask prompts in every session,
     // same-document route changes reach history, and
     // pages are told the real network state, and a
-    // redirect loop stops on the error page, and
-    // page errors are listed while they exist.
+    // redirect loop stops on the error page,
+    // page errors are listed while they exist, and
+    // a load in progress can be stopped.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -202,9 +203,11 @@ class BrowserModeControllers(
     private val networkAvailabilityController = BrowserNetworkAvailabilityController(webView, activity)
     private val redirectLoopController = BrowserRedirectLoopController(activity, showErrorPage)
     private val pageErrorsController = BrowserPageErrorsController(activity)
+    private val stopLoadingController = BrowserStopLoadingController(webView, activity, announce)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
+        stopLoadingController.addMenuEntry(options)
         desktopModeController.addMenuEntry(options)
         imagesModeController.addMenuEntry(options)
         homepageController.addMenuEntries(options)
@@ -374,6 +377,7 @@ class BrowserModeControllers(
         faviconController.onPageStarted(url)
         visitedHistoryController.onPageStarted(url)
         pageErrorsController.onPageStarted()
+        stopLoadingController.onPageStarted()
     }
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
@@ -402,6 +406,7 @@ class BrowserModeControllers(
     ): Boolean {
         nightModeController.onPageFinished(url)
         visitedHistoryController.onPageFinished(url)
+        stopLoadingController.onPageFinished()
         return shouldRecordHistory(miniAppSession, url)
     }
 
@@ -424,6 +429,12 @@ class BrowserModeControllers(
         cancelMsg: Message,
         continueMsg: Message,
     ) = redirectLoopController.onTooManyRedirects(url, cancelMsg, continueMsg)
+
+    /** Load progress arrived: the title-bar label for it. */
+    fun onProgressChanged(progress: Int): String = stopLoadingController.onProgressChanged(progress)
+
+    /** Back while loading stops the load; true when it did. */
+    fun stopLoadingForBack(): Boolean = stopLoadingController.stopForBack()
 
     /** A console message arrived: page errors are kept for the menu. */
     fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = pageErrorsController.onConsoleMessage(consoleMessage)

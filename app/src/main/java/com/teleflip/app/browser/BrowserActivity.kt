@@ -516,7 +516,7 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     newProgress: Int,
                 ) {
-                    tvProgress.text = if (newProgress < 100) "$newProgress%" else ""
+                    tvProgress.text = modeControllers.onProgressChanged(newProgress)
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(
@@ -919,6 +919,9 @@ class BrowserActivity : AppCompatActivity() {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelling))
             }
             ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
+            // A page is still loading: first Back stops the
+            // load and keeps what arrived; a second goes back.
+            ::modeControllers.isInitialized && modeControllers.stopLoadingForBack() -> Unit
             ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
             else -> finish()
         }

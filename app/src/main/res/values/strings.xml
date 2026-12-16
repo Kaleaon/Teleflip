@@ -155,6 +155,8 @@
     <string name="browser_redirect_loop_detail_no_host">This site keeps sending this page back and forth, so TeleFlip stopped loading it.</string>
     <string name="browser_page_errors_menu">⚠ Page errors (%1$d)</string>
     <string name="browser_page_errors_title">Page errors</string>
+    <string name="browser_stop_loading_menu">⏹ Stop loading</string>
+    <string name="browser_loading_stopped">Loading stopped</string>
     <string name="browser_new_window_opened">Opened in this window — Back returns to the page before</string>
     <string name="browser_new_window_closed">Window closed — back to the page before</string>
     <string name="browser_new_window_unsupported">Unsupported link type</string>
