@@ -417,8 +417,17 @@ class BrowserModeControllers(
     /** Back while fullscreen leaves fullscreen; true when it did. */
     fun exitFullscreenForBack(): Boolean = fullscreenController.exitForBack()
 
-    /** WebView teardown/rebuild: no dead fullscreen view left covering. */
-    fun destroyFullscreen() = fullscreenController.destroy()
+    /** WebView teardown/rebuild: tear down fullscreen, popups, dialogs, callbacks, and favicon. */
+    fun destroy() {
+        fullscreenController.destroy()
+        newWindowController.destroy()
+        jsDialogController.destroy()
+        httpAuthController.destroy()
+        geolocationController.destroy()
+        mediaPermissionController.destroy()
+        fileChooserController.destroy()
+        faviconController.clear()
+    }
 
     /** The page offered its favicon: show it beside the title. */
     fun onReceivedIcon(

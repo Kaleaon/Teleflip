@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -14,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -76,13 +78,18 @@ class BrowserWebViewLifecycleTest {
     fun testDestroyAfterRenderProcessGoneOnlyDetachesAndDestroys() {
         val container = mock(ViewGroup::class.java)
         val webView = mock(WebView::class.java)
+        val clientCaptor = ArgumentCaptor.forClass(WebViewClient::class.java)
 
         BrowserWebViewLifecycle.destroyAfterRenderProcessGone(container, webView)
 
         val order = inOrder(webView, container)
+        order.verify(webView).setWebViewClient(clientCaptor.capture())
+        order.verify(webView).webChromeClient = null
+        order.verify(webView).setDownloadListener(null)
         order.verify(container).removeView(webView)
         order.verify(webView).removeAllViews()
         order.verify(webView).destroy()
+        assertTrue(clientCaptor.value != null)
         // The dead instance must not be driven through the normal
         // teardown: no loads, no history or cache calls on it.
         verify(webView, never()).loadUrl("about:blank")

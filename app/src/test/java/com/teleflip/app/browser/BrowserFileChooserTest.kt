@@ -2,11 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.app.Activity
+import android.net.Uri
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.Robolectric
 
+@RunWith(AndroidJUnit4::class)
 class BrowserFileChooserTest {
     @Test
     fun `no accept restriction picks any file`() {
@@ -118,5 +129,27 @@ class BrowserFileChooserTest {
                 BrowserFileChooser.Choice.DELIVER,
             ),
         )
+    }
+
+    @Test
+    fun `destroy cancels pending ValueCallback silently once and clears state`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val announcements = mutableListOf<String>()
+        val controller = BrowserFileChooserController(activity) { announcements.add(it) }
+        val received = mutableListOf<Array<Uri>?>()
+        val callback = ValueCallback<Array<Uri>> { value -> received.add(value) }
+        val params = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(params.acceptTypes).thenReturn(arrayOf("image/png"))
+        `when`(params.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
+
+        assertTrue(controller.onShowFileChooser(callback, params))
+
+        controller.destroy()
+        controller.destroy()
+
+        assertEquals(1, received.size)
+        assertNull(received.single())
+        assertTrue(announcements.isEmpty())
+        assertFalse(controller.onActivityResult(7101, Activity.RESULT_CANCELED, null))
     }
 }
