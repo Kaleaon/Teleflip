@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
-import android.content.Context
+import android.app.Activity
 import android.os.Build
 import android.webkit.SafeBrowsingResponse
 import androidx.annotation.RequiresApi
@@ -29,10 +29,17 @@ import com.teleflip.app.ui.OptionsMenuDialog
  * in the question. Every hit is answered exactly
  * once — the load is blocked until it is. The
  * answer is never reported back: what Joe visits
- * is his business, not a data point.
+ * is his business, not a data point. A hit that
+ * arrives while the browser is finishing or
+ * destroyed goes back to safety without asking,
+ * and an answer that lands after Joe has left
+ * the browser does not let the page load either:
+ * a flagged page is never waved through from a
+ * browser that is gone (see
+ * [BrowserSafeBrowsingHit]).
  */
 class BrowserSafeBrowsingHitController(
-    private val context: Context,
+    private val activity: Activity,
 ) {
     private var showing = false
 
@@ -43,26 +50,35 @@ class BrowserSafeBrowsingHitController(
         threatType: Int,
         callback: SafeBrowsingResponse,
     ) {
+        if (!BrowserSafeBrowsingHit.shouldAsk(activityGone())) {
+            callback.backToSafety(false)
+            return
+        }
         if (!claim()) {
             callback.backToSafety(false)
             return
         }
         val options =
-            listOf(
-                MenuOption(1, context.getString(R.string.browser_safe_browsing_go_back)) {
-                    answer { callback.backToSafety(false) }
-                },
-                MenuOption(2, context.getString(R.string.browser_safe_browsing_visit_anyway)) {
-                    answer { callback.proceed(false) }
-                },
-            )
+            BrowserSafeBrowsingHit.choices.mapIndexed { index, choice ->
+                MenuOption(index + 1, label(choice)) {
+                    answer(choice, callback)
+                }
+            }
         OptionsMenuDialog(
-            context,
+            activity,
             title(url, threatType),
             options,
-            onCancel = { answer { callback.backToSafety(false) } },
+            onCancel = { answer(BrowserSafeBrowsingHit.choiceForCancel(), callback) },
         ).show()
     }
+
+    private fun label(choice: BrowserSafeBrowsingHit.Choice): String =
+        activity.getString(
+            when (choice) {
+                BrowserSafeBrowsingHit.Choice.GO_BACK -> R.string.browser_safe_browsing_go_back
+                BrowserSafeBrowsingHit.Choice.VISIT_ANYWAY -> R.string.browser_safe_browsing_visit_anyway
+            },
+        )
 
     private fun title(
         url: String?,
@@ -70,7 +86,7 @@ class BrowserSafeBrowsingHitController(
     ): String {
         val site = BrowserJsDialog.siteLabel(url)
         val flagged =
-            context.getString(
+            activity.getString(
                 when (BrowserSafeBrowsingHit.threatFor(threatType)) {
                     BrowserSafeBrowsingHit.Threat.MALWARE -> R.string.browser_safe_browsing_malware
                     BrowserSafeBrowsingHit.Threat.PHISHING -> R.string.browser_safe_browsing_phishing
@@ -79,8 +95,11 @@ class BrowserSafeBrowsingHitController(
                     BrowserSafeBrowsingHit.Threat.UNKNOWN -> R.string.browser_safe_browsing_unknown
                 },
             )
-        return context.getString(R.string.browser_safe_browsing_title, site, flagged)
+        return activity.getString(R.string.browser_safe_browsing_title, site, flagged)
     }
+
+    /** Whether the browser Joe would answer in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** True when this warning may show; false when one already is. */
     private fun claim(): Boolean {
@@ -90,9 +109,16 @@ class BrowserSafeBrowsingHitController(
     }
 
     /** Answer the hit once and free the next warning. */
-    private fun answer(respond: () -> Unit) {
+    private fun answer(
+        choice: BrowserSafeBrowsingHit.Choice,
+        callback: SafeBrowsingResponse,
+    ) {
         if (!showing) return
         showing = false
-        respond()
+        if (BrowserSafeBrowsingHit.shouldProceed(activityGone(), choice)) {
+            callback.proceed(false)
+        } else {
+            callback.backToSafety(false)
+        }
     }
 }
