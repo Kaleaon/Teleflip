@@ -1726,6 +1726,16 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.updateGroupPermission(chatId, key, allowed, onResult)
 
+    /**
+     * C1 slice 4: set the supergroup slow-mode delay (fixed
+     * Telegram steps only; restrict-members right re-checked).
+     */
+    fun updateGroupSlowMode(
+        chatId: Long,
+        delaySeconds: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupInfoEditFlow.updateGroupSlowMode(chatId, delaySeconds, onResult)
+
     fun updateGroupTitle(
         chatId: Long,
         rawTitle: String,
