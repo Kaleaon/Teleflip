@@ -26,6 +26,7 @@ class BrowserFaviconController(
 ) {
     private var iconHost: String? = null
     private var isShowing = false
+    private var ownedBitmap: Bitmap? = null
 
     /** The page offered its icon: draw it beside the title. */
     fun onReceivedIcon(
@@ -41,10 +42,15 @@ class BrowserFaviconController(
             } else {
                 Bitmap.createScaledBitmap(icon, size.width, size.height, true)
             }
+        val previousOwned = ownedBitmap
+        ownedBitmap = if (scaled !== icon) scaled else null
         val drawable = BitmapDrawable(titleView.resources, scaled)
         drawable.setBounds(0, 0, size.width, size.height)
         titleView.compoundDrawablePadding = BrowserFavicon.gapPx(boxPx)
         titleView.setCompoundDrawablesRelative(drawable, null, null, null)
+        if (previousOwned != null && previousOwned !== scaled && !previousOwned.isRecycled) {
+            previousOwned.recycle()
+        }
         iconHost = BrowserFavicon.hostOf(pageUrl)
         isShowing = true
     }
@@ -61,8 +67,13 @@ class BrowserFaviconController(
 
     /** Take the icon down; the title text stays. */
     fun clear() {
+        val previousOwned = ownedBitmap
+        ownedBitmap = null
         isShowing = false
         iconHost = null
         titleView.setCompoundDrawablesRelative(null, null, null, null)
+        if (previousOwned != null && !previousOwned.isRecycled) {
+            previousOwned.recycle()
+        }
     }
 }

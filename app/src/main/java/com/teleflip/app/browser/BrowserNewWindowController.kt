@@ -65,6 +65,7 @@ class BrowserNewWindowController(
     fun onCreateWindow(resultMsg: Message): Boolean {
         discardPending()
         if (!BrowserNewWindow.shouldOpen(activityGone())) return false
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         val capture =
             WebView(activity).apply {
                 webViewClient =
@@ -87,7 +88,6 @@ class BrowserNewWindowController(
                     }
             }
         pending = capture
-        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         transport.webView = capture
         resultMsg.sendToTarget()
         return true
@@ -141,15 +141,25 @@ class BrowserNewWindowController(
     /** Whether the browser a window would open in is finishing or destroyed. */
     private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
+    /** WebView teardown/rebuild: synchronously destroy any pending throwaway WebView. */
+    fun destroy() {
+        val old = pending ?: return
+        pending = null
+        destroyCapture(old)
+    }
+
     /** Destroy the throwaway window, if one is still pending. */
     private fun discardPending() {
         // Deferred past the capture's own callback: a
         // WebView is not destroyed from inside itself.
         val old = pending ?: return
         pending = null
-        webView.post {
-            old.stopLoading()
-            old.destroy()
-        }
+        webView.post { destroyCapture(old) }
+    }
+
+    private fun destroyCapture(capture: WebView) {
+        capture.webViewClient = WebViewClient()
+        capture.stopLoading()
+        capture.destroy()
     }
 }

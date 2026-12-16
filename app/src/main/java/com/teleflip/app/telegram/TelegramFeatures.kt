@@ -484,12 +484,26 @@ class TelegramFeatures(
         paths: List<String>,
         caption: String,
         replyId: Long,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
         done: (Result<TdApi.Messages>) -> Unit,
     ) {
         if (paths.size !in 2..10 || paths.any { !java.io.File(it).isFile || java.io.File(it).length() == 0L }) {
             done(Result.failure(IllegalArgumentException("Choose 2–10 readable photos")))
             return
         }
+        val effectiveSchedulingState =
+            if (schedulingState is TdApi.MessageSchedulingStateSendAtDate) {
+                val nowSec = (System.currentTimeMillis() / 1000).toInt()
+                if (schedulingState.sendDate <= nowSec) null else schedulingState
+            } else {
+                schedulingState
+            }
+        val sendOptions =
+            TdApi.MessageSendOptions().apply {
+                this.disableNotification = disableNotification
+                this.schedulingState = effectiveSchedulingState
+            }
         val content =
             paths.mapIndexed { i, path ->
                 TdApi.InputMessagePhoto().apply {
@@ -501,6 +515,7 @@ class TelegramFeatures(
             TdApi.SendMessageAlbum().apply {
                 this.chatId = chatId
                 inputMessageContents = content
+                options = sendOptions
                 if (replyId != 0L) replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyId }
             },
             done,

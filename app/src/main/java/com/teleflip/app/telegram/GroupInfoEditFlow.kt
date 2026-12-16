@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.SlowModePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ class GroupInfoEditFlow(
 
     private suspend fun groupInfoState(chatId: Long): GroupInfoEditPolicy.Info {
         val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+        var slowModeDelay: Int? = null
         val description =
             when (val type = chat.type) {
                 is TdApi.ChatTypeBasicGroup -> {
@@ -62,6 +64,9 @@ class GroupInfoEditFlow(
                     val full =
                         sendQuery(TdApi.GetSupergroupFullInfo(type.supergroupId))
                             as? TdApi.SupergroupFullInfo
+                    if (!type.isChannel) {
+                        slowModeDelay = full?.slowModeDelay
+                    }
                     full?.description.orEmpty()
                 }
                 else -> error("Only groups and channels have editable info")
@@ -99,6 +104,13 @@ class GroupInfoEditFlow(
                     isChannel = isChannel,
                 ),
             permissions = chat.permissions?.let { memberPermissionsOf(it) },
+            canSetSlowMode =
+                SlowModePolicy.canSet(
+                    status = status,
+                    adminCanRestrictMembers = adminRights?.canRestrictMembers == true,
+                    isSupergroup = slowModeDelay != null,
+                ),
+            slowModeDelay = slowModeDelay,
         )
     }
 
@@ -181,6 +193,40 @@ class GroupInfoEditFlow(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, e.message ?: "Could not change member permissions")
+                }
+            }
+        }
+    }
+
+    /**
+     * C1 slice 4: set the supergroup slow-mode delay. Only the
+     * fixed Telegram steps are sent, and the restrict-members
+     * right is re-checked before sending.
+     * UpdateSupergroupFullInfo refreshes the banner state.
+     */
+    fun updateGroupSlowMode(
+        chatId: Long,
+        delaySeconds: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (delaySeconds !in SlowModePolicy.DELAYS) {
+            onResult(false, "That slow mode delay is not available")
+            return
+        }
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canSetSlowMode) {
+                    error("You need the Restrict members permission to change slow mode")
+                }
+                sendQuery(TdApi.SetChatSlowModeDelay(chatId, delaySeconds))
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not change slow mode")
                 }
             }
         }
