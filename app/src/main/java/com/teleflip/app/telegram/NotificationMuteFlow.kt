@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Chat notification mute/sound persistence and scope settings,
@@ -36,9 +37,126 @@ class NotificationMuteFlow(
     var scopePrivateChatsMuted = false
     var scopeGroupChatsMuted = false
     var scopeChannelChatsMuted = false
+    var scopePrivateChatsShowPreview = true
+    var scopeGroupChatsShowPreview = true
+    var scopeChannelChatsShowPreview = true
+    private val scopeSettingsCache = ConcurrentHashMap<Int, TdApi.ScopeNotificationSettings>()
     private val prefMutedChatsKey = "teleflip_muted_chat_ids"
     private val prefMutedSoundChatsKey = "teleflip_muted_sound_chat_ids"
     private val prefChatSoundUriPrefix = "teleflip_chat_sound_uri_"
+    private val prefScopePrivateMutedKey = "teleflip_scope_private_muted"
+    private val prefScopeGroupMutedKey = "teleflip_scope_group_muted"
+    private val prefScopeChannelMutedKey = "teleflip_scope_channel_muted"
+    private val prefScopePrivateShowPreviewKey = "teleflip_scope_private_show_preview"
+    private val prefScopeGroupShowPreviewKey = "teleflip_scope_group_show_preview"
+    private val prefScopeChannelShowPreviewKey = "teleflip_scope_channel_show_preview"
+
+    init {
+        loadPersistedScopeSettings()
+    }
+
+    private fun readPersistedBoolean(
+        key: String,
+        defaultValue: Boolean,
+    ): Boolean =
+        try {
+            if (prefs.contains(key)) prefs.getBoolean(key, defaultValue) else defaultValue
+        } catch (_: Exception) {
+            defaultValue
+        }
+
+    private fun loadPersistedScopeSettings() {
+        scopePrivateChatsMuted = readPersistedBoolean(prefScopePrivateMutedKey, false)
+        scopeGroupChatsMuted = readPersistedBoolean(prefScopeGroupMutedKey, false)
+        scopeChannelChatsMuted = readPersistedBoolean(prefScopeChannelMutedKey, false)
+        scopePrivateChatsShowPreview = readPersistedBoolean(prefScopePrivateShowPreviewKey, true)
+        scopeGroupChatsShowPreview = readPersistedBoolean(prefScopeGroupShowPreviewKey, true)
+        scopeChannelChatsShowPreview = readPersistedBoolean(prefScopeChannelShowPreviewKey, true)
+    }
+
+    private fun persistScopeFlags(
+        scopeType: TdApi.NotificationSettingsScope,
+        isMuted: Boolean,
+        showPreview: Boolean,
+    ) {
+        val (mutedKey, previewKey) =
+            when (scopeType.constructor) {
+                TdApi.NotificationSettingsScopePrivateChats.CONSTRUCTOR ->
+                    prefScopePrivateMutedKey to prefScopePrivateShowPreviewKey
+                TdApi.NotificationSettingsScopeGroupChats.CONSTRUCTOR ->
+                    prefScopeGroupMutedKey to prefScopeGroupShowPreviewKey
+                TdApi.NotificationSettingsScopeChannelChats.CONSTRUCTOR ->
+                    prefScopeChannelMutedKey to prefScopeChannelShowPreviewKey
+                else -> return
+            }
+        prefs.edit()
+            ?.putBoolean(mutedKey, isMuted)
+            ?.putBoolean(previewKey, showPreview)
+            ?.apply()
+    }
+
+    private fun copyScopeSettings(source: TdApi.ScopeNotificationSettings): TdApi.ScopeNotificationSettings =
+        TdApi.ScopeNotificationSettings(
+            source.muteFor,
+            source.soundId,
+            source.showPreview,
+            source.useDefaultMuteStories,
+            source.muteStories,
+            source.storySoundId,
+            source.showStoryPoster,
+            source.disablePinnedMessageNotifications,
+            source.disableMentionNotifications,
+        )
+
+    fun isScopeMuted(scopeType: TdApi.NotificationSettingsScope): Boolean =
+        when (scopeType.constructor) {
+            TdApi.NotificationSettingsScopePrivateChats.CONSTRUCTOR -> scopePrivateChatsMuted
+            TdApi.NotificationSettingsScopeGroupChats.CONSTRUCTOR -> scopeGroupChatsMuted
+            TdApi.NotificationSettingsScopeChannelChats.CONSTRUCTOR -> scopeChannelChatsMuted
+            else -> false
+        }
+
+    fun isScopeShowPreview(scopeType: TdApi.NotificationSettingsScope): Boolean =
+        when (scopeType.constructor) {
+            TdApi.NotificationSettingsScopePrivateChats.CONSTRUCTOR -> scopePrivateChatsShowPreview
+            TdApi.NotificationSettingsScopeGroupChats.CONSTRUCTOR -> scopeGroupChatsShowPreview
+            TdApi.NotificationSettingsScopeChannelChats.CONSTRUCTOR -> scopeChannelChatsShowPreview
+            else -> true
+        }
+
+    fun isScopeShowPreview(chatType: ChatType): Boolean =
+        when (chatType) {
+            ChatType.DIRECT, ChatType.BOT -> scopePrivateChatsShowPreview
+            ChatType.GROUP -> scopeGroupChatsShowPreview
+            ChatType.CHANNEL -> scopeChannelChatsShowPreview
+        }
+
+    fun getScopeNotificationSettings(scopeType: TdApi.NotificationSettingsScope): TdApi.ScopeNotificationSettings {
+        val cached = scopeSettingsCache[scopeType.constructor]
+        if (cached != null) {
+            return copyScopeSettings(cached)
+        }
+        return TdApi.ScopeNotificationSettings().apply {
+            muteFor = if (isScopeMuted(scopeType)) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+            showPreview = isScopeShowPreview(scopeType)
+        }
+    }
+
+    fun isNotificationSettingsShowPreview(
+        settings: TdApi.ChatNotificationSettings?,
+        chatType: ChatType = ChatType.DIRECT,
+    ): Boolean {
+        if (settings != null && !settings.useDefaultShowPreview) {
+            return settings.showPreview
+        }
+        return isScopeShowPreview(chatType)
+    }
+
+    fun shouldShowChatPreview(chatId: Long): Boolean {
+        val chatType = chatMap[chatId]?.chatType ?: ChatType.DIRECT
+        val settings = chatNotificationSettingsCache[chatId]
+        return isNotificationSettingsShowPreview(settings, chatType)
+    }
 
     fun getPersistedMutedChatIds(): MutableSet<String> {
         val raw =
@@ -177,22 +295,33 @@ class NotificationMuteFlow(
         publishChats()
     }
 
-    fun handleScopeNotificationSettingsUpdated(
-        scope: TdApi.NotificationSettingsScope,
+    private fun applyScopeNotificationSettings(
+        scopeType: TdApi.NotificationSettingsScope,
         notificationSettings: TdApi.ScopeNotificationSettings,
+        cacheEntry: TdApi.ScopeNotificationSettings? = copyScopeSettings(notificationSettings),
     ) {
+        if (cacheEntry != null) {
+            scopeSettingsCache[scopeType.constructor] = cacheEntry
+        } else {
+            scopeSettingsCache.remove(scopeType.constructor)
+        }
         val isScopeMuted = notificationSettings.muteFor > 0
-        when (scope.constructor) {
+        val showPreview = notificationSettings.showPreview
+        when (scopeType.constructor) {
             TdApi.NotificationSettingsScopePrivateChats.CONSTRUCTOR -> {
                 scopePrivateChatsMuted = isScopeMuted
+                scopePrivateChatsShowPreview = showPreview
             }
             TdApi.NotificationSettingsScopeGroupChats.CONSTRUCTOR -> {
                 scopeGroupChatsMuted = isScopeMuted
+                scopeGroupChatsShowPreview = showPreview
             }
             TdApi.NotificationSettingsScopeChannelChats.CONSTRUCTOR -> {
                 scopeChannelChatsMuted = isScopeMuted
+                scopeChannelChatsShowPreview = showPreview
             }
         }
+        persistScopeFlags(scopeType, isScopeMuted, showPreview)
         synchronized(chatMap) {
             for ((key, chat) in chatMap) {
                 val cached = chatNotificationSettingsCache[chat.id]
@@ -209,6 +338,68 @@ class NotificationMuteFlow(
             }
         }
         publishChats()
+    }
+
+    fun handleScopeNotificationSettingsUpdated(
+        scope: TdApi.NotificationSettingsScope,
+        notificationSettings: TdApi.ScopeNotificationSettings,
+    ) {
+        applyScopeNotificationSettings(scope, notificationSettings)
+    }
+
+    fun setScopeNotificationSettings(
+        scopeType: TdApi.NotificationSettingsScope,
+        muteFor: Int,
+        showPreview: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            val errMsg = "TDLib is not initialized"
+            reportOperationError(errMsg)
+            onResult?.invoke(false, errMsg)
+            return
+        }
+        val previousCached = scopeSettingsCache[scopeType.constructor]?.let { copyScopeSettings(it) }
+        val previousEffective = previousCached ?: getScopeNotificationSettings(scopeType)
+        val newSettings =
+            TdApi.ScopeNotificationSettings(
+                muteFor,
+                previousEffective.soundId,
+                showPreview,
+                previousEffective.useDefaultMuteStories,
+                previousEffective.muteStories,
+                previousEffective.storySoundId,
+                previousEffective.showStoryPoster,
+                previousEffective.disablePinnedMessageNotifications,
+                previousEffective.disableMentionNotifications,
+            )
+        applyScopeNotificationSettings(scopeType, newSettings)
+        val req = TdApi.SetScopeNotificationSettings(scopeType, newSettings)
+        client.send(req) { obj ->
+            if (obj is TdApi.Ok) {
+                if (onResult != null) {
+                    scope.launch(Dispatchers.Main) {
+                        onResult(true, null)
+                    }
+                }
+            } else {
+                val errMsg =
+                    (obj as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
+                        ?: "Failed to update notification settings"
+                applyScopeNotificationSettings(
+                    scopeType = scopeType,
+                    notificationSettings = previousEffective,
+                    cacheEntry = previousCached,
+                )
+                reportOperationError(errMsg)
+                if (onResult != null) {
+                    scope.launch(Dispatchers.Main) {
+                        onResult(false, errMsg)
+                    }
+                }
+            }
+        }
     }
 
     fun loadScopeNotificationSettings() {

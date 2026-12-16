@@ -3396,6 +3396,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.layout_settings_profile_card to "Edit",
                 R.id.sp_keypad_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
+                R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_edit_profile to "Edit",
                 R.id.btn_profile_photo to "Edit",

@@ -65,6 +65,7 @@ class SettingsSoftkeyFocusTest {
             listOf(
                 R.id.sp_keypad_timeout,
                 R.id.btn_toggle_bg_notifications,
+                R.id.btn_notification_scopes,
                 R.id.btn_sync_contacts,
                 R.id.btn_edit_profile,
                 R.id.btn_profile_photo,
@@ -341,5 +342,45 @@ class SettingsSoftkeyFocusTest {
         assertFalse(dialog.isShowing)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertTrue("Cancelling logout must restore focus to btn_logout", btnLogout.hasFocus())
+    }
+
+    @Test
+    fun testNotificationScopesButtonOpensOptionsMenuWithAllThreeScopes() {
+        val activity = openSettingsActivity()
+        val btnScopes = activity.findViewById<Button>(R.id.btn_notification_scopes)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnScopes.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Open", tvCenter.text.toString())
+
+        btnScopes.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Clicking Notifications & Sounds must open OptionsMenuDialog", dialog)
+        assertTrue(dialog!!.isShowing)
+        val title = dialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString()
+        assertEquals("Notifications & Sounds", title)
+
+        // Press '2' to open Groups scope detail menu
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val detailDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Selecting Groups must open scope detail dialog", detailDialog)
+        assertEquals("Notifications: Groups", detailDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+
+        // Press RSK / Back to return to parent Notifications & Sounds menu
+        detailDialog.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val parentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Back from scope detail must return to Notifications & Sounds menu", parentDialog)
+        assertEquals("Notifications & Sounds", parentDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+
+        parentDialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 }

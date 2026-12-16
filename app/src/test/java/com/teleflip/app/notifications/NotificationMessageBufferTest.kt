@@ -109,4 +109,28 @@ class NotificationMessageBufferTest {
         assertEquals(listOf("c1"), buffer.getMessages(3L).map { it.text })
         assertEquals(listOf("d1"), buffer.getMessages(4L).map { it.text })
     }
+
+    @Test
+    fun testActiveSummariesPropagateLatestShowPreviewFlag() {
+        val buffer = NotificationMessageBuffer()
+        buffer.append(
+            1L,
+            "Alice",
+            BufferedNotificationMessage("u1", "Alice", "First", 1000L, showPreview = true),
+        )
+        buffer.append(
+            1L,
+            "Alice",
+            BufferedNotificationMessage("u1", "Alice", "Second", 2000L, showPreview = false),
+        )
+        buffer.append(
+            2L,
+            "Bob",
+            BufferedNotificationMessage("u2", "Bob", "Hello", 3000L, showPreview = true),
+        )
+
+        val summaries = buffer.activeSummaries().associateBy { it.chatId }
+        assertEquals(false, summaries[1L]?.showPreview)
+        assertEquals(true, summaries[2L]?.showPreview)
+    }
 }

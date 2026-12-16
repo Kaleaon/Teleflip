@@ -40,6 +40,8 @@ class IncomingMessageFlow(
     private val getChatSoundUri: (Long) -> String?,
     private val isNotificationSettingsMuted: (TdApi.ChatNotificationSettings?, ChatType) -> Boolean,
     private val persistChatMuted: (Long, Boolean) -> Unit,
+    private val shouldShowChatPreview: (Long) -> Boolean = { true },
+    private val isNotificationSettingsShowPreview: (TdApi.ChatNotificationSettings?, ChatType) -> Boolean = { _, _ -> true },
 ) {
     fun handleIncomingMessage(msg: TdApi.Message) {
         if (msg.schedulingState != null) return
@@ -85,9 +87,17 @@ class IncomingMessageFlow(
                 chatTitle = chatTitle,
                 isSoundMuted = isChatSoundMuted(msg.chatId),
                 customSoundUri = getChatSoundUri(msg.chatId),
+                showPreview = shouldShowChatPreview(msg.chatId),
             )
         }
     }
+
+    private fun resolveChatType(type: TdApi.ChatType?): ChatType =
+        when (type) {
+            is TdApi.ChatTypeBasicGroup -> ChatType.GROUP
+            is TdApi.ChatTypeSupergroup -> if (type.isChannel) ChatType.CHANNEL else ChatType.GROUP
+            else -> ChatType.DIRECT
+        }
 
     /**
      * Notification decision for a message from a chat whose settings
@@ -104,16 +114,18 @@ class IncomingMessageFlow(
         model: MessageModel,
     ) {
         if (obj is TdApi.Chat) {
+            val chatType = resolveChatType(obj.type)
             val settings = obj.notificationSettings
             if (settings != null) {
                 chatNotificationSettingsCache[msg.chatId] = settings
-                val isMuted = isNotificationSettingsMuted(settings, ChatType.DIRECT)
+                val isMuted = isNotificationSettingsMuted(settings, chatType)
                 persistChatMuted(msg.chatId, isMuted)
                 if (!isMuted) {
                     postMessageNotification(
                         msg = msg,
                         model = model,
                         chatTitle = obj.title.ifBlank { "Telegram" },
+                        showPreview = isNotificationSettingsShowPreview(settings, chatType),
                     )
                 }
             } else if (!isChatMuted(msg.chatId)) {
@@ -121,6 +133,7 @@ class IncomingMessageFlow(
                     msg = msg,
                     model = model,
                     chatTitle = obj.title.ifBlank { "Telegram" },
+                    showPreview = isNotificationSettingsShowPreview(null, chatType),
                 )
             }
         } else {
@@ -129,6 +142,7 @@ class IncomingMessageFlow(
                     msg = msg,
                     model = model,
                     chatTitle = "Telegram",
+                    showPreview = shouldShowChatPreview(msg.chatId),
                 )
             }
         }
@@ -145,6 +159,7 @@ class IncomingMessageFlow(
         chatTitle: String,
         isSoundMuted: Boolean = false,
         customSoundUri: String? = null,
+        showPreview: Boolean = true,
     ) {
         if (msg.chatId == openChatId()) return
         val senderKey =
@@ -166,6 +181,7 @@ class IncomingMessageFlow(
                     timestampMs = timestampMs,
                     isSoundMuted = isSoundMuted,
                     customSoundUri = customSoundUri,
+                    showPreview = showPreview,
                 ),
         )
     }

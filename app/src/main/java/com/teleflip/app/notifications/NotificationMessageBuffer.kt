@@ -6,6 +6,7 @@ data class BufferedNotificationMessage(
     val text: String,
     val timestampMs: Long,
     val isSelf: Boolean = false,
+    val showPreview: Boolean = true,
 )
 
 data class BufferedChatSummary(
@@ -13,6 +14,7 @@ data class BufferedChatSummary(
     val chatTitle: String,
     val messageCount: Int,
     val latestMessage: BufferedNotificationMessage,
+    val showPreview: Boolean = true,
 )
 
 /**
@@ -98,6 +100,7 @@ class NotificationMessageBuffer(
                     chatTitle = entry.chatTitle,
                     messageCount = entry.messages.size,
                     latestMessage = latest,
+                    showPreview = latest.showPreview,
                 )
             }
         }

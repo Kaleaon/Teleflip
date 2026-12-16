@@ -430,6 +430,21 @@ class TelegramManager(
         set(value) {
             notificationMuteFlow.scopeChannelChatsMuted = value
         }
+    var scopePrivateChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopePrivateChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopePrivateChatsShowPreview = value
+        }
+    var scopeGroupChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeGroupChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeGroupChatsShowPreview = value
+        }
+    var scopeChannelChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeChannelChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeChannelChatsShowPreview = value
+        }
     val fileDownloadWaiters =
         java.util.concurrent.ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>()
     private val downloadProgressSizes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
@@ -2517,6 +2532,28 @@ class TelegramManager(
 
     fun loadScopeNotificationSettings() = notificationMuteFlow.loadScopeNotificationSettings()
 
+    fun isScopeMuted(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeMuted(scope)
+
+    fun isScopeShowPreview(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeShowPreview(scope)
+
+    fun getScopeNotificationSettings(scope: TdApi.NotificationSettingsScope): TdApi.ScopeNotificationSettings {
+        return notificationMuteFlow.getScopeNotificationSettings(scope)
+    }
+
+    fun setScopeNotificationSettings(
+        scope: TdApi.NotificationSettingsScope,
+        muteFor: Int,
+        showPreview: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
+
+    fun isNotificationSettingsShowPreview(
+        settings: TdApi.ChatNotificationSettings?,
+        chatType: ChatType = ChatType.DIRECT,
+    ): Boolean = notificationMuteFlow.isNotificationSettingsShowPreview(settings, chatType)
+
+    fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
+
     fun setNetworkType(type: TdApi.NetworkType) {
         tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
     }
@@ -3346,6 +3383,10 @@ class TelegramManager(
                 isNotificationSettingsMuted(settings, chatType)
             },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
+            shouldShowChatPreview = { chatId -> shouldShowChatPreview(chatId) },
+            isNotificationSettingsShowPreview = { settings, chatType ->
+                isNotificationSettingsShowPreview(settings, chatType)
+            },
         )
     }
 
