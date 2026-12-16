@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
-import android.content.Context
+import android.app.Activity
 import android.os.Message
 import com.teleflip.app.R
 import com.teleflip.app.ui.MenuOption
@@ -26,10 +26,16 @@ import com.teleflip.app.ui.OptionsMenuDialog
  * rather than stacking dialogs or swapping the
  * site named in the question. Every request is
  * answered exactly once — the page load waits
- * until it is.
+ * until it is. A request that arrives while the
+ * browser is finishing or destroyed is answered
+ * "don't send again" without asking, and an
+ * answer that lands after Joe has left the
+ * browser does not resend either: a form is never
+ * repeated from a browser that is gone (see
+ * [BrowserFormResubmission]).
  */
 class BrowserFormResubmissionController(
-    private val context: Context,
+    private val activity: Activity,
 ) {
     private var showing = false
 
@@ -39,6 +45,10 @@ class BrowserFormResubmissionController(
         dontResend: Message,
         resend: Message,
     ) {
+        if (!BrowserFormResubmission.shouldAsk(activityGone())) {
+            dontResend.sendToTarget()
+            return
+        }
         if (!claim()) {
             dontResend.sendToTarget()
             return
@@ -50,20 +60,23 @@ class BrowserFormResubmissionController(
                 }
             }
         OptionsMenuDialog(
-            context,
-            context.getString(R.string.browser_form_resubmission_title, BrowserJsDialog.siteLabel(url)),
+            activity,
+            activity.getString(R.string.browser_form_resubmission_title, BrowserJsDialog.siteLabel(url)),
             options,
             onCancel = { answer(BrowserFormResubmission.choiceForCancel(), dontResend, resend) },
         ).show()
     }
 
     private fun label(choice: BrowserFormResubmission.Choice): String =
-        context.getString(
+        activity.getString(
             when (choice) {
                 BrowserFormResubmission.Choice.DONT_SEND_AGAIN -> R.string.browser_form_resubmission_dont_send
                 BrowserFormResubmission.Choice.SEND_AGAIN -> R.string.browser_form_resubmission_send_again
             },
         )
+
+    /** Whether the browser Joe would answer in is finishing or destroyed. */
+    private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** True when this question may show; false when one already is. */
     private fun claim(): Boolean {
@@ -80,7 +93,7 @@ class BrowserFormResubmissionController(
     ) {
         if (!showing) return
         showing = false
-        if (BrowserFormResubmission.resends(choice)) {
+        if (BrowserFormResubmission.shouldResend(activityGone(), choice)) {
             resend.sendToTarget()
         } else {
             dontResend.sendToTarget()

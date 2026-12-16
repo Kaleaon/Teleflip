@@ -34,6 +34,44 @@ class BrowserFormResubmissionTest {
     }
 
     @Test
+    fun `the question is asked only while the browser is there`() {
+        assertTrue(BrowserFormResubmission.shouldAsk(activityGone = false))
+        assertFalse(BrowserFormResubmission.shouldAsk(activityGone = true))
+    }
+
+    @Test
+    fun `send again resends only while the browser is there`() {
+        assertTrue(
+            BrowserFormResubmission.shouldResend(
+                activityGone = false,
+                choice = BrowserFormResubmission.Choice.SEND_AGAIN,
+            ),
+        )
+        assertFalse(
+            BrowserFormResubmission.shouldResend(
+                activityGone = true,
+                choice = BrowserFormResubmission.Choice.SEND_AGAIN,
+            ),
+        )
+    }
+
+    @Test
+    fun `not sending never resends, gone or not`() {
+        assertFalse(
+            BrowserFormResubmission.shouldResend(
+                activityGone = false,
+                choice = BrowserFormResubmission.Choice.DONT_SEND_AGAIN,
+            ),
+        )
+        assertFalse(
+            BrowserFormResubmission.shouldResend(
+                activityGone = true,
+                choice = BrowserFormResubmission.choiceForCancel(),
+            ),
+        )
+    }
+
+    @Test
     fun `menu positions name their choices in order`() {
         assertEquals(BrowserFormResubmission.Choice.DONT_SEND_AGAIN, BrowserFormResubmission.choiceAt(0))
         assertEquals(BrowserFormResubmission.Choice.SEND_AGAIN, BrowserFormResubmission.choiceAt(1))

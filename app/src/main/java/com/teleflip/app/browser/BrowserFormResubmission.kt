@@ -17,6 +17,17 @@ package com.teleflip.app.browser
  * repeat whatever the form did (a post, an order,
  * a payment), so it must never happen from a stray
  * keypress or from backing out of the question.
+ *
+ * The request can also arrive while the browser is
+ * finishing, and an answer can land after Joe has
+ * left the browser altogether. Neither step was
+ * guarded: the question was shown on a finishing
+ * browser, and a "Send again" that landed after
+ * the browser was gone still resent the form. Now
+ * a gone browser is never asked, and its form is
+ * never resent. Nothing is stored or logged;
+ * private-mode and mini-app sessions follow the
+ * same rule.
  */
 object BrowserFormResubmission {
     /** What Joe can choose when a form would be sent again. */
@@ -36,6 +47,28 @@ object BrowserFormResubmission {
 
     /** Only an explicit "Send again" resends; every other answer does not. */
     fun resends(choice: Choice): Boolean = choice == Choice.SEND_AGAIN
+
+    /**
+     * Whether the question may be shown at all:
+     * only while the browser is still there to
+     * ask it. A request that arrives as the
+     * browser is finishing or after it is
+     * destroyed is answered "don't send again"
+     * unasked, never shown on a dead screen.
+     */
+    fun shouldAsk(activityGone: Boolean): Boolean = !activityGone
+
+    /**
+     * Whether the form may still be sent again:
+     * only on an explicit "Send again" while the
+     * browser Joe answered in is still there. An
+     * answer that lands after he left does not
+     * resend, whatever it said.
+     */
+    fun shouldResend(
+        activityGone: Boolean,
+        choice: Choice,
+    ): Boolean = !activityGone && resends(choice)
 
     /** The choice at a menu position; anything out of range is the safe default. */
     fun choiceAt(index: Int): Choice = choices.getOrElse(index) { defaultChoice }
