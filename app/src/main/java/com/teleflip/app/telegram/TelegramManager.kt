@@ -2420,6 +2420,14 @@ class TelegramManager(
 
     fun cancelAllDownloads() = downloadFlow.cancelAllDownloads()
 
+    fun retryDownload(fileId: Int) = downloadFlow.retryDownload(fileId)
+
+    fun dismissFailedDownload(fileId: Int) = downloadFlow.dismissFailedDownload(fileId)
+
+    fun retryAllFailedDownloads() = downloadFlow.retryAllFailedDownloads()
+
+    fun clearFailedDownloads() = downloadFlow.clearFailedDownloads()
+
     private fun clearPendingDownload(fileId: Int) = downloadFlow.clearPendingDownload(fileId)
 
     @androidx.annotation.VisibleForTesting

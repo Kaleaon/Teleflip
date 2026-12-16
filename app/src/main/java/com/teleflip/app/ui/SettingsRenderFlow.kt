@@ -342,9 +342,11 @@ class SettingsRenderFlow(
         btnAutoDownload?.setOnClickListener { dialogsA.storageSettingsDialogs().showAutoDownloadDialog { updateStorageLabels() } }
         // Download manager (parity B8): label carries the live count
         // at render time; the list itself re-reads progress on open.
+        val progressValues = stateA.telegramManager().downloadProgress.value.values
         btnDownloads?.text =
             DownloadManagerPolicy.settingsLabel(
-                stateA.telegramManager().downloadProgress.value.values.count { it.isActive },
+                activeCount = progressValues.count { it.isActive },
+                failedCount = progressValues.count { it.isFailed },
             )
         btnDownloads?.setOnClickListener { dialogsA.downloadManagerDialogs().showDownloadManager() }
         btnKeepMedia?.setOnClickListener { dialogsA.storageSettingsDialogs().showKeepMediaDialog { updateStorageLabels() } }
