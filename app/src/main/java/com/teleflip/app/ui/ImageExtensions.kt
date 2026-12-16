@@ -7,6 +7,7 @@ import android.widget.TextView
 import coil.dispose
 import coil.load
 import coil.transform.CircleCropTransformation
+import com.teleflip.app.media.TgsDecoder
 import java.io.File
 
 /**
@@ -124,6 +125,7 @@ fun ImageView.loadMediaFromFile(
             // so a full-resolution photo never lands in the heap
             // just to fill a chat row.
             size(MEDIA_DECODE_WIDTH_PX, MEDIA_DECODE_HEIGHT_PX)
+            setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
             listener(
                 onSuccess = { _, _ ->
                     visibility = View.VISIBLE

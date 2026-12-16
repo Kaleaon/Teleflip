@@ -54,11 +54,17 @@ class TelegramFeatureMenus(
     // Telegram Premium gift codes: on-demand preview, copy link, and confirmed redemption.
     val giftCodes by lazy { GiftCodeDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify) }
 
+    // Channel/supergroup boosts: on-demand status, slot selection, copy link, and boost links.
+    val boosts by lazy { BoostDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify, openChat) }
+
     // Seen by / Read Info: on-demand group viewers and private chat read dates.
     val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
 
     // Star Gifts: chat inspection, paginated received gifts browser, and sending flow.
     val starGifts by lazy { StarGiftDialogs(activity, manager, { api }, ::menu, notify, starsTopUpRecovery) }
+
+    // Two-step verification: unified password, hint, recovery email, and pending code flows.
+    val twoStepMenus by lazy { TwoStepMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
 
     private fun <T> display(
         result: Result<T>,
@@ -136,7 +142,7 @@ class TelegramFeatureMenus(
         // either. Normalise first; BrowserUrl only prepends https:// for
         // dotted input, which a routed Telegram link always is, and leaves
         // tg:// links untouched.
-        if (giftCodes.tryOpenLink(url)) return
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink).any { it(url) }) return
         val normalizedUrl = BrowserUrl.normalize(url) ?: url
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)
@@ -145,11 +151,12 @@ class TelegramFeatureMenus(
         val uri = Uri.parse(normalizedUrl)
         if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
-            if (path.firstOrNull()?.startsWith("+") == true || path.firstOrNull() == "joinchat") {
+            val first = path.firstOrNull().orEmpty()
+            if (first.startsWith("+") || first == "joinchat") {
                 inviteLink(normalizedUrl)
                 return
             }
-            if (path.size >= 2 && (path.last().toLongOrNull() != null)) {
+            if (path.size >= 2 && path.last().toLongOrNull() != null) {
                 openLinkedMessage(normalizedUrl)
                 return
             }
@@ -719,79 +726,5 @@ class TelegramFeatureMenus(
         )
     }
 
-    fun twoStep() {
-        api.passwordState {
-            display(it) { state ->
-                menu(
-                    "Two-step verification: ${if (state.hasPassword) "On" else "Off"}",
-                    listOf(
-                        MenuOption(1, if (state.hasPassword) "Change password" else "Set password") {
-                            passwordOld(state.hasPassword) { old ->
-                                input("New two-step password", secret = true) { password ->
-                                    if (password.isBlank()) {
-                                        notify("Password cannot be blank", true)
-                                    } else {
-                                        input("Repeat new password", secret = true) { repeated ->
-                                            if (password != repeated) {
-                                                notify("Passwords do not match", true)
-                                            } else {
-                                                input("Password hint (optional)") { hint ->
-                                                    if (hint == password) {
-                                                        notify(
-                                                            "The hint must differ from your password",
-                                                            true,
-                                                        )
-                                                    } else {
-                                                        api.setPassword(old, password, hint) { display(it) { notify("Two-step password updated", false) } }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        MenuOption(3, "Recovery email") {
-                            passwordOld(state.hasPassword) { password ->
-                                input("Recovery email address") { email ->
-                                    if (email.isBlank()) {
-                                        notify("Enter a recovery email address", true)
-                                    } else {
-                                        api.recoveryEmail(password, email.trim()) {
-                                            display(it) { updated ->
-                                                if (updated.recoveryEmailAddressCodeInfo != null) {
-                                                    input(
-                                                        "Email verification code",
-                                                        numeric = true,
-                                                    ) { code -> api.verifyRecoveryEmail(code.trim()) { display(it) { notify("Recovery email verified", false) } } }
-                                                } else {
-                                                    notify("Recovery email updated", false)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        MenuOption(2, "Disable two-step verification") {
-                            if (!state.hasPassword) {
-                                notify("Two-step verification is already off", false)
-                            } else {
-                                confirm("Disable two-step verification?", "Your account will lose this additional password protection") {
-                                    passwordOld(true) { old -> api.setPassword(old, "", "") { display(it) { notify("Two-step verification disabled", false) } } }
-                                }
-                            }
-                        },
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun passwordOld(
-        required: Boolean,
-        next: (String) -> Unit,
-    ) {
-        if (required) input("Current two-step password", secret = true, action = next) else next("")
-    }
+    fun twoStep() = twoStepMenus.open()
 }

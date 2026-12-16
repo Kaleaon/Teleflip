@@ -140,4 +140,77 @@ class GroupInfoEditPolicyTest {
         )
         assertEquals(16, GroupInfoEditPolicy.PermissionKey.values().size)
     }
+
+    @Test
+    fun slowModeNeedsRestrictRightAndASupergroup() {
+        assertTrue(
+            SlowModePolicy.canSet(
+                GroupInfoEditPolicy.SelfStatus.CREATOR,
+                adminCanRestrictMembers = false,
+                isSupergroup = true,
+            ),
+        )
+        assertTrue(
+            SlowModePolicy.canSet(
+                GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR,
+                adminCanRestrictMembers = true,
+                isSupergroup = true,
+            ),
+        )
+        assertFalse(
+            SlowModePolicy.canSet(
+                GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR,
+                adminCanRestrictMembers = false,
+                isSupergroup = true,
+            ),
+        )
+        assertFalse(
+            SlowModePolicy.canSet(
+                GroupInfoEditPolicy.SelfStatus.MEMBER,
+                adminCanRestrictMembers = true,
+                isSupergroup = true,
+            ),
+        )
+        assertFalse(
+            SlowModePolicy.canSet(
+                GroupInfoEditPolicy.SelfStatus.CREATOR,
+                adminCanRestrictMembers = true,
+                isSupergroup = false,
+            ),
+        )
+    }
+
+    @Test
+    fun slowModeStepsAreTheFixedTelegramDelays() {
+        assertEquals(
+            listOf(0, 10, 30, 60, 300, 900, 3600),
+            SlowModePolicy.DELAYS,
+        )
+        assertEquals("Off", SlowModePolicy.label(0))
+        assertEquals("10 seconds", SlowModePolicy.label(10))
+        assertEquals("1 minute", SlowModePolicy.label(60))
+        assertEquals("5 minutes", SlowModePolicy.label(300))
+        assertEquals("15 minutes", SlowModePolicy.label(900))
+        assertEquals("1 hour", SlowModePolicy.label(3600))
+    }
+
+    @Test
+    fun slowModeRowsMarkTheStepInForce() {
+        assertEquals(
+            "✅ 30 seconds",
+            SlowModePolicy.menuLabel(30, currentDelaySeconds = 30),
+        )
+        assertEquals(
+            "🐢 Off",
+            SlowModePolicy.menuLabel(0, currentDelaySeconds = 30),
+        )
+        assertEquals(
+            "🐢 Slow Mode (Off)...",
+            SlowModePolicy.rowLabel(0),
+        )
+        assertEquals(
+            "🐢 Slow Mode (1 minute)...",
+            SlowModePolicy.rowLabel(60),
+        )
+    }
 }

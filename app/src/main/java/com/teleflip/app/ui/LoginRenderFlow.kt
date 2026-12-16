@@ -17,6 +17,8 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
+import com.teleflip.app.model.AccountSlotPolicy
+import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.AuthFlow
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -75,6 +77,7 @@ class LoginRenderActionsA(
 class LoginRenderActionsB(
     val updateLoginProgressState: (Boolean) -> Unit,
     val showSettingsScreen: () -> Unit,
+    val showAccountsDialog: () -> Unit = {},
     val loginCenterSoftkeyForView: (View?, AuthState, () -> Unit) -> Pair<String, () -> Unit>,
     val collectLoginFocusControls: () -> List<View>,
     val isLoginControlVisible: (View) -> Boolean,
@@ -139,6 +142,7 @@ class LoginRenderFlow(
                 actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
             }.show()
         }
+        configureSwitchAccountButton(view)
 
         btnQrLogin?.setOnClickListener {
             stateA.telegramManager().requestQrCodeLogin()
@@ -209,7 +213,7 @@ class LoginRenderFlow(
                 livLoginInput?.let { liv ->
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Phone Number (with +country code):"
-                    liv.modeView.visibility = View.VISIBLE
+                    liv.modeView.visibility = View.GONE
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -217,7 +221,7 @@ class LoginRenderFlow(
                 val tf = stateA.etLoginInput()?.typeface
                 stateA.etLoginInput()?.inputType = InputType.TYPE_CLASS_PHONE
                 stateA.etLoginInput()?.typeface = tf
-                stateB.loginInputEngine()?.isModeSwitchingEnabled = true
+                stateB.loginInputEngine()?.isModeSwitchingEnabled = false
                 stateB.loginInputEngine()?.isSymbolPickerEnabled = true
                 stateB.loginInputEngine()?.isPhonePlusEnabled = true
                 stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
@@ -579,6 +583,15 @@ class LoginRenderFlow(
             }
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
+    }
+
+    private fun configureSwitchAccountButton(view: View) {
+        val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
+        val activeSlot = AccountSlots.activeSlot(activity)
+        val occupiedSlots = AccountSlots.occupiedSlots(activity)
+        val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
+        btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
+        btnSwitchAccount.setOnClickListener { actionsB.showAccountsDialog() }
     }
 
     private fun renderWaitEmailAddressState(

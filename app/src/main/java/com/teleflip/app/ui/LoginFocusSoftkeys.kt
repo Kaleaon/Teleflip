@@ -59,6 +59,7 @@ class LoginFocusSoftkeys(
             activity.findViewById<Button>(R.id.btn_use_sim_number),
             activity.findViewById<Button>(R.id.btn_qr_login),
             activity.findViewById<Button>(R.id.btn_login_proxy),
+            activity.findViewById<Button>(R.id.btn_switch_account),
             activity.findViewById<Button>(R.id.btn_config_credentials),
         )
 
@@ -85,6 +86,7 @@ class LoginFocusSoftkeys(
             R.id.btn_use_sim_number to "Use SIM",
             R.id.btn_qr_login to "QR Login",
             R.id.btn_login_proxy to "Proxy",
+            R.id.btn_switch_account to "Accounts",
             R.id.btn_config_credentials to "Settings",
         )[viewId]
 

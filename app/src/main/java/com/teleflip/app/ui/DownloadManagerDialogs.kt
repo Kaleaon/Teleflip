@@ -34,11 +34,31 @@ class DownloadManagerDialogs(
                 },
             )
         }
-        if (rows.size > 1) {
+        val activeRows = rows.filter { !it.isFailed }
+        val failedRows = rows.filter { it.isFailed }
+        if (failedRows.isNotEmpty()) {
+            options.add(
+                MenuOption(options.size + 1, "↻ Retry all failed") {
+                    telegramManager.retryAllFailedDownloads()
+                    val noun = if (failedRows.size == 1) "download" else "downloads"
+                    notify("Retrying ${failedRows.size} failed $noun", false)
+                    showDownloadManager()
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "✕ Clear failed") {
+                    telegramManager.clearFailedDownloads()
+                    val noun = if (failedRows.size == 1) "download" else "downloads"
+                    notify("Cleared ${failedRows.size} failed $noun", false)
+                    if (activeRows.isNotEmpty()) showDownloadManager()
+                },
+            )
+        }
+        if (activeRows.size > 1) {
             options.add(
                 MenuOption(options.size + 1, "✕ Cancel all downloads") {
                     telegramManager.cancelAllDownloads()
-                    notify("Cancelling ${rows.size} downloads", false)
+                    notify("Cancelling ${activeRows.size} downloads", false)
                 },
             )
         }
@@ -51,30 +71,47 @@ class DownloadManagerDialogs(
 
     private fun showDownloadActions(row: DownloadManagerPolicy.Row) {
         val options = mutableListOf<MenuOption>()
-        if (row.isPaused) {
+        if (row.isFailed) {
             options.add(
-                MenuOption(options.size + 1, "▶ Resume download") {
-                    telegramManager.setDownloadPaused(row.fileId, false)
-                    notify("Resuming ${row.name}", false)
+                MenuOption(options.size + 1, "↻ Retry download") {
+                    telegramManager.retryDownload(row.fileId)
+                    notify("Retrying ${row.name}", false)
+                    showDownloadManager()
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "✕ Dismiss") {
+                    telegramManager.dismissFailedDownload(row.fileId)
+                    notify("Dismissed ${row.name}", false)
                     showDownloadManager()
                 },
             )
         } else {
+            if (row.isPaused) {
+                options.add(
+                    MenuOption(options.size + 1, "▶ Resume download") {
+                        telegramManager.setDownloadPaused(row.fileId, false)
+                        notify("Resuming ${row.name}", false)
+                        showDownloadManager()
+                    },
+                )
+            } else {
+                options.add(
+                    MenuOption(options.size + 1, "⏸ Pause download") {
+                        telegramManager.setDownloadPaused(row.fileId, true)
+                        notify("Paused ${row.name}", false)
+                        showDownloadManager()
+                    },
+                )
+            }
             options.add(
-                MenuOption(options.size + 1, "⏸ Pause download") {
-                    telegramManager.setDownloadPaused(row.fileId, true)
-                    notify("Paused ${row.name}", false)
+                MenuOption(options.size + 1, "✕ Cancel download") {
+                    telegramManager.cancelDownload(row.fileId)
+                    notify("Cancelled ${row.name}", false)
                     showDownloadManager()
                 },
             )
         }
-        options.add(
-            MenuOption(options.size + 1, "✕ Cancel download") {
-                telegramManager.cancelDownload(row.fileId)
-                notify("Cancelled ${row.name}", false)
-                showDownloadManager()
-            },
-        )
         options.add(
             MenuOption(options.size + 1, "← Back to downloads") {
                 showDownloadManager()

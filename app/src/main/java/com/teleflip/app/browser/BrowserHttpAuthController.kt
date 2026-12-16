@@ -38,6 +38,8 @@ class BrowserHttpAuthController(
     private val activity: Activity,
 ) {
     private var showing = false
+    private var activeDialog: KeypadTextDialog? = null
+    private var pendingHandler: HttpAuthHandler? = null
 
     /** A page asked for a username and password. */
     fun onReceivedHttpAuthRequest(
@@ -53,18 +55,31 @@ class BrowserHttpAuthController(
             handler.cancel()
             return
         }
-        KeypadTextDialog(
-            activity,
-            title(
-                host,
-                realm,
-                R.string.browser_http_auth_username_title,
-                R.string.browser_http_auth_username_title_realm,
-                R.string.browser_http_auth_username_title_no_host,
-            ),
-            submitLabel = activity.getString(R.string.browser_http_auth_next),
-            onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
-        ) { username -> askPassword(handler, host, realm, username) }.show()
+        pendingHandler = handler
+        activeDialog =
+            KeypadTextDialog(
+                activity,
+                title(
+                    host,
+                    realm,
+                    R.string.browser_http_auth_username_title,
+                    R.string.browser_http_auth_username_title_realm,
+                    R.string.browser_http_auth_username_title_no_host,
+                ),
+                submitLabel = activity.getString(R.string.browser_http_auth_next),
+                onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
+            ) { username -> askPassword(handler, host, realm, username) }.also { it.show() }
+    }
+
+    /** WebView teardown/rebuild: dismiss any open sign-in dialog and cancel its pending handler once. */
+    fun destroy() {
+        val dialog = activeDialog
+        val handler = pendingHandler
+        showing = false
+        activeDialog = null
+        pendingHandler = null
+        dialog?.dismiss()
+        handler?.cancel()
     }
 
     private fun askPassword(
@@ -73,25 +88,27 @@ class BrowserHttpAuthController(
         realm: String?,
         username: String,
     ) {
+        if (!showing) return
         if (!BrowserHttpAuth.shouldAsk(activityGone())) {
             answer(BrowserHttpAuth.choiceForCancel(), handler)
             return
         }
-        KeypadTextDialog(
-            activity,
-            title(
-                host,
-                realm,
-                R.string.browser_http_auth_password_title,
-                R.string.browser_http_auth_password_title_realm,
-                R.string.browser_http_auth_password_title_no_host,
-            ),
-            secret = true,
-            submitLabel = activity.getString(R.string.browser_http_auth_sign_in),
-            onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
-        ) { password ->
-            answer(BrowserHttpAuth.Choice.SIGN_IN, handler, username, password)
-        }.show()
+        activeDialog =
+            KeypadTextDialog(
+                activity,
+                title(
+                    host,
+                    realm,
+                    R.string.browser_http_auth_password_title,
+                    R.string.browser_http_auth_password_title_realm,
+                    R.string.browser_http_auth_password_title_no_host,
+                ),
+                secret = true,
+                submitLabel = activity.getString(R.string.browser_http_auth_sign_in),
+                onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
+            ) { password ->
+                answer(BrowserHttpAuth.Choice.SIGN_IN, handler, username, password)
+            }.also { it.show() }
     }
 
     private fun title(
@@ -134,6 +151,8 @@ class BrowserHttpAuthController(
     ) {
         if (!showing) return
         showing = false
+        activeDialog = null
+        pendingHandler = null
         if (BrowserHttpAuth.shouldProceed(activityGone(), choice)) {
             handler.proceed(username, password)
         } else {

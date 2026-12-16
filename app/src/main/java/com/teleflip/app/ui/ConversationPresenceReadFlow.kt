@@ -5,6 +5,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -107,21 +108,23 @@ class ConversationPresenceReadFlow(
             }
         conversationStatusJob =
             scope().launch {
-                launch {
-                    telegramManager().chatActions.collect {
-                        if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                            tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    launch {
+                        telegramManager().chatActions.collect {
+                            if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
+                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                            }
                         }
                     }
-                }
-                if (directUserId != null) {
-                    launch {
-                        telegramManager().userStatuses.collect { statuses ->
-                            if (statuses[directUserId] != null &&
-                                currentScreen() == Screen.CONVERSATION &&
-                                activeChat()?.id == chat.id
-                            ) {
-                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                    if (directUserId != null) {
+                        launch {
+                            telegramManager().userStatuses.collect { statuses ->
+                                if (statuses[directUserId] != null &&
+                                    currentScreen() == Screen.CONVERSATION &&
+                                    activeChat()?.id == chat.id
+                                ) {
+                                    tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                }
                             }
                         }
                     }

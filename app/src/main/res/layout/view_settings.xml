@@ -93,29 +93,22 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
             android:nextFocusUp="@id/liv_api_id"
-            android:nextFocusDown="@id/sp_keypad_timeout"
+            android:nextFocusDown="@id/btn_keypad_timeout"
             app:inputLabel="Telegram API Hash:"
             app:inputHint="e.g. 3e0cb5da..."
             app:inputType="text"
             app:inputSingleLine="true" />
 
         <!-- Keypad Timeout Setting -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Multi-tap Timeout:"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="4dp" />
-
-        <Spinner
-            android:id="@+id/sp_keypad_timeout"
+        <Button
+            android:id="@+id/btn_keypad_timeout"
             android:layout_width="match_parent"
             android:layout_height="42dp"
-            android:background="@drawable/bg_edittext_selector"
+            android:text="⏱ Multi-tap Timeout: 500 ms (Normal)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:focusableInTouchMode="true"
             android:nextFocusUp="@id/liv_api_hash"
             android:nextFocusDown="@id/btn_toggle_bg_notifications"
             android:layout_marginBottom="12dp" />
@@ -130,7 +123,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/sp_keypad_timeout"
+            android:nextFocusUp="@id/btn_keypad_timeout"
             android:nextFocusDown="@id/btn_sync_contacts"
             android:layout_marginBottom="12dp" />
 
@@ -366,6 +359,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_storage_location"
+            android:nextFocusDown="@id/btn_night_mode"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Night Mode (parity §3.2): cycles Off / On / Auto (dark 8 PM-7 AM) -->
+        <Button
+            android:id="@+id/btn_night_mode"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🌙 Night Mode: Off"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_theme"
             android:nextFocusDown="@id/btn_font_size"
             android:layout_marginBottom="12dp" />
 
@@ -379,7 +386,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_theme"
+            android:nextFocusUp="@id/btn_night_mode"
             android:nextFocusDown="@id/btn_keypad"
             android:layout_marginBottom="12dp" />
 

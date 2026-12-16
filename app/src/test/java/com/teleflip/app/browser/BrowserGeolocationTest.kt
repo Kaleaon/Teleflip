@@ -2,11 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.Manifest
+import android.webkit.GeolocationPermissions
+import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoMoreInteractions
+import org.robolectric.Robolectric
+import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowDialog
 
+@RunWith(AndroidJUnit4::class)
 class BrowserGeolocationTest {
     @Test
     fun testWithPhonePermissionJoeIsAsked() {
@@ -88,5 +104,30 @@ class BrowserGeolocationTest {
                 BrowserGeolocation.Choice.ALLOW,
             ),
         )
+    }
+
+    @Test
+    fun testDestroyDismissesDialogAndDeniesSilentlyOnce() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        Shadows.shadowOf(activity.application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val announcements = mutableListOf<String>()
+        val controller = BrowserGeolocationController(WebView(activity), activity) { announcements.add(it) }
+        val callback = mock(GeolocationPermissions.Callback::class.java)
+
+        controller.onShowPrompt("https://maps.example.com/", callback)
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing)
+
+        controller.destroy()
+        controller.destroy()
+
+        assertFalse(dialog.isShowing)
+        assertTrue(announcements.isEmpty())
+        verify(callback, times(1)).invoke("https://maps.example.com/", false, false)
+        verifyNoMoreInteractions(callback)
     }
 }

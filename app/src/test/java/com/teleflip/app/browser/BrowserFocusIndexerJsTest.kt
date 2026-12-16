@@ -1,0 +1,279 @@
+package com.teleflip.app.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Pure-JVM tests that execute [BrowserFocusIndexer.INSTALL_SCRIPT] and
+ * [BrowserFocusIndexer.READER_SCRIPT] directly in Node.js against a lightweight
+ * mock DOM to verify:
+ * 1. Exact behavioral parity between JS `stepSpatial` and Kotlin [DpadWebViewController.stepSpatial].
+ * 2. O(1) `highlightedEl` outline updates (at most 2 DOM mutations per highlight change).
+ * 3. `getComputedStyle(el)` short-circuiting for zero-area elements in `collect()`.
+ * 4. Single `innerText` read and `textContent` scoring in `READER_SCRIPT`.
+ */
+class BrowserFocusIndexerJsTest {
+    private fun runNode(js: String): String {
+        val scriptFile = File.createTempFile("teleflip-js-test-", ".js")
+        try {
+            scriptFile.writeText(js)
+            val process = ProcessBuilder("node", scriptFile.absolutePath).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            val exitCode = process.waitFor()
+            assertEquals("Node script failed (exit $exitCode): $output", 0, exitCode)
+            return output
+        } finally {
+            scriptFile.delete()
+        }
+    }
+
+    private fun jsHarnessHeader(rectsJson: String): String =
+        """
+        global.window = {};
+        var computedStyleCalls = 0;
+        global.getComputedStyle = function () {
+          computedStyleCalls++;
+          return { visibility: 'visible', display: 'block' };
+        };
+        function makeEl(r, idx) {
+          var outlineWrites = 0;
+          var outlineVal = '';
+          return {
+            idx: idx,
+            tagName: 'A',
+            hidden: false,
+            disabled: false,
+            scrolledIntoView: 0,
+            getAttribute: function () { return null; },
+            getBoundingClientRect: function () {
+              return {
+                left: r[0], top: r[1], right: r[2], bottom: r[3],
+                width: r[2] - r[0], height: r[3] - r[1]
+              };
+            },
+            scrollIntoView: function () { this.scrolledIntoView++; },
+            style: {
+              get outline() { return outlineVal; },
+              set outline(v) { outlineWrites++; outlineVal = v; }
+            },
+            get outlineWrites() { return outlineWrites; }
+          };
+        }
+        var mockEls = ($rectsJson).map(makeEl);
+        global.document = {
+          querySelectorAll: function () { return mockEls; }
+        };
+        ${BrowserFocusIndexer.INSTALL_SCRIPT}
+        """.trimIndent()
+
+    private fun rectsToJson(rects: List<LinkRect>): String {
+        return rects.joinToString(prefix = "[", postfix = "]") {
+            "[${it.left},${it.top},${it.right},${it.bottom}]"
+        }
+    }
+
+    private fun jsStepSpatial(
+        rects: List<LinkRect>,
+        startIndex: Int,
+        direction: SpatialDirection,
+    ): Pair<Int, Int> {
+        val script =
+            """
+            ${jsHarnessHeader(rectsToJson(rects))}
+            window.__teleflip.collect();
+            var next = window.__teleflip.stepSpatial($startIndex, '${direction.name}');
+            var scrolled = (next >= 0 && next < mockEls.length) ? mockEls[next].scrolledIntoView : 0;
+            console.log(next + ',' + scrolled);
+            """.trimIndent()
+        val parts = runNode(script).split(",")
+        return parts[0].toInt() to parts[1].toInt()
+    }
+
+    private fun gridRects(): List<LinkRect> =
+        listOf(
+            LinkRect(0, 0, 10, 10),
+            LinkRect(20, 0, 30, 10),
+            LinkRect(40, 0, 50, 10),
+            LinkRect(0, 20, 10, 30),
+            LinkRect(20, 20, 30, 30),
+            LinkRect(40, 20, 50, 30),
+            LinkRect(0, 40, 10, 50),
+            LinkRect(20, 40, 30, 50),
+            LinkRect(40, 40, 50, 50),
+        )
+
+    @Test
+    fun testJsStepSpatialMatchesKotlinAcrossGridEdgesAlignmentAndTieBreaks() {
+        val grid = gridRects()
+
+        // 3x3 grid from center (index 4)
+        for (dir in SpatialDirection.values()) {
+            val kotlinCtrl =
+                DpadWebViewController().apply {
+                    onPageLoaded(grid.size)
+                    jumpToLink(5)
+                }
+            val expected = kotlinCtrl.stepSpatial(grid, dir)
+            val (actual, scrolled) = jsStepSpatial(grid, 4, dir)
+            assertEquals("Grid parity failed for $dir", expected, actual)
+            assertEquals("Expected winner to scrollIntoView for $dir", 1, scrolled)
+        }
+
+        // Edge stay-put (top-left UP/LEFT, bottom-right DOWN/RIGHT)
+        val edgeCases =
+            listOf(
+                Triple(0, SpatialDirection.UP, 1),
+                Triple(0, SpatialDirection.LEFT, 1),
+                Triple(8, SpatialDirection.DOWN, 9),
+                Triple(8, SpatialDirection.RIGHT, 9),
+            )
+        for ((startIdx, dir, oneBased) in edgeCases) {
+            val kotlinCtrl =
+                DpadWebViewController().apply {
+                    onPageLoaded(grid.size)
+                    jumpToLink(oneBased)
+                }
+            val expected = kotlinCtrl.stepSpatial(grid, dir)
+            val (actual, scrolled) = jsStepSpatial(grid, startIdx, dir)
+            assertEquals("Edge stay-put parity failed for $startIdx $dir", expected, actual)
+            assertEquals("Stay-put must not call scrollIntoView", 0, scrolled)
+        }
+
+        // Alignment preference: aligned far above (score 40) beats near off-axis (score 45)
+        val alignedRects =
+            listOf(
+                LinkRect(40, 40, 60, 60),
+                LinkRect(40, 0, 60, 20),
+                LinkRect(80, 35, 100, 55),
+            )
+        val alignedCtrl = DpadWebViewController().apply { onPageLoaded(alignedRects.size) }
+        assertEquals(
+            alignedCtrl.stepSpatial(alignedRects, SpatialDirection.UP),
+            jsStepSpatial(alignedRects, 0, SpatialDirection.UP).first,
+        )
+
+        // Lower-index tie-break: both candidates score 60
+        val tieRects =
+            listOf(
+                LinkRect(40, 40, 60, 60),
+                LinkRect(20, 0, 40, 20),
+                LinkRect(60, 0, 80, 20),
+            )
+        val tieCtrl = DpadWebViewController().apply { onPageLoaded(tieRects.size) }
+        assertEquals(
+            tieCtrl.stepSpatial(tieRects, SpatialDirection.UP),
+            jsStepSpatial(tieRects, 0, SpatialDirection.UP).first,
+        )
+
+        // Negative viewport coordinates (truncating division parity)
+        val negativeRects =
+            listOf(
+                LinkRect(-15, -15, -4, -4),
+                LinkRect(-15, -45, -4, -34),
+                LinkRect(10, -25, 21, -14),
+            )
+        val negCtrl = DpadWebViewController().apply { onPageLoaded(negativeRects.size) }
+        assertEquals(
+            negCtrl.stepSpatial(negativeRects, SpatialDirection.UP),
+            jsStepSpatial(negativeRects, 0, SpatialDirection.UP).first,
+        )
+
+        // Guard cases: empty items and out-of-range index return -1
+        assertEquals(-1, jsStepSpatial(emptyList(), 0, SpatialDirection.DOWN).first)
+        assertEquals(-1, jsStepSpatial(grid, -1, SpatialDirection.DOWN).first)
+        assertEquals(-1, jsStepSpatial(grid, 99, SpatialDirection.DOWN).first)
+    }
+
+    @Test
+    fun testHighlightMutatesAtMostTwoElementsAndClearsOnMinusOneAndCollect() {
+        val script =
+            """
+            ${jsHarnessHeader(rectsToJson(gridRects()))}
+            window.__teleflip.collect();
+            window.__teleflip.highlight(0);
+            var afterFirst = mockEls.map(function (e) { return e.outlineWrites; });
+            window.__teleflip.highlight(4);
+            var afterSecond = mockEls.map(function (e) { return e.outlineWrites; });
+            var mutatedBetween1And2 = 0;
+            for (var i = 0; i < mockEls.length; i++) {
+              if (afterSecond[i] > afterFirst[i]) mutatedBetween1And2++;
+            }
+            var oldCleared = mockEls[0].style.outline === '';
+            var newHighlighted = mockEls[4].style.outline === '3px solid #ffcc00';
+            window.__teleflip.highlight(-1);
+            var clearedByMinusOne = mockEls[4].style.outline === '';
+            window.__teleflip.highlight(2);
+            window.__teleflip.collect();
+            var clearedByCollect = mockEls[2].style.outline === '';
+            console.log(JSON.stringify({
+              mutatedBetween1And2: mutatedBetween1And2,
+              oldCleared: oldCleared,
+              newHighlighted: newHighlighted,
+              clearedByMinusOne: clearedByMinusOne,
+              clearedByCollect: clearedByCollect
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected <= 2 DOM mutations, got $out", out.contains("\"mutatedBetween1And2\":2"))
+        assertTrue("Expected oldCleared=true, got $out", out.contains("\"oldCleared\":true"))
+        assertTrue("Expected newHighlighted=true, got $out", out.contains("\"newHighlighted\":true"))
+        assertTrue("Expected clearedByMinusOne=true, got $out", out.contains("\"clearedByMinusOne\":true"))
+        assertTrue("Expected clearedByCollect=true, got $out", out.contains("\"clearedByCollect\":true"))
+    }
+
+    @Test
+    fun testCollectShortCircuitsGetComputedStyleForZeroAreaElements() {
+        val rects =
+            listOf(
+                // width 0 -> skip getComputedStyle
+                LinkRect(0, 0, 0, 10),
+                // height 0 -> skip getComputedStyle
+                LinkRect(0, 0, 10, 0),
+                // visible -> call getComputedStyle
+                LinkRect(0, 0, 20, 20),
+            )
+        val script =
+            """
+            ${jsHarnessHeader(rectsToJson(rects))}
+            var count = window.__teleflip.collect();
+            console.log(count + ',' + computedStyleCalls);
+            """.trimIndent()
+        assertEquals("1,1", runNode(script))
+    }
+
+    @Test
+    fun testReaderScriptReadsInnerTextOnceAndScoresByTrimmedTextContent() {
+        val script =
+            """
+            var innerTextReads = 0;
+            function makeContainer(tc, it) {
+              return {
+                textContent: tc,
+                get innerText() { innerTextReads++; return it; }
+              };
+            }
+            var containers = [
+              makeContainer('    \n\t   ', 'whitespace only'),
+              makeContainer('Short blurb', 'Short blurb'),
+              makeContainer('  Main article body with <tags> & text\nLine 2  ', 'Main article body with <tags> & text\nLine 2')
+            ];
+            global.document = {
+              querySelectorAll: function () { return containers; },
+              body: { innerHTML: '' }
+            };
+            ${BrowserFocusIndexer.READER_SCRIPT}
+            console.log(JSON.stringify({
+              innerTextReads: innerTextReads,
+              html: document.body.innerHTML
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected innerTextReads === 1, got $out", out.contains("\"innerTextReads\":1"))
+        assertTrue(
+            "Expected escaped article HTML, got $out",
+            out.contains("Main article body with &lt;tags&gt; &amp; text<br>Line 2"),
+        )
+    }
+}
