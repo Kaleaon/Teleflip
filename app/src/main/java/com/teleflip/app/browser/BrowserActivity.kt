@@ -802,6 +802,7 @@ class BrowserActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3,
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_6,
             KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
+            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
             -> handleNumberKey(keyCode)
             else -> false
         }
@@ -832,6 +833,8 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleNumberKey(keyCode: Int): Boolean {
+        // 0 and # jump to the page edges in every mode; links are numbered from 1.
+        if (keyCode == KeyEvent.KEYCODE_0 || keyCode == KeyEvent.KEYCODE_POUND) return modeControllers.jumpToPageEdge(keyCode == KeyEvent.KEYCODE_0)
         if (controller.mode == BrowserMode.LINK_JUMP) {
             linkStepper.jumpToLink(keyCode - KeyEvent.KEYCODE_1 + 1)
             return true
@@ -1153,7 +1156,7 @@ private fun isBrowserOwnedKey(
         KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
-        KeyEvent.KEYCODE_9,
+        KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
         -> true
         else -> false
     }

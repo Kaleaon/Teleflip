@@ -191,9 +191,10 @@ class BrowserModeControllers(
     // page stack survives process death,
     // cookies reach disk before a kill,
     // service-worker requests meet the same
-    // ad-block as page requests, and the
+    // ad-block as page requests, the
     // navigation rows exist only while they
-    // can act and name where they go.
+    // can act and name where they go, and
+    // 0 and # jump to the page edges.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -216,6 +217,7 @@ class BrowserModeControllers(
     private val cookieFlushController =
         BrowserCookieFlushController(privateModeUsed = { privateModeController.privateModeUsed })
     private val navMenuController = BrowserNavMenuController(webView)
+    private val pageJumpController = BrowserPageJumpController(webView, announce)
 
     init {
         // Registration is process-global and the
@@ -231,6 +233,9 @@ class BrowserModeControllers(
         options: MutableList<MenuOption>,
         onReload: () -> Unit,
     ) = navMenuController.addMenuEntries(options, onReload)
+
+    /** 0 or # was pressed: jump to the top or bottom of the page. */
+    fun jumpToPageEdge(top: Boolean): Boolean = pageJumpController.jumpTo(if (top) BrowserPageJump.Edge.TOP else BrowserPageJump.Edge.BOTTOM)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
