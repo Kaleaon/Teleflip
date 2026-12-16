@@ -29,6 +29,7 @@ data class IncomingMessageNotification(
     val timestampMs: Long = System.currentTimeMillis(),
     val isSoundMuted: Boolean = false,
     val customSoundUri: String? = null,
+    val showPreview: Boolean = true,
 )
 
 object NotificationHelper {
@@ -43,6 +44,7 @@ object NotificationHelper {
     const val SUMMARY_NOTIFICATION_ID = 4202
     const val CALL_NOTIFICATION_ID_OFFSET = 900000
     const val KEY_TEXT_REPLY = "key_text_reply"
+    const val REDACTED_MESSAGE_TEXT = "New message"
 
     @VisibleForTesting
     internal val messageBuffer = NotificationMessageBuffer()
@@ -177,6 +179,7 @@ object NotificationHelper {
                             text = notification.messageText,
                             timestampMs = notification.timestampMs,
                             isSelf = false,
+                            showPreview = notification.showPreview,
                         ),
                 )
 
@@ -217,6 +220,7 @@ object NotificationHelper {
             ensureChannels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val resolvedTitle = chatTitle.ifBlank { messageBuffer.getChatTitle(chatId).orEmpty().ifBlank { "Telegram" } }
+            val preserveShowPreview = messageBuffer.getMessages(chatId).lastOrNull()?.showPreview ?: true
             val bufferedMessages =
                 messageBuffer.append(
                     chatId = chatId,
@@ -228,6 +232,7 @@ object NotificationHelper {
                             text = replyText,
                             timestampMs = timestampMs,
                             isSelf = true,
+                            showPreview = preserveShowPreview,
                         ),
                 )
             val notification =
@@ -239,6 +244,7 @@ object NotificationHelper {
                     messageText = replyText,
                     timestampMs = timestampMs,
                     isSoundMuted = true,
+                    showPreview = preserveShowPreview,
                 )
             val builder =
                 buildMessageNotificationBuilder(
@@ -471,13 +477,16 @@ private fun buildMessageNotificationBuilder(
         } else {
             notification.chatTitle
         }
-    val style = buildMessagingStyle(notification.chatId, notification.chatTitle, messages)
+    val isLocked = isPasscodeLocked(context)
+    val redactPreview = isLocked || !notification.showPreview
+    val displayText = if (redactPreview) NotificationHelper.REDACTED_MESSAGE_TEXT else notification.messageText
+    val style = buildMessagingStyle(notification.chatId, notification.chatTitle, messages, redactPreview)
 
     val builder =
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(contentTitle)
-            .setContentText(notification.messageText)
+            .setContentText(displayText)
             .setWhen(notification.timestampMs)
             .setStyle(style)
             .setGroup(NotificationHelper.GROUP_KEY_MESSAGES)
@@ -496,7 +505,9 @@ private fun buildMessageNotificationBuilder(
         builder.setSound(Uri.parse(notification.customSoundUri))
     }
 
-    if (!isPasscodeLocked(context)) {
+    if (isLocked) {
+        builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    } else {
         attachMessageActions(context, builder, notification.chatId, notification.chatTitle)
     }
 
@@ -507,6 +518,7 @@ private fun buildMessagingStyle(
     chatId: Long,
     chatTitle: String,
     messages: List<BufferedNotificationMessage>,
+    redactAll: Boolean = false,
 ): NotificationCompat.MessagingStyle {
     val selfPerson =
         Person.Builder()
@@ -531,7 +543,13 @@ private fun buildMessagingStyle(
                     .setName(entry.senderName.ifBlank { chatTitle.ifBlank { "Telegram" } })
                     .build()
             }
-        style.addMessage(entry.text, entry.timestampMs, person)
+        val entryText =
+            if (redactAll || !entry.showPreview) {
+                NotificationHelper.REDACTED_MESSAGE_TEXT
+            } else {
+                entry.text
+            }
+        style.addMessage(entryText, entry.timestampMs, person)
     }
     return style
 }
@@ -621,6 +639,7 @@ private fun updateGroupSummary(
         return
     }
 
+    val isLocked = isPasscodeLocked(context)
     val totalMessages = summaries.sumOf { it.messageCount }
     val summaryText = "$totalMessages new messages from ${summaries.size} chats"
     val inboxStyle =
@@ -629,7 +648,13 @@ private fun updateGroupSummary(
             .setSummaryText(summaryText)
     for (chatSummary in summaries) {
         val lineSender = chatSummary.chatTitle.ifBlank { chatSummary.latestMessage.senderName }
-        inboxStyle.addLine("$lineSender: ${chatSummary.latestMessage.text}")
+        val lineText =
+            if (isLocked || !chatSummary.showPreview) {
+                NotificationHelper.REDACTED_MESSAGE_TEXT
+            } else {
+                chatSummary.latestMessage.text
+            }
+        inboxStyle.addLine("$lineSender: $lineText")
     }
 
     val openIntent =
@@ -644,7 +669,7 @@ private fun updateGroupSummary(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    val summaryNotification =
+    val summaryBuilder =
         NotificationCompat.Builder(context, NotificationHelper.CHANNEL_MESSAGES)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("TeleFlip")
@@ -656,7 +681,10 @@ private fun updateGroupSummary(
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(openPendingIntent)
-            .build()
+    if (isLocked) {
+        summaryBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    }
+    val summaryNotification = summaryBuilder.build()
 
     nm.notify(NotificationHelper.SUMMARY_NOTIFICATION_ID, summaryNotification)
 }

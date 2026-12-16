@@ -167,6 +167,7 @@ enum class MediaType {
     INVOICE,
     PAYMENT_RECEIPT,
     PREMIUM_GIFT_CODE,
+    STAR_GIFT,
 }
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
@@ -253,6 +254,8 @@ data class MessageModel(
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
     val hasSpoiler: Boolean = false,
+    val storySenderChatId: Long = 0L,
+    val storyId: Int = 0,
 ) {
     @Transient
     @Volatile

@@ -74,6 +74,8 @@ interface MessageMediaHost {
     fun isMediaSpoilerRevealed(messageId: Long): Boolean
 
     fun revealMediaSpoiler(msg: MessageModel)
+
+    fun openSharedStory(msg: MessageModel) = Unit
 }
 
 /** The three host seams, grouped (detekt interface thresholds). */
@@ -245,6 +247,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
+            options.add(
+                MenuOption(options.size + 1, "📖 View Story") {
+                    hosts.media.openSharedStory(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.PAID_MEDIA) {
             if (msg.isPaidMediaLocked) {
                 options.add(
@@ -284,6 +293,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, "🎁 Inspect / Redeem Gift Code") {
                     featureMenus.giftCodes.openFromMessage(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.STAR_GIFT) {
+            options.add(
+                MenuOption(options.size + 1, "🎁 Inspect / Manage Star Gift") {
+                    featureMenus.starGifts.openFromMessage(msg)
                 },
             )
         }

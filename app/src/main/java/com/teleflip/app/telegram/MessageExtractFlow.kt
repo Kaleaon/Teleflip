@@ -7,6 +7,8 @@ import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.ServiceMessageLabel
+import com.teleflip.app.model.StarGiftPolicy
 import com.teleflip.app.model.VenuePolicy
 import org.drinkless.tdlib.TdApi
 
@@ -159,6 +161,8 @@ class MessageExtractFlow {
             TdApi.MessagePaymentSuccessful.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             TdApi.MessagePaymentSuccessfulBot.CONSTRUCTOR to MediaType.PAYMENT_RECEIPT,
             TdApi.MessagePremiumGiftCode.CONSTRUCTOR to MediaType.PREMIUM_GIFT_CODE,
+            TdApi.MessageGift.CONSTRUCTOR to MediaType.STAR_GIFT,
+            TdApi.MessageUpgradedGift.CONSTRUCTOR to MediaType.STAR_GIFT,
         )
 
     // Refresh coordinates/live state on a content update; other
@@ -401,6 +405,38 @@ class MessageExtractFlow {
                     (content as TdApi.MessageGiftedStars).starCount,
                     wonInGiveaway = false,
                 )
+            TdApi.MessageGift.CONSTRUCTOR -> {
+                val gift = content as TdApi.MessageGift
+                StarGiftPolicy.messageGiftLabel(
+                    StarGiftPolicy.GiftMessageSummary(
+                        emoji = gift.gift?.sticker?.emoji.orEmpty(),
+                        starCount = gift.gift?.starCount ?: 0L,
+                        noteText = gift.text?.text.orEmpty(),
+                        isUpgraded = gift.wasUpgraded,
+                        uniqueNumber = gift.uniqueGiftNumber,
+                        isSaved = gift.isSaved,
+                        wasConverted = gift.wasConverted,
+                        wasRefunded = gift.wasRefunded,
+                        isPrivate = gift.isPrivate,
+                        canBeUpgraded = gift.canBeUpgraded,
+                    ),
+                )
+            }
+            TdApi.MessageUpgradedGift.CONSTRUCTOR -> {
+                val upgraded = content as TdApi.MessageUpgradedGift
+                StarGiftPolicy.upgradedGiftLabel(
+                    StarGiftPolicy.UpgradedGiftMessageSummary(
+                        title = upgraded.gift?.title.orEmpty(),
+                        name = upgraded.gift?.name.orEmpty(),
+                        emoji = upgraded.gift?.model?.sticker?.emoji.orEmpty(),
+                        uniqueNumber = upgraded.gift?.number ?: 0,
+                        noteText = upgraded.text?.text.orEmpty(),
+                        isSaved = upgraded.isSaved,
+                        isPrivate = upgraded.isPrivate,
+                        wasTransferred = upgraded.wasTransferred,
+                    ),
+                )
+            }
             TdApi.MessageChatBoost.CONSTRUCTOR ->
                 GiveawayBoostPolicy.boostLabel(
                     (content as TdApi.MessageChatBoost).boostCount,
@@ -427,6 +463,7 @@ class MessageExtractFlow {
         giveawayBoostText(content)?.let { return it }
         giftBoostText(content)?.let { return it }
         invoiceOrReceiptText(content)?.let { return it }
+        serviceMessageText(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
@@ -493,7 +530,62 @@ class MessageExtractFlow {
             TdApi.MessageBasicGroupChatCreate.CONSTRUCTOR -> "👥 [Group created]"
             TdApi.MessageSupergroupChatCreate.CONSTRUCTOR -> "👥 [Chat created]"
             TdApi.MessageCustomServiceAction.CONSTRUCTOR -> (content as TdApi.MessageCustomServiceAction).text.ifBlank { "ℹ️ [Service message]" }
+            TdApi.MessageStory.CONSTRUCTOR -> StoryActionsHelper.sharedStoryLabel((content as TdApi.MessageStory).viaMention)
             else -> "[Message]"
         }
     }
+
+    // Service contents that used to fall through to "[Message]"
+    // (parity §3.4); parameterized wording lives in
+    // ServiceMessageLabel, plain labels are a constructor map so
+    // this dispatch stays under the detekt complexity threshold.
+    private fun serviceMessageText(content: TdApi.MessageContent): String? =
+        when (content.constructor) {
+            TdApi.MessageChatSetMessageAutoDeleteTime.CONSTRUCTOR ->
+                ServiceMessageLabel.autoDeleteLabel(
+                    (content as TdApi.MessageChatSetMessageAutoDeleteTime).messageAutoDeleteTime,
+                )
+            TdApi.MessageVideoChatEnded.CONSTRUCTOR ->
+                ServiceMessageLabel.videoChatEndedLabel(
+                    (content as TdApi.MessageVideoChatEnded).duration,
+                )
+            TdApi.MessageForumTopicIsHiddenToggled.CONSTRUCTOR ->
+                ServiceMessageLabel.forumTopicHiddenLabel(
+                    (content as TdApi.MessageForumTopicIsHiddenToggled).isHidden,
+                )
+            TdApi.MessageChatHasProtectedContentToggled.CONSTRUCTOR ->
+                ServiceMessageLabel.protectedContentLabel(
+                    (content as TdApi.MessageChatHasProtectedContentToggled).newHasProtectedContent,
+                )
+            TdApi.MessageGameScore.CONSTRUCTOR ->
+                ServiceMessageLabel.gameScoreLabel(
+                    (content as TdApi.MessageGameScore).score,
+                )
+            else -> plainServiceLabels[content.constructor]
+        }
+
+    private val plainServiceLabels =
+        mapOf(
+            TdApi.MessageChatSetTheme.CONSTRUCTOR to "🎨 [Chat theme changed]",
+            TdApi.MessageChatSetBackground.CONSTRUCTOR to "🖼️ [Chat background changed]",
+            TdApi.MessageChatUpgradeTo.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
+            TdApi.MessageChatUpgradeFrom.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
+            TdApi.MessageContactRegistered.CONSTRUCTOR to "👤 [Contact joined Telegram]",
+            TdApi.MessageExpiredPhoto.CONSTRUCTOR to "📷 [Photo expired]",
+            TdApi.MessageExpiredVideo.CONSTRUCTOR to "📹 [Video expired]",
+            TdApi.MessageExpiredVideoNote.CONSTRUCTOR to "📹 [Video message expired]",
+            TdApi.MessageExpiredVoiceNote.CONSTRUCTOR to "🎤 [Voice message expired]",
+            TdApi.MessageVideoChatStarted.CONSTRUCTOR to "📹 [Video chat started]",
+            TdApi.MessageVideoChatScheduled.CONSTRUCTOR to "📹 [Video chat scheduled]",
+            TdApi.MessageInviteVideoChatParticipants.CONSTRUCTOR to "📹 [Invited to video chat]",
+            TdApi.MessageBotWriteAccessAllowed.CONSTRUCTOR to "🤖 [Bot allowed to message you]",
+            TdApi.MessageWebAppDataSent.CONSTRUCTOR to "🌐 [Data sent to web app]",
+            TdApi.MessageWebAppDataReceived.CONSTRUCTOR to "🌐 [Data received from web app]",
+            TdApi.MessagePassportDataSent.CONSTRUCTOR to "🪪 [Passport data sent]",
+            TdApi.MessagePassportDataReceived.CONSTRUCTOR to "🪪 [Passport data received]",
+            TdApi.MessageSuggestProfilePhoto.CONSTRUCTOR to "🖼️ [Suggested a profile photo]",
+            TdApi.MessageSuggestBirthdate.CONSTRUCTOR to "🎂 [Suggested a birthdate]",
+            TdApi.MessageChatOwnerChanged.CONSTRUCTOR to "👑 [Chat owner changed]",
+            TdApi.MessageChatOwnerLeft.CONSTRUCTOR to "👑 [Chat owner left]",
+        )
 }

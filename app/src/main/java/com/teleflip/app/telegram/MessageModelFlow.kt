@@ -90,6 +90,8 @@ class MessageModelFlow(
                                         isPaidMediaLocked = isLocked,
                                         transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
                                         linkPreview = newLinkPreview,
+                                        storySenderChatId = (newContent as? TdApi.MessageStory)?.storyPosterChatId ?: old.storySenderChatId,
+                                        storyId = (newContent as? TdApi.MessageStory)?.storyId ?: old.storyId,
                                         // Live-location and invoice payment status updates arrive as
                                         // content updates; they are not user text edits.
                                         isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
@@ -305,6 +307,8 @@ class MessageModelFlow(
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
+                storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)

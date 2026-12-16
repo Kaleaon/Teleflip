@@ -2,6 +2,16 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.TdApi
+
+private enum class NotificationScopeEntry(
+    val label: String,
+    val toTdScope: () -> TdApi.NotificationSettingsScope,
+) {
+    PRIVATE("Private Chats", { TdApi.NotificationSettingsScopePrivateChats() }),
+    GROUP("Groups", { TdApi.NotificationSettingsScopeGroupChats() }),
+    CHANNEL("Channels", { TdApi.NotificationSettingsScopeChannelChats() }),
+}
 
 /**
  * Chat mute + blocked-users dialogs.
@@ -23,6 +33,72 @@ class ChatMuteBlockedUsersDialogs(
     private val commitInputEngines: () -> Unit,
     private val isSettingsScreen: () -> Boolean,
 ) {
+    fun showNotificationScopesMenu() {
+        commitInputEngines()
+        if (activity.isFinishing || activity.isDestroyed) return
+        val options =
+            NotificationScopeEntry.values().mapIndexed { index, entry ->
+                val tdScope = entry.toTdScope()
+                val muteLabel = if (telegramManager.isScopeMuted(tdScope)) "Muted" else "Unmuted"
+                val previewLabel = if (telegramManager.isScopeShowPreview(tdScope)) "ON" else "OFF"
+                MenuOption(index + 1, "${entry.label} ($muteLabel, Previews: $previewLabel)") {
+                    showScopeDetailMenu(entry)
+                }
+            }
+        OptionsMenuDialog(activity, "Notifications & Sounds", options).show()
+    }
+
+    private fun buildScopeDetailOptions(entry: NotificationScopeEntry): List<MenuOption> {
+        val tdScope = entry.toTdScope()
+        val muted = telegramManager.isScopeMuted(tdScope)
+        val showPreview = telegramManager.isScopeShowPreview(tdScope)
+        return listOf(
+            MenuOption(1, "Mute: ${if (muted) "ON" else "OFF"}") {
+                toggleScopeSetting(entry, newMuted = !muted, newShowPreview = showPreview)
+            },
+            MenuOption(2, "Message Previews: ${if (showPreview) "ON" else "OFF"}") {
+                toggleScopeSetting(entry, newMuted = muted, newShowPreview = !showPreview)
+            },
+        )
+    }
+
+    private fun showScopeDetailMenu(entry: NotificationScopeEntry): OptionsMenuDialog? {
+        if (activity.isFinishing || activity.isDestroyed) return null
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Notifications: ${entry.label}",
+                options = buildScopeDetailOptions(entry),
+                onCancel = { showNotificationScopesMenu() },
+            )
+        dialog.show()
+        return dialog
+    }
+
+    private fun toggleScopeSetting(
+        entry: NotificationScopeEntry,
+        newMuted: Boolean,
+        newShowPreview: Boolean,
+    ) {
+        val tdScope = entry.toTdScope()
+        val muteFor = if (newMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+        var activeDialog: OptionsMenuDialog? = null
+        telegramManager.setScopeNotificationSettings(
+            scope = tdScope,
+            muteFor = muteFor,
+            showPreview = newShowPreview,
+        ) { success, err ->
+            if (!success) {
+                notify(err ?: "Failed to update notification settings", true)
+                val currentDialog = activeDialog
+                if (currentDialog != null && currentDialog.isShowing) {
+                    currentDialog.updateOptions(buildScopeDetailOptions(entry))
+                }
+            }
+        }
+        activeDialog = showScopeDetailMenu(entry)
+    }
+
     fun showChatMuteDialog(
         chatId: Long,
         isCurrentlyMuted: Boolean,
