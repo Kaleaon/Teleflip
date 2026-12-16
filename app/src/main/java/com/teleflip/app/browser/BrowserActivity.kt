@@ -361,7 +361,8 @@ class BrowserActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
         }
         // Persisted text zoom: restored once per WebView.
-        modeControllers = BrowserModeControllers(webView, this, ::announce, !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle, ::showErrorPage)
+        modeControllers =
+            BrowserModeControllers(webView, this, ::announce, !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle, tvProgress, ::showErrorPage)
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -520,7 +521,7 @@ class BrowserActivity : AppCompatActivity() {
                     view: WebView,
                     newProgress: Int,
                 ) {
-                    tvProgress.text = modeControllers.onProgressChanged(newProgress)
+                    modeControllers.onProgressChanged(newProgress)
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(
@@ -716,14 +717,14 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     if (isDestroyed || isFinishing) return
                     val label = DownloadProgressFormatter.formatDownloadLabel(progress.downloadedBytes, progress.totalBytes)
-                    tvProgress.text = getString(R.string.browser_download_progress, fileName, label)
+                    modeControllers.onDownloadProgress(getString(R.string.browser_download_progress, fileName, label))
                 }
 
                 override fun onComplete(
                     fileName: String,
                     result: UpdateDownloadResult,
                 ) {
-                    tvProgress.text = ""
+                    modeControllers.onDownloadComplete()
                     if (isDestroyed || isFinishing) return
                     showDownloadResult(fileName, result)
                 }

@@ -58,6 +58,7 @@ class BrowserModeControllers(
     container: FrameLayout,
     onFullscreenChanged: () -> Unit,
     titleView: TextView,
+    progressView: TextView,
     showErrorPage: (String, String, String) -> Unit,
 ) {
     private val desktopModeController =
@@ -198,7 +199,10 @@ class BrowserModeControllers(
     // page asking for focus gets it unless
     // Joe is typing or watching fullscreen,
     // and the title bar names the page that
-    // is actually loading, never the last one.
+    // is actually loading, never the last one,
+    // and the progress label has one owner, so
+    // a download and a page load never write
+    // over or blank each other.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -224,6 +228,7 @@ class BrowserModeControllers(
     private val pageJumpController = BrowserPageJumpController(webView, announce)
     private val focusRequestController = BrowserFocusRequestController(webView, announce)
     private val pageTitleController = BrowserPageTitleController(titleView)
+    private val progressController = BrowserProgressController(progressView)
 
     init {
         // Registration is process-global and the
@@ -254,6 +259,12 @@ class BrowserModeControllers(
 
     /** The page reported its title: show and hold it, sanitized. A property, not a delegate function: this class sits at detekt's function threshold. */
     val onReceivedTitle: (String?, String?) -> String = pageTitleController::onReceivedTitle
+
+    /** Download progress arrived: it owns the progress label while it runs. A property, like the title delegate above. */
+    val onDownloadProgress: (String) -> Unit = progressController::onDownloadProgress
+
+    /** The download ended: the label returns to a page still loading. A property, like the title delegate above. */
+    val onDownloadComplete: () -> Unit = progressController::onDownloadComplete
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -429,6 +440,7 @@ class BrowserModeControllers(
         visitedHistoryController.onPageStarted(url)
         pageErrorsController.onPageStarted()
         stopLoadingController.onPageStarted()
+        progressController.onPageStarted()
     }
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
@@ -458,6 +470,7 @@ class BrowserModeControllers(
         nightModeController.onPageFinished(url)
         visitedHistoryController.onPageFinished(url)
         stopLoadingController.onPageFinished()
+        progressController.onLoadEnded()
         cookieFlushController.onPageFinished()
         return shouldRecordHistory(miniAppSession, url)
     }
@@ -482,11 +495,18 @@ class BrowserModeControllers(
         continueMsg: Message,
     ) = redirectLoopController.onTooManyRedirects(url, cancelMsg, continueMsg)
 
-    /** Load progress arrived: the title-bar label for it. */
-    fun onProgressChanged(progress: Int): String = stopLoadingController.onProgressChanged(progress)
+    /** Load progress arrived: stop-loading state and the label both hear it. A property, like the title delegate above. */
+    val onProgressChanged: (Int) -> Unit = { progress ->
+        stopLoadingController.onProgressChanged(progress)
+        progressController.onProgressChanged(progress)
+    }
 
     /** Back while loading stops the load; true when it did. */
-    fun stopLoadingForBack(): Boolean = stopLoadingController.stopForBack()
+    fun stopLoadingForBack(): Boolean {
+        val stopped = stopLoadingController.stopForBack()
+        if (stopped) progressController.onLoadEnded()
+        return stopped
+    }
 
     /** A console message arrived: page errors are kept for the menu. */
     fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = pageErrorsController.onConsoleMessage(consoleMessage)
