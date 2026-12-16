@@ -361,7 +361,7 @@ class TelegramMediaDownloadTest {
     }
 
     @Test
-    fun downloadProgressFlowRemovesEntryOnError() {
+    fun downloadProgressFlowRetainsFailedEntryOnError() {
         doAnswer { invocation ->
             invocation.getArgument<Client.ResultHandler>(1).onResult(TdApi.Error(400, "FILE_REFERENCE_EXPIRED"))
             null
@@ -369,7 +369,124 @@ class TelegramMediaDownloadTest {
         manager.onResult(TdApi.UpdateFile(progressFile(7, 1_258_291, expectedSize = 5_033_164)))
         assertTrue(manager.downloadProgress.value.containsKey(7))
         manager.downloadFilePriority(7)
+        val failed = manager.downloadProgress.value[7]
+        assertEquals(false, failed?.isActive)
+        assertEquals(true, failed?.isFailed)
+        assertEquals("FILE_REFERENCE_EXPIRED", failed?.errorMessage)
+        assertEquals(1_258_291L, failed?.downloadedBytes)
+        assertEquals(5_033_164L, failed?.totalBytes)
+    }
+
+    @Test
+    fun downloadFileSuspendingMarksEntryFailedOnStallTimeout() =
+        runTest {
+            doAnswer { invocation ->
+                val fn = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (fn is TdApi.GetFile) handler.onResult(file(7))
+                null
+            }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+            val result = async { manager.downloadFileSuspending(7, noProgressTimeoutMs = 1_000L) }
+            advanceTimeBy(1_500L)
+            assertNull(result.await())
+            val failed = manager.downloadProgress.value[7]
+            assertEquals(true, failed?.isFailed)
+            assertEquals(false, failed?.isActive)
+            assertEquals("Download timed out", failed?.errorMessage)
+            val rows = DownloadManagerPolicy.rows(manager.downloadProgress.value.values, emptyMap())
+            assertEquals(listOf(7), rows.map { it.fileId })
+            assertTrue(rows.single().isFailed)
+        }
+
+    @Test
+    fun retryAndDismissFailedDownloadUpdateStateAndReissueRequest() {
+        var shouldFail = true
+        doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            if (fn is TdApi.DownloadFile && shouldFail) {
+                handler.onResult(TdApi.Error(500, "NETWORK_UNREACHABLE"))
+            }
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+
+        manager.downloadFilePriority(7)
+        assertTrue(manager.downloadProgress.value[7]?.isFailed == true)
+
+        shouldFail = false
+        manager.retryDownload(7)
+        val retried = manager.downloadProgress.value[7]
+        assertEquals(true, retried?.isActive)
+        assertEquals(false, retried?.isFailed)
+        assertEquals(null, retried?.errorMessage)
+
+        // Fail again and dismiss
+        shouldFail = true
+        manager.downloadFilePriority(7)
+        assertTrue(manager.downloadProgress.value[7]?.isFailed == true)
+        manager.dismissFailedDownload(7)
         assertFalse(manager.downloadProgress.value.containsKey(7))
+        assertTrue(DownloadManagerPolicy.rows(manager.downloadProgress.value.values, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun retryAllAndClearFailedDownloadsOperateOnFailedEntries() {
+        var shouldFail = true
+        doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            if (fn is TdApi.DownloadFile && shouldFail) {
+                handler.onResult(TdApi.Error(500, "TIMEOUT"))
+            }
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+
+        manager.onResult(TdApi.UpdateFile(progressFile(1, 100, expectedSize = 1000)))
+        manager.downloadFilePriority(2)
+        manager.downloadFilePriority(3)
+        assertEquals(setOf(2, 3), manager.downloadProgress.value.values.filter { it.isFailed }.map { it.fileId }.toSet())
+
+        shouldFail = false
+        manager.retryAllFailedDownloads()
+        assertTrue(manager.downloadProgress.value[2]?.isActive == true)
+        assertTrue(manager.downloadProgress.value[2]?.isFailed == false)
+        assertTrue(manager.downloadProgress.value[3]?.isActive == true)
+        assertTrue(manager.downloadProgress.value[3]?.isFailed == false)
+
+        shouldFail = true
+        manager.downloadFilePriority(2)
+        manager.downloadFilePriority(3)
+        manager.clearFailedDownloads()
+        assertTrue(manager.downloadProgress.value.containsKey(1))
+        assertFalse(manager.downloadProgress.value.containsKey(2))
+        assertFalse(manager.downloadProgress.value.containsKey(3))
+    }
+
+    @Test
+    fun retainedFailedDownloadsAreCappedAtFiftyEvictingOldestFirst() {
+        doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            if (fn is TdApi.DownloadFile) {
+                handler.onResult(TdApi.Error(500, "ERR_${fn.fileId}"))
+            }
+            null
+        }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
+
+        // Keep one active download to verify it is never evicted by the failed cap.
+        manager.onResult(TdApi.UpdateFile(progressFile(999, 50, expectedSize = 100)))
+
+        for (id in 1..55) {
+            manager.downloadFilePriority(id)
+        }
+
+        val failedEntries = manager.downloadProgress.value.values.filter { it.isFailed }
+        assertEquals(DownloadFlow.MAX_FAILED_DOWNLOADS, failedEntries.size)
+        assertFalse(manager.downloadProgress.value.containsKey(1))
+        assertFalse(manager.downloadProgress.value.containsKey(5))
+        assertTrue(manager.downloadProgress.value.containsKey(6))
+        assertTrue(manager.downloadProgress.value.containsKey(55))
+        assertTrue(manager.downloadProgress.value.containsKey(999))
     }
 
     @Test

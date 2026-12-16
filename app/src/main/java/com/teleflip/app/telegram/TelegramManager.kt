@@ -168,6 +168,7 @@ class TelegramManager(
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     internal val chatMap = java.util.Collections.synchronizedMap(LinkedHashMap<Long, ChatModel>())
+    internal val fileReferenceIndex = FileReferenceIndex()
 
     private val _chats = MutableStateFlow<List<ChatModel>>(emptyList())
     val chats: StateFlow<List<ChatModel>> = _chats.asStateFlow()
@@ -474,11 +475,13 @@ class TelegramManager(
             chatMap.clear()
             chats.forEach { chatMap[it.id] = it }
         }
+        fileReferenceIndex.replaceChats(chats)
         _chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     @androidx.annotation.VisibleForTesting
     internal fun setMessagesForTesting(messages: Map<Long, List<MessageModel>>) {
+        fileReferenceIndex.replaceMessages(messages)
         _messages.value = messages
     }
 
@@ -794,7 +797,8 @@ class TelegramManager(
             supergroupToChatIdMap = supergroupToChatIdMap,
             forumCheckedSupergroups = forumCheckedSupergroups,
             downloadedFilePaths = downloadedFilePaths,
-            customEmojiCache = CustomEmojiRegistry.cache,
+            clearCustomEmojiCache = { CustomEmojiRegistry.clear() },
+            clearFileReferenceIndex = { fileReferenceIndex.clear() },
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
@@ -987,6 +991,8 @@ class TelegramManager(
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
         entities: List<TdApi.TextEntity> = emptyList(),
+        quoteText: String? = null,
+        quotePosition: Int = 0,
     ) = messageSendFlow.sendMessage(
         chatId,
         text,
@@ -996,6 +1002,8 @@ class TelegramManager(
         disableLinkPreview,
         effectId,
         entities,
+        quoteText,
+        quotePosition,
     )
 
     private val _operationError = MutableStateFlow<String?>(null)
@@ -1726,6 +1734,16 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.updateGroupPermission(chatId, key, allowed, onResult)
 
+    /**
+     * C1 slice 4: set the supergroup slow-mode delay (fixed
+     * Telegram steps only; restrict-members right re-checked).
+     */
+    fun updateGroupSlowMode(
+        chatId: Long,
+        delaySeconds: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupInfoEditFlow.updateGroupSlowMode(chatId, delaySeconds, onResult)
+
     fun updateGroupTitle(
         chatId: Long,
         rawTitle: String,
@@ -2094,7 +2112,7 @@ class TelegramManager(
             userCache.clear()
             chatNotificationSettingsCache.clear()
             messageEffectCache.clear()
-            CustomEmojiRegistry.cache.clear()
+            CustomEmojiRegistry.clear()
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
@@ -2402,6 +2420,14 @@ class TelegramManager(
 
     fun cancelAllDownloads() = downloadFlow.cancelAllDownloads()
 
+    fun retryDownload(fileId: Int) = downloadFlow.retryDownload(fileId)
+
+    fun dismissFailedDownload(fileId: Int) = downloadFlow.dismissFailedDownload(fileId)
+
+    fun retryAllFailedDownloads() = downloadFlow.retryAllFailedDownloads()
+
+    fun clearFailedDownloads() = downloadFlow.clearFailedDownloads()
+
     private fun clearPendingDownload(fileId: Int) = downloadFlow.clearPendingDownload(fileId)
 
     @androidx.annotation.VisibleForTesting
@@ -2587,6 +2613,8 @@ class TelegramManager(
             clearCallFlowSession = { callFlow.clearCallSession() },
             clearPaidMediaQuotes = { paymentsFlow.clearPaidMediaQuotes() },
             clearAllChatActions = { clearAllChatActions() },
+            clearAccountScopedState = { clearAccountScopedState() },
+            start = { start() },
         )
     }
 
@@ -3202,6 +3230,7 @@ class TelegramManager(
             messageExtractFlow = messageExtractFlow,
             extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
             extractLinkPreview = { content -> extractLinkPreview(content) },
+            fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
             userCache = userCache,
             messageEffectCache = messageEffectCache,
@@ -3258,6 +3287,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             chatMap = chatMap,
             pendingChats = pendingChats,
+            fileReferenceIndex = fileReferenceIndex,
             chatDrafts = chatDrafts,
             chatNotificationSettingsCache = chatNotificationSettingsCache,
             downloadedFilePaths = downloadedFilePaths,
@@ -3316,7 +3346,8 @@ class TelegramManager(
             lastProgressEmittedPercent = lastProgressEmittedPercent,
             downloadProgress = _downloadProgress,
             fileDownloadWaiters = fileDownloadWaiters,
-            customEmojiCache = CustomEmojiRegistry.cache,
+            updateCustomEmojiFilePath = { fileId, path -> CustomEmojiRegistry.updateFilePath(fileId, path) },
+            fileReferenceIndex = fileReferenceIndex,
             pendingChats = pendingChats,
             chatMap = chatMap,
             scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
@@ -3356,6 +3387,7 @@ class TelegramManager(
             chats = _chats,
             messages = _messages,
             chatMap = chatMap,
+            fileReferenceIndex = fileReferenceIndex,
             recentMessageChatOrder = recentMessageChatOrder,
             chatCacheStoreFactory = chatCacheStoreFactory,
             tag = tag,
@@ -3737,6 +3769,7 @@ class TelegramManager(
             tdClient = { tdClient },
             messages = _messages,
             chatMap = chatMap,
+            fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
             getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
             extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },

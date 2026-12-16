@@ -5,6 +5,7 @@ package com.teleflip.app.ui
 import android.app.Activity
 import android.content.Context
 import com.teleflip.app.R
+import java.util.Calendar
 
 /*
  * Runtime theme application for the 1.1.0 theme picker (Joe-reported
@@ -55,6 +56,36 @@ object ThemeApplier {
             .apply()
     }
 
+    /** The stored night-mode id, defaulting to Off. */
+    fun currentNightModeId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return NightModePolicy.byId(prefs.getString(NightModePolicy.PREF_KEY, null)).id
+    }
+
+    /** Persist a night-mode choice (the cycle only stores known ids). */
+    fun storeNightMode(
+        context: Context,
+        modeId: String,
+    ) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(NightModePolicy.PREF_KEY, NightModePolicy.byId(modeId).id)
+            .apply()
+    }
+
+    /**
+     * The palette that actually paints right now: the stored manual
+     * palette resolved through the night-mode setting at the local
+     * hour (parity §3.2). The stored manual choice is never
+     * rewritten, so Off restores it exactly.
+     */
+    fun effectivePaletteId(context: Context): String =
+        NightModePolicy.effectivePaletteId(
+            manualPaletteId = currentPaletteId(context),
+            modeId = currentNightModeId(context),
+            hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+        )
+
     /**
      * Apply the stored theme to an activity. MUST be called before
      * super.onCreate() — afterwards the window keeps the manifest
@@ -62,7 +93,7 @@ object ThemeApplier {
      * read is safe before the activity is attached.
      */
     fun applyTheme(activity: Activity) {
-        applyTheme(activity, currentPaletteId(activity.applicationContext))
+        applyTheme(activity, effectivePaletteId(activity.applicationContext))
     }
 
     /** Apply a specific palette id (e.g., passed across processes via Intent extra). */

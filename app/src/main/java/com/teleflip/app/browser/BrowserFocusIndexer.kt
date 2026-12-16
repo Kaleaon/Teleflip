@@ -40,10 +40,17 @@ object BrowserFocusIndexer {
         """
         window.__teleflip = (function () {
           var items = [];
+          var highlightedEl = null;
           var observer = null;
           var debounceTimer = null;
           var observerPaused = false;
           var actionTypes = { button: 1, submit: 1, reset: 1, image: 1, checkbox: 1, radio: 1, file: 1, hidden: 1 };
+          function clearHighlight() {
+            if (highlightedEl) {
+              highlightedEl.style.outline = '';
+              highlightedEl = null;
+            }
+          }
           function isEditable(el) {
             return Boolean(el.isContentEditable) ||
               el.getAttribute('contenteditable') === 'true' ||
@@ -55,6 +62,7 @@ object BrowserFocusIndexer {
             return false;
           }
           function collect() {
+            clearHighlight();
             items = Array.prototype.filter.call(
               document.querySelectorAll('$INTERACTIVE_SELECTOR'),
               function (el) {
@@ -64,8 +72,9 @@ object BrowserFocusIndexer {
                   return false;
                 }
                 var r = el.getBoundingClientRect();
+                if (!(r.width > 0 && r.height > 0)) return false;
                 var s = getComputedStyle(el);
-                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+                return s.visibility !== 'hidden' && s.display !== 'none';
               });
             return items.length;
           }
@@ -228,12 +237,49 @@ object BrowserFocusIndexer {
             return true;
           }
           function highlight(i) {
-            items.forEach(function (el) { el.style.outline = ''; });
+            clearHighlight();
             var el = items[i];
             if (!el) return false;
             el.style.outline = '3px solid #ffcc00';
             el.scrollIntoView({ block: 'center' });
+            highlightedEl = el;
             return true;
+          }
+          function centerOf(el) {
+            var r = el.getBoundingClientRect();
+            return {
+              x: ((Math.round(r.left) + Math.round(r.right)) / 2) | 0,
+              y: ((Math.round(r.top) + Math.round(r.bottom)) / 2) | 0
+            };
+          }
+          function stepSpatial(currentIndex, direction) {
+            if (!items.length || currentIndex < 0 || currentIndex >= items.length) return -1;
+            var vertical = direction === 'UP' || direction === 'DOWN';
+            if (!vertical && direction !== 'LEFT' && direction !== 'RIGHT') return -1;
+            var cur = centerOf(items[currentIndex]);
+            var bestIndex = -1;
+            var bestScore = Infinity;
+            for (var i = 0; i < items.length; i++) {
+              if (i === currentIndex) continue;
+              var c = centerOf(items[i]);
+              var dx = c.x - cur.x;
+              var dy = c.y - cur.y;
+              var inDir =
+                direction === 'UP' ? dy < 0 :
+                direction === 'DOWN' ? dy > 0 :
+                direction === 'LEFT' ? dx < 0 : dx > 0;
+              if (!inDir) continue;
+              var primary = vertical ? Math.abs(dy) : Math.abs(dx);
+              var perpendicular = vertical ? Math.abs(dx) : Math.abs(dy);
+              var score = primary + perpendicular;
+              if (score < bestScore) {
+                bestScore = score;
+                bestIndex = i;
+              }
+            }
+            if (bestIndex === -1) return currentIndex;
+            highlight(bestIndex);
+            return bestIndex;
           }
           function rects() {
             return JSON.stringify(items.map(function (el) {
@@ -244,6 +290,7 @@ object BrowserFocusIndexer {
           return {
             collect: collect,
             highlight: highlight,
+            stepSpatial: stepSpatial,
             rects: rects,
             inspect: inspect,
             setValue: setValue,
@@ -263,13 +310,17 @@ object BrowserFocusIndexer {
      * in v1; toggle off by reloading the page. Strips the page's links, so the
      * caller must drop back to scroll mode afterwards.
      */
-    private const val READER_SCRIPT =
+    internal const val READER_SCRIPT =
         """
         (function () {
           var best = null, bestLen = 0;
           var els = document.querySelectorAll('article, main, div, section');
           for (var i = 0; i < els.length; i++) {
-            var len = els[i].innerText ? els[i].innerText.length : 0;
+            var tc = els[i].textContent;
+            if (!tc) continue;
+            var trimmed = tc.trim();
+            if (!trimmed) continue;
+            var len = trimmed.length;
             if (len > bestLen) { bestLen = len; best = els[i]; }
           }
           if (!best) return;
@@ -305,6 +356,27 @@ object BrowserFocusIndexer {
     }
 
     /**
+     * Steps spatially in [direction] from [currentIndex] inside WebView JS,
+     * highlighting and scrolling the winning element into view in the same call.
+     * Delivers `-1` if `window.__teleflip` is missing, `items` is empty,
+     * [currentIndex] is out of range, or the result is not an integer.
+     */
+    fun stepSpatial(
+        webView: WebView,
+        currentIndex: Int,
+        direction: SpatialDirection,
+        onIndex: (Int) -> Unit,
+    ) {
+        val script =
+            "window.__teleflip && window.__teleflip.stepSpatial " +
+                "? window.__teleflip.stepSpatial($currentIndex, '${direction.name}') : -1"
+        webView.evaluateJavascript(
+            script,
+            ValueCallback { result -> onIndex(result?.trim()?.toIntOrNull() ?: -1) },
+        )
+    }
+
+    /**
      * Fetches the viewport rects of the collected links, in `collect()` order.
      * Delivers an empty list when the page has no indexer or the result
      * cannot be parsed — the caller falls back to DOM-order stepping.
@@ -317,35 +389,6 @@ object BrowserFocusIndexer {
             "window.__teleflip.rects()",
             ValueCallback { result -> onRects(parseRects(result)) },
         )
-    }
-
-    /**
-     * Parses the `evaluateJavascript` result of `rects()`: a JSON-quoted
-     * string holding an array of `[left, top, right, bottom]` quads.
-     * Any failure — null, blank, malformed, or a short quad — yields an
-     * empty list, never a throw out of the callback.
-     */
-    private fun parseRects(result: String?): List<LinkRect> {
-        if (result.isNullOrBlank()) return emptyList()
-        return try {
-            val json =
-                when (val value = JSONTokener(result).nextValue()) {
-                    is String -> value
-                    else -> result.trim()
-                }
-            val array = JSONArray(json)
-            val rects = mutableListOf<LinkRect>()
-            for (i in 0 until array.length()) {
-                val quad = array.optJSONArray(i) ?: return emptyList()
-                if (quad.length() != 4) return emptyList()
-                rects.add(
-                    LinkRect(quad.getInt(0), quad.getInt(1), quad.getInt(2), quad.getInt(3)),
-                )
-            }
-            rects
-        } catch (ignored: JSONException) {
-            emptyList()
-        }
     }
 
     /** Clicks link [index] (follows it, submits it, or focuses its input). */
@@ -430,5 +473,34 @@ internal class BrowserDomObserverBridge(
 
     fun detach() {
         webView.removeJavascriptInterface(BrowserFocusIndexer.DOM_BRIDGE_NAME)
+    }
+}
+
+/**
+ * Parses the `evaluateJavascript` result of `rects()`: a JSON-quoted
+ * string holding an array of `[left, top, right, bottom]` quads.
+ * Any failure — null, blank, malformed, or a short quad — yields an
+ * empty list, never a throw out of the callback.
+ */
+private fun parseRects(result: String?): List<LinkRect> {
+    if (result.isNullOrBlank()) return emptyList()
+    return try {
+        val json =
+            when (val value = JSONTokener(result).nextValue()) {
+                is String -> value
+                else -> result.trim()
+            }
+        val array = JSONArray(json)
+        val rects = mutableListOf<LinkRect>()
+        for (i in 0 until array.length()) {
+            val quad = array.optJSONArray(i) ?: return emptyList()
+            if (quad.length() != 4) return emptyList()
+            rects.add(
+                LinkRect(quad.getInt(0), quad.getInt(1), quad.getInt(2), quad.getInt(3)),
+            )
+        }
+        rects
+    } catch (ignored: JSONException) {
+        emptyList()
     }
 }

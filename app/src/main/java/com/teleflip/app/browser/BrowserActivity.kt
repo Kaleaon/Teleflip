@@ -298,7 +298,7 @@ class BrowserActivity : AppCompatActivity() {
         if (::webView.isInitialized) {
             if (::miniAppBridge.isInitialized) miniAppBridge.detach()
             domObserverBridge?.detach()
-            if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
+            if (::modeControllers.isInitialized) modeControllers.destroy()
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
@@ -340,9 +340,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     internal fun setupWebView() {
-        // Renderer-death rebuild: the old fullscreen view
-        // must not cover the fresh WebView built below.
-        if (::modeControllers.isInitialized) modeControllers.destroyFullscreen()
+        // Renderer-death rebuild: tear down all previous
+        // interactive controllers before building a fresh WebView.
+        if (::miniAppBridge.isInitialized) miniAppBridge.detach()
+        domObserverBridge?.detach()
+        if (::modeControllers.isInitialized) modeControllers.destroy()
         webView = WebView(this)
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = MiniAppBridgeController(this, webView, miniAppSession, ::updateSoftkeys)
@@ -417,7 +419,7 @@ class BrowserActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
-                ): WebResourceResponse? = modeControllers.adBlockResponse(request.url.toString(), view.url, request.isForMainFrame)
+                ): WebResourceResponse? = modeControllers.adBlockResponse(request.url?.host, request.isForMainFrame)
 
                 override fun onReceivedError(
                     view: WebView,
@@ -876,6 +878,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         val token = modeControllers.beginLinkCollect()
         BrowserFocusIndexer.install(webView)
+        startBrowserDomObserver(webView)
         BrowserFocusIndexer.collect(webView) { count ->
             if (isFinishing || isDestroyed || !modeControllers.isLinkCollectCurrent(token)) return@collect
             if ((::addressBar.isInitialized && addressBar.editText.hasFocus()) || controller.mode != BrowserMode.SCROLL) {
@@ -905,12 +908,7 @@ class BrowserActivity : AppCompatActivity() {
             readerMode = true
             controller.forceScrollMode()
             BrowserFocusIndexer.enableReaderMode(webView)
-            val token = modeControllers.beginLinkCollect()
-            BrowserFocusIndexer.collect(webView) { count ->
-                if (!modeControllers.shouldApplyReaderCount(token, readerMode, isFinishing || isDestroyed)) return@collect
-                controller.onPageLoaded(count)
-                updateSoftkeys()
-            }
+            controller.onPageLoaded(0)
             announce(getString(R.string.browser_reader_on))
         }
         updateSoftkeys()

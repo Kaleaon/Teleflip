@@ -3,15 +3,20 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.mcp.TranslationResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 class McpTranslationDialogTest {
@@ -95,5 +100,42 @@ class McpTranslationDialogTest {
 
         dialog.dismiss()
         assertTrue(stopped)
+    }
+
+    @Test
+    fun testOverflowingTranslationFocusesScrollViewScrollsWithDpadAndKeepsSoftkeys() {
+        var readText: String? = null
+        val longTranslation = (1..25).joinToString("\n") { "Translated line $it with extra text." }
+        val dialog =
+            McpTranslationDialog(appContext(), result(translation = longTranslation), { text, _, _ -> readText = text }, {})
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val scrollView = dialog.findViewById<ScrollView>(R.id.scroll_mcp_translation)
+        assertNotNull(scrollView)
+        assertTrue(scrollView.isFocused)
+        assertTrue(scrollView.isFocusable)
+        assertTrue(scrollView.isFocusableInTouchMode)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollView.descendantFocusability)
+        assertNotNull(scrollView.background)
+
+        scrollView.layout(0, 0, 240, 180)
+        scrollView.getChildAt(0).layout(0, 0, 240, 600)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected translation ScrollView to scroll down", scrollView.scrollY > 0)
+
+        scrollView.scrollTo(0, 220)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected translation ScrollView to scroll up", scrollView.scrollY < 220)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        assertEquals(longTranslation, readText)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertFalse(dialog.isShowing)
     }
 }

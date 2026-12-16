@@ -29,19 +29,17 @@ class BrowserLinkStepper(
     }
 
     /**
-     * Steps to the nearest link in [direction] by rect geometry, falling
-     * back to DOM-order stepping when the rects are unavailable or stale.
+     * Steps to the nearest link in [direction] inside WebView JS, falling
+     * back to DOM-order stepping when JS returns -1 or an out-of-range index.
      * Staying put (nothing in that direction) stays silent.
      */
     fun stepSpatialLink(direction: SpatialDirection) {
         val before = controller.currentIndex
         val stepBackwards = direction == SpatialDirection.UP || direction == SpatialDirection.LEFT
-        BrowserFocusIndexer.rects(webView) { rects ->
-            val index = controller.stepSpatial(rects, direction)
-            if (index < 0) {
+        BrowserFocusIndexer.stepSpatial(webView, before, direction) { index ->
+            if (index < 0 || !controller.selectIndex(index)) {
                 stepLink(previous = stepBackwards)
             } else if (index != before) {
-                BrowserFocusIndexer.highlight(webView, index)
                 announcePosition(index)
             }
             // else: nothing in that direction — stay put, stay silent.

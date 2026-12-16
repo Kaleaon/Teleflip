@@ -25,6 +25,7 @@ class MessageAppendFlow(
     private val tdClient: () -> Client?,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val chatMap: MutableMap<Long, ChatModel>,
+    private val fileReferenceIndex: FileReferenceIndex,
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val extractMessageTextForMessage: (TdApi.Message?) -> String,
@@ -114,6 +115,7 @@ class MessageAppendFlow(
         chatId: Long,
         message: MessageModel,
     ) {
+        fileReferenceIndex.indexMessage(chatId, message)
         var needAsyncReplyLookup = false
         messages.update { current ->
             val messages = current[chatId].orEmpty()

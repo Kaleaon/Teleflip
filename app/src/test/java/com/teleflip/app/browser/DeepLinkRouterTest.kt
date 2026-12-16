@@ -105,6 +105,22 @@ class DeepLinkRouterTest {
     }
 
     @Test
+    fun testTgBoostIsTelegramInternal() {
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("tg://boost?domain=linkpoint_releases"),
+        )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("tg://boost?channel=123456789"),
+        )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("TG://BOOST?domain=linkpoint_releases"),
+        )
+    }
+
+    @Test
     fun testOtherTgLinksAreOther() {
         assertEquals(
             DeepLinkDestination.Other,

@@ -33,6 +33,7 @@ class MessageModelFlow(
     private val messageExtractFlow: MessageExtractFlow,
     private val extractMediaFileInfo: (TdApi.MessageContent?) -> Pair<Int, String?>,
     private val extractLinkPreview: (TdApi.MessageContent?) -> LinkPreviewSummary?,
+    private val fileReferenceIndex: FileReferenceIndex,
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val messageEffectCache: BoundedCache<Long, Pair<String, Boolean>>,
@@ -55,9 +56,15 @@ class MessageModelFlow(
         val newCaption = messageExtractFlow.extractMediaCaption(newContent)
         val newMediaType = messageExtractFlow.extractMediaType(newContent)
         val newMediaInfo = extractMediaFileInfo(newContent)
+        val newLinkPreview = extractLinkPreview(newContent)
         val starCount = messageExtractFlow.extractStarCount(newContent)
         val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
         val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
+        fileReferenceIndex.indexMessageFileIds(
+            chatId = chatId,
+            mediaFileId = newMediaInfo.first,
+            linkPreviewPhotoFileId = newLinkPreview?.photoFileId ?: 0,
+        )
         messages.update { current ->
             val list = current[chatId] ?: return@update current
             current + (
@@ -82,7 +89,7 @@ class MessageModelFlow(
                                         starCount = starCount,
                                         isPaidMediaLocked = isLocked,
                                         transcript = if (newTranscript.isNotBlank()) newTranscript else old.transcript,
-                                        linkPreview = extractLinkPreview(newContent),
+                                        linkPreview = newLinkPreview,
                                         // Live-location and invoice payment status updates arrive as
                                         // content updates; they are not user text edits.
                                         isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
@@ -303,6 +310,7 @@ class MessageModelFlow(
             resolveMessageEffect(msg.effectId)
         }
 
+        fileReferenceIndex.indexMessage(msg.chatId, model)
         return messageExtractFlow.applyInvoiceFields(model, msg.content)
     }
 

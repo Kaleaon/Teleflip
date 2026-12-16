@@ -2,6 +2,7 @@ package com.teleflip.app.input
 
 import android.text.Editable
 import android.text.InputFilter
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
@@ -619,5 +620,45 @@ class KeypadInputEngineTest {
         assertEquals("a", editable.toString())
         assertTrue(engine.handleKeyEvent(KeyEvent.KEYCODE_DEL, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 1)))
         assertEquals("", editable.toString())
+    }
+
+    @Test
+    fun testNumericAndPhoneInputTypesLockNumericModeAndHideIndicator() {
+        val numericTypes =
+            listOf(
+                InputType.TYPE_CLASS_NUMBER,
+                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                InputType.TYPE_CLASS_PHONE,
+            )
+        val digitKeys =
+            listOf(
+                KeyEvent.KEYCODE_2,
+                KeyEvent.KEYCODE_3,
+                KeyEvent.KEYCODE_4,
+                KeyEvent.KEYCODE_5,
+                KeyEvent.KEYCODE_6,
+                KeyEvent.KEYCODE_7,
+                KeyEvent.KEYCODE_8,
+                KeyEvent.KEYCODE_9,
+            )
+        for (inputType in numericTypes) {
+            editable.clear()
+            selectionStart = 0
+            selectionEnd = 0
+            `when`(editText.inputType).thenReturn(inputType)
+            val modeIndicator = mock(android.widget.TextView::class.java)
+            val engine = KeypadInputEngine(editText, modeIndicator = modeIndicator)
+
+            assertEquals(InputMode.NUMERIC, engine.currentMode)
+            org.mockito.Mockito.verify(modeIndicator).visibility = View.GONE
+
+            // Pressing '#' must keep numeric mode even if isModeSwitchingEnabled is true
+            engine.isModeSwitchingEnabled = true
+            engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, createDownEvent(KeyEvent.KEYCODE_POUND))
+            assertEquals(InputMode.NUMERIC, engine.currentMode)
+
+            digitKeys.forEach { key -> engine.handleKeyEvent(key, createDownEvent(key)) }
+            assertEquals("23456789", editable.toString())
+        }
     }
 }

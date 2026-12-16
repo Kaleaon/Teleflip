@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.view.View
+import android.widget.TextView
+import android.widget.VideoView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
@@ -209,6 +211,143 @@ class MediaViewerKeyGuardTest {
             AudioManager.ADJUST_RAISE,
             AudioManager.FLAG_SHOW_UI,
         )
+
+        dialog.dismiss()
+    }
+
+    private fun assertNoButtonFocused(dialog: MediaViewerDialog) {
+        assertEquals(null, dialog.currentFocus)
+        val buttonIds =
+            listOf(
+                R.id.btn_viewer_zoom_in,
+                R.id.btn_viewer_zoom_out,
+                R.id.btn_viewer_reset,
+                R.id.btn_viewer_play_pause,
+                R.id.btn_viewer_rewind,
+                R.id.btn_viewer_fast_forward,
+                R.id.btn_viewer_speed,
+                R.id.btn_viewer_save,
+                R.id.btn_zoom_in,
+                R.id.btn_zoom_out,
+                R.id.btn_pan_left,
+                R.id.btn_pan_right,
+                R.id.btn_pan_up,
+                R.id.btn_pan_down,
+                R.id.btn_reset,
+                R.id.btn_save,
+            )
+        buttonIds.forEach { id ->
+            assertFalse("Button $id should not be focused in stage mode", dialog.findViewById<View>(id).isFocused)
+        }
+    }
+
+    @Test
+    fun stageModePhotoDispatchKeyEvent_pansWhenZoomed_consumesWhenUnzoomed_andSwallowsActionUp() {
+        val dialog = MediaViewerDialog(context, samplePhotoMessage, {}, {})
+        dialog.show()
+
+        // Exit button mode via '*'
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_STAR)))
+        assertNoButtonFocused(dialog)
+        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocusableInTouchMode)
+        val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Zoom", centerSoftkey.text.toString())
+
+        // Unzoomed: all D-pad arrows are consumed on DOWN and UP without focusing buttons
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            assertTrue(dialog.dispatchKeyEvent(down(code, 0)))
+            assertTrue(dialog.dispatchKeyEvent(up(code)))
+        }
+        assertEquals(0f, dialog.panX)
+        assertEquals(0f, dialog.panY)
+        assertNoButtonFocused(dialog)
+        assertEquals("Zoom", centerSoftkey.text.toString())
+
+        // Zoomed: D-pad arrows pan on initial press and held repeat, and ACTION_UP is consumed without panning again
+        dialog.cycleZoomIn()
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 1)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(-96f, dialog.panX)
+
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_UP, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_UP)))
+        assertEquals(48f, dialog.panY)
+        assertNoButtonFocused(dialog)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun stageModeVideoDispatchKeyEvent_seeksAndAdjustsVolumeWithRepeats_andSwallowsActionUp() {
+        val videoMessage = samplePhotoMessage.copy(mediaType = MediaType.VIDEO, mediaFilePath = null)
+        val dialog = MediaViewerDialog(context, videoMessage, {}, {})
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).thenReturn(15)
+        `when`(mockAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(9)
+        dialog.audioManager = mockAudioManager
+        dialog.show()
+
+        // Exit button mode via '*'
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_STAR)))
+        assertNoButtonFocused(dialog)
+        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_play_pause).isFocusableInTouchMode)
+
+        // D-pad Right seeks forward on initial press and repeat, and ACTION_UP does not seek again
+        val vvVideo = dialog.findViewById<VideoView>(R.id.vv_viewer_video)
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 1)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(10000, vvVideo.currentPosition)
+
+        // D-pad Left seeks backward once and swallows ACTION_UP
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_LEFT, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertEquals(5000, vvVideo.currentPosition)
+
+        // D-pad Up/Down adjust volume on initial press and repeat, and swallow ACTION_UP
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_UP, 0)))
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_UP, 1)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_UP)))
+        verify(mockAudioManager, times(2)).adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            AudioManager.ADJUST_RAISE,
+            AudioManager.FLAG_SHOW_UI,
+        )
+
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_DOWN, 0)))
+        assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_DOWN)))
+        verify(mockAudioManager, times(1)).adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            AudioManager.ADJUST_LOWER,
+            AudioManager.FLAG_SHOW_UI,
+        )
+        assertNoButtonFocused(dialog)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun lockedPaidMediaDispatchKeyEvent_consumesArrowsWithoutFocusingControls() {
+        val lockedPaid =
+            samplePhotoMessage.copy(
+                mediaType = MediaType.PAID_MEDIA,
+                isPaidMediaLocked = true,
+            )
+        val dialog = MediaViewerDialog(context, lockedPaid, {}, {})
+        dialog.show()
+
+        assertNoButtonFocused(dialog)
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            assertTrue(dialog.dispatchKeyEvent(down(code, 0)))
+            assertTrue(dialog.dispatchKeyEvent(up(code)))
+        }
+        assertEquals(1.0f, dialog.zoomLevel)
+        assertEquals(0f, dialog.panX)
+        assertEquals(0f, dialog.panY)
+        assertNoButtonFocused(dialog)
 
         dialog.dismiss()
     }

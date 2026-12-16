@@ -202,6 +202,18 @@ class DpadWebViewControllerTest {
     }
 
     @Test
+    fun testSelectIndexUpdatesWithinRangeAndRejectsOutOfRange() {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(3)
+        assertEquals(0, controller.currentIndex)
+        org.junit.Assert.assertTrue(controller.selectIndex(2))
+        assertEquals(2, controller.currentIndex)
+        org.junit.Assert.assertFalse(controller.selectIndex(-1))
+        org.junit.Assert.assertFalse(controller.selectIndex(3))
+        assertEquals(2, controller.currentIndex)
+    }
+
+    @Test
     fun testStepSpatialGuardsReturnMinusOne() {
         val controller = DpadWebViewController()
         controller.onPageLoaded(3)

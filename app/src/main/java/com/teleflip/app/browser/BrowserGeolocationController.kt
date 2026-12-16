@@ -86,6 +86,14 @@ class BrowserGeolocationController(
         answer(BrowserGeolocation.Choice.DENY, announceResult = false)
     }
 
+    /** WebView teardown/rebuild: dismiss any open prompt and deny the pending request silently. */
+    fun destroy() {
+        val activeDialog = dialog
+        dialog = null
+        answer(BrowserGeolocation.Choice.DENY, announceResult = false)
+        activeDialog?.dismiss()
+    }
+
     private fun ask(
         origin: String,
         callback: GeolocationPermissions.Callback,

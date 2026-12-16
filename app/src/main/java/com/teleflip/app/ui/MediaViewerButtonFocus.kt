@@ -69,6 +69,43 @@ internal class MediaViewerPhotoKeyActions(
     val panStepPx: Float,
 )
 
+internal class MediaViewerStageArrowActions(
+    val isLockedPaidMedia: () -> Boolean,
+    val isVideoMedia: () -> Boolean,
+    val onStepAdjacent: ((Int) -> Boolean)?,
+    val videoActions: MediaViewerVideoKeyActions,
+    val photoActions: MediaViewerPhotoKeyActions,
+)
+
+internal fun handleMediaViewerStageArrowKey(
+    keyCode: Int,
+    actions: MediaViewerStageArrowActions,
+): Boolean {
+    if (keyCode !in ARROW_KEYS) return false
+    if (actions.isLockedPaidMedia()) return true
+    if (actions.onStepAdjacent != null && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+        val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+        if (actions.onStepAdjacent.invoke(delta)) return true
+    }
+    return if (actions.isVideoMedia()) {
+        handleMediaViewerVideoKey(keyCode, isInitialDown = false, actions.videoActions)
+    } else {
+        handleMediaViewerPhotoKey(keyCode, isInitialDown = false, actions.photoActions)
+    }
+}
+
+internal fun handleMediaViewerStageArrowEvent(
+    event: KeyEvent,
+    actions: MediaViewerStageArrowActions,
+): Boolean {
+    if (event.keyCode !in ARROW_KEYS) return false
+    return when (event.action) {
+        KeyEvent.ACTION_DOWN -> handleMediaViewerStageArrowKey(event.keyCode, actions)
+        KeyEvent.ACTION_UP -> true
+        else -> false
+    }
+}
+
 internal fun handleMediaViewerVideoKey(
     keyCode: Int,
     isInitialDown: Boolean,
@@ -270,6 +307,7 @@ class MediaViewerButtonFocus(
 
     fun exit() {
         buttonMode = false
+        rows.forEach { row -> row.forEach { it.isFocusableInTouchMode = false } }
         currentFocus()?.clearFocus()
         onFocusChanged()
         announce(stageHint())

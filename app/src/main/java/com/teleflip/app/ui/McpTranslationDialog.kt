@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.mcp.TranslationResult
@@ -45,6 +46,9 @@ class McpTranslationDialog(
         val tvTranslation = findViewById<TextView>(R.id.tv_mcp_translation)
         tvTranslation?.text = result.translation
         tvTranslation?.announceForAccessibility(result.translation)
+        findViewById<ScrollView>(R.id.scroll_mcp_translation)?.let {
+            registerDpadScroll(it, requestInitialFocus = true)
+        }
         updateSoftkeys()
     }
 
