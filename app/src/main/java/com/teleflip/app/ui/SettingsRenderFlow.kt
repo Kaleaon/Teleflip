@@ -139,6 +139,7 @@ class SettingsRenderFlow(
         val btnVoiceModel = view.findViewById<Button>(R.id.btn_voice_model)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
+        val btnNightMode = view.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
@@ -299,6 +300,23 @@ class SettingsRenderFlow(
         btnTheme?.setOnClickListener {
             val next = ThemePalettes.next(ThemeApplier.currentPaletteId(activity))
             ThemeApplier.storePalette(activity, next.id)
+            activity.intent.putExtra(stateA.extraReopenSettings, true)
+            activity.recreate()
+        }
+
+        // Night mode (parity §3.2): cycle Off / On / Auto like the
+        // theme button; stores the mode and recreates so
+        // ThemeApplier resolves the effective palette (Auto darkens
+        // a light palette 8 PM-7 AM). The manual palette choice is
+        // never rewritten, so Off restores it exactly.
+        fun updateNightModeLabel() {
+            btnNightMode?.text =
+                "🌙 Night Mode: ${NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity))}"
+        }
+        updateNightModeLabel()
+        btnNightMode?.setOnClickListener {
+            val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
+            ThemeApplier.storeNightMode(activity, next.id)
             activity.intent.putExtra(stateA.extraReopenSettings, true)
             activity.recreate()
         }
@@ -565,6 +583,7 @@ class SettingsRenderFlow(
                 btnVoiceModel,
                 btnStorageLocation,
                 btnTheme,
+                btnNightMode,
                 btnFontSize,
                 btnKeypad,
                 btnAutoDownload,

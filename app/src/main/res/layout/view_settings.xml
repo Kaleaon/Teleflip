@@ -366,6 +366,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_storage_location"
+            android:nextFocusDown="@id/btn_night_mode"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Night Mode (parity §3.2): cycles Off / On / Auto (dark 8 PM-7 AM) -->
+        <Button
+            android:id="@+id/btn_night_mode"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🌙 Night Mode: Off"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_theme"
             android:nextFocusDown="@id/btn_font_size"
             android:layout_marginBottom="12dp" />
 
@@ -379,7 +393,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_theme"
+            android:nextFocusUp="@id/btn_night_mode"
             android:nextFocusDown="@id/btn_keypad"
             android:layout_marginBottom="12dp" />
 
