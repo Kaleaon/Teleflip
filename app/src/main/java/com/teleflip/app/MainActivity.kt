@@ -592,7 +592,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             softkeyManager = { softkeyManager },
             mainContainer = { mainContainer },
-            rvChats = { rvChats },
+            focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
             updateActiveCallOverlay = { updateActiveCallOverlay() },
             updateUndoBannerAndSoftkey = { undoFlow.updateUndoBannerAndSoftkey() },
         )
