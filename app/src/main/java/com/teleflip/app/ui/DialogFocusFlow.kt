@@ -1,27 +1,27 @@
 package com.teleflip.app.ui
 
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Dialog focus capture and restore for the keypad UI: the first
  * dialog to open remembers the focused view (and hides the softkey
  * bar), nested dialogs only bump the count, and dismissing the last
- * dialog restores focus to the remembered view — or to the chat list
- * when it is gone. Extracted verbatim from `MainActivity` (CODE-01
- * slice 47); delegating properties and stubs there keep the
- * test-visible surface and the `BaseDialog` call sites unchanged,
- * and live views arrive as providers so constructing this holder
- * forces nothing early.
+ * dialog restores focus to the remembered view — or to an interactive
+ * control on the active screen when it is gone. Extracted verbatim
+ * from `MainActivity` (CODE-01 slice 47); delegating properties and
+ * stubs there keep the test-visible surface and the `BaseDialog` call
+ * sites unchanged, and live views arrive as providers so constructing
+ * this holder forces nothing early.
  */
 class DialogFocusFlow(
     private val activity: AppCompatActivity,
     private val softkeyManager: () -> SoftkeyManager,
     private val mainContainer: () -> FrameLayout,
-    private val rvChats: () -> RecyclerView?,
+    private val focusCurrentScreenTopTarget: () -> Unit,
     private val updateActiveCallOverlay: () -> Unit,
     private val updateUndoBannerAndSoftkey: () -> Unit,
 ) {
@@ -31,13 +31,13 @@ class DialogFocusFlow(
 
     fun captureFocusForDialog() {
         if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+            savedFocusView = currentFocusedView()
         }
     }
 
     fun onDialogShown() {
         if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+            savedFocusView = currentFocusedView()
         }
         activeDialogCount++
         softkeyManager().setSoftkeyBarVisible(false)
@@ -54,21 +54,61 @@ class DialogFocusFlow(
             savedFocusView = null
             val postContainer = targetView?.takeIf { it.isAttachedToWindow } ?: mainContainer()
             postContainer.post {
-                if (targetView != null && targetView.isAttachedToWindow) {
-                    targetView.requestFocus()
-                    targetView.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                } else {
-                    val fallbackView =
-                        rvChats()?.takeIf { it.isAttachedToWindow && it.visibility == View.VISIBLE }
-                            ?: mainContainer().takeIf { it.isAttachedToWindow }
-                    fallbackView?.isFocusable = true
-                    fallbackView?.isFocusableInTouchMode = true
-                    fallbackView?.requestFocus()
-                    fallbackView?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                }
+                val container = mainContainer()
+                val focusedView =
+                    if (canRestoreFocusTo(targetView) && targetView?.requestFocus() == true) {
+                        targetView
+                    } else {
+                        focusCurrentScreenTopTarget()
+                        val current = container.findFocus()
+                        if (current == null || current == container) {
+                            focusFirstVisibleDescendant(container)
+                        } else {
+                            current
+                        }
+                    }
+                focusedView?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
             }
         }
         updateActiveCallOverlay()
         updateUndoBannerAndSoftkey()
+    }
+
+    private fun currentFocusedView(): View? = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+
+    private fun canRestoreFocusTo(view: View?): Boolean = view != null && view.isAttachedToWindow && view.isShown
+
+    private fun isFocusableControl(view: View): Boolean = view.isShown && view.isEnabled && (view.isFocusable || view.isFocusableInTouchMode)
+
+    private fun focusFirstVisibleDescendant(root: ViewGroup): View? {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (!child.isShown) continue
+            val focused = focusVisibleViewOrDescendant(child)
+            if (focused != null) return focused
+        }
+        return null
+    }
+
+    private fun focusVisibleViewOrDescendant(view: View): View? {
+        if (view !is ViewGroup) {
+            return if (isFocusableControl(view) && view.requestFocus()) view else null
+        }
+        return when (view.descendantFocusability) {
+            ViewGroup.FOCUS_BLOCK_DESCENDANTS -> {
+                if (isFocusableControl(view) && view.requestFocus()) view else null
+            }
+            ViewGroup.FOCUS_AFTER_DESCENDANTS -> {
+                focusFirstVisibleDescendant(view)
+                    ?: if (isFocusableControl(view) && view.requestFocus()) view else null
+            }
+            else -> {
+                if (isFocusableControl(view) && view.requestFocus()) {
+                    view
+                } else {
+                    focusFirstVisibleDescendant(view)
+                }
+            }
+        }
     }
 }
