@@ -187,8 +187,9 @@ class BrowserModeControllers(
     // pages are told the real network state, and a
     // redirect loop stops on the error page,
     // page errors are listed while they exist, and
-    // a load in progress can be stopped, and the
-    // page stack survives process death.
+    // a load in progress can be stopped, the
+    // page stack survives process death, and
+    // cookies reach disk before a kill.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -208,6 +209,8 @@ class BrowserModeControllers(
     private val stopLoadingController = BrowserStopLoadingController(webView, activity, announce)
     private val savedStateController =
         BrowserSavedStateController(webView, privateModeUsed = { privateModeController.privateModeUsed })
+    private val cookieFlushController =
+        BrowserCookieFlushController(privateModeUsed = { privateModeController.privateModeUsed })
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -411,6 +414,7 @@ class BrowserModeControllers(
         nightModeController.onPageFinished(url)
         visitedHistoryController.onPageFinished(url)
         stopLoadingController.onPageFinished()
+        cookieFlushController.onPageFinished()
         return shouldRecordHistory(miniAppSession, url)
     }
 
@@ -459,6 +463,9 @@ class BrowserModeControllers(
         miniAppSession: Boolean,
         loadPage: (String) -> Unit,
     ): Boolean = savedStateController.restore(savedState, miniAppSession, loadPage)
+
+    /** The browser is pausing: cookies reach disk unless this session must not write them. */
+    fun flushCookiesOnPause() = cookieFlushController.onPause()
 
     /** Whether a page may be written to history (see [onPageFinished]). */
     fun shouldRecordHistory(

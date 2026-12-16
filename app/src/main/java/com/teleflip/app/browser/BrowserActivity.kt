@@ -256,6 +256,7 @@ class BrowserActivity : AppCompatActivity() {
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onPause(webView)
         }
+        if (::modeControllers.isInitialized) modeControllers.flushCookiesOnPause()
         super.onPause()
     }
 
