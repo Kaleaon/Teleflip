@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.mcp.SummaryResult
@@ -36,6 +37,9 @@ class McpSummaryDialog(
         val tvSummary = findViewById<TextView>(R.id.tv_mcp_summary)
         tvSummary?.text = result.summary
         tvSummary?.announceForAccessibility(result.summary)
+        findViewById<ScrollView>(R.id.scroll_mcp_summary)?.let {
+            registerDpadScroll(it, requestInitialFocus = true)
+        }
         updateSoftkeys()
     }
 
