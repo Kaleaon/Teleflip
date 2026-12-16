@@ -150,6 +150,9 @@
     <string name="browser_client_cert_title_no_host">This site asks for a certificate to prove who you are. Use one?</string>
     <string name="browser_client_cert_dont_use">Don\'t use a certificate</string>
     <string name="browser_client_cert_choose">Choose a certificate</string>
+    <string name="browser_redirect_loop_title">Page keeps redirecting</string>
+    <string name="browser_redirect_loop_detail">%1$s keeps sending this page back and forth, so TeleFlip stopped loading it.</string>
+    <string name="browser_redirect_loop_detail_no_host">This site keeps sending this page back and forth, so TeleFlip stopped loading it.</string>
     <string name="browser_new_window_opened">Opened in this window — Back returns to the page before</string>
     <string name="browser_new_window_closed">Window closed — back to the page before</string>
     <string name="browser_new_window_unsupported">Unsupported link type</string>

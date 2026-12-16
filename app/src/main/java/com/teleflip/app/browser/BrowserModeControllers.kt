@@ -56,6 +56,7 @@ class BrowserModeControllers(
     container: FrameLayout,
     onFullscreenChanged: () -> Unit,
     titleView: TextView,
+    showErrorPage: (String, String, String) -> Unit,
 ) {
     private val desktopModeController =
         BrowserDesktopModeController(webView, activity, announce, allowDesktopMode = allowModes)
@@ -181,7 +182,8 @@ class BrowserModeControllers(
     // form resend asks in every session, a
     // certificate ask prompts in every session,
     // same-document route changes reach history, and
-    // pages are told the real network state.
+    // pages are told the real network state, and a
+    // redirect loop stops on the error page.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
     private val fileChooserController = BrowserFileChooserController(activity, announce)
@@ -196,6 +198,7 @@ class BrowserModeControllers(
     private val clientCertController = BrowserClientCertController(activity)
     private val visitedHistoryController = BrowserVisitedHistoryController()
     private val networkAvailabilityController = BrowserNetworkAvailabilityController(webView, activity)
+    private val redirectLoopController = BrowserRedirectLoopController(activity, showErrorPage)
 
     /** All mode entries for the LSK menu, in toggle order. */
     fun addMenuEntries(options: MutableList<MenuOption>) {
@@ -409,6 +412,13 @@ class BrowserModeControllers(
         url: String?,
         isReload: Boolean,
     ): Boolean = shouldRecordHistory(miniAppSession, url) && visitedHistoryController.onUpdateVisitedHistory(url, isReload)
+
+    /** The page redirected too many times: stop it, error page names the site. */
+    fun onTooManyRedirects(
+        url: String?,
+        cancelMsg: Message,
+        continueMsg: Message,
+    ) = redirectLoopController.onTooManyRedirects(url, cancelMsg, continueMsg)
 
     /** The browser came back to the front: re-tell the page the network state. */
     fun refreshNetworkAvailability() = networkAvailabilityController.refresh()

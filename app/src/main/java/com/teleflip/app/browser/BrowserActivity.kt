@@ -356,7 +356,7 @@ class BrowserActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
         }
         // Persisted text zoom: restored once per WebView.
-        modeControllers = BrowserModeControllers(webView, this, ::announce, allowModes = !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle)
+        modeControllers = BrowserModeControllers(webView, this, ::announce, !miniAppSession, webViewContainer, ::updateSoftkeys, tvTitle, ::showErrorPage)
         zoomController.restoreZoom()
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -457,6 +457,12 @@ class BrowserActivity : AppCompatActivity() {
                     dontResend: Message,
                     resend: Message,
                 ) = modeControllers.onFormResubmission(view.url, dontResend, resend)
+
+                override fun onTooManyRedirects(
+                    view: WebView,
+                    cancelMsg: Message,
+                    continueMsg: Message,
+                ) = modeControllers.onTooManyRedirects(view.url, cancelMsg, continueMsg)
 
                 override fun onReceivedClientCertRequest(
                     view: WebView,
