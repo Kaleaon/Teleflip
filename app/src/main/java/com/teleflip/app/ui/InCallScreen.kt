@@ -26,7 +26,7 @@ interface InCallNavHost {
 
     fun cancelVoiceOperations(targetChat: ChatModel?)
 
-    fun commitInputEngines()
+    fun clearScreenBinding()
 
     fun mainContainer(): FrameLayout
 
@@ -99,9 +99,8 @@ class InCallScreen(
 
     fun renderInCallScreen(call: ActiveCall) {
         hosts.nav.cancelVoiceOperations(null)
-        hosts.nav.commitInputEngines()
+        hosts.nav.clearScreenBinding()
         hosts.nav.markInCallScreen()
-        hosts.nav.mainContainer().removeAllViews()
 
         activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
 

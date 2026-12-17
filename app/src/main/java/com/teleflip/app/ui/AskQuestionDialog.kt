@@ -37,10 +37,12 @@ class AskQuestionDialog(
                     PromptAction("Continue") {
                         notify("Connecting to Telegram Support...", false)
                         telegramManager.openSupportChat { chat, err ->
-                            if (chat != null) {
-                                openConversation(chat)
-                            } else {
-                                notify(err ?: "Could not open Telegram Support", true)
+                            activity.runOnUiThread {
+                                if (chat != null) {
+                                    openConversation(chat)
+                                } else {
+                                    notify(err ?: "Could not open Telegram Support", true)
+                                }
                             }
                         }
                     },

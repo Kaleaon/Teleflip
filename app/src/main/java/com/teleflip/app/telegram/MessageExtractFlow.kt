@@ -76,6 +76,17 @@ class MessageExtractFlow {
                     is TdApi.TextEntityTypeSpoiler -> "spoiler"
                     is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> "url"
                     is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> "mention"
+                    is TdApi.TextEntityTypeBlockQuote, is TdApi.TextEntityTypeExpandableBlockQuote -> "blockquote"
+                    is TdApi.TextEntityTypeHashtag -> "hashtag"
+                    is TdApi.TextEntityTypeCashtag -> "cashtag"
+                    is TdApi.TextEntityTypeBotCommand -> "botcommand"
+                    is TdApi.TextEntityTypeEmailAddress -> "email"
+                    is TdApi.TextEntityTypePhoneNumber -> "phone"
+                    is TdApi.TextEntityTypeBankCardNumber -> "bankcard"
+                    is TdApi.TextEntityTypeTonAddress -> "ton"
+                    is TdApi.TextEntityTypeMediaTimestamp -> "timestamp"
+                    is TdApi.TextEntityTypeDateTime -> "datetime"
+                    is TdApi.TextEntityTypeCustomEmoji -> "customemoji"
                     else -> return@mapNotNull null
                 }
             val start = entity.offset.toLong()
@@ -93,12 +104,14 @@ class MessageExtractFlow {
             is TdApi.MessageVideo -> content.video.mimeType.orEmpty()
             is TdApi.MessageAnimation -> content.animation.mimeType.orEmpty()
             is TdApi.MessagePaidMedia ->
-                when (val paid = content.media.firstOrNull()) {
-                    is TdApi.PaidMediaVideo -> paid.video.mimeType.orEmpty().ifBlank { "video/mp4" }
+                when (val paid = content.media.orEmpty().firstOrNull { it is TdApi.PaidMediaPhoto || it is TdApi.PaidMediaVideo }) {
+                    is TdApi.PaidMediaVideo -> paid.video?.mimeType.orEmpty().ifBlank { "video/mp4" }
                     else -> ""
                 }
             else -> ""
         }
+
+    fun extractPaidMediaCount(content: TdApi.MessageContent?): Int = if (content is TdApi.MessagePaidMedia) content.media?.size ?: 0 else 0
 
     fun extractStarCount(content: TdApi.MessageContent?): Long {
         if (content == null) return 0L
@@ -497,8 +510,10 @@ class MessageExtractFlow {
                 val paid = content as TdApi.MessagePaidMedia
                 val isLocked = extractIsPaidMediaLocked(content)
                 val lockTag = if (isLocked) "🔒 Locked" else "🔓 Unlocked"
+                val count = extractPaidMediaCount(content)
+                val countTag = if (count > 1) " • $count items" else ""
                 val cap = paid.caption.text
-                val base = "⭐ ${paid.starCount} Stars • $lockTag"
+                val base = "⭐ ${paid.starCount} Stars$countTag • $lockTag"
                 if (cap.isNotBlank()) "$base • $cap" else base
             }
             TdApi.MessageCall.CONSTRUCTOR -> {

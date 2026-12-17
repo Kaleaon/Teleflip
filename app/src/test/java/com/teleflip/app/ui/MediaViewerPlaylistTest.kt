@@ -1,14 +1,21 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
+import android.widget.VideoView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PaidMediaItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +24,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyFloat
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import java.io.File
 import java.io.FileOutputStream
@@ -184,6 +195,188 @@ class MediaViewerPlaylistTest {
         dialog.show()
         val caption = dialog.findViewById<TextView>(R.id.tv_viewer_caption)
         assertEquals("c.gif", caption.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun buildPaidMediaPlaylist_buildsItemsOnlyForUnlockedBundles() {
+        val items =
+            listOf(
+                PaidMediaItem(fileId = 10, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                PaidMediaItem(fileId = 11, filePath = null, mimeType = "video/mp4", isVideo = true, durationSeconds = 12),
+            )
+        val unlockedBundle =
+            samplePhotoMessage.copy(
+                mediaType = MediaType.PAID_MEDIA,
+                isPaidMediaLocked = false,
+                paidMediaCount = 2,
+                paidMediaItems = items,
+            )
+        val lockedBundle = unlockedBundle.copy(isPaidMediaLocked = true)
+        val singleItem = unlockedBundle.copy(paidMediaCount = 1, paidMediaItems = listOf(items[0]))
+
+        assertTrue(buildPaidMediaPlaylist(lockedBundle).isEmpty())
+        assertTrue(buildPaidMediaPlaylist(singleItem).isEmpty())
+
+        val playlist = buildPaidMediaPlaylist(unlockedBundle)
+        assertEquals(2, playlist.size)
+        assertEquals(10, playlist[0].mediaFileId)
+        assertEquals("", playlist[0].mediaMimeType)
+        assertEquals(11, playlist[1].mediaFileId)
+        assertEquals("video/mp4", playlist[1].mediaMimeType)
+        assertEquals(12, playlist[1].durationSeconds)
+    }
+
+    @Test
+    fun paidMediaPlaylist_stepsWith7and9_updatesTitleAndMixedControls() {
+        val videoFile = tempFolder.newFile("paid_item.mp4").apply { writeText("video") }
+        val bundle =
+            samplePhotoMessage.copy(
+                id = 50L,
+                chatId = 500L,
+                mediaType = MediaType.PAID_MEDIA,
+                isPaidMediaLocked = false,
+                paidMediaCount = 3,
+                paidMediaItems =
+                    listOf(
+                        PaidMediaItem(fileId = 101, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                        PaidMediaItem(fileId = 102, filePath = videoFile.absolutePath, mimeType = "video/mp4", isVideo = true, durationSeconds = 10),
+                        PaidMediaItem(fileId = 103, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                    ),
+            )
+        val playlist = buildPaidMediaPlaylist(bundle)
+        val dialog = MediaViewerDialog(context, bundle, {}, {}, playlist = playlist, playlistPosition = 0)
+        dialog.show()
+
+        val title = dialog.findViewById<TextView>(R.id.tv_viewer_title)
+        assertEquals("🔓 Unlocked Paid Media (1/3)", title.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9)))
+        assertEquals(1, dialog.playlistIndex)
+        assertEquals("🔓 Unlocked Paid Media (2/3)", title.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9)))
+        assertEquals(2, dialog.playlistIndex)
+        assertEquals("🔓 Unlocked Paid Media (3/3)", title.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_7, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7)))
+        assertEquals(1, dialog.playlistIndex)
+        assertEquals("🔓 Unlocked Paid Media (2/3)", title.text.toString())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun paidMediaPlaylist_updateMessagePreservesPlaylistIndexAndRefreshesDownloadedPath() {
+        val secondPhotoFile = tempFolder.newFile("paid_second.jpg")
+        val bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        FileOutputStream(secondPhotoFile).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+
+        val initialBundle =
+            samplePhotoMessage.copy(
+                id = 60L,
+                chatId = 600L,
+                mediaType = MediaType.PAID_MEDIA,
+                isPaidMediaLocked = false,
+                paidMediaCount = 2,
+                paidMediaItems =
+                    listOf(
+                        PaidMediaItem(fileId = 201, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                        PaidMediaItem(fileId = 202, filePath = null, mimeType = "", isVideo = false),
+                    ),
+            )
+        val requestedDownloads = mutableListOf<Int>()
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = initialBundle,
+                onSaveMedia = {},
+                onRequestDownload = { requestedDownloads.add(it) },
+                playlist = buildPaidMediaPlaylist(initialBundle),
+                playlistPosition = 0,
+            )
+        dialog.show()
+
+        assertTrue(dialog.stepPicture(1))
+        assertEquals(1, dialog.playlistIndex)
+        assertTrue(requestedDownloads.contains(202))
+        val status = dialog.findViewById<TextView>(R.id.tv_viewer_status)
+        assertTrue(status.text.toString().contains("Downloading"))
+
+        val updatedBundle =
+            initialBundle.copy(
+                paidMediaItems =
+                    listOf(
+                        initialBundle.paidMediaItems[0],
+                        initialBundle.paidMediaItems[1].copy(filePath = secondPhotoFile.absolutePath),
+                    ),
+            )
+        dialog.updateMessage(updatedBundle)
+
+        val waitStart = System.currentTimeMillis()
+        while (status.text.toString().contains("Downloading") && System.currentTimeMillis() - waitStart < 3000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        assertEquals(1, dialog.playlistIndex)
+        val title = dialog.findViewById<TextView>(R.id.tv_viewer_title)
+        assertEquals("🔓 Unlocked Paid Media (2/2)", title.text.toString())
+        assertFalse(status.text.toString().contains("Downloading"))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun paidMediaPlaylist_steppingAwayFromVideoSavesResumeAndAbandonsAudioFocus() {
+        val videoFile = tempFolder.newFile("paid_resume_video.mp4").apply { writeText("video") }
+        val bundle =
+            samplePhotoMessage.copy(
+                id = 70L,
+                chatId = 700L,
+                mediaType = MediaType.PAID_MEDIA,
+                isPaidMediaLocked = false,
+                paidMediaCount = 2,
+                paidMediaItems =
+                    listOf(
+                        PaidMediaItem(fileId = 301, filePath = videoFile.absolutePath, mimeType = "video/mp4", isVideo = true, durationSeconds = 120),
+                        PaidMediaItem(fileId = 302, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                    ),
+            )
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = bundle,
+                onSaveMedia = {},
+                onRequestDownload = {},
+                playlist = buildPaidMediaPlaylist(bundle),
+                playlistPosition = 0,
+            )
+        val audioManager = mock(AudioManager::class.java)
+        dialog.audioManager = audioManager
+        dialog.show()
+
+        val videoView = dialog.findViewById<VideoView>(R.id.vv_viewer_video)
+        val mockPlayer = mock(MediaPlayer::class.java)
+        val mockParams = mock(PlaybackParams::class.java)
+        `when`(mockPlayer.playbackParams).thenReturn(mockParams)
+        `when`(mockParams.setSpeed(anyFloat())).thenReturn(mockParams)
+        shadowOf(videoView).onPreparedListener?.onPrepared(mockPlayer)
+        shadowOf(videoView).setDuration(120_000)
+        videoView.seekTo(30_000)
+
+        assertTrue(dialog.stepPicture(1))
+        assertEquals(1, dialog.playlistIndex)
+
+        val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+        assertEquals(30_000, prefs.getInt("video_resume_301", 0))
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+
         dialog.dismiss()
     }
 }

@@ -8,7 +8,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -58,6 +57,7 @@ class LoginRenderStateC(
     val resendCountdownJob: () -> Job?,
     val loginCountryCatalog: () -> List<CountryEntry>,
     val selectedLoginCountry: () -> CountryEntry?,
+    val swapScreenBinding: (LoginBinding) -> Unit = {},
 )
 
 /** MainActivity actions the login render calls (submit/dialogs). */
@@ -100,22 +100,18 @@ class LoginRenderFlow(
     private val actionsB: LoginRenderActionsB,
 ) {
     fun renderLoginScreen(state: AuthState) {
-        actionsA.commitActiveInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_login, stateA.mainContainer(), false)
+        val binding = LoginBinding(view)
+        stateC.swapScreenBinding(binding)
         stateA.setCurrentScreen(Screen.LOGIN)
-        stateA.mainContainer().removeAllViews()
 
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_login, stateA.mainContainer(), true)
-
-        val livLoginInput = view.findViewById<LabeledInputView>(R.id.liv_login_input)
+        val livLoginInput = binding.livLoginInput
         val btnCountry = view.findViewById<Button>(R.id.btn_login_country)
         val layoutRegistrationContainer = view.findViewById<View>(R.id.layout_registration_container)
-        val livRegisterFirstName = view.findViewById<LabeledInputView>(R.id.liv_register_first_name)
-        val livRegisterLastName = view.findViewById<LabeledInputView>(R.id.liv_register_last_name)
+        val livRegisterFirstName = binding.livRegisterFirstName
+        val livRegisterLastName = binding.livRegisterLastName
         val tvStatus = view.findViewById<TextView>(R.id.tv_login_status)
         val tvMode = livLoginInput?.modeView
-        stateA.setEtLoginInput(livLoginInput?.editText)
-        stateA.setEtRegisterFirstName(livRegisterFirstName?.editText)
-        stateB.setEtRegisterLastName(livRegisterLastName?.editText)
         val btnSubmit = view.findViewById<Button>(R.id.btn_login_submit)
         val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
         val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
@@ -126,7 +122,7 @@ class LoginRenderFlow(
         }
 
         val layoutQrContainer = view.findViewById<View>(R.id.layout_qr_container)
-        val ivQrCode = view.findViewById<ImageView>(R.id.iv_login_qr)
+        val ivQrCode = binding.ivQrCode
         val btnPhoneLogin = view.findViewById<Button>(R.id.btn_phone_login)
         val btnQrLogin = view.findViewById<Button>(R.id.btn_qr_login)
 
@@ -238,7 +234,7 @@ class LoginRenderFlow(
                 stateC.setQrGenerationJob(
                     activity.lifecycleScope.launch {
                         val qrBitmap = com.teleflip.app.ui.QrCodeGenerator.generateQrCodeBitmapAsync(state.link)
-                        if (qrBitmap != null) {
+                        if (!binding.isUnbound && qrBitmap != null) {
                             ivQrCode?.setImageBitmap(qrBitmap)
                         }
                     },

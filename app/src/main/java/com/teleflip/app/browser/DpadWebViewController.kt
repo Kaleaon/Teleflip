@@ -60,6 +60,30 @@ class DpadWebViewController {
         }
     }
 
+    /**
+     * Called when dynamic DOM mutations or post-click refreshes re-index the
+     * page. Preserves [currentIndex] when still in range, clamps it when the
+     * element list shrinks, and drops [BrowserMode.LINK_JUMP] to
+     * [BrowserMode.SCROLL] when no interactive elements remain.
+     */
+    fun onDomReindexed(count: Int): Int {
+        linkCount = count.coerceAtLeast(0)
+        if (linkCount == 0) {
+            currentIndex = -1
+            if (mode == BrowserMode.LINK_JUMP) {
+                mode = BrowserMode.SCROLL
+            }
+            return currentIndex
+        }
+        currentIndex =
+            when {
+                currentIndex < 0 -> 0
+                currentIndex >= linkCount -> linkCount - 1
+                else -> currentIndex
+            }
+        return currentIndex
+    }
+
     /** Clears link state without changing the mode (e.g. navigation started). */
     fun reset() {
         linkCount = 0

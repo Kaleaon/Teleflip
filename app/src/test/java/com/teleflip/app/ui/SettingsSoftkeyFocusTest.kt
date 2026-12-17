@@ -118,11 +118,8 @@ class SettingsSoftkeyFocusTest {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun getSettingsInputEngines(activity: MainActivity): Map<Int, KeypadInputEngine> {
-        val field = MainActivity::class.java.getDeclaredField("settingsInputEngines")
-        field.isAccessible = true
-        return field.get(activity) as Map<Int, KeypadInputEngine>
+        return activity.screenBindingHost.current<SettingsBinding>()?.settingsInputEngines ?: emptyMap()
     }
 
     @Test

@@ -213,28 +213,54 @@ class FileUpdateFlow(
         var updatedList: MutableList<MessageModel>? = null
         for (index in chatMessages.indices) {
             val message = chatMessages[index]
-            val matchesMedia = message.mediaFileId == fileId
-            val matchesLinkPreview = message.linkPreview?.photoFileId == fileId
-            if (!matchesMedia && !matchesLinkPreview) continue
-
+            if (!referencesFile(message, fileId)) continue
             stillReferences = true
-            val needsUpdate =
-                (matchesMedia && message.mediaFilePath != path) ||
-                    (matchesLinkPreview && message.linkPreview?.photoFilePath != path)
-            if (needsUpdate) {
-                if (updatedList == null) {
-                    updatedList = chatMessages.toMutableList()
-                }
-                updatedList[index] =
-                    message.copy(
-                        mediaFilePath = if (matchesMedia) path else message.mediaFilePath,
-                        linkPreview =
-                            message.linkPreview?.let { lp ->
-                                if (lp.photoFileId == fileId) lp.copy(photoFilePath = path) else lp
-                            },
-                    )
+            val patched = patchMessageForFile(message, fileId, path) ?: continue
+            if (updatedList == null) {
+                updatedList = chatMessages.toMutableList()
             }
+            updatedList[index] = patched
         }
         return stillReferences to updatedList
+    }
+
+    private fun referencesFile(
+        message: MessageModel,
+        fileId: Int,
+    ): Boolean =
+        message.mediaFileId == fileId ||
+            message.linkPreview?.photoFileId == fileId ||
+            message.paidMediaItems.any { it.fileId == fileId }
+
+    private fun patchMessageForFile(
+        message: MessageModel,
+        fileId: Int,
+        path: String?,
+    ): MessageModel? {
+        val matchesMedia = message.mediaFileId == fileId
+        val matchesLinkPreview = message.linkPreview?.photoFileId == fileId
+        val needsPaidMediaUpdate = message.paidMediaItems.any { it.fileId == fileId && it.filePath != path }
+        val needsUpdate =
+            (matchesMedia && message.mediaFilePath != path) ||
+                (matchesLinkPreview && message.linkPreview?.photoFilePath != path) ||
+                needsPaidMediaUpdate
+        if (!needsUpdate) return null
+
+        val updatedPaidItems =
+            if (needsPaidMediaUpdate) {
+                message.paidMediaItems.map { item ->
+                    if (item.fileId == fileId) item.copy(filePath = path) else item
+                }
+            } else {
+                message.paidMediaItems
+            }
+        return message.copy(
+            mediaFilePath = if (matchesMedia) path else message.mediaFilePath,
+            linkPreview =
+                message.linkPreview?.let { lp ->
+                    if (lp.photoFileId == fileId) lp.copy(photoFilePath = path) else lp
+                },
+            paidMediaItems = updatedPaidItems,
+        )
     }
 }

@@ -710,15 +710,16 @@ class MessageAdapter(
                 }
                 MediaType.PAID_MEDIA -> {
                     tvMedia.visibility = View.VISIBLE
+                    val countTag = if (message.paidMediaCount > 1) " • ${message.paidMediaCount} items" else ""
                     if (message.isPaidMediaLocked) {
-                        val cap = ""
-                        tvMedia.text = "🔒 [Paid Media • ⭐ ${message.starCount} Stars$cap • Press OK to Unlock]"
+                        tvMedia.text = "🔒 [Paid Media • ⭐ ${message.starCount} Stars$countTag • Press OK to Unlock]"
                     } else {
                         tvMedia.text =
                             if (message.mediaCaption.isNotBlank()) {
-                                mediaTextWithCaption("🔓 ", message)
+                                val prefix = if (message.paidMediaCount > 1) "🔓 [${message.paidMediaCount} items] " else "🔓 "
+                                mediaTextWithCaption(prefix, message)
                             } else {
-                                "🔓 [Unlocked Media • Press OK to View]"
+                                "🔓 [Unlocked Media$countTag • Press OK to View]"
                             }
                     }
                 }
@@ -762,10 +763,11 @@ class MessageAdapter(
                             MediaType.STICKER -> StickerEffectDecorator.formatStickerContentDescription(message)
                             MediaType.ANIMATION -> "GIF Animation"
                             MediaType.PAID_MEDIA -> {
+                                val countDesc = if (message.paidMediaCount > 1) ", ${message.paidMediaCount} items" else ""
                                 if (message.isPaidMediaLocked) {
-                                    "Paid Media post, ${message.starCount} Stars"
+                                    "Paid Media post, ${message.starCount} Stars$countDesc"
                                 } else {
-                                    "Unlocked Paid Media"
+                                    "Unlocked Paid Media$countDesc"
                                 }
                             }
                             MediaType.INVOICE -> "Product photo: ${message.invoiceTitle.ifBlank { "Invoice" }}"

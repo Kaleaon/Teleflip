@@ -179,6 +179,14 @@ data class MessageReactionSummary(
     val recentSenderIds: List<Long> = emptyList(),
 )
 
+data class PaidMediaItem(
+    val fileId: Int,
+    val filePath: String? = null,
+    val mimeType: String = "",
+    val isVideo: Boolean = false,
+    val durationSeconds: Int = 0,
+)
+
 data class MessageModel(
     val id: Long,
     val chatId: Long,
@@ -225,6 +233,8 @@ data class MessageModel(
     val transcript: String = "",
     val starCount: Long = 0L,
     val isPaidMediaLocked: Boolean = false,
+    val paidMediaCount: Int = 0,
+    val paidMediaItems: List<PaidMediaItem> = emptyList(),
     val mediaMimeType: String = "",
     val stickerFormat: String = "",
     val hasBotButtons: Boolean = false,

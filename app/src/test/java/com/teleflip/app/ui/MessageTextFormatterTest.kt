@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.text.Spannable
+import android.text.style.QuoteSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import com.teleflip.app.model.MediaType
@@ -248,5 +249,38 @@ class MessageTextFormatterTest {
         val editedCaption = MessageTextFormatter.formatCaption(edited)
         assertNotSame(first, editedCaption)
         assertEquals("Updated caption", editedCaption.toString())
+    }
+
+    @Test
+    fun testFormatCaptionBoldsHashtagAndUnderlinesEmail() {
+        val formatted =
+            MessageTextFormatter.formatCaption(
+                "#flip mail a@b.co",
+                listOf(
+                    MessageFormatting(offset = 0, length = 5, kind = "hashtag"),
+                    MessageFormatting(offset = 11, length = 6, kind = "email"),
+                ),
+            )
+        val bold = (formatted as Spannable).getSpans(0, formatted.length, StyleSpan::class.java)
+        assertEquals(1, bold.size)
+        assertEquals(0, formatted.getSpanStart(bold[0]))
+        assertEquals(5, formatted.getSpanEnd(bold[0]))
+        val underlined = formatted.getSpans(0, formatted.length, UnderlineSpan::class.java)
+        assertEquals(1, underlined.size)
+        assertEquals(11, formatted.getSpanStart(underlined[0]))
+        assertEquals(17, formatted.getSpanEnd(underlined[0]))
+    }
+
+    @Test
+    fun testFormatCaptionQuotesBlockquote() {
+        val formatted =
+            MessageTextFormatter.formatCaption(
+                "quoted words",
+                listOf(MessageFormatting(offset = 0, length = 12, kind = "blockquote")),
+            )
+        val quotes = (formatted as Spannable).getSpans(0, formatted.length, QuoteSpan::class.java)
+        assertEquals(1, quotes.size)
+        assertEquals(0, formatted.getSpanStart(quotes[0]))
+        assertEquals(12, formatted.getSpanEnd(quotes[0]))
     }
 }

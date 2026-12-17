@@ -3,10 +3,12 @@ package com.teleflip.app.ui
 import android.graphics.Typeface
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.style.QuoteSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import com.teleflip.app.model.EntityStylePolicy
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 
@@ -82,12 +84,13 @@ object MessageTextFormatter {
     }
 
     private fun spanFor(kind: String): Any? =
-        when (kind) {
-            "bold", "mention" -> StyleSpan(Typeface.BOLD)
-            "italic" -> StyleSpan(Typeface.ITALIC)
-            "underline", "url" -> UnderlineSpan()
-            "strike" -> StrikethroughSpan()
-            "code" -> TypefaceSpan("monospace")
-            else -> null
+        when (EntityStylePolicy.styleFor(kind)) {
+            EntityStylePolicy.Style.BOLD -> StyleSpan(Typeface.BOLD)
+            EntityStylePolicy.Style.ITALIC -> StyleSpan(Typeface.ITALIC)
+            EntityStylePolicy.Style.UNDERLINE -> UnderlineSpan()
+            EntityStylePolicy.Style.STRIKE -> StrikethroughSpan()
+            EntityStylePolicy.Style.CODE -> TypefaceSpan("monospace")
+            EntityStylePolicy.Style.QUOTE -> QuoteSpan()
+            EntityStylePolicy.Style.NONE -> null
         }
 }
