@@ -301,6 +301,10 @@ data class MessageModel(
     // Seconds until this message auto-deletes (TDLib
     // autoDeleteIn); 0 when it never does. Display only.
     val autoDeleteInSeconds: Double = 0.0,
+    // Business bot that sent this message (TDLib
+    // senderBusinessBotUserId); 0 when sent directly.
+    // Display only.
+    val senderBusinessBotUserId: Long = 0L,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

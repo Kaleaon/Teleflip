@@ -31,6 +31,7 @@ import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
+import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.FactCheckLabel
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
@@ -1319,10 +1320,15 @@ private fun metaLineSuffixes(message: MessageModel): String {
         AutoDeleteLabel.metaSuffix(
             message.autoDeleteInSeconds,
         ) ?: ""
+    val businessBotSuffix =
+        BusinessBotLabel.metaSuffix(
+            message.senderBusinessBotUserId,
+        ) ?: ""
     return "$viewSuffix$signatureSuffix$paidSuffix" +
         "$boostSuffix$viaBotSuffix$mentionSuffix" +
         "$pollVotesSuffix$restrictionSuffix$importedSuffix" +
-        "$timestampedSuffix$unreadReactionsSuffix$autoDeleteSuffix"
+        "$timestampedSuffix$unreadReactionsSuffix$autoDeleteSuffix" +
+        businessBotSuffix
 }
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1381,5 +1387,8 @@ private fun metaContentDescription(message: MessageModel): String? =
         ),
         AutoDeleteLabel.contentDescription(
             message.autoDeleteInSeconds,
+        ),
+        BusinessBotLabel.contentDescription(
+            message.senderBusinessBotUserId,
         ),
     ).joinToString(", ").ifEmpty { null }
