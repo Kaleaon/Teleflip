@@ -57,6 +57,9 @@ class ChatCacheTest {
             lastMessageId = 99L,
             isMarkedUnread = true,
             avatarPath = "/tmp/avatar-1.jpg",
+            unreadMentionCount = 2,
+            unreadReactionCount = 1,
+            unreadPollVoteCount = 4,
         )
 
     private fun sampleMessage(
@@ -150,6 +153,31 @@ class ChatCacheTest {
     }
 
     @Test
+    fun decodeChatWithoutUnreadBreakdownDefaultsCountsToZero() {
+        // Cache lines written before slice 275 persisted the
+        // mention/reaction/poll-vote counts have no such keys;
+        // explicit nulls (hand-edited or future writers) behave
+        // the same. Both decode as 0, never as a failed line.
+        val legacy =
+            ChatCacheCodec.decodeChat(
+                "{\"id\": 5, \"unreadCount\": 3, \"chatType\": \"DIRECT\"}",
+            )
+        assertEquals(3, legacy?.unreadCount)
+        assertEquals(0, legacy?.unreadMentionCount)
+        assertEquals(0, legacy?.unreadReactionCount)
+        assertEquals(0, legacy?.unreadPollVoteCount)
+        assertEquals(0, legacy?.toModel()?.unreadMentionCount)
+        val explicitNulls =
+            ChatCacheCodec.decodeChat(
+                "{\"id\": 6, \"chatType\": \"DIRECT\", \"unreadMentionCount\": null," +
+                    " \"unreadReactionCount\": null, \"unreadPollVoteCount\": null}",
+            )
+        assertEquals(0, explicitNulls?.unreadMentionCount)
+        assertEquals(0, explicitNulls?.unreadReactionCount)
+        assertEquals(0, explicitNulls?.unreadPollVoteCount)
+    }
+
+    @Test
     fun decodeMessageReturnsNullOnMalformedInput() {
         assertNull(ChatCacheCodec.decodeMessage("not json at all"))
         assertNull(ChatCacheCodec.decodeMessage("{\"id\": 1, \"status\": \"NOPE\"}"))
@@ -220,6 +248,9 @@ class ChatCacheTest {
                 lastMessageId = 8L,
                 isMarkedUnread = true,
                 avatarPath = "/tmp/avatar-1.jpg",
+                unreadMentionCount = 2,
+                unreadReactionCount = 1,
+                unreadPollVoteCount = 4,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

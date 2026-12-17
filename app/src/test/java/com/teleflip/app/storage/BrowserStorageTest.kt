@@ -438,39 +438,49 @@ class BrowserStorageTest {
             runCachedSetupWebViewAndMenuReads(context)
         }
 
-        // BEFORE: 39 setupWebView() + 41 showBrowserMenu() synchronized SharedPreferences reads.
+        // Best of several interleaved rounds: a single timed round on a
+        // shared CI runner measures scheduler noise as much as the reads
+        // (CI #1615 failed this assertion with no related change), while
+        // the minimum round approximates each path's uncontended cost.
+        val rounds = 5
         val baselineLocks = AtomicInteger(0)
-        val beforeStart = System.nanoTime()
-        repeat(iterations) {
-            baselineLocks.addAndGet(runBaselineSetupWebViewAndMenuReads(prefs, baselineLock))
-        }
-        val beforeNanos = System.nanoTime() - beforeStart
-
-        // AFTER: 39 setupWebView() + 41 showBrowserMenu() lock-free snapshot reads.
         val cachedReadsCount = AtomicInteger(0)
         val cachedPrefsLookups = AtomicInteger(0)
         val trackingContext = trackingPrefsContext(context, cachedPrefsLookups, AtomicInteger(0))
-        val afterDone = CountDownLatch(1)
-        var afterNanos = 0L
-        synchronized(BrowserStorage) {
-            val worker =
-                Thread {
-                    val start = System.nanoTime()
-                    repeat(iterations) {
-                        cachedReadsCount.addAndGet(runCachedSetupWebViewAndMenuReads(trackingContext))
+        var beforeNanos = Long.MAX_VALUE
+        var afterNanos = Long.MAX_VALUE
+        repeat(rounds) {
+            // BEFORE: 39 setupWebView() + 41 showBrowserMenu() synchronized SharedPreferences reads.
+            val beforeStart = System.nanoTime()
+            repeat(iterations) {
+                baselineLocks.addAndGet(runBaselineSetupWebViewAndMenuReads(prefs, baselineLock))
+            }
+            beforeNanos = minOf(beforeNanos, System.nanoTime() - beforeStart)
+
+            // AFTER: 39 setupWebView() + 41 showBrowserMenu() lock-free snapshot reads.
+            val afterDone = CountDownLatch(1)
+            var roundAfterNanos = 0L
+            synchronized(BrowserStorage) {
+                val worker =
+                    Thread {
+                        val start = System.nanoTime()
+                        repeat(iterations) {
+                            cachedReadsCount.addAndGet(runCachedSetupWebViewAndMenuReads(trackingContext))
+                        }
+                        roundAfterNanos = System.nanoTime() - start
+                        afterDone.countDown()
                     }
-                    afterNanos = System.nanoTime() - start
-                    afterDone.countDown()
-                }
-            worker.start()
-            assertTrue(
-                "Cached setupWebView + showBrowserMenu reads must complete with zero BrowserStorage monitor acquisitions",
-                afterDone.await(5, TimeUnit.SECONDS),
-            )
+                worker.start()
+                assertTrue(
+                    "Cached setupWebView + showBrowserMenu reads must complete with zero BrowserStorage monitor acquisitions",
+                    afterDone.await(5, TimeUnit.SECONDS),
+                )
+            }
+            afterNanos = minOf(afterNanos, roundAfterNanos)
         }
 
-        assertEquals(iterations * 80, baselineLocks.get())
-        assertEquals(iterations * 80, cachedReadsCount.get())
+        assertEquals(iterations * 80 * rounds, baselineLocks.get())
+        assertEquals(iterations * 80 * rounds, cachedReadsCount.get())
         assertEquals("Zero SharedPreferences lookups after warm-up", 0, cachedPrefsLookups.get())
         assertTrue(
             "Expected cached snapshot reads (${afterNanos}ns) to be faster than synchronized SharedPreferences reads (${beforeNanos}ns)",

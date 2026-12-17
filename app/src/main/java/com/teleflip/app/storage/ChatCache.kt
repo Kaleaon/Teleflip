@@ -98,6 +98,14 @@ data class CachedChat(
     val isMarkedUnread: Boolean,
     val avatarPath: String? = null,
     val folderPositions: Map<Int, ChatFolderPosition> = emptyMap(),
+    // Slice 274 chat-level unread breakdown (mentions / reactions /
+    // poll votes), persisted so a cold start shows the same badges
+    // as the live list until TDLib refreshes. Display only; reading
+    // them back never marks anything read. Default 0 keeps cache
+    // lines written before these fields existed decoding as none.
+    val unreadMentionCount: Int = 0,
+    val unreadReactionCount: Int = 0,
+    val unreadPollVoteCount: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -121,6 +129,9 @@ data class CachedChat(
             lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread,
             avatarPath = avatarPath,
+            unreadMentionCount = unreadMentionCount,
+            unreadReactionCount = unreadReactionCount,
+            unreadPollVoteCount = unreadPollVoteCount,
         )
 
     companion object {
@@ -146,6 +157,9 @@ data class CachedChat(
                 isMarkedUnread = model.isMarkedUnread,
                 avatarPath = model.avatarPath,
                 folderPositions = model.folderPositions,
+                unreadMentionCount = model.unreadMentionCount,
+                unreadReactionCount = model.unreadReactionCount,
+                unreadPollVoteCount = model.unreadPollVoteCount,
             )
     }
 }
@@ -751,6 +765,9 @@ object ChatCacheCodec {
         w.stringField("lastMessage", chat.lastMessage)
         w.stringField("time", chat.time)
         w.intField("unreadCount", chat.unreadCount)
+        w.intField("unreadMentionCount", chat.unreadMentionCount)
+        w.intField("unreadReactionCount", chat.unreadReactionCount)
+        w.intField("unreadPollVoteCount", chat.unreadPollVoteCount)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -785,6 +802,11 @@ object ChatCacheCodec {
             lastMessage = fieldString(fields, "lastMessage", ""),
             time = fieldString(fields, "time", ""),
             unreadCount = fieldInt(fields, "unreadCount", 0),
+            // Absent (pre-slice-275 cache lines) or explicit null
+            // decodes as 0 via fieldInt's default.
+            unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0),
+            unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0),
+            unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
