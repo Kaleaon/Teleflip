@@ -376,29 +376,6 @@ class MessageModelFlow(
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 replyCount = msg.interactionInfo?.replyInfo?.replyCount ?: 0,
-                authorSignature = msg.authorSignature.orEmpty(),
-                senderTag = msg.senderTag.orEmpty(),
-                paidMessageStarCount = msg.paidMessageStarCount,
-                senderBoostCount = msg.senderBoostCount,
-                factCheckText = msg.factCheck?.text?.text.orEmpty(),
-                factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
-                viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
-                containsUnreadMention = msg.containsUnreadMention,
-                containsUnreadPollVotes = msg.containsUnreadPollVotes,
-                restrictionReason = msg.restrictionInfo?.restrictionReason.orEmpty(),
-                hasSensitiveContent = msg.restrictionInfo?.hasSensitiveContent ?: false,
-                importedSenderName = msg.importInfo?.senderName.orEmpty(),
-                importedDateSeconds = msg.importInfo?.date ?: 0,
-                hasTimestampedMedia = msg.hasTimestampedMedia,
-                unreadReactionCount = msg.unreadReactions?.size ?: 0,
-                autoDeleteInSeconds = msg.autoDeleteIn,
-                senderBusinessBotUserId = msg.senderBusinessBotUserId,
-                isFromOffline = msg.isFromOffline,
-                canBeSaved = msg.canBeSaved,
-                mediaAlbumId = msg.mediaAlbumId,
-                hasGuestBotCaller = msg.guestBotCallerId != null,
-                isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
-                isPaidGramSuggestedPost = msg.isPaidGramSuggestedPost,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
@@ -407,9 +384,43 @@ class MessageModelFlow(
             resolveMessageEffect(msg.effectId)
         }
 
-        fileReferenceIndex.indexMessage(msg.chatId, model)
-        return messageExtractFlow.applyInvoiceFields(model, msg.content)
+        val attributed = applyAttributionFields(model, msg)
+        fileReferenceIndex.indexMessage(msg.chatId, attributed)
+        return messageExtractFlow.applyInvoiceFields(attributed, msg.content)
     }
+
+    // Attribution/meta fields split out of toMessageModel so the
+    // constructor stays under detekt's LongMethod limit as more
+    // TDLib message fields are surfaced; values unchanged.
+    private fun applyAttributionFields(
+        model: MessageModel,
+        msg: TdApi.Message,
+    ): MessageModel =
+        model.copy(
+            authorSignature = msg.authorSignature.orEmpty(),
+            senderTag = msg.senderTag.orEmpty(),
+            paidMessageStarCount = msg.paidMessageStarCount,
+            senderBoostCount = msg.senderBoostCount,
+            factCheckText = msg.factCheck?.text?.text.orEmpty(),
+            factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
+            viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
+            containsUnreadMention = msg.containsUnreadMention,
+            containsUnreadPollVotes = msg.containsUnreadPollVotes,
+            restrictionReason = msg.restrictionInfo?.restrictionReason.orEmpty(),
+            hasSensitiveContent = msg.restrictionInfo?.hasSensitiveContent ?: false,
+            importedSenderName = msg.importInfo?.senderName.orEmpty(),
+            importedDateSeconds = msg.importInfo?.date ?: 0,
+            hasTimestampedMedia = msg.hasTimestampedMedia,
+            unreadReactionCount = msg.unreadReactions?.size ?: 0,
+            autoDeleteInSeconds = msg.autoDeleteIn,
+            senderBusinessBotUserId = msg.senderBusinessBotUserId,
+            isFromOffline = msg.isFromOffline,
+            canBeSaved = msg.canBeSaved,
+            mediaAlbumId = msg.mediaAlbumId,
+            hasGuestBotCaller = msg.guestBotCallerId != null,
+            isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
+            isPaidGramSuggestedPost = msg.isPaidGramSuggestedPost,
+        )
 
     private fun messageMediaInfo(
         msg: TdApi.Message,
