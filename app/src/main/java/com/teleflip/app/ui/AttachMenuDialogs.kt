@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.telegram.TelegramManager
 
 /**
  * Host seam for [AttachMenuDialogs] compose/media rows: recording,
@@ -123,6 +124,8 @@ class AttachMenuMenus(
  */
 class AttachMenuDialogs(
     private val activity: AppCompatActivity,
+    private val telegramManager: TelegramManager,
+    private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
     private val composeHost: AttachComposeHost,
     private val chatHost: AttachChatHost,
@@ -132,10 +135,33 @@ class AttachMenuDialogs(
     fun showAttachMenu(chat: ChatModel) {
         commitInputEngines()
         val options = mutableListOf<MenuOption>()
+        addConnectionRecoveryOptions(options)
         addComposeAndMediaOptions(chat, options)
         addChatOptions(chat, options)
         addHistoryAndAdminOptions(chat, options)
         OptionsMenuDialog(activity, "Attach & Actions", options).show()
+    }
+
+    private fun addConnectionRecoveryOptions(options: MutableList<MenuOption>) {
+        val isDegraded = ConnectionStatusPolicy.isDegraded(telegramManager.connectionState.value)
+        val hasEnabledProxy = telegramManager.getEnabledProxy() != null
+        if (!isDegraded && !hasEnabledProxy) return
+
+        options.add(
+            MenuOption(options.size + 1, "🔄 Reconnect") {
+                telegramManager.retryConnection()
+                notify("Reconnecting...", false)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🌐 Proxy Settings") {
+                ProxySettingsDialog(
+                    context = activity,
+                    telegramManager = telegramManager,
+                    timeoutMs = telegramManager.keypadTimeoutMs,
+                ).show()
+            },
+        )
     }
 
     private fun addComposeAndMediaOptions(
