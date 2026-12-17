@@ -2,7 +2,10 @@ package com.teleflip.app.accessibility
 
 import android.content.Context
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
@@ -17,11 +20,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AccessibilityActionManagerTest {
@@ -179,24 +184,66 @@ class AccessibilityActionManagerTest {
         assertEquals("Jump to Message", actions[0].label)
     }
 
+    private fun inspectCustomActions(view: View): List<AccessibilityNodeInfoCompat.AccessibilityActionCompat> {
+        val nodeInfo = AccessibilityNodeInfo.obtain()
+        try {
+            view.onInitializeAccessibilityNodeInfo(nodeInfo)
+            val compat = AccessibilityNodeInfoCompat.wrap(nodeInfo)
+            return compat.actionList.filter { it.label != null }
+        } finally {
+            @Suppress("DEPRECATION")
+            nodeInfo.recycle()
+        }
+    }
+
     @Test
     fun testBindAndClearActionsOnView() {
         val view = View(context)
+        var dispatchedChat: ChatModel? = null
+        var dispatchedActionId = 0
 
-        AccessibilityActionManager.bindActions(view, sampleChat) { actionId, _ ->
+        AccessibilityActionManager.bindActions(view, sampleChat) { actionId, item ->
+            dispatchedActionId = actionId
+            dispatchedChat = item
             actionId == R.id.action_chat_open
         }
 
-        @Suppress("UNCHECKED_CAST")
-        val trackedIds = view.getTag(R.id.tag_accessibility_action_ids) as? Set<Int>
-        assertNotNull("Tracked action IDs should be present on view tag", trackedIds)
-        assertTrue(trackedIds!!.contains(R.id.action_chat_open))
+        val delegate = ViewCompat.getAccessibilityDelegate(view)
+        assertNotNull("Lazy delegate should be installed on first bind", delegate)
+
+        val boundActions = inspectCustomActions(view)
+        assertEquals(
+            listOf(
+                R.id.action_chat_open to "Open Chat",
+                R.id.action_chat_pin to "Pin Chat",
+                R.id.action_chat_mute to "Mute Notifications",
+                R.id.action_chat_archive to "Archive Chat",
+            ),
+            boundActions.map { it.id to it.label.toString() },
+        )
+
+        assertTrue(view.performAccessibilityAction(R.id.action_chat_open, null))
+        assertEquals(R.id.action_chat_open, dispatchedActionId)
+        assertEquals(sampleChat, dispatchedChat)
 
         AccessibilityActionManager.clearActions(view)
 
-        @Suppress("UNCHECKED_CAST")
-        val clearedIds = view.getTag(R.id.tag_accessibility_action_ids) as? Set<Int>
-        assertNull("Tracked action IDs tag should be null after clearActions", clearedIds)
+        assertSame(
+            "clearActions must keep the reusable delegate attached",
+            delegate,
+            ViewCompat.getAccessibilityDelegate(view),
+        )
+        assertTrue(
+            "Cleared view should expose zero custom actions",
+            inspectCustomActions(view).isEmpty(),
+        )
+
+        dispatchedChat = null
+        assertFalse(
+            "Cleared view must not dispatch stale custom actions",
+            view.performAccessibilityAction(R.id.action_chat_open, null),
+        )
+        assertNull("Cleared view must not invoke listener with stale item", dispatchedChat)
     }
 
     @Test
@@ -207,48 +254,210 @@ class AccessibilityActionManagerTest {
             throw RuntimeException("Simulated error during action execution")
         }
 
-        val provider = AccessibilityActionManager.getProvider(ChatModel::class.java)!!
-        val actions =
-            provider.getActions(sampleChat) { _, _ ->
-                throw RuntimeException("Simulated error during action execution")
-            }
+        // Verify performing an action that throws returns false safely without crashing
+        val result = view.performAccessibilityAction(R.id.action_chat_open, null)
+        assertFalse("Failing action perform should return false without throwing", result)
 
-        // Verify performing an action that throws doesn't bubble up or crash
-        val openAction = actions.find { it.id == R.id.action_chat_open }!!
-        val result =
-            try {
-                openAction.perform(sampleChat)
-            } catch (e: Exception) {
-                false
-            }
-        assertFalse("Failing action perform returning false or caught safely", result)
+        // Verify non-matching standard action falls back to super.performAccessibilityAction
+        var clicked = false
+        view.setOnClickListener { clicked = true }
+        assertTrue(
+            "Standard ACTION_CLICK should fall back to View.performAccessibilityAction",
+            view.performAccessibilityAction(AccessibilityNodeInfoCompat.ACTION_CLICK, null),
+        )
+        assertTrue("Click listener should be invoked by fallback", clicked)
     }
 
     @Test
-    fun testAdapterRecyclingClearsActions() {
+    fun testRebindDoesNotQueryProviderOrReplaceDelegate() {
+        val view = View(context)
+        val providerCalls = AtomicInteger(0)
+        val defaultProvider = DefaultChatActionProvider()
+
+        AccessibilityActionManager.registerProvider(
+            ChatModel::class.java,
+            object : AccessibilityActionProvider<ChatModel> {
+                override fun getActions(
+                    item: ChatModel,
+                    listener: AccessibilityActionListener<ChatModel>?,
+                ): List<AccessibilityAction<ChatModel>> {
+                    providerCalls.incrementAndGet()
+                    return defaultProvider.getActions(item, listener)
+                }
+            },
+        )
+
+        val listener =
+            AccessibilityActionListener<ChatModel> { _, _ ->
+                true
+            }
+
+        AccessibilityActionManager.bindActions(view, sampleChat, listener)
+        val initialDelegate = ViewCompat.getAccessibilityDelegate(view)
+        assertNotNull("Delegate should be installed after initial bind", initialDelegate)
+        assertEquals("Initial bind must not eagerly query provider", 0, providerCalls.get())
+
+        val secondChat = sampleChat.copy(id = 124L, isPinned = true, isMuted = true)
+        AccessibilityActionManager.bindActions(view, secondChat, listener)
+        assertSame("Rebind must reuse the same delegate instance", initialDelegate, ViewCompat.getAccessibilityDelegate(view))
+        assertEquals("Rebind must not eagerly query provider", 0, providerCalls.get())
+
+        AccessibilityActionManager.clearActions(view)
+        AccessibilityActionManager.bindActions(view, secondChat, listener)
+        assertSame(
+            "Rebind after clearActions must reuse the same delegate instance",
+            initialDelegate,
+            ViewCompat.getAccessibilityDelegate(view),
+        )
+        assertEquals("Rebind after clearActions must not eagerly query provider", 0, providerCalls.get())
+
+        val actions = inspectCustomActions(view)
+        assertEquals("Node inspection should query provider lazily once", 1, providerCalls.get())
+        assertTrue(actions.any { it.id == R.id.action_chat_unpin && it.label == "Unpin Chat" })
+        assertTrue(actions.any { it.id == R.id.action_chat_unmute && it.label == "Unmute Notifications" })
+    }
+
+    @Test
+    fun testDynamicProviderUpdatesReflectedLazily() {
+        class CustomEntity(val name: String)
+
+        val view = View(context)
+        val entity = CustomEntity("first")
+        AccessibilityActionManager.bindActions(view, entity)
+
+        assertTrue("No provider registered yet should yield zero custom actions", inspectCustomActions(view).isEmpty())
+
+        var performedName: String? = null
+        AccessibilityActionManager.registerProvider(
+            CustomEntity::class.java,
+            object : AccessibilityActionProvider<CustomEntity> {
+                override fun getActions(
+                    item: CustomEntity,
+                    listener: AccessibilityActionListener<CustomEntity>?,
+                ): List<AccessibilityAction<CustomEntity>> {
+                    return listOf(
+                        AccessibilityAction(R.id.action_chat_open, "Dynamic ${item.name}") {
+                            performedName = it.name
+                            true
+                        },
+                    )
+                }
+            },
+        )
+
+        val actions = inspectCustomActions(view)
+        assertEquals(listOf(R.id.action_chat_open to "Dynamic first"), actions.map { it.id to it.label.toString() })
+        assertTrue(view.performAccessibilityAction(R.id.action_chat_open, null))
+        assertEquals("first", performedName)
+
+        AccessibilityActionManager.unregisterProvider(CustomEntity::class.java)
+        assertTrue(inspectCustomActions(view).isEmpty())
+    }
+
+    @Test
+    fun testAdapterRecyclingClearsActionsAndReusesDelegate() {
         val parent = FrameLayout(context)
-        val chatAdapter = ChatListAdapter(onChatSelected = {})
-        val messageAdapter = MessageAdapter()
-        val searchAdapter = MessageSearchResultAdapter({})
+        var selectedChat: ChatModel? = null
+        var messageAction: Pair<Int, MessageModel>? = null
+        var clickedSearch: MessageSearchResult? = null
+
+        val chatAdapter = ChatListAdapter(onChatSelected = { selectedChat = it })
+        val messageAdapter =
+            MessageAdapter(
+                onMessageAccessibilityAction = { actionId, msg ->
+                    messageAction = actionId to msg
+                    true
+                },
+            )
+        val searchAdapter = MessageSearchResultAdapter(onItemClick = { clickedSearch = it })
 
         val chatHolder = chatAdapter.onCreateViewHolder(parent, 0)
         val msgHolder = messageAdapter.onCreateViewHolder(parent, 0)
-        val searchHolder = searchAdapter.onCreateViewHolder(parent, 0)
+        val searchHolder = searchAdapter.onCreateViewHolder(parent, 0) as MessageSearchResultAdapter.ViewHolder
 
-        AccessibilityActionManager.bindActions(chatHolder.itemView, sampleChat)
-        AccessibilityActionManager.bindActions(msgHolder.itemView, sampleMessage)
-        AccessibilityActionManager.bindActions(searchHolder.itemView, sampleSearchResult)
+        chatHolder.bind(sampleChat, 0)
+        msgHolder.bind(sampleMessage)
+        searchHolder.bind(sampleSearchResult)
 
-        assertNotNull(chatHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
-        assertNotNull(msgHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
-        assertNotNull(searchHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
+        val chatDelegate = ViewCompat.getAccessibilityDelegate(chatHolder.itemView)
+        val msgDelegate = ViewCompat.getAccessibilityDelegate(msgHolder.itemView)
+        val searchDelegate = ViewCompat.getAccessibilityDelegate(searchHolder.itemView)
+        assertNotNull(chatDelegate)
+        assertNotNull(msgDelegate)
+        assertNotNull(searchDelegate)
+
+        assertTrue(inspectCustomActions(chatHolder.itemView).any { it.id == R.id.action_chat_open })
+        assertTrue(inspectCustomActions(msgHolder.itemView).any { it.id == R.id.action_message_reply })
+        assertTrue(inspectCustomActions(searchHolder.itemView).any { it.id == R.id.action_search_jump })
 
         chatAdapter.onViewRecycled(chatHolder)
         messageAdapter.onViewRecycled(msgHolder)
         searchAdapter.onViewRecycled(searchHolder)
 
-        assertNull(chatHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
-        assertNull(msgHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
-        assertNull(searchHolder.itemView.getTag(R.id.tag_accessibility_action_ids))
+        assertTrue(inspectCustomActions(chatHolder.itemView).isEmpty())
+        assertTrue(inspectCustomActions(msgHolder.itemView).isEmpty())
+        assertTrue(inspectCustomActions(searchHolder.itemView).isEmpty())
+        assertFalse(chatHolder.itemView.performAccessibilityAction(R.id.action_chat_open, null))
+        assertFalse(msgHolder.itemView.performAccessibilityAction(R.id.action_message_reply, null))
+        assertFalse(searchHolder.itemView.performAccessibilityAction(R.id.action_search_jump, null))
+        assertNull(selectedChat)
+        assertNull(messageAction)
+        assertNull(clickedSearch)
+
+        val reboundChat = sampleChat.copy(id = 999L, title = "Rebound Chat", isPinned = true)
+        val reboundMessage = sampleMessage.copy(id = 998L, text = "Rebound text")
+        val reboundSearch = sampleSearchResult.copy(messageId = 997L, text = "Rebound search")
+
+        chatHolder.bind(reboundChat, 1)
+        msgHolder.bind(reboundMessage)
+        searchHolder.bind(reboundSearch)
+
+        assertSame(chatDelegate, ViewCompat.getAccessibilityDelegate(chatHolder.itemView))
+        assertSame(msgDelegate, ViewCompat.getAccessibilityDelegate(msgHolder.itemView))
+        assertSame(searchDelegate, ViewCompat.getAccessibilityDelegate(searchHolder.itemView))
+
+        assertTrue(chatHolder.itemView.performAccessibilityAction(R.id.action_chat_open, null))
+        assertTrue(msgHolder.itemView.performAccessibilityAction(R.id.action_message_reply, null))
+        assertTrue(searchHolder.itemView.performAccessibilityAction(R.id.action_search_jump, null))
+
+        assertEquals(reboundChat, selectedChat)
+        assertEquals(R.id.action_message_reply to reboundMessage, messageAction)
+        assertEquals(reboundSearch, clickedSearch)
+    }
+
+    @Test
+    fun testRepeatedBindActionsBenchmarkHasZeroProviderInvocations() {
+        val view = View(context)
+        val providerCalls = AtomicInteger(0)
+        val defaultProvider = DefaultMessageActionProvider()
+        AccessibilityActionManager.registerProvider(
+            MessageModel::class.java,
+            object : AccessibilityActionProvider<MessageModel> {
+                override fun getActions(
+                    item: MessageModel,
+                    listener: AccessibilityActionListener<MessageModel>?,
+                ): List<AccessibilityAction<MessageModel>> {
+                    providerCalls.incrementAndGet()
+                    return defaultProvider.getActions(item, listener)
+                }
+            },
+        )
+
+        val listener = AccessibilityActionListener<MessageModel> { _, _ -> true }
+        val messages = List(20) { idx -> sampleMessage.copy(id = 1000L + idx, text = "Message $idx") }
+
+        AccessibilityActionManager.bindActions(view, messages[0], listener)
+        val delegate = ViewCompat.getAccessibilityDelegate(view)
+
+        val iterations = 1_000
+        val startNs = System.nanoTime()
+        for (i in 0 until iterations) {
+            AccessibilityActionManager.bindActions(view, messages[i % messages.size], listener)
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+
+        assertEquals("Repeated bindActions must not invoke provider when no node is queried", 0, providerCalls.get())
+        assertSame("Repeated bindActions must keep the same delegate instance", delegate, ViewCompat.getAccessibilityDelegate(view))
+        assertTrue("1,000 lazy rebinds should complete well under 250ms (was ${elapsedMs}ms)", elapsedMs < 250.0)
     }
 }

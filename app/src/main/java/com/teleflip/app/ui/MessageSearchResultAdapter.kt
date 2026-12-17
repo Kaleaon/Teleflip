@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.SearchFilterPolicy
@@ -21,6 +22,16 @@ class MessageSearchResultAdapter(
     }
 
     private val items = mutableListOf<MessageSearchResult>()
+
+    private val searchResultAccessibilityActionListener =
+        AccessibilityActionListener<MessageSearchResult> { actionId, searchResult ->
+            if (actionId == R.id.action_search_jump) {
+                onItemClick(searchResult)
+                true
+            } else {
+                onSearchResultAccessibilityAction?.invoke(actionId, searchResult) ?: false
+            }
+        }
 
     var isLoadingMore: Boolean = false
         private set
@@ -155,14 +166,7 @@ class MessageSearchResultAdapter(
                 onItemClick(item)
             }
 
-            AccessibilityActionManager.bindActions(itemView, item) { actionId, searchResult ->
-                if (actionId == R.id.action_search_jump) {
-                    onItemClick(searchResult)
-                    true
-                } else {
-                    onSearchResultAccessibilityAction?.invoke(actionId, searchResult) ?: false
-                }
-            }
+            AccessibilityActionManager.bindActions(itemView, item, searchResultAccessibilityActionListener)
         }
     }
 }

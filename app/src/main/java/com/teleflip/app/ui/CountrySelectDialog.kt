@@ -19,7 +19,7 @@ class CountrySelectDialog(
     context: Context,
     private val countries: List<CountryEntry>,
     private val selectedCountry: CountryEntry? = null,
-    private val keypadTimeoutMs: Long = 500L,
+    private val keypadTimeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onCountrySelected: (CountryEntry) -> Unit,
 ) : BaseDialog(context) {
     private lateinit var etSearch: EditText
