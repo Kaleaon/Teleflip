@@ -5,6 +5,7 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,6 +28,11 @@ class TelegramFaqDialog(
     private var tvContent: TextView? = null
     private var scrollView: ScrollView? = null
 
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_telegram_faq)
@@ -34,22 +40,47 @@ class TelegramFaqDialog(
         tvCategory = findViewById(R.id.tv_faq_category)
         tvContent = findViewById(R.id.tv_faq_content)
         scrollView = findViewById(R.id.scroll_faq)
+        val btnClose = findViewById<Button>(R.id.btn_close_faq)
 
-        findViewById<Button>(R.id.btn_close_faq)?.setOnClickListener {
+        btnClose?.setOnClickListener {
             dismiss()
         }
+        btnClose?.setOnFocusChangeListener { _, hasFocus ->
+            updateSoftkeysForFocus(closeFocused = hasFocus)
+        }
 
-        setupSoftkeys(
-            left = "Prev",
-            center = "Next",
-            right = "Close",
-            onLeft = { stepCategory(-1) },
-            onCenter = { stepCategory(1) },
-            onRight = { dismiss() },
-        )
+        scrollView?.let {
+            registerDpadScroll(
+                scrollView = it,
+                requestInitialFocus = true,
+                entryFocusView = { btnClose },
+            )
+        }
 
+        updateSoftkeysForFocus(closeFocused = false)
         renderCategory()
-        scrollView?.requestFocus()
+    }
+
+    private fun updateSoftkeysForFocus(closeFocused: Boolean) {
+        if (closeFocused) {
+            setupSoftkeys(
+                left = "Prev",
+                center = "Close",
+                right = "Close",
+                onLeft = { stepCategory(-1) },
+                onCenter = { dismiss() },
+                onRight = { dismiss() },
+            )
+        } else {
+            setupSoftkeys(
+                left = "Prev",
+                center = "Next",
+                right = "Close",
+                onLeft = { stepCategory(-1) },
+                onCenter = { stepCategory(1) },
+                onRight = { dismiss() },
+            )
+        }
     }
 
     private fun stepCategory(delta: Int) {
@@ -71,8 +102,9 @@ class TelegramFaqDialog(
         val category = categories[currentCategoryIndex]
         tvCategory?.text = "${currentCategoryIndex + 1}/${categories.size} • ${category.title}"
         tvContent?.text = TelegramFaqContent.formatCategoryText(category)
-        scrollView?.scrollTo(0, 0)
+        resetDpadScroll()
         scrollView?.requestFocus()
+        updateSoftkeysForFocus(closeFocused = false)
     }
 
     override fun onKeyDown(
