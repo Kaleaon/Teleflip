@@ -427,6 +427,7 @@ class MessageModelFlow(
             suggestedPostGramCentCount =
                 (msg.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceGram)
                     ?.gramCentCount ?: 0L,
+            summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
         )
 
     private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =

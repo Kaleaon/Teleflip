@@ -333,6 +333,11 @@ data class MessageModel(
     val suggestedPostState: String = "",
     val suggestedPostStarCount: Long = 0L,
     val suggestedPostGramCentCount: Long = 0L,
+    // IETF language tag of the language this message can be
+    // summarized in (TDLib summaryLanguageCode); empty when
+    // no summary is available. Display only — requesting a
+    // summary is not wired here.
+    val summaryLanguageCode: String = "",
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
