@@ -2857,6 +2857,9 @@ class TelegramManager(
                     unreadReactionCount,
                 )
             },
+            handleMessageSuggestedPostInfoUpdated = { chatId, messageId, info ->
+                messageModelFlow.handleMessageSuggestedPostInfoUpdated(chatId, messageId, info)
+            },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
             },

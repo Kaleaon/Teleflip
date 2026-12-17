@@ -301,6 +301,40 @@ class MessageModelFlow(
         }
     }
 
+    /**
+     * Live suggested-post change
+     * (UpdateMessageSuggestedPostInfo): the post was approved,
+     * declined, or repriced, so the row's suggested-post state
+     * and price follow without a reload. Display-only.
+     */
+    fun handleMessageSuggestedPostInfoUpdated(
+        chatId: Long,
+        messageId: Long,
+        info: TdApi.SuggestedPostInfo?,
+    ) {
+        val state = suggestedPostStateName(info)
+        val starCount =
+            (info?.price as? TdApi.SuggestedPostPriceStar)?.starCount ?: 0L
+        val gramCentCount =
+            (info?.price as? TdApi.SuggestedPostPriceGram)?.gramCentCount ?: 0L
+        patchMessageRow(
+            messages,
+            chatId,
+            messageId,
+            {
+                it.suggestedPostState != state ||
+                    it.suggestedPostStarCount != starCount ||
+                    it.suggestedPostGramCentCount != gramCentCount
+            },
+        ) {
+            it.copy(
+                suggestedPostState = state,
+                suggestedPostStarCount = starCount,
+                suggestedPostGramCentCount = gramCentCount,
+            )
+        }
+    }
+
     private fun isUnreadOutboundViewOnce(
         message: MessageModel,
         messageId: Long,
@@ -323,58 +357,6 @@ class MessageModelFlow(
             currentMap[chatId] = list
             messages.value = currentMap
         }
-    }
-
-    private data class PollData(
-        val question: String = "",
-        val options: List<PollOption> = emptyList(),
-        val isAnonymous: Boolean = true,
-        val isClosed: Boolean = false,
-        val totalVoters: Int = 0,
-        val isQuiz: Boolean = false,
-        val correctOptionIndex: Int = -1,
-        val explanation: String = "",
-        val allowsMultipleAnswers: Boolean = false,
-    )
-
-    private fun extractPollData(content: TdApi.MessageContent?): PollData {
-        if (content !is TdApi.MessagePoll) return PollData()
-        val poll = content.poll ?: return PollData()
-        val questionText = poll.question?.text ?: ""
-        val optionsList =
-            poll.options?.map { opt ->
-                PollOption(
-                    text = opt.text?.text ?: "",
-                    voterCount = opt.voterCount,
-                    votePercentage = opt.votePercentage,
-                    isChosen = opt.isChosen,
-                )
-            } ?: emptyList()
-
-        var isQuizMode = false
-        var correctIndex = -1
-        var explanationText = ""
-
-        when (val pollType = poll.type) {
-            is TdApi.PollTypeQuiz -> {
-                isQuizMode = true
-                correctIndex = pollType.correctOptionIds?.firstOrNull() ?: -1
-                explanationText = pollType.explanation?.text ?: ""
-            }
-            else -> {}
-        }
-
-        return PollData(
-            question = questionText,
-            options = optionsList,
-            isAnonymous = poll.isAnonymous,
-            isClosed = poll.isClosed,
-            totalVoters = poll.totalVoterCount,
-            isQuiz = isQuizMode,
-            correctOptionIndex = correctIndex,
-            explanation = explanationText,
-            allowsMultipleAnswers = poll.allowsMultipleAnswers,
-        )
     }
 
     private fun messageStatus(msg: TdApi.Message): MessageStatus =
@@ -596,14 +578,6 @@ class MessageModelFlow(
             else -> ""
         }
 
-    private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
-        when (info?.state) {
-            is TdApi.SuggestedPostStatePending -> "pending"
-            is TdApi.SuggestedPostStateApproved -> "approved"
-            is TdApi.SuggestedPostStateDeclined -> "declined"
-            else -> ""
-        }
-
     private fun messageMediaInfo(
         content: TdApi.MessageContent?,
         paidMediaItems: List<PaidMediaItem>,
@@ -618,27 +592,6 @@ class MessageModelFlow(
         (msg.replyTo as? TdApi.MessageReplyToMessage)?.let { reply ->
             reply.quote?.text?.text ?: messageExtractFlow.extractMessageText(reply.content)
         }.orEmpty()
-
-    private fun stickerFormatName(content: TdApi.MessageContent?): String =
-        when ((content as? TdApi.MessageSticker)?.sticker?.format) {
-            is TdApi.StickerFormatTgs -> "tgs"
-            is TdApi.StickerFormatWebm -> "webm"
-            else -> "webp"
-        }
-
-    private fun extractDurationSeconds(
-        content: TdApi.MessageContent?,
-        paidMediaItems: List<PaidMediaItem>,
-    ): Int =
-        when (content) {
-            is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
-            is TdApi.MessageAudio -> content.audio?.duration ?: 0
-            is TdApi.MessageVideo -> content.video?.duration ?: 0
-            is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
-            is TdApi.MessageAnimation -> content.animation?.duration ?: 0
-            is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
-            else -> 0
-        }
 
     /**
      * Resolve a message effect's emoji/Premium flag (B13) and patch
@@ -783,3 +736,84 @@ private fun patchMessageRow(
         }
     }
 }
+
+private data class PollData(
+    val question: String = "",
+    val options: List<PollOption> = emptyList(),
+    val isAnonymous: Boolean = true,
+    val isClosed: Boolean = false,
+    val totalVoters: Int = 0,
+    val isQuiz: Boolean = false,
+    val correctOptionIndex: Int = -1,
+    val explanation: String = "",
+    val allowsMultipleAnswers: Boolean = false,
+)
+
+private fun extractPollData(content: TdApi.MessageContent?): PollData {
+    if (content !is TdApi.MessagePoll) return PollData()
+    val poll = content.poll ?: return PollData()
+    val questionText = poll.question?.text ?: ""
+    val optionsList =
+        poll.options?.map { opt ->
+            PollOption(
+                text = opt.text?.text ?: "",
+                voterCount = opt.voterCount,
+                votePercentage = opt.votePercentage,
+                isChosen = opt.isChosen,
+            )
+        } ?: emptyList()
+
+    var isQuizMode = false
+    var correctIndex = -1
+    var explanationText = ""
+
+    when (val pollType = poll.type) {
+        is TdApi.PollTypeQuiz -> {
+            isQuizMode = true
+            correctIndex = pollType.correctOptionIds?.firstOrNull() ?: -1
+            explanationText = pollType.explanation?.text ?: ""
+        }
+        else -> {}
+    }
+
+    return PollData(
+        question = questionText,
+        options = optionsList,
+        isAnonymous = poll.isAnonymous,
+        isClosed = poll.isClosed,
+        totalVoters = poll.totalVoterCount,
+        isQuiz = isQuizMode,
+        correctOptionIndex = correctIndex,
+        explanation = explanationText,
+        allowsMultipleAnswers = poll.allowsMultipleAnswers,
+    )
+}
+
+private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
+    when (info?.state) {
+        is TdApi.SuggestedPostStatePending -> "pending"
+        is TdApi.SuggestedPostStateApproved -> "approved"
+        is TdApi.SuggestedPostStateDeclined -> "declined"
+        else -> ""
+    }
+
+private fun stickerFormatName(content: TdApi.MessageContent?): String =
+    when ((content as? TdApi.MessageSticker)?.sticker?.format) {
+        is TdApi.StickerFormatTgs -> "tgs"
+        is TdApi.StickerFormatWebm -> "webm"
+        else -> "webp"
+    }
+
+private fun extractDurationSeconds(
+    content: TdApi.MessageContent?,
+    paidMediaItems: List<PaidMediaItem>,
+): Int =
+    when (content) {
+        is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
+        is TdApi.MessageAudio -> content.audio?.duration ?: 0
+        is TdApi.MessageVideo -> content.video?.duration ?: 0
+        is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
+        is TdApi.MessageAnimation -> content.animation?.duration ?: 0
+        is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
+        else -> 0
+    }

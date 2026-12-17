@@ -83,6 +83,7 @@ class UpdateDispatchFlow(
     private val handleMessageMentionRead: (Long, Long) -> Unit = { _, _ -> },
     private val handleMessageContainsUnreadPollVotesUpdated: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
     private val handleMessageUnreadReactionsUpdated: (Long, Long, Int) -> Unit = { _, _, _ -> },
+    private val handleMessageSuggestedPostInfoUpdated: (Long, Long, TdApi.SuggestedPostInfo?) -> Unit = { _, _, _ -> },
     private val handleMessageEditedFlag: (Long, Long, Int) -> Unit,
     private val reconcileSentMessage: (Long, TdApi.Message) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -427,6 +428,14 @@ class UpdateDispatchFlow(
                     updateReactions.chatId,
                     updateReactions.messageId,
                     updateReactions.unreadReactionCount,
+                )
+            }
+            TdApi.UpdateMessageSuggestedPostInfo.CONSTRUCTOR -> {
+                val updateSuggestedPost = obj as TdApi.UpdateMessageSuggestedPostInfo
+                handleMessageSuggestedPostInfoUpdated(
+                    updateSuggestedPost.chatId,
+                    updateSuggestedPost.messageId,
+                    updateSuggestedPost.suggestedPostInfo,
                 )
             }
             TdApi.UpdateMessageEdited.CONSTRUCTOR -> {
