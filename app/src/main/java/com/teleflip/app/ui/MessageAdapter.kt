@@ -931,7 +931,11 @@ class MessageAdapter(
                     if (message.isEdited) append("edited ")
                 }
             val viewSuffix =
-                ViewCountLabel.metaSuffix(message.viewCount, message.forwardCount) ?: ""
+                ViewCountLabel.metaSuffix(
+                    message.viewCount,
+                    message.forwardCount,
+                    message.replyCount,
+                ) ?: ""
             tvTime.text = "$metaPrefix${message.time}$viewSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
@@ -943,6 +947,7 @@ class MessageAdapter(
                     ViewCountLabel.contentDescription(
                         message.viewCount,
                         message.forwardCount,
+                        message.replyCount,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 

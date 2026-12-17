@@ -245,9 +245,11 @@ data class MessageModel(
     val effectId: Long = 0L,
     val effectEmoji: String = "",
     val effectIsPremium: Boolean = false,
-    // Channel-post counts (C7): TDLib interactionInfo; 0 elsewhere.
+    // Channel-post counts (C7): TDLib interactionInfo (reply count
+    // from its replyInfo); 0 elsewhere.
     val viewCount: Int = 0,
     val forwardCount: Int = 0,
+    val replyCount: Int = 0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

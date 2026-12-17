@@ -385,6 +385,7 @@ class MessageModelFlow(
                 effectIsPremium = messageEffectCache[msg.effectId]?.second ?: false,
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
+                replyCount = msg.interactionInfo?.replyInfo?.replyCount ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,

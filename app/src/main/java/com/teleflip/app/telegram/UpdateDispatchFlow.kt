@@ -340,12 +340,14 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateMessageInteractionInfo
                 val views = update.interactionInfo?.viewCount ?: 0
                 val forwards = update.interactionInfo?.forwardCount ?: 0
+                val replies = update.interactionInfo?.replyInfo?.replyCount ?: 0
                 val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(update.interactionInfo)
                 messages.update { current ->
                     val existing = current[update.chatId] ?: return@update current
                     val needsUpdate =
                         existing.any {
-                            val countsChanged = it.viewCount != views || it.forwardCount != forwards
+                            val countsChanged =
+                                it.viewCount != views || it.forwardCount != forwards || it.replyCount != replies
                             val reactionsChanged = it.reactions != mappedReactions || it.canGetAddedReactions != canGetAdded
                             it.id == update.messageId && (countsChanged || reactionsChanged)
                         }
@@ -359,6 +361,7 @@ class UpdateDispatchFlow(
                                         it.copy(
                                             viewCount = views,
                                             forwardCount = forwards,
+                                            replyCount = replies,
                                             reactions = mappedReactions,
                                             canGetAddedReactions = canGetAdded,
                                         )
