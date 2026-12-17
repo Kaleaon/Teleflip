@@ -290,7 +290,7 @@ class TelegramMediaDownloadTest {
         }
 
     @Test
-    fun savedGifsFunnelThroughRequestFileDownloadAtLowPriority() {
+    fun savedGifsDoNotEagerlyDownloadAndEphemeralThumbnailUsesLowPriorityWithoutPendingPrefs() {
         doAnswer { invocation ->
             val fn = invocation.getArgument<TdApi.Function<*>>(0)
             val handler = invocation.getArgument<Client.ResultHandler>(1)
@@ -308,10 +308,17 @@ class TelegramMediaDownloadTest {
         manager.loadSavedGifs { }
         val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
         verify(client, atLeastOnce()).send(captor.capture(), any())
-        val downloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
+        val eagerDownloads = captor.allValues.filterIsInstance<TdApi.DownloadFile>()
+        assertTrue("loadSavedGifs must not eagerly download uncached animations", eagerDownloads.isEmpty())
+        assertFalse(pendingDownloadStore.contains("9"))
+
+        assertTrue(manager.requestEphemeralFileDownload(9))
+        val afterCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(client, atLeastOnce()).send(afterCaptor.capture(), any())
+        val downloads = afterCaptor.allValues.filterIsInstance<TdApi.DownloadFile>()
         assertEquals(listOf(9), downloads.map { it.fileId })
         assertEquals(listOf(1), downloads.map { it.priority })
-        assertTrue(pendingDownloadStore.contains("9"))
+        assertFalse(pendingDownloadStore.contains("9"))
     }
 
     @Test

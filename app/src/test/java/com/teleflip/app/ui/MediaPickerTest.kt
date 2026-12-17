@@ -1,18 +1,50 @@
 package com.teleflip.app.ui
 
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
+import androidx.fragment.app.FragmentActivity
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.tabs.TabLayout
+import com.teleflip.app.R
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class MediaPickerTest {
+    @Before
+    fun setUp() {
+        TelegramManager.resetInstanceForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        TelegramManager.resetInstanceForTesting()
+    }
+
     @Test
     fun testMediaPickerNewInstance() {
         val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
@@ -53,5 +85,211 @@ class MediaPickerTest {
         assertEquals("Funny cat", item.caption)
         assertEquals(55555L, item.queryId)
         assertEquals("cat_01", item.resultId)
+    }
+
+    private class MediaPickerRpcCounters {
+        var savedGifsRpcCount: Int = 0
+        var inlineSearchRpcCount: Int = 0
+    }
+
+    private class AdapterChangeRecorder : RecyclerView.AdapterDataObserver() {
+        var fullReloads: Int = 0
+        val changedRows = mutableListOf<Int>()
+
+        override fun onChanged() {
+            fullReloads++
+        }
+
+        override fun onItemRangeChanged(
+            positionStart: Int,
+            itemCount: Int,
+        ) {
+            for (i in positionStart until positionStart + itemCount) {
+                changedRows.add(i)
+            }
+        }
+    }
+
+    private fun completedUpdateFile(
+        fileId: Int,
+        path: String,
+    ): TdApi.UpdateFile =
+        TdApi.UpdateFile(
+            TdApi.File().apply {
+                id = fileId
+                local =
+                    TdApi.LocalFile().apply {
+                        isDownloadingCompleted = true
+                        this.path = path
+                    }
+            },
+        )
+
+    private fun uncachedSticker(
+        fileId: Int,
+        emoji: String,
+    ): TdApi.Sticker =
+        TdApi.Sticker().apply {
+            this.emoji = emoji
+            sticker =
+                TdApi.File().apply {
+                    id = fileId
+                    local = TdApi.LocalFile().apply { path = "" }
+                }
+        }
+
+    private fun uncachedAnimation(
+        fileId: Int,
+        duration: Int,
+        fileName: String,
+    ): TdApi.Animation =
+        TdApi.Animation().apply {
+            this.duration = duration
+            this.fileName = fileName
+            animation =
+                TdApi.File().apply {
+                    id = fileId
+                    local = TdApi.LocalFile().apply { path = "" }
+                }
+        }
+
+    private fun sampleStickerSet(): TdApi.StickerSet =
+        TdApi.StickerSet().apply {
+            id = 10L
+            title = "Pack A"
+            stickers = arrayOf(uncachedSticker(701, "🔥"), uncachedSticker(702, "🎉"))
+        }
+
+    private fun sampleAnimations(): TdApi.Animations =
+        TdApi.Animations().apply {
+            animations = arrayOf(uncachedAnimation(801, 2, "gif1.mp4"), uncachedAnimation(802, 3, "gif2.mp4"))
+        }
+
+    private fun stubMediaPickerClient(client: Client): MediaPickerRpcCounters {
+        val counters = MediaPickerRpcCounters()
+        val installedSets = TdApi.StickerSets().apply { sets = arrayOf(TdApi.StickerSetInfo().apply { id = 10L }) }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(installedSets)
+                is TdApi.GetStickerSet -> handler?.onResult(sampleStickerSet())
+                is TdApi.GetSavedAnimations -> {
+                    counters.savedGifsRpcCount++
+                    handler?.onResult(sampleAnimations())
+                }
+                is TdApi.GetInlineQueryResults -> counters.inlineSearchRpcCount++
+            }
+            null
+        }.`when`(client).send(any(), any())
+        return counters
+    }
+
+    @Test
+    fun testStickerTabFileUpdateFiltersUnrelatedAndUpdatesRowInPlace() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        stubMediaPickerClient(client)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_stickers_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = dialog.requireView().findViewById<RecyclerView>(R.id.rv_media_grid)
+            val stickerAdapter = rv.adapter as MediaPickerBottomSheetDialog.StickerGridAdapter
+            val recorder = AdapterChangeRecorder()
+            stickerAdapter.registerAdapterDataObserver(recorder)
+
+            manager.onResult(completedUpdateFile(9999, "/tmp/unrelated.jpg"))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertSame(stickerAdapter, rv.adapter)
+            assertEquals(0, recorder.fullReloads)
+            assertTrue(recorder.changedRows.isEmpty())
+
+            manager.onResult(completedUpdateFile(702, "/tmp/sticker_702.webp"))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertSame(stickerAdapter, rv.adapter)
+            assertEquals(0, recorder.fullReloads)
+            assertEquals(listOf(1), recorder.changedRows)
+
+            val holder = stickerAdapter.onCreateViewHolder(rv, 0)
+            holder.ivSticker.setImageDrawable(
+                BitmapDrawable(activity.resources, Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)),
+            )
+            stickerAdapter.onViewRecycled(holder)
+            assertNull("StickerGridAdapter.onViewRecycled must clear drawable", holder.ivSticker.drawable)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("onDestroyView must clear rvMediaGrid.adapter", rv.adapter)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testGifTabFileUpdateTriggersZeroExtraRpcsAndUpdatesRowInPlace() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        val counters = stubMediaPickerClient(client)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_gifs_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val tabLayout = dialog.requireView().findViewById<TabLayout>(R.id.tab_layout_media)
+            tabLayout.getTabAt(1)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, counters.savedGifsRpcCount)
+            assertEquals(0, counters.inlineSearchRpcCount)
+
+            val rv = dialog.requireView().findViewById<RecyclerView>(R.id.rv_media_grid)
+            val gifAdapter = rv.adapter as MediaPickerBottomSheetDialog.GifGridAdapter
+            val recorder = AdapterChangeRecorder()
+            gifAdapter.registerAdapterDataObserver(recorder)
+
+            manager.onResult(completedUpdateFile(8888, "/tmp/unrelated2.mp4"))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, counters.savedGifsRpcCount)
+            assertEquals(0, counters.inlineSearchRpcCount)
+            assertSame(gifAdapter, rv.adapter)
+            assertEquals(0, recorder.fullReloads)
+            assertTrue(recorder.changedRows.isEmpty())
+
+            manager.onResult(completedUpdateFile(801, "/tmp/gif_801.mp4"))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, counters.savedGifsRpcCount)
+            assertEquals(0, counters.inlineSearchRpcCount)
+            assertSame(gifAdapter, rv.adapter)
+            assertEquals(0, recorder.fullReloads)
+            assertEquals(listOf(0), recorder.changedRows)
+
+            val holder = gifAdapter.onCreateViewHolder(rv, 0)
+            holder.ivGif.setImageDrawable(
+                BitmapDrawable(activity.resources, Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)),
+            )
+            gifAdapter.onViewRecycled(holder)
+            assertNull("GifGridAdapter.onViewRecycled must clear drawable", holder.ivGif.drawable)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("onDestroyView must clear rvMediaGrid.adapter", rv.adapter)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 }
