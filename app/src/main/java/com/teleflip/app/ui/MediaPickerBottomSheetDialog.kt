@@ -13,6 +13,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.tabs.TabLayout
 import com.teleflip.app.R
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.ConcurrentHashMap
 
 class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private var chatId: Long = 0L
@@ -46,11 +48,14 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private var savedGifs: List<SavedGifItem> = emptyList()
     private var searchGifs: List<SavedGifItem> = emptyList()
     private var gifSearchJob: Job? = null
+    private val activeGridFileIds = ConcurrentHashMap.newKeySet<Int>()
 
     private val fileUpdateListener = { file: TdApi.File ->
-        if (file.local.isDownloadingCompleted && !file.local.path.isNullOrEmpty()) {
+        val path = file.local?.takeIf { it.isDownloadingCompleted && !it.path.isNullOrEmpty() }?.path
+        if (path != null && file.id in activeGridFileIds) {
             activity?.runOnUiThread {
-                updateCurrentGridAdapter()
+                if (view == null || !isAdded) return@runOnUiThread
+                updateMatchingGridItem(file.id, path)
             }
         }
     }
@@ -88,9 +93,13 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
         telegramManager?.removeFileUpdateListener(fileUpdateListener)
         gifSearchJob?.cancel()
+        activeGridFileIds.clear()
+        if (::rvMediaGrid.isInitialized) {
+            rvMediaGrid.adapter = null
+        }
+        super.onDestroyView()
     }
 
     private fun setupMainTabs() {
@@ -169,6 +178,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         tvEmptyState.visibility = View.GONE
 
         telegramManager?.loadInstalledStickers { sets ->
+            if (view == null || !isAdded) return@loadInstalledStickers
             pbMediaLoading.visibility = View.GONE
             installedStickerSets = sets
 
@@ -176,6 +186,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             if (sets.isEmpty()) {
                 tvEmptyState.text = "No installed stickers found"
                 tvEmptyState.visibility = View.VISIBLE
+                activeGridFileIds.clear()
                 rvMediaGrid.adapter = null
             } else {
                 tvEmptyState.visibility = View.GONE
@@ -190,11 +201,14 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
     private fun displayStickerPackGrid() {
         if (installedStickerSets.isEmpty() || activeStickerPackIndex !in installedStickerSets.indices) {
+            activeGridFileIds.clear()
             rvMediaGrid.adapter = null
             return
         }
 
         val pack = installedStickerSets[activeStickerPackIndex]
+        activeGridFileIds.clear()
+        pack.stickers.forEach { if (it.fileId > 0) activeGridFileIds.add(it.fileId) }
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_STICKERS)
         rvMediaGrid.adapter =
             StickerGridAdapter(pack.stickers) { item ->
@@ -222,12 +236,14 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         tvEmptyState.visibility = View.GONE
 
         telegramManager?.loadSavedGifs { gifs ->
-            pbMediaLoading.visibility = View.GONE
-            savedGifs = gifs
-            if (gifs.isEmpty()) {
-                loadReactionGifsFallback()
-            } else {
-                displayGifGrid(gifs)
+            if (view != null && isAdded) {
+                pbMediaLoading.visibility = View.GONE
+                savedGifs = gifs
+                if (gifs.isEmpty()) {
+                    loadReactionGifsFallback()
+                } else {
+                    displayGifGrid(gifs)
+                }
             }
         }
     }
@@ -242,6 +258,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         tvEmptyState.visibility = View.GONE
 
         telegramManager?.searchInlineGifs(query, chatId) { results ->
+            if (view == null || !isAdded) return@searchInlineGifs
             pbMediaLoading.visibility = View.GONE
             searchGifs = results
             if (results.isEmpty()) {
@@ -276,11 +293,14 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         if (gifs.isEmpty()) {
             tvEmptyState.text = "No GIFs found"
             tvEmptyState.visibility = View.VISIBLE
+            activeGridFileIds.clear()
             rvMediaGrid.adapter = null
             return
         }
 
         tvEmptyState.visibility = View.GONE
+        activeGridFileIds.clear()
+        gifs.forEach { if (it.fileId > 0) activeGridFileIds.add(it.fileId) }
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_GIFS)
         rvMediaGrid.adapter =
             GifGridAdapter(gifs) { item ->
@@ -322,6 +342,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             )
         pbMediaLoading.visibility = View.GONE
         tvEmptyState.visibility = View.GONE
+        activeGridFileIds.clear()
 
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_EMOJIS)
         rvMediaGrid.adapter =
@@ -340,18 +361,55 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         if (replyToMessageId != 0L) onReplyConsumed?.invoke()
     }
 
-    private fun updateCurrentGridAdapter() {
+    private fun updateMatchingGridItem(
+        fileId: Int,
+        filePath: String,
+    ) {
         when (currentTabPosition) {
-            TAB_STICKERS -> displayStickerPackGrid()
-            TAB_GIFS -> loadGifsTab()
+            TAB_STICKERS -> {
+                if (activeStickerPackIndex in installedStickerSets.indices) {
+                    val pack = installedStickerSets[activeStickerPackIndex]
+                    val updatedStickers =
+                        pack.stickers.map { item ->
+                            if (item.fileId == fileId) item.copy(filePath = filePath) else item
+                        }
+                    installedStickerSets =
+                        installedStickerSets.toMutableList().apply {
+                            this[activeStickerPackIndex] = pack.copy(stickers = updatedStickers)
+                        }
+                }
+                (rvMediaGrid.adapter as? StickerGridAdapter)?.updateFilePath(fileId, filePath)
+            }
+            TAB_GIFS -> {
+                savedGifs = savedGifs.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
+                searchGifs = searchGifs.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
+                (rvMediaGrid.adapter as? GifGridAdapter)?.updateFilePath(fileId, filePath)
+            }
             else -> {}
         }
     }
 
     inner class StickerGridAdapter(
-        private val stickers: List<StickerItem>,
+        stickers: List<StickerItem>,
         private val onItemClick: (StickerItem) -> Unit,
     ) : RecyclerView.Adapter<StickerGridAdapter.ViewHolder>() {
+        private val stickers: MutableList<StickerItem> = stickers.toMutableList()
+
+        fun updateFilePath(
+            fileId: Int,
+            filePath: String,
+        ): Boolean {
+            var updated = false
+            for (index in stickers.indices) {
+                if (stickers[index].fileId == fileId) {
+                    stickers[index] = stickers[index].copy(filePath = filePath)
+                    notifyItemChanged(index)
+                    updated = true
+                }
+            }
+            return updated
+        }
+
         override fun onCreateViewHolder(
             parent: ViewGroup,
             viewType: Int,
@@ -374,10 +432,14 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
                 holder.ivSticker.visibility = View.VISIBLE
                 holder.tvEmojiFallback.visibility = View.GONE
             } else if (sticker.emoji.isNotEmpty()) {
+                holder.ivSticker.dispose()
+                holder.ivSticker.setImageDrawable(null)
                 holder.ivSticker.visibility = View.GONE
                 holder.tvEmojiFallback.visibility = View.VISIBLE
                 holder.tvEmojiFallback.text = sticker.emoji
             } else {
+                holder.ivSticker.dispose()
+                holder.ivSticker.setImageDrawable(null)
                 holder.ivSticker.visibility = View.GONE
                 holder.tvEmojiFallback.visibility = View.VISIBLE
                 holder.tvEmojiFallback.text = "🖼️"
@@ -386,6 +448,12 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             holder.itemView.setOnClickListener {
                 onItemClick(sticker)
             }
+        }
+
+        override fun onViewRecycled(holder: ViewHolder) {
+            super.onViewRecycled(holder)
+            holder.ivSticker.dispose()
+            holder.ivSticker.setImageDrawable(null)
         }
 
         override fun getItemCount(): Int = stickers.size
@@ -397,9 +465,26 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     inner class GifGridAdapter(
-        private val gifs: List<SavedGifItem>,
+        gifs: List<SavedGifItem>,
         private val onItemClick: (SavedGifItem) -> Unit,
     ) : RecyclerView.Adapter<GifGridAdapter.ViewHolder>() {
+        private val gifs: MutableList<SavedGifItem> = gifs.toMutableList()
+
+        fun updateFilePath(
+            fileId: Int,
+            filePath: String,
+        ): Boolean {
+            var updated = false
+            for (index in gifs.indices) {
+                if (gifs[index].fileId == fileId) {
+                    gifs[index] = gifs[index].copy(filePath = filePath)
+                    notifyItemChanged(index)
+                    updated = true
+                }
+            }
+            return updated
+        }
+
         override fun onCreateViewHolder(
             parent: ViewGroup,
             viewType: Int,
@@ -420,12 +505,19 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
                 val gifPx = (GIF_TILE_SIZE_DP * holder.ivGif.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                 holder.ivGif.loadMediaFromFile(gif.filePath, maxWidthPx = gifPx, maxHeightPx = gifPx)
             } else {
+                holder.ivGif.dispose()
                 holder.ivGif.setImageResource(android.R.drawable.ic_menu_gallery)
             }
 
             holder.itemView.setOnClickListener {
                 onItemClick(gif)
             }
+        }
+
+        override fun onViewRecycled(holder: ViewHolder) {
+            super.onViewRecycled(holder)
+            holder.ivGif.dispose()
+            holder.ivGif.setImageDrawable(null)
         }
 
         override fun getItemCount(): Int = gifs.size
