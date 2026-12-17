@@ -115,6 +115,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_calls.xml",
             "app/src/main/res/layout/view_call_log_item.xml",
             "app/src/main/res/layout/dialog_view_once_media.xml",
+            "app/src/main/res/layout/dialog_video_note_record.xml",
         )
 
     /**
