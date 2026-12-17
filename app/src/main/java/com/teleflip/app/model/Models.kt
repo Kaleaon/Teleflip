@@ -456,6 +456,10 @@ data class ChatProfile(
     val members: List<GroupMember> = emptyList(),
     val slowModeDelay: Int = 0,
     val slowModeDelayExpiresIn: Double = 0.0,
+    val userId: Long = 0L,
+    val firstName: String = "",
+    val lastName: String = "",
+    val isContact: Boolean = false,
 )
 
 data class StickerItem(

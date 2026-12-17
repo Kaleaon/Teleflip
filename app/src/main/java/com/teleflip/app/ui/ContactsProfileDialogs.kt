@@ -62,15 +62,89 @@ class ContactsProfileDialogs(
                     }
                 options.add(
                     MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
-                        val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
-                        telegramManager.resolveAndCreateChat(query) { directChat, _ ->
-                            if (directChat != null) host.openConversation(directChat)
-                        }
+                        showContactActionsMenu(contact, name)
                     },
                 )
             }
             OptionsMenuDialog(activity, "👥 Contacts (${contacts.size})", options).show()
         }
+    }
+
+    private fun showContactActionsMenu(
+        contact: com.teleflip.app.model.ContactModel,
+        displayName: String,
+    ) {
+        commitInputEngines()
+        val actions =
+            listOf(
+                MenuOption(1, "💬 Open Chat") {
+                    val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
+                    telegramManager.resolveAndCreateChat(query) { directChat, _ ->
+                        if (directChat != null) host.openConversation(directChat)
+                    }
+                },
+                MenuOption(2, "✏️ Edit Contact") {
+                    showEditContactDialog(contact)
+                },
+                MenuOption(3, "🗑️ Delete Contact") {
+                    confirmDeleteContact(contact, displayName)
+                },
+            )
+        OptionsMenuDialog(activity, "👤 $displayName", actions).show()
+    }
+
+    private fun showEditContactDialog(contact: com.teleflip.app.model.ContactModel) {
+        commitInputEngines()
+        AddContactDialog(
+            context = activity,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            mode = ContactDialogMode.EDIT_CONTACT,
+            initialFirstName = contact.firstName,
+            initialLastName = contact.lastName,
+            initialPhoneNumber = contact.phoneNumber,
+        ) { first, last, phone ->
+            telegramManager.saveContact(
+                userId = contact.userId,
+                firstName = first,
+                lastName = last,
+                phoneNumber = phone,
+            ) { success, err ->
+                if (success) {
+                    val updatedName = "$first $last".trim()
+                    notify("Contact updated: $updatedName", false)
+                    showContactsMenu()
+                } else {
+                    notify("Error updating contact: ${err ?: "Unknown"}", true)
+                }
+            }
+        }.show()
+    }
+
+    private fun confirmDeleteContact(
+        contact: com.teleflip.app.model.ContactModel,
+        displayName: String,
+    ) {
+        commitInputEngines()
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Contact?",
+                message = "Remove $displayName from your Telegram contacts?",
+                positive =
+                    PromptAction("Delete") {
+                        telegramManager.removeContact(contact.userId) { success, err ->
+                            if (success) {
+                                notify("Contact deleted: $displayName", false)
+                                showContactsMenu()
+                            } else {
+                                notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+            ),
+        ).show()
     }
 
     private fun showAddContactDialog() {

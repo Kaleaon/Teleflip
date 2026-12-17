@@ -66,19 +66,33 @@ class ChatProfileFlow(
                 var bio = ""
                 var memberCount = 0
                 var statusText = ""
+                var profileUserId = 0L
+                var firstName = ""
+                var lastName = ""
+                var isContact = false
 
-                if (chatObj?.type is TdApi.ChatTypePrivate) {
-                    val userId = (chatObj.type as TdApi.ChatTypePrivate).userId
+                val directUserId =
+                    when (val type = chatObj?.type) {
+                        is TdApi.ChatTypePrivate -> type.userId
+                        is TdApi.ChatTypeSecret -> type.userId
+                        else -> 0L
+                    }
+
+                if (directUserId != 0L) {
                     val userObj =
                         withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetUser(userId))
+                            sendQuery(TdApi.GetUser(directUserId))
                         } as? TdApi.User
                     val fullInfo =
                         withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetUserFullInfo(userId))
+                            sendQuery(TdApi.GetUserFullInfo(directUserId))
                         } as? TdApi.UserFullInfo
 
                     if (userObj != null) {
+                        profileUserId = userObj.id
+                        firstName = userObj.firstName ?: ""
+                        lastName = userObj.lastName ?: ""
+                        isContact = userObj.isContact
                         username = userObj.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" } ?: ""
                         phone = userObj.phoneNumber ?: ""
                         statusText = userStatusText(userObj.status, is24Hour = is24HourClock())
@@ -147,6 +161,10 @@ class ChatProfileFlow(
                             (chatObj?.type as? TdApi.ChatTypeSupergroup)?.let {
                                 slowModeStates.value[chatId]?.remainingSeconds()?.toDouble() ?: 0.0
                             } ?: 0.0,
+                        userId = profileUserId,
+                        firstName = firstName,
+                        lastName = lastName,
+                        isContact = isContact,
                     )
 
                 try {
