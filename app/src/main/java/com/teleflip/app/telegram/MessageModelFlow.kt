@@ -313,12 +313,7 @@ class MessageModelFlow(
         val mediaType = messageExtractFlow.extractMediaType(msg.content)
         val paidMediaItems = extractPaidMediaItems(msg.content)
         val paidMediaCount = messageExtractFlow.extractPaidMediaCount(msg.content)
-        val mediaInfo =
-            if (msg.content is TdApi.MessagePaidMedia) {
-                paidMediaItems.firstOrNull()?.let { Pair(it.fileId, it.filePath) } ?: Pair(0, null)
-            } else {
-                extractMediaFileInfo(msg.content)
-            }
+        val mediaInfo = messageMediaInfo(msg, paidMediaItems)
         val stickerInfo = messageExtractFlow.extractStickerInfo(msg.content)
         val pollData = extractPollData(msg.content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
@@ -365,10 +360,7 @@ class MessageModelFlow(
                 pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
-                replyToPreview =
-                    (msg.replyTo as? TdApi.MessageReplyToMessage)?.let { reply ->
-                        reply.quote?.text?.text ?: messageExtractFlow.extractMessageText(reply.content)
-                    }.orEmpty(),
+                replyToPreview = replyToPreview(msg),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
                 linkPreview = extractLinkPreview(msg.content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
@@ -393,12 +385,9 @@ class MessageModelFlow(
                 viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
                 containsUnreadMention = msg.containsUnreadMention,
                 containsUnreadPollVotes = msg.containsUnreadPollVotes,
-                restrictionReason =
-                    msg.restrictionInfo?.restrictionReason.orEmpty(),
-                hasSensitiveContent =
-                    msg.restrictionInfo?.hasSensitiveContent ?: false,
-                importedSenderName =
-                    msg.importInfo?.senderName.orEmpty(),
+                restrictionReason = msg.restrictionInfo?.restrictionReason.orEmpty(),
+                hasSensitiveContent = msg.restrictionInfo?.hasSensitiveContent ?: false,
+                importedSenderName = msg.importInfo?.senderName.orEmpty(),
                 importedDateSeconds = msg.importInfo?.date ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
@@ -411,6 +400,21 @@ class MessageModelFlow(
         fileReferenceIndex.indexMessage(msg.chatId, model)
         return messageExtractFlow.applyInvoiceFields(model, msg.content)
     }
+
+    private fun messageMediaInfo(
+        msg: TdApi.Message,
+        paidMediaItems: List<PaidMediaItem>,
+    ): Pair<Int, String?> =
+        if (msg.content is TdApi.MessagePaidMedia) {
+            paidMediaItems.firstOrNull()?.let { Pair(it.fileId, it.filePath) } ?: Pair(0, null)
+        } else {
+            extractMediaFileInfo(msg.content)
+        }
+
+    private fun replyToPreview(msg: TdApi.Message): String =
+        (msg.replyTo as? TdApi.MessageReplyToMessage)?.let { reply ->
+            reply.quote?.text?.text ?: messageExtractFlow.extractMessageText(reply.content)
+        }.orEmpty()
 
     private fun stickerFormatName(msg: TdApi.Message): String =
         when ((msg.content as? TdApi.MessageSticker)?.sticker?.format) {
