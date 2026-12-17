@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
 
@@ -30,6 +31,10 @@ class BrowserImageMcpLaunchers(
         activity.startActivity(buildBrowserIntent(activity, url, miniApp))
     }
 
+    fun openMiniApp(session: MiniAppPolicy.LaunchSession) {
+        activity.startActivity(buildMiniAppIntent(activity, session))
+    }
+
     companion object {
         fun buildBrowserIntent(
             context: Context,
@@ -47,6 +52,18 @@ class BrowserImageMcpLaunchers(
             )
             return intent
         }
+
+        fun buildMiniAppIntent(
+            context: Context,
+            session: MiniAppPolicy.LaunchSession,
+        ): Intent =
+            buildBrowserIntent(context, url = session.url, miniApp = true).apply {
+                putExtra(BrowserActivity.EXTRA_MINI_APP_CHAT_ID, session.chatId)
+                putExtra(BrowserActivity.EXTRA_MINI_APP_BOT_USER_ID, session.botUserId)
+                putExtra(BrowserActivity.EXTRA_MINI_APP_LAUNCH_ID, session.launchId)
+                putExtra(BrowserActivity.EXTRA_MINI_APP_BUTTON_TEXT, session.buttonText)
+                putExtra(BrowserActivity.EXTRA_MINI_APP_SOURCE, session.source.name)
+            }
     }
 
     /**

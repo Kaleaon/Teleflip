@@ -335,7 +335,7 @@ class MainActivity : AppCompatActivity() {
                 }?.let { locationFlow.sendLocationFlow(it) }
             },
             { url -> openBrowser(url) },
-            { url -> openBrowser(url, miniApp = true) },
+            { session -> browserImageMcpLaunchers.openMiniApp(session) },
             starsTopUpRecovery,
         ).apply {
             onSwitchInline = { targetChat, prefill ->

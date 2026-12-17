@@ -2952,12 +2952,14 @@ class TelegramManager(
             val sellerBotUserId: Long,
             val createdAt: Long,
             val subscriptionPeriodSeconds: Int = 0,
+            val invoiceSlug: String = "",
         ) : InvoiceQuote()
 
         data class Unsupported(
             val chatId: Long,
             val messageId: Long,
             val details: InvoicePaymentPolicy.UnsupportedCheckout,
+            val invoiceSlug: String = "",
         ) : InvoiceQuote()
     }
 
@@ -2992,6 +2994,11 @@ class TelegramManager(
         messageId: Long,
         callback: (InvoiceQuote?, String?) -> Unit,
     ) = paymentsFlow.quoteInvoice(chatId, messageId, callback)
+
+    fun quoteInvoiceByName(
+        slug: String,
+        callback: (InvoiceQuote?, String?) -> Unit,
+    ) = paymentsFlow.quoteInvoiceByName(slug, callback)
 
     fun purchaseInvoice(
         quote: InvoiceQuote.Stars,

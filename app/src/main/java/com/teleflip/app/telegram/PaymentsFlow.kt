@@ -143,12 +143,46 @@ class PaymentsFlow(
         messageId: Long,
         callback: (InvoiceQuote?, String?) -> Unit,
     ) {
+        quoteInputInvoice(
+            inputInvoice = TdApi.InputInvoiceMessage(chatId, messageId),
+            chatId = chatId,
+            messageId = messageId,
+            invoiceSlug = "",
+            callback = callback,
+        )
+    }
+
+    fun quoteInvoiceByName(
+        slug: String,
+        callback: (InvoiceQuote?, String?) -> Unit,
+    ) {
+        val normalized = slug.trim()
+        if (normalized.isEmpty()) {
+            callback(null, "Invalid invoice slug")
+            return
+        }
+        quoteInputInvoice(
+            inputInvoice = TdApi.InputInvoiceName(normalized),
+            chatId = 0L,
+            messageId = 0L,
+            invoiceSlug = normalized,
+            callback = callback,
+        )
+    }
+
+    private fun quoteInputInvoice(
+        inputInvoice: TdApi.InputInvoice,
+        chatId: Long,
+        messageId: Long,
+        invoiceSlug: String,
+        callback: (InvoiceQuote?, String?) -> Unit,
+    ) {
         val client =
             tdClient() ?: run {
                 callback(null, "TDLib is not initialized")
                 return
             }
-        client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
+        client.send(TdApi.GetPaymentForm(inputInvoice, null)) { result ->
             val form = result as? TdApi.PaymentForm
             if (form == null) {
                 callback(null, (result as? TdApi.Error)?.message ?: "Unable to load payment form")
@@ -160,10 +194,10 @@ class PaymentsFlow(
                         callback(null, "Invalid Stars price returned by server")
                         return@send
                     }
-                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, formType.starCount), null)
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, formType.starCount, invoiceSlug = invoiceSlug), null)
                 }
                 is TdApi.PaymentFormTypeRegular -> {
-                    callback(buildUnsupportedInvoiceQuote(chatId, messageId, form, formType), null)
+                    callback(buildUnsupportedInvoiceQuote(chatId, messageId, form, formType, invoiceSlug), null)
                 }
                 is TdApi.PaymentFormTypeStarSubscription -> {
                     val pricing = formType.pricing
@@ -174,7 +208,7 @@ class PaymentsFlow(
                     val periodSeconds =
                         pricing.period.takeIf { it > 0 }
                             ?: com.teleflip.app.model.StarSubscriptionPolicy.DEFAULT_PERIOD_SECONDS
-                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, pricing.starCount, periodSeconds), null)
+                    callback(cacheStarsInvoiceQuote(chatId, messageId, form, pricing.starCount, periodSeconds, invoiceSlug), null)
                 }
                 else -> callback(null, "Unsupported payment form type")
             }
@@ -186,6 +220,7 @@ class PaymentsFlow(
         messageId: Long,
         form: TdApi.PaymentForm,
         formType: TdApi.PaymentFormTypeRegular,
+        invoiceSlug: String = "",
     ): InvoiceQuote.Unsupported {
         val invoice = formType.invoice
         val parts =
@@ -202,7 +237,7 @@ class PaymentsFlow(
                 isTest = invoice?.isTest ?: false,
                 subscriptionPeriodSeconds = invoice?.subscriptionPeriod ?: 0,
             )
-        return InvoiceQuote.Unsupported(chatId, messageId, details)
+        return InvoiceQuote.Unsupported(chatId, messageId, details, invoiceSlug)
     }
 
     private fun cacheStarsInvoiceQuote(
@@ -211,6 +246,7 @@ class PaymentsFlow(
         form: TdApi.PaymentForm,
         stars: Long,
         subscriptionPeriodSeconds: Int = 0,
+        invoiceSlug: String = "",
     ): InvoiceQuote.Stars {
         val now = elapsedRealtimeMs()
         invoiceQuotes.entries.removeAll { now - it.value.createdAt > InvoicePaymentPolicy.QUOTE_TTL_MS }
@@ -226,6 +262,7 @@ class PaymentsFlow(
                 sellerBotUserId = form.sellerBotUserId,
                 createdAt = now,
                 subscriptionPeriodSeconds = subscriptionPeriodSeconds,
+                invoiceSlug = invoiceSlug,
             )
         invoiceQuotes[quote.token] = quote
         return quote
@@ -269,11 +306,19 @@ class PaymentsFlow(
             )
             return
         }
-        invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
-        val inputInvoice = TdApi.InputInvoiceMessage(quote.chatId, quote.messageId)
+        val inputInvoice: TdApi.InputInvoice =
+            if (quote.invoiceSlug.isNotEmpty()) {
+                invoiceQuotes.entries.removeAll { it.value.invoiceSlug == quote.invoiceSlug }
+                TdApi.InputInvoiceName(quote.invoiceSlug)
+            } else {
+                invoiceQuotes.entries.removeAll { it.value.chatId == quote.chatId && it.value.messageId == quote.messageId }
+                TdApi.InputInvoiceMessage(quote.chatId, quote.messageId)
+            }
         client.send(TdApi.SendPaymentForm(inputInvoice, quote.formId, "", "", null, 0L)) { result ->
             if (result is TdApi.PaymentResult && result.success) {
-                refreshInvoiceMessage(quote.chatId, quote.messageId)
+                if (quote.invoiceSlug.isEmpty()) {
+                    refreshInvoiceMessage(quote.chatId, quote.messageId)
+                }
                 callback(StarsPurchaseResult.Success)
             } else {
                 val failure = classifyStarsPaymentError(result, quote.stars, InvoicePaymentPolicy::paymentFailureMessage)

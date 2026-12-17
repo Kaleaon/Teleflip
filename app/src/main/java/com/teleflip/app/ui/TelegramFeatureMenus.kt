@@ -28,7 +28,7 @@ class TelegramFeatureMenus(
     private val openMessage: (ChatModel, Long) -> Unit,
     private val shareLocation: (Long) -> Unit,
     private val openBrowserUrl: (String) -> Unit,
-    private val openMiniAppUrl: (String) -> Unit = openBrowserUrl,
+    private val openMiniAppUrl: (MiniAppPolicy.LaunchSession) -> Unit = { openBrowserUrl(it.url) },
     private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
 ) {
     private val api get() = manager.features
