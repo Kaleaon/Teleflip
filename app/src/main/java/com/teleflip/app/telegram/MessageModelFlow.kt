@@ -393,6 +393,10 @@ class MessageModelFlow(
                 viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
                 containsUnreadMention = msg.containsUnreadMention,
                 containsUnreadPollVotes = msg.containsUnreadPollVotes,
+                restrictionReason =
+                    msg.restrictionInfo?.restrictionReason.orEmpty(),
+                hasSensitiveContent =
+                    msg.restrictionInfo?.hasSensitiveContent ?: false,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,

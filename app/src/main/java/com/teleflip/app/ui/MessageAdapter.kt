@@ -38,6 +38,7 @@ import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMessageLabel
+import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.UnreadMentionLabel
@@ -928,8 +929,13 @@ class MessageAdapter(
                 UnreadPollVotesLabel.metaSuffix(
                     message.containsUnreadPollVotes,
                 ) ?: ""
+            val restrictionSuffix =
+                RestrictionLabel.metaSuffix(
+                    message.hasSensitiveContent,
+                    message.restrictionReason,
+                ) ?: ""
             tvTime.text =
-                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix$mentionSuffix$pollVotesSuffix"
+                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix$mentionSuffix$pollVotesSuffix$restrictionSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
                     MessageEffectLabel.contentDescription(
@@ -968,6 +974,10 @@ class MessageAdapter(
                     ),
                     UnreadPollVotesLabel.contentDescription(
                         message.containsUnreadPollVotes,
+                    ),
+                    RestrictionLabel.contentDescription(
+                        message.hasSensitiveContent,
+                        message.restrictionReason,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 

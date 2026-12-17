@@ -279,6 +279,11 @@ data class MessageModel(
     // seen (TDLib containsUnreadPollVotes); display only,
     // never marks read.
     val containsUnreadPollVotes: Boolean = false,
+    // Restriction / sensitive-content flag (TDLib
+    // restrictionInfo): reason text (blank when none) plus
+    // the sensitive-content flag; display only.
+    val restrictionReason: String = "",
+    val hasSensitiveContent: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
