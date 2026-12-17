@@ -262,6 +262,11 @@ data class MessageModel(
     // Times the sender boosted this chat (TDLib
     // senderBoostCount); 0 for ordinary senders.
     val senderBoostCount: Int = 0,
+    // Fact-check note attached to the message (TDLib
+    // factCheck): the note text and the country it applies
+    // to; both blank when there is no fact check.
+    val factCheckText: String = "",
+    val factCheckCountryCode: String = "",
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

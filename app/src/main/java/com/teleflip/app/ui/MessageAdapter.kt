@@ -30,6 +30,7 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
+import com.teleflip.app.model.FactCheckLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
@@ -858,6 +859,22 @@ class MessageAdapter(
                 }
             }
 
+            FactCheckLabel.bodyBlock(
+                message.factCheckText,
+                message.factCheckCountryCode,
+            )?.let { block ->
+                val existing = tvText.text?.toString().orEmpty()
+                tvText.text =
+                    if (existing.isBlank()) {
+                        block
+                    } else {
+                        android.text.SpannableStringBuilder(tvText.text)
+                            .append("\n\n")
+                            .append(block)
+                    }
+                tvText.visibility = View.VISIBLE
+            }
+
             bindTranscribeButton(btnTranscribe, tvTranscript, message)
 
             bindMessageReactions(tvReactions, message, reactionDisposables)
@@ -925,6 +942,10 @@ class MessageAdapter(
                     ),
                     SenderBoostLabel.contentDescription(
                         message.senderBoostCount,
+                    ),
+                    FactCheckLabel.contentDescription(
+                        message.factCheckText,
+                        message.factCheckCountryCode,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 
