@@ -23,6 +23,29 @@ object MiniAppPolicy {
     /** Where the web-app button came from; picks the TDLib call. */
     enum class Source { INLINE, KEYBOARD }
 
+    /** Origin of a resolved Mini App session passed into BrowserActivity. */
+    enum class LaunchSource {
+        INLINE,
+        KEYBOARD,
+        MAIN,
+        LINK,
+        ;
+
+        companion object {
+            fun fromNameOrDefault(name: String?): LaunchSource = entries.firstOrNull { it.name == name } ?: INLINE
+        }
+    }
+
+    /** Structured Mini App launch metadata preserved across the :browser process boundary. */
+    data class LaunchSession(
+        val url: String,
+        val chatId: Long = 0L,
+        val botUserId: Long = 0L,
+        val launchId: Long = 0L,
+        val buttonText: String = "",
+        val source: LaunchSource = LaunchSource.INLINE,
+    )
+
     /**
      * The URL to load, or null when it must not open: Mini Apps
      * are https-only, and a blank, spaced, or non-https value

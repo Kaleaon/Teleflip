@@ -9,8 +9,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.storage.AutoDownloadMode
 import com.teleflip.app.storage.ChatCacheSizeOptions
+import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.StorageMediaCategory
+import com.teleflip.app.storage.StorageUsagePolicy
+import com.teleflip.app.storage.StorageUsageSummary
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -135,6 +139,180 @@ class StorageSettingsDialogs(
                 }
             }
         OptionsMenuDialog(activity, "⏳ Keep Media Duration", menuOptions).show()
+    }
+
+    fun showStorageUsageDialog(onChanged: () -> Unit) {
+        val dialog =
+            OptionsMenuDialog(
+                activity,
+                "📊 Storage Usage",
+                listOf(MenuOption(1, "⏳ Loading storage usage...") {}),
+            )
+        var cancelled = false
+        dialog.setOnDismissListener { cancelled = true }
+        dialog.show()
+
+        telegramManager.getStorageStatistics { summary, error ->
+            if (!isDialogActive(dialog, cancelled)) return@getStorageStatistics
+            if (error != null || summary == null) {
+                val message = error?.takeIf { it.isNotBlank() } ?: "Unable to load storage usage"
+                dialog.updateOptions(
+                    listOf(
+                        MenuOption(1, "⚠ $message") {},
+                        MenuOption(2, "🔄 Retry") { showStorageUsageDialog(onChanged) },
+                    ),
+                )
+                return@getStorageStatistics
+            }
+            val title = StorageUsagePolicy.formatOverviewTitle(summary.totalBytes)
+            if (summary.totalBytes <= 0L && summary.byChat.isEmpty()) {
+                dialog.updateOptions(
+                    listOf(MenuOption(1, "✓ No cached media") {}),
+                    newTitle = title,
+                )
+                return@getStorageStatistics
+            }
+            dialog.updateOptions(buildOverviewOptions(summary, onChanged), newTitle = title)
+        }
+    }
+
+    private fun buildOverviewOptions(
+        summary: StorageUsageSummary,
+        onChanged: () -> Unit,
+    ): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        if (summary.byMediaType.isNotEmpty()) {
+            options.add(
+                MenuOption(options.size + 1, "🗂 Media Types (${summary.byMediaType.size})") {
+                    showMediaTypesDialog(summary, onChanged)
+                },
+            )
+        }
+        options.add(
+            MenuOption(
+                options.size + 1,
+                "🧹 Clear All Cached Media (${ChatCacheSizeOptions.formatBytes(summary.totalBytes)})",
+            ) {
+                runScopedCleanup(
+                    chatIds = longArrayOf(),
+                    mediaCategories = emptyList(),
+                    scopeLabel = "all cached media",
+                    onChanged = onChanged,
+                )
+            },
+        )
+        summary.byChat.forEach { chat ->
+            options.add(
+                MenuOption(options.size + 1, StorageUsagePolicy.formatChatRow(chat)) {
+                    showChatStorageDialog(chat, onChanged)
+                },
+            )
+        }
+        return options
+    }
+
+    private fun showMediaTypesDialog(
+        summary: StorageUsageSummary,
+        onChanged: () -> Unit,
+    ) {
+        val menuOptions =
+            summary.byMediaType.mapIndexed { idx, usage ->
+                MenuOption(idx + 1, StorageUsagePolicy.formatMediaTypeRow(usage)) {
+                    runScopedCleanup(
+                        chatIds = longArrayOf(),
+                        mediaCategories = listOf(usage.category),
+                        scopeLabel = usage.category.label.lowercase(),
+                        onChanged = onChanged,
+                    )
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = StorageUsagePolicy.formatMediaTypesTitle(summary.totalBytes),
+            options = menuOptions,
+            onCancel = { showStorageUsageDialog(onChanged) },
+        ).show()
+    }
+
+    private fun showChatStorageDialog(
+        chat: ChatStorageUsage,
+        onChanged: () -> Unit,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        chat.byMediaType.forEach { usage ->
+            options.add(
+                MenuOption(options.size + 1, StorageUsagePolicy.formatMediaTypeRow(usage)) {
+                    runScopedCleanup(
+                        chatIds = longArrayOf(chat.chatId),
+                        mediaCategories = listOf(usage.category),
+                        scopeLabel = "${usage.category.label} in ${chat.title}",
+                        onChanged = onChanged,
+                    )
+                },
+            )
+        }
+        options.add(
+            MenuOption(
+                options.size + 1,
+                "🧹 Clear All Media in Chat (${ChatCacheSizeOptions.formatBytes(chat.sizeBytes)})",
+            ) {
+                runScopedCleanup(
+                    chatIds = longArrayOf(chat.chatId),
+                    mediaCategories = emptyList(),
+                    scopeLabel = chat.title,
+                    onChanged = onChanged,
+                )
+            },
+        )
+        OptionsMenuDialog(
+            context = activity,
+            title = StorageUsagePolicy.formatChatTitle(chat),
+            options = options,
+            onCancel = { showStorageUsageDialog(onChanged) },
+        ).show()
+    }
+
+    private fun runScopedCleanup(
+        chatIds: LongArray,
+        mediaCategories: List<StorageMediaCategory>,
+        scopeLabel: String,
+        onChanged: () -> Unit,
+    ) {
+        val progressDialog =
+            OptionsMenuDialog(
+                activity,
+                "🧹 Clearing Cache",
+                listOf(MenuOption(1, "⏳ Clearing $scopeLabel...") {}),
+            )
+        var cancelled = false
+        progressDialog.setOnDismissListener { cancelled = true }
+        progressDialog.show()
+
+        telegramManager.optimizeStorageCache(chatIds, mediaCategories) { ok, freedBytes, error ->
+            val wasCancelled = cancelled
+            progressDialog.setOnDismissListener(null)
+            if (progressDialog.isShowing) {
+                progressDialog.dismiss()
+            }
+            if (activity.isFinishing || activity.isDestroyed) return@optimizeStorageCache
+            if (ok) {
+                notify(StorageUsagePolicy.formatFreedMessage(scopeLabel, freedBytes), false)
+                onChanged()
+            } else {
+                notify(error?.takeIf { it.isNotBlank() } ?: "Unable to clear cache", true)
+            }
+            if (!wasCancelled) {
+                showStorageUsageDialog(onChanged)
+            }
+        }
+    }
+
+    private fun isDialogActive(
+        dialog: OptionsMenuDialog,
+        cancelled: Boolean,
+    ): Boolean {
+        val activityAlive = !activity.isFinishing && !activity.isDestroyed
+        return !cancelled && dialog.isShowing && activityAlive
     }
 
     companion object {

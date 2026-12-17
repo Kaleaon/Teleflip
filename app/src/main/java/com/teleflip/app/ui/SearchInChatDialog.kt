@@ -15,7 +15,7 @@ import com.teleflip.app.input.KeypadInputEngine
 class SearchInChatDialog(
     context: Context,
     private val chatTitle: String,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onSearch: (String) -> Unit,
 ) : BaseDialog(context) {
     private var etSearch: EditText? = null

@@ -136,6 +136,15 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <activity
+            android:name=".ui.MiniAppInvoiceActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation" />
+
+        <service
+            android:name=".telegram.MiniAppBridgeService"
+            android:exported="false" />
+
         <service android:name=".calls.CallAudioService" android:exported="false" android:foregroundServiceType="microphone" />
 
         <service

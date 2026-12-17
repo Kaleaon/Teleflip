@@ -111,6 +111,7 @@ class ChatMuteBlockedUsersDialogs(
             telegramManager = telegramManager,
             chatId = chatId,
             chatTitle = chatTitle,
+            timeoutMs = telegramManager.keypadTimeoutMs,
             onSettingsChanged = { isMuted ->
                 onMuteStateChanged?.invoke(isMuted)
             },

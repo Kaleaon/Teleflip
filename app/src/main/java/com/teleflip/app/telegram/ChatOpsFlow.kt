@@ -6,6 +6,8 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.StorageMediaCategory
+import com.teleflip.app.storage.StorageUsageSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +34,7 @@ class ChatOpsFlow(
     private val resultHandler: Client.ResultHandler,
     private val tag: String,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
-    private val chatMap: MutableMap<Long, ChatModel>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
 ) {
     fun addChatMember(
         chatId: Long,
@@ -69,7 +70,7 @@ class ChatOpsFlow(
         onResult: (Boolean, Long) -> Unit,
     ) {
         scope.launch(Dispatchers.IO) {
-            var freedBytes = 0L
+            var localFreedBytes = 0L
             try {
                 val cacheDir = context.cacheDir
                 cacheDir?.listFiles()?.forEach { file ->
@@ -79,45 +80,119 @@ class ChatOpsFlow(
                     // it — Settings "Clear cache" must not silently
                     // wipe the chats Joe asked to keep.
                     if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                    freedBytes += file.length()
+                    localFreedBytes += file.length()
                     file.deleteRecursively()
                 }
                 val sdCacheDir = StorageManager.getCacheDirectory(context)
                 if (sdCacheDir != cacheDir) {
                     sdCacheDir.listFiles()?.forEach { file ->
                         if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                        freedBytes += file.length()
+                        localFreedBytes += file.length()
                         file.deleteRecursively()
                     }
                 }
                 val extCache = context.externalCacheDir
                 extCache?.listFiles()?.forEach { file ->
-                    freedBytes += file.length()
+                    localFreedBytes += file.length()
                     file.deleteRecursively()
                 }
                 val client = tdClient()
-                if (client != null) {
-                    val ttlSec =
-                        if (ttlDays > 0) {
-                            ttlDays * com.teleflip.app.storage.StorageManager.SECONDS_PER_DAY
-                        } else {
-                            -1
-                        }
-                    val req =
-                        TdApi.OptimizeStorage().apply {
-                            this.size = -1L
-                            this.ttl = ttlSec
-                            this.count = -1
-                            this.immunityDelay = -1
-                        }
-                    client.send(req) {}
+                if (client == null) {
+                    withContext(Dispatchers.Main) {
+                        onResult(true, localFreedBytes)
+                    }
+                    return@launch
                 }
-                withContext(Dispatchers.Main) {
-                    onResult(true, freedBytes)
+                val req = buildGlobalOptimizeStorageRequest(ttlDays)
+                client.send(req) { obj ->
+                    val tdFreedBytes = (obj as? TdApi.StorageStatistics)?.size?.coerceAtLeast(0L) ?: 0L
+                    scope.launch(Dispatchers.Main) {
+                        onResult(true, localFreedBytes + tdFreedBytes)
+                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, 0L)
+                }
+            }
+        }
+    }
+
+    private fun buildGlobalOptimizeStorageRequest(ttlDays: Int): TdApi.OptimizeStorage {
+        val isTtlScoped = ttlDays > 0
+        return TdApi.OptimizeStorage().apply {
+            this.size = if (isTtlScoped) -1L else 0L
+            this.ttl = if (isTtlScoped) ttlDays * StorageManager.SECONDS_PER_DAY else 0
+            this.count = if (isTtlScoped) -1 else 0
+            this.immunityDelay = if (isTtlScoped) -1 else 0
+            this.returnDeletedFileStatistics = true
+        }
+    }
+
+    fun getStorageStatistics(
+        chatLimit: Int = DEFAULT_STORAGE_CHAT_LIMIT,
+        onResult: (StorageUsageSummary?, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected")
+            }
+            return
+        }
+        client.send(TdApi.GetStorageStatistics(chatLimit)) { obj ->
+            val summaryAndError: Pair<StorageUsageSummary?, String?> =
+                when (obj) {
+                    is TdApi.StorageStatistics -> {
+                        val titleSnapshot =
+                            synchronized(chatMap) {
+                                chatMap.mapValues { (_, chat) -> chat.title }
+                            }
+                        StorageFileTypeMapper.toSummary(obj) { chatId -> titleSnapshot[chatId] } to null
+                    }
+                    is TdApi.Error -> null to obj.message
+                    else -> null to "Unable to load storage usage"
+                }
+            scope.launch(Dispatchers.Main) {
+                onResult(summaryAndError.first, summaryAndError.second)
+            }
+        }
+    }
+
+    fun optimizeStorageCache(
+        chatIds: LongArray = longArrayOf(),
+        mediaCategories: List<StorageMediaCategory> = emptyList(),
+        onResult: (Boolean, Long, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, 0L, "Not connected")
+            }
+            return
+        }
+        val tdFileTypes =
+            if (mediaCategories.isEmpty()) {
+                null
+            } else {
+                mediaCategories.flatMap { StorageFileTypeMapper.tdFileTypesFor(it) }.toTypedArray()
+            }
+        val req =
+            TdApi.OptimizeStorage().apply {
+                this.size = 0L
+                this.ttl = 0
+                this.count = 0
+                this.immunityDelay = 0
+                this.fileTypes = tdFileTypes
+                this.chatIds = if (chatIds.isEmpty()) null else chatIds
+                this.returnDeletedFileStatistics = true
+            }
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.StorageStatistics -> onResult(true, obj.size.coerceAtLeast(0L), null)
+                    is TdApi.Error -> onResult(false, 0L, obj.message)
+                    else -> onResult(false, 0L, "Unable to clear cache")
                 }
             }
         }
@@ -153,11 +228,7 @@ class ChatOpsFlow(
             // chat: force-read is correct here (see markMessagesAsRead).
             markMessagesAsRead(chatId, unreadIds, forceRead = true)
         }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(unreadCount = 0)
-        }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        mutateChat(chatId) { it.copy(unreadCount = 0) }
     }
 
     fun loadSponsoredMessages(chatId: Long) {
@@ -201,5 +272,9 @@ class ChatOpsFlow(
             Log.e(tag, "Failed to forward message: ${e.message}")
             onComplete?.invoke(false)
         }
+    }
+
+    companion object {
+        const val DEFAULT_STORAGE_CHAT_LIMIT: Int = 100
     }
 }

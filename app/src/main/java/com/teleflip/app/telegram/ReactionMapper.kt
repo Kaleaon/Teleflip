@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.PaidReactorSummary
 import org.drinkless.tdlib.TdApi
 
 data class AvailableReactionOption(
@@ -13,9 +14,32 @@ data class AvailableReactionOption(
 data class AvailableReactionsResult(
     val options: List<AvailableReactionOption>,
     val allowCustomEmoji: Boolean = false,
+    val allowPaidReaction: Boolean = false,
     val unavailableReason: String? = null,
     val fromFallback: Boolean = false,
 )
+
+sealed class PaidReactionSenderChoice {
+    object Regular : PaidReactionSenderChoice()
+
+    object Anonymous : PaidReactionSenderChoice()
+
+    data class Chat(val chatId: Long, val title: String) : PaidReactionSenderChoice()
+
+    fun toTdPaidReactionType(): TdApi.PaidReactionType =
+        when (this) {
+            is Regular -> TdApi.PaidReactionTypeRegular()
+            is Anonymous -> TdApi.PaidReactionTypeAnonymous()
+            is Chat -> TdApi.PaidReactionTypeChat(chatId)
+        }
+
+    fun displayLabel(): String =
+        when (this) {
+            is Regular -> "yourself (Public)"
+            is Anonymous -> "Anonymous"
+            is Chat -> title.ifBlank { "Channel" }
+        }
+}
 
 data class AddedReactionItem(
     val reactionKey: String,
@@ -33,10 +57,10 @@ data class AddedReactionsPage(
 object ReactionMapper {
     const val CUSTOM_EMOJI_PREFIX = "custom_emoji_"
 
-    // Paid (Star) reactions are display-only: the sentinel key
-    // renders as a star with its count, is never offered in the
-    // picker, and never converts back to a sendable type, so no
-    // keypad path can spend Stars by toggling it.
+    // Paid (Star) reactions use PAID_KEY for display and leaderboard
+    // tracking, and never convert to a toggleable ReactionType so
+    // toggleMessageReaction can never call RemoveMessageReaction on them.
+    // Sending and privacy updates go through dedicated paid reaction APIs.
     const val PAID_KEY = "paid_star"
     const val PAID_SYMBOL = "⭐"
     const val MAX_AVAILABLE_REACTIONS = 27
@@ -102,6 +126,60 @@ object ReactionMapper {
         return mapped to messageReactions.canGetAddedReactions
     }
 
+    fun fromPaidReactors(
+        info: TdApi.MessageInteractionInfo?,
+        senderNameResolver: ((TdApi.MessageSender?) -> String)? = null,
+    ): List<PaidReactorSummary> {
+        val paidReactors = info?.reactions?.paidReactors ?: return emptyList()
+        return paidReactors.map { reactor ->
+            val sender = reactor.senderId
+            val senderId =
+                when (sender) {
+                    is TdApi.MessageSenderUser -> sender.userId
+                    is TdApi.MessageSenderChat -> sender.chatId
+                    else -> 0L
+                }
+            val isChatSender = sender is TdApi.MessageSenderChat
+            val senderName =
+                if (reactor.isAnonymous) {
+                    "Anonymous"
+                } else {
+                    senderNameResolver?.invoke(sender).orEmpty()
+                }
+            PaidReactorSummary(
+                senderId = senderId,
+                isChatSender = isChatSender,
+                senderName = senderName,
+                starCount = reactor.starCount.coerceAtLeast(0L),
+                isTop = reactor.isTop,
+                isMe = reactor.isMe,
+                isAnonymous = reactor.isAnonymous,
+            )
+        }
+    }
+
+    fun applyOptimisticPaidReaction(
+        reactions: List<MessageReactionSummary>,
+        starCount: Long,
+    ): List<MessageReactionSummary> {
+        val delta = starCount.coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val existingIdx = reactions.indexOfFirst { it.key == PAID_KEY }
+        return if (existingIdx >= 0) {
+            reactions.mapIndexed { idx, item ->
+                if (idx == existingIdx) {
+                    item.copy(
+                        totalCount = (item.totalCount.toLong() + delta).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        isChosen = true,
+                    )
+                } else {
+                    item
+                }
+            }
+        } else {
+            reactions + MessageReactionSummary(key = PAID_KEY, totalCount = delta, isChosen = true)
+        }
+    }
+
     fun applyOptimisticToggle(
         reactions: List<MessageReactionSummary>,
         key: String,
@@ -145,50 +223,39 @@ object ReactionMapper {
         maxCount: Int = MAX_AVAILABLE_REACTIONS,
         customEmojiLabelResolver: (String) -> String? = { TelegramManager.getCustomEmojiSticker(it)?.emoji },
     ): AvailableReactionsResult {
+        val allItems =
+            sequenceOf(
+                available.topReactions,
+                available.recentReactions,
+                available.popularReactions,
+            ).flatMap { it?.asSequence() ?: emptySequence() }
+        val allowPaidReaction = allItems.any { it.type is TdApi.ReactionTypePaid }
         val seen = linkedSetOf<String>()
-        val options = mutableListOf<AvailableReactionOption>()
-        val sources =
-            listOf(
-                available.topReactions.orEmpty(),
-                available.recentReactions.orEmpty(),
-                available.popularReactions.orEmpty(),
-            )
-        for (source in sources) {
-            for (item in source) {
-                if (options.size >= maxCount) break
-                val key = reactionKey(item.type) ?: continue
-                if (key == PAID_KEY) continue
-                if (!seen.add(key)) continue
-                options.add(
+        val options =
+            allItems
+                .mapNotNull { item ->
+                    val key =
+                        reactionKey(item.type)?.takeIf { it != PAID_KEY && seen.add(it) }
+                            ?: return@mapNotNull null
                     AvailableReactionOption(
                         key = key,
-                        label = availableLabel(key, customEmojiLabelResolver),
+                        label = resolveAvailableLabel(key, customEmojiLabelResolver),
                         needsPremium = item.needsPremium,
                         isCustomEmoji = key.startsWith(CUSTOM_EMOJI_PREFIX),
-                    ),
-                )
-            }
-            if (options.size >= maxCount) break
-        }
-        val reason = unavailabilityMessage(available.unavailabilityReason, options.isEmpty() && !available.allowCustomEmoji)
+                    )
+                }
+                .take(maxCount)
+                .toList()
+        val noOptionsAllowed = options.isEmpty() && !available.allowCustomEmoji && !allowPaidReaction
+        val reason = resolveUnavailabilityMessage(available.unavailabilityReason, noOptionsAllowed)
         return AvailableReactionsResult(
             options = options,
             allowCustomEmoji = available.allowCustomEmoji,
+            allowPaidReaction = allowPaidReaction,
             unavailableReason = reason,
             fromFallback = false,
         )
     }
-
-    private fun availableLabel(
-        key: String,
-        customEmojiLabelResolver: (String) -> String?,
-    ): String =
-        if (key.startsWith(CUSTOM_EMOJI_PREFIX)) {
-            val symbol = customEmojiLabelResolver(key)?.ifBlank { "✨" } ?: "✨"
-            "$symbol Custom Emoji"
-        } else {
-            labelForReactionKey(key)
-        }
 
     fun fallbackAvailableReactions(): AvailableReactionsResult =
         AvailableReactionsResult(
@@ -199,18 +266,29 @@ object ReactionMapper {
         )
 
     fun labelForReactionKey(key: String): String = if (key == PAID_KEY) "$PAID_SYMBOL Star" else defaultLabelByKey[key] ?: key
-
-    private fun unavailabilityMessage(
-        reason: TdApi.ReactionUnavailabilityReason?,
-        noOptionsAllowed: Boolean,
-    ): String? =
-        when (reason) {
-            is TdApi.ReactionUnavailabilityReasonAnonymousAdministrator ->
-                "Anonymous administrators cannot react to messages"
-            is TdApi.ReactionUnavailabilityReasonGuest ->
-                "Join this chat to react to messages"
-            is TdApi.ReactionUnavailabilityReasonRestricted ->
-                "Reactions are disabled for this message"
-            else -> if (noOptionsAllowed) "Reactions are disabled for this message" else null
-        }
 }
+
+private fun resolveAvailableLabel(
+    key: String,
+    customEmojiLabelResolver: (String) -> String?,
+): String =
+    if (key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
+        val symbol = customEmojiLabelResolver(key)?.ifBlank { "✨" } ?: "✨"
+        "$symbol Custom Emoji"
+    } else {
+        ReactionMapper.labelForReactionKey(key)
+    }
+
+private fun resolveUnavailabilityMessage(
+    reason: TdApi.ReactionUnavailabilityReason?,
+    noOptionsAllowed: Boolean,
+): String? =
+    when (reason) {
+        is TdApi.ReactionUnavailabilityReasonAnonymousAdministrator ->
+            "Anonymous administrators cannot react to messages"
+        is TdApi.ReactionUnavailabilityReasonGuest ->
+            "Join this chat to react to messages"
+        is TdApi.ReactionUnavailabilityReasonRestricted ->
+            "Reactions are disabled for this message"
+        else -> if (noOptionsAllowed) "Reactions are disabled for this message" else null
+    }

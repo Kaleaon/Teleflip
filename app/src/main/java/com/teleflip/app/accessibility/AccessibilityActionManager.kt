@@ -1,7 +1,9 @@
 package com.teleflip.app.accessibility
 
+import android.os.Bundle
 import android.view.View
 import androidx.annotation.IdRes
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.teleflip.app.R
@@ -208,62 +210,108 @@ object AccessibilityActionManager {
         return providers[clazz] as? AccessibilityActionProvider<T>
     }
 
+    private class BoundActionState(
+        var item: Any? = null,
+        var entityClass: Class<*>? = null,
+        var listener: AccessibilityActionListener<Any>? = null,
+    )
+
+    private class LazyAccessibilityActionDelegate(
+        private val state: BoundActionState,
+    ) : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(
+            host: View,
+            info: AccessibilityNodeInfoCompat,
+        ) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            val item = state.item ?: return
+            val entityClass = state.entityClass ?: return
+            val actions = resolveActions(entityClass, item, state.listener)
+            for (action in actions) {
+                info.addAction(
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat(action.id, action.label),
+                )
+            }
+        }
+
+        override fun performAccessibilityAction(
+            host: View,
+            action: Int,
+            args: Bundle?,
+        ): Boolean {
+            val item = state.item
+            val entityClass = state.entityClass
+            val matched =
+                if (item != null && entityClass != null) {
+                    resolveActions(entityClass, item, state.listener).find { it.id == action }
+                } else {
+                    null
+                }
+            return if (matched != null && item != null) {
+                dispatchAction(matched, item)
+            } else {
+                super.performAccessibilityAction(host, action, args)
+            }
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> bindActions(
         view: View,
         item: T?,
         listener: AccessibilityActionListener<T>? = null,
     ) {
-        clearActions(view)
-        if (item == null) return
+        if (item == null) {
+            clearActions(view)
+            return
+        }
 
-        val provider = providers[item::class.java] as? AccessibilityActionProvider<T> ?: return
-        val actions =
+        val typedListener = listener as? AccessibilityActionListener<Any>
+        val existingState = view.getTag(R.id.tag_accessibility_action_state) as? BoundActionState
+        if (existingState != null) {
+            existingState.item = item
+            existingState.entityClass = item::class.java
+            existingState.listener = typedListener
+            return
+        }
+
+        val state =
+            BoundActionState(
+                item = item,
+                entityClass = item::class.java,
+                listener = typedListener,
+            )
+        try {
+            ViewCompat.setAccessibilityDelegate(view, LazyAccessibilityActionDelegate(state))
+            view.setTag(R.id.tag_accessibility_action_state, state)
+        } catch (e: Exception) {
+            AdbReporter.reportError(TAG, "Failed to install accessibility delegate on view", e)
+        }
+    }
+
+    fun clearActions(view: View) {
+        val state = view.getTag(R.id.tag_accessibility_action_state) as? BoundActionState ?: return
+        state.item = null
+        state.entityClass = null
+        state.listener = null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun resolveActions(
+        entityClass: Class<*>,
+        item: Any,
+        listener: AccessibilityActionListener<Any>?,
+    ): List<AccessibilityAction<Any>> {
+        val provider = providers[entityClass] as? AccessibilityActionProvider<Any>
+        return if (provider == null) {
+            emptyList()
+        } else {
             try {
                 provider.getActions(item, listener)
             } catch (e: Exception) {
                 AdbReporter.reportError(TAG, "Failed to resolve actions for item $item", e)
                 emptyList()
             }
-
-        if (actions.isEmpty()) return
-
-        val trackedIds = mutableSetOf<Int>()
-
-        for (action in actions) {
-            try {
-                val actionCompat = AccessibilityNodeInfoCompat.AccessibilityActionCompat(action.id, action.label)
-                ViewCompat.replaceAccessibilityAction(view, actionCompat, null) { _, _ ->
-                    dispatchAction(action, item)
-                }
-                trackedIds.add(action.id)
-            } catch (e: Exception) {
-                AdbReporter.reportError(TAG, "Failed to bind action ${action.id} (${action.label}) on view", e)
-            }
-        }
-
-        if (trackedIds.isNotEmpty()) {
-            view.setTag(R.id.tag_accessibility_action_ids, trackedIds)
-        }
-    }
-
-    fun clearActions(view: View) {
-        @Suppress("UNCHECKED_CAST")
-        val trackedIds = view.getTag(R.id.tag_accessibility_action_ids) as? Set<Int>
-        if (!trackedIds.isNullOrEmpty()) {
-            for (actionId in trackedIds) {
-                try {
-                    ViewCompat.removeAccessibilityAction(view, actionId)
-                } catch (e: Exception) {
-                    AdbReporter.reportError(TAG, "Failed to remove accessibility action $actionId during clearActions", e)
-                }
-            }
-            view.setTag(R.id.tag_accessibility_action_ids, null)
-        }
-        try {
-            ViewCompat.setAccessibilityDelegate(view, null)
-        } catch (e: Exception) {
-            AdbReporter.reportError(TAG, "Failed to reset accessibility delegate during clearActions", e)
         }
     }
 

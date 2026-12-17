@@ -34,6 +34,7 @@ class SearchDialog(
     private val scopedChat: ChatModel? = null,
     initialAttachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
     private val onJumpToDate: ((epochSec: Int) -> Unit)? = null,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
 ) : BaseDialog(context) {
     enum class SearchTab {
         CHATS,
@@ -116,6 +117,7 @@ class SearchDialog(
             KeypadInputEngine(
                 editText = etSearchInput,
                 modeIndicator = tvInputMode,
+                timeoutMs = timeoutMs,
                 onSymbolRequested = {
                     SymbolsDialog(context) { sym -> keypadEngine?.insertSymbol(sym) }.show()
                 },

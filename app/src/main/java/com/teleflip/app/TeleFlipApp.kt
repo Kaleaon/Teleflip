@@ -18,6 +18,7 @@ import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
@@ -33,6 +34,7 @@ class TeleFlipApp : Application() {
         browserProcess = AppProcess.isBrowserProcess()
         if (browserProcess) {
             configureBrowserProcessWebView()
+            BrowserStorage.warmCacheAsync(this)
             return
         }
         // Crash-report port (P-01): the uncaught handler installs

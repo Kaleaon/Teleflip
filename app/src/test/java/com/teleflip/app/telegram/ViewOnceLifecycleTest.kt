@@ -270,8 +270,7 @@ class ViewOnceLifecycleTest {
                 scope = scope,
                 tag = "Test",
                 tdClient = { mockClient },
-                chatMap = mutableMapOf(),
-                chats = MutableStateFlow(emptyList()),
+                mutateChat = { _, _ -> false },
                 messages = MutableStateFlow(emptyMap()),
                 resultHandler = Client.ResultHandler {},
             )

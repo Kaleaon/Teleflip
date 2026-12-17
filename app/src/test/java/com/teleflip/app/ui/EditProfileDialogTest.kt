@@ -3,6 +3,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
@@ -398,5 +399,43 @@ class EditProfileDialogTest {
         assertEquals(R.id.btn_edit_profile_save, btnCancel.nextFocusUpId)
         assertEquals(R.id.liv_edit_profile_first_name, btnCancel.nextFocusDownId)
         dialog.dismiss()
+    }
+
+    @Test
+    fun testEditProfileDialogDefaultsToSavedKeypadTimeoutAndRespectsOverride() {
+        val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+
+        prefs.edit().clear().commit()
+        val defaultDialog = EditProfileDialog(context, mockTelegramManager)
+        defaultDialog.show()
+        assertEquals(4, defaultDialog.engines.size)
+        assertTrue(defaultDialog.engines.values.all { it.timeoutMs == 500L })
+        defaultDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val slowDialog = EditProfileDialog(context, mockTelegramManager)
+        slowDialog.show()
+        assertTrue(slowDialog.engines.values.all { it.timeoutMs == 900L })
+        slowDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 300L).commit()
+        val fastDialog = EditProfileDialog(context, mockTelegramManager)
+        fastDialog.show()
+        assertTrue(fastDialog.engines.values.all { it.timeoutMs == 300L })
+        fastDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 42L).commit()
+        val invalidDialog = EditProfileDialog(context, mockTelegramManager)
+        invalidDialog.show()
+        assertTrue(invalidDialog.engines.values.all { it.timeoutMs == 500L })
+        invalidDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val overrideDialog = EditProfileDialog(context, mockTelegramManager, timeoutMs = 300L)
+        overrideDialog.show()
+        assertTrue(overrideDialog.engines.values.all { it.timeoutMs == 300L })
+        overrideDialog.dismiss()
+
+        prefs.edit().clear().commit()
     }
 }

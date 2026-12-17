@@ -15,7 +15,7 @@ import com.teleflip.app.input.KeypadInputEngine
 
 class PollDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     // C10 request-poll buttons: true forces a quiz, false forces
     // a regular poll, null lets the user toggle as before.
     private val forcedQuiz: Boolean? = null,
@@ -31,7 +31,7 @@ class PollDialog(
 ) : BaseDialog(context) {
     constructor(
         context: Context,
-        timeoutMs: Long = 500L,
+        timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
         onCreatePoll: (question: String, options: List<String>, isAnonymous: Boolean) -> Unit,
     ) : this(
         context = context,
@@ -83,24 +83,29 @@ class PollDialog(
         val btnSubmit = findViewById<Button>(R.id.btn_poll_submit)
         val btnBack = findViewById<Button>(R.id.btn_poll_back)
 
-        val editFields = listOfNotNull(etQuestion, etOpt1, etOpt2, etOpt3, etOpt4, etExplanation)
-        editFields.forEach { field ->
-            field.doAfterTextChanged {
-                if (field.error != null) {
-                    field.error = null
-                }
+        val focusChangeListener =
+            View.OnFocusChangeListener { _, _ ->
+                updateSoftkeys()
             }
-            val engine =
-                KeypadInputEngine(
-                    editText = field,
-                    modeIndicator = tvMode,
-                    timeoutMs = timeoutMs,
-                    onSymbolRequested = {
-                        SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
-                    },
-                )
-            engines[field.id] = engine
-            registerKeypadInput(field, engine)
+
+        val editFields = listOfNotNull(etQuestion, etOpt1, etOpt2, etOpt3, etOpt4, etExplanation)
+        bindInputEngines(editFields, tvMode, focusChangeListener)
+
+        listOfNotNull(
+            btnNext,
+            btnCancel,
+            btnAnon,
+            btnModeToggle,
+            btnCorrectChoice,
+            btnMultipleAnswersToggle,
+            btnSubmit,
+            btnBack,
+        ).forEach {
+            it.onFocusChangeListener = focusChangeListener
+        }
+
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
         }
 
         btnNext?.setOnClickListener {
@@ -154,6 +159,33 @@ class PollDialog(
 
         updateStepViews()
         etQuestion?.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun bindInputEngines(
+        editFields: List<EditText>,
+        tvMode: TextView?,
+        focusChangeListener: View.OnFocusChangeListener,
+    ) {
+        editFields.forEach { field ->
+            field.onFocusChangeListener = focusChangeListener
+            field.doAfterTextChanged {
+                if (field.error != null) {
+                    field.error = null
+                }
+            }
+            val engine =
+                KeypadInputEngine(
+                    editText = field,
+                    modeIndicator = tvMode,
+                    timeoutMs = timeoutMs,
+                    onSymbolRequested = {
+                        SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
+                    },
+                )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
+        }
     }
 
     private fun handleNextStep() {
@@ -169,6 +201,7 @@ class PollDialog(
             } else {
                 findViewById<Button>(R.id.btn_poll_multiple_answers_toggle)?.requestFocus()
             }
+            updateSoftkeys()
         }
     }
 
@@ -320,33 +353,53 @@ class PollDialog(
 
     private fun updateSoftkeys() {
         val isFirstStep = currentStep == 1
-        setupSoftkeys(
-            left = "Clear",
-            center = if (isFirstStep) "Next" else "Submit",
-            right = if (isFirstStep) "Cancel" else "Back",
-            onLeft = {
-                val focusedEdit = currentFocus as? EditText
-                if (focusedEdit != null) {
-                    engines[focusedEdit.id]?.commitCurrentChar()
-                    focusedEdit.setText("")
-                }
-            },
-            onCenter = {
-                commitAllKeypadEngines()
-                val current = currentFocus
-                if (current is Button) {
-                    current.performClick()
-                } else if (isFirstStep) {
-                    findViewById<Button>(R.id.btn_poll_next)?.performClick()
-                } else {
-                    findViewById<Button>(R.id.btn_poll_submit)?.performClick()
-                }
-                Unit
-            },
-            onRight = {
-                handleBackOrCancel()
-            },
-        )
+        val rightLabel = if (isFirstStep) "Cancel" else "Back"
+        val focused = currentFocus
+        if (focused is EditText) {
+            setupSoftkeys(
+                left = "Clear",
+                center = if (isFirstStep) "Next" else "Submit",
+                right = rightLabel,
+                onLeft = {
+                    engines[focused.id]?.commitCurrentChar()
+                    focused.setText("")
+                },
+                onCenter = {
+                    commitAllKeypadEngines()
+                    if (isFirstStep) {
+                        findViewById<Button>(R.id.btn_poll_next)?.performClick()
+                    } else {
+                        findViewById<Button>(R.id.btn_poll_submit)?.performClick()
+                    }
+                    Unit
+                },
+                onRight = {
+                    handleBackOrCancel()
+                },
+            )
+        } else {
+            setupSoftkeys(
+                left = "",
+                center = "Select",
+                right = rightLabel,
+                onLeft = null,
+                onCenter = {
+                    commitAllKeypadEngines()
+                    val current = currentFocus
+                    if (current is Button) {
+                        current.performClick()
+                    } else if (isFirstStep) {
+                        findViewById<Button>(R.id.btn_poll_next)?.performClick()
+                    } else {
+                        findViewById<Button>(R.id.btn_poll_submit)?.performClick()
+                    }
+                    Unit
+                },
+                onRight = {
+                    handleBackOrCancel()
+                },
+            )
+        }
     }
 
     override fun onBackPressed() {
@@ -382,6 +435,7 @@ class PollDialog(
             currentStep = 1
             updateStepViews()
             findViewById<LabeledInputView>(R.id.liv_poll_question)?.editText?.requestFocus()
+            updateSoftkeys()
         } else {
             dismiss()
         }

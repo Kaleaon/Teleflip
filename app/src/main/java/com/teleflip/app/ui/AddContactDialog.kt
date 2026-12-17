@@ -17,7 +17,7 @@ import com.teleflip.app.input.KeypadInputEngine
  */
 class AddContactDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onSave: (firstName: String, lastName: String, phone: String) -> Unit,
 ) : BaseDialog(context) {
     private val engines = mutableMapOf<Int, KeypadInputEngine>()

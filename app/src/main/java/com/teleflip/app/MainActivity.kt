@@ -335,7 +335,7 @@ class MainActivity : AppCompatActivity() {
                 }?.let { locationFlow.sendLocationFlow(it) }
             },
             { url -> openBrowser(url) },
-            { url -> openBrowser(url, miniApp = true) },
+            { session -> browserImageMcpLaunchers.openMiniApp(session) },
             starsTopUpRecovery,
         ).apply {
             onSwitchInline = { targetChat, prefill ->
@@ -1704,6 +1704,8 @@ class MainActivity : AppCompatActivity() {
     private val attachMenuDialogs by lazy {
         AttachMenuDialogs(
             activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
             composeHost =
                 object : AttachComposeHost {
@@ -2940,6 +2942,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
             sendOptionsDialogs = { sendOptionsDialogs },
+            starsTopUpRecovery = { starsTopUpRecovery },
         )
     }
 
@@ -3575,6 +3578,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_chat_folders to "Open",
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
+                R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
                 R.id.btn_blocked_users to "Open",
@@ -3592,6 +3596,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_keep_media to "Select",
                 R.id.btn_chat_cache_size to "Select",
                 R.id.btn_save_to_gallery to "Toggle",
+                R.id.btn_storage_usage to "Open",
                 R.id.btn_clear_cache to "Clear",
                 R.id.btn_backup_session to "Back Up",
                 R.id.btn_restore_session to "Restore",

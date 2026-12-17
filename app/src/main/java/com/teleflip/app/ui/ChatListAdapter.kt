@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
 
@@ -18,6 +19,16 @@ class ChatListAdapter(
 ) : RecyclerView.Adapter<ChatListAdapter.ChatViewHolder>() {
     private val differ = BoundedListDiffer(this, ChatDiffCallback())
 
+    private val chatAccessibilityActionListener =
+        AccessibilityActionListener<ChatModel> { actionId, item ->
+            if (actionId == R.id.action_chat_open) {
+                onChatSelected(item)
+                true
+            } else {
+                onChatAction?.invoke(actionId, item) ?: false
+            }
+        }
+
     val currentList: List<ChatModel>
         get() = differ.currentList
 
@@ -25,18 +36,16 @@ class ChatListAdapter(
 
     private fun getItem(position: Int): ChatModel = currentList[position]
 
-    private var attachedRecyclerView: RecyclerView? = null
+    private val focusRestorer = RecyclerViewFocusRestorer()
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        attachedRecyclerView = recyclerView
+        focusRestorer.onAttachedToRecyclerView(recyclerView)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
-        if (attachedRecyclerView == recyclerView) {
-            attachedRecyclerView = null
-        }
+        focusRestorer.onDetachedFromRecyclerView(recyclerView)
     }
 
     fun submitList(newItems: List<ChatModel>?) {
@@ -47,7 +56,7 @@ class ChatListAdapter(
         newItems: List<ChatModel>?,
         commitCallback: Runnable?,
     ) {
-        val rv = attachedRecyclerView
+        val rv = focusRestorer.attachedRecyclerView
         var focusedChatId: Long? = null
         var oldPos = -1
 
@@ -72,52 +81,12 @@ class ChatListAdapter(
                     }
 
                     if (targetPos != -1 && list.isNotEmpty()) {
-                        restoreFocusTo(rv, targetPos)
+                        focusRestorer.restoreFocusTo(rv, targetPos)
                     }
                 }
                 commitCallback?.run()
             },
         )
-    }
-
-    /**
-     * Scroll [targetPos] into view and focus it after a list swap —
-     * unless the focused row already sits there. Re-scrolling and
-     * re-requesting focus on every emission fought D-pad scrolling
-     * during sync (Joe, Dec 12 2026: text would not scroll).
-     */
-    private fun restoreFocusTo(
-        rv: RecyclerView,
-        targetPos: Int,
-    ) {
-        rv.post {
-            val focusedChild = rv.focusedChild
-            if (focusedChild != null &&
-                rv.getChildAdapterPosition(focusedChild) == targetPos
-            ) {
-                return@post
-            }
-            rv.scrollToPosition(targetPos)
-            val vh = rv.findViewHolderForAdapterPosition(targetPos)
-            if (vh != null) {
-                vh.itemView.requestFocus()
-            } else {
-                val listener =
-                    object : RecyclerView.OnChildAttachStateChangeListener {
-                        override fun onChildViewAttachedToWindow(view: View) {
-                            if (rv.getChildAdapterPosition(view) == targetPos) {
-                                view.requestFocus()
-                                rv.removeOnChildAttachStateChangeListener(this)
-                            }
-                        }
-
-                        override fun onChildViewDetachedFromWindow(view: View) {
-                            // no-op
-                        }
-                    }
-                rv.addOnChildAttachStateChangeListener(listener)
-            }
-        }
     }
 
     fun getItemAt(position: Int): ChatModel? {
@@ -232,14 +201,7 @@ class ChatListAdapter(
                 onChatSelected(chat)
             }
 
-            AccessibilityActionManager.bindActions(itemView, chat) { actionId, item ->
-                if (actionId == R.id.action_chat_open) {
-                    onChatSelected(item)
-                    true
-                } else {
-                    onChatAction?.invoke(actionId, item) ?: false
-                }
-            }
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
         }
 
         fun clearImage() {

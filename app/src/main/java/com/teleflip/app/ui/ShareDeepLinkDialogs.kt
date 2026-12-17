@@ -72,6 +72,7 @@ class ShareDeepLinkDialogs(
             ProxySettingsDialog(
                 context = activity,
                 telegramManager = telegramManager,
+                timeoutMs = telegramManager.keypadTimeoutMs,
                 initialProxyItem = proxyItem,
                 onProxyChanged = {
                     if (host.isOnLoginScreen()) {

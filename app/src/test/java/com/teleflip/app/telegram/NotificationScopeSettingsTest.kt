@@ -209,6 +209,7 @@ class NotificationScopeSettingsTest {
         assertEquals(true, callbackSuccess)
         assertTrue(manager.scopeGroupChatsMuted)
         assertFalse(manager.scopeGroupChatsShowPreview)
+        manager.flushChatListNowForTesting()
         assertTrue(manager.chats.value.first().isMuted)
 
         val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
@@ -273,10 +274,12 @@ class NotificationScopeSettingsTest {
         // Optimistic update applied before TDLib responds
         assertTrue(manager.scopeGroupChatsMuted)
         assertFalse(manager.scopeGroupChatsShowPreview)
+        manager.flushChatListNowForTesting()
         assertTrue(manager.chats.value.first().isMuted)
 
         // Simulate TDLib failure
         capturedHandler?.onResult(TdApi.Error(500, "NETWORK_UNREACHABLE"))
+        manager.flushChatListNowForTesting()
 
         // State and cached chats are rolled back
         assertEquals(false, resultSuccess)

@@ -134,7 +134,11 @@ class LoginRenderFlow(
         val btnConfig = view.findViewById<Button>(R.id.btn_config_credentials)
 
         btnLoginProxy?.setOnClickListener {
-            ProxySettingsDialog(activity, stateA.telegramManager()) {
+            ProxySettingsDialog(
+                context = activity,
+                telegramManager = stateA.telegramManager(),
+                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
+            ) {
                 actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
             }.show()
         }

@@ -179,6 +179,16 @@ data class MessageReactionSummary(
     val recentSenderIds: List<Long> = emptyList(),
 )
 
+data class PaidReactorSummary(
+    val senderId: Long = 0L,
+    val isChatSender: Boolean = false,
+    val senderName: String = "",
+    val starCount: Long = 0L,
+    val isTop: Boolean = false,
+    val isMe: Boolean = false,
+    val isAnonymous: Boolean = false,
+)
+
 data class PaidMediaItem(
     val fileId: Int,
     val filePath: String? = null,
@@ -218,6 +228,7 @@ data class MessageModel(
     val isPinned: Boolean = false,
     val reactions: List<MessageReactionSummary> = emptyList(),
     val canGetAddedReactions: Boolean = false,
+    val paidReactors: List<PaidReactorSummary> = emptyList(),
     val forwardedFrom: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<PollOption> = emptyList(),

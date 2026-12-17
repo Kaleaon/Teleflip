@@ -23,7 +23,7 @@ class MiniAppDialogs(
     private val api: () -> TelegramFeatures,
     private val confirm: (String, String, () -> Unit) -> Unit,
     private val notify: (String, Boolean) -> Unit,
-    private val openMiniAppUrl: (String) -> Unit,
+    private val openMiniApp: (MiniAppPolicy.LaunchSession) -> Unit,
 ) {
     fun open(
         message: MessageModel,
@@ -32,7 +32,7 @@ class MiniAppDialogs(
         source: MiniAppPolicy.Source,
     ) {
         confirm("Open Mini App?", MiniAppPolicy.confirmText(button.label, url)) {
-            resolve { done -> api().openWebApp(message.chatId, button.botUserId, url, source, done) }
+            resolve { done -> api().openWebApp(message.chatId, button.botUserId, url, source, button.label, done) }
         }
     }
 
@@ -50,12 +50,12 @@ class MiniAppDialogs(
         }
     }
 
-    private fun resolve(call: ((Result<String>) -> Unit) -> Unit) {
+    private fun resolve(call: ((Result<MiniAppPolicy.LaunchSession>) -> Unit) -> Unit) {
         call { result ->
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.fold(
-                    onSuccess = { resolved -> openMiniAppUrl(resolved) },
+                    onSuccess = { resolved -> openMiniApp(resolved) },
                     onFailure = { notify(MiniAppPolicy.failureLabel(it.message), true) },
                 )
             }

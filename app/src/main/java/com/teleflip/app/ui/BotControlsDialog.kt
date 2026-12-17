@@ -41,7 +41,12 @@ class BotControlsDialog(
         findViewById<TextView>(R.id.tv_menu_hint)?.text = "◄/►/▲/▼: Bot controls • Center: Select • RSK: Back"
         val rv = findViewById<RecyclerView>(R.id.rv_menu_options)
         recycler = rv
-        rv?.layoutManager = GridLayoutManager(context, BotControlsGrid.spanCount(rowSizes))
+        val gridLayoutManager = GridLayoutManager(context, BotControlsGrid.spanCount(rowSizes))
+        gridLayoutManager.spanSizeLookup =
+            object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int = BotControlsGrid.spanSize(rowSizes, position)
+            }
+        rv?.layoutManager = gridLayoutManager
         rv?.adapter = ControlsAdapter()
         setupSoftkeys(
             left = "",
@@ -53,21 +58,18 @@ class BotControlsDialog(
         rv?.post { focusPosition(0) }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && handleDpadKeyDown(event.keyCode)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        val direction =
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> BotControlsGrid.Direction.LEFT
-                KeyEvent.KEYCODE_DPAD_RIGHT -> BotControlsGrid.Direction.RIGHT
-                KeyEvent.KEYCODE_DPAD_UP -> BotControlsGrid.Direction.UP
-                KeyEvent.KEYCODE_DPAD_DOWN -> BotControlsGrid.Direction.DOWN
-                else -> null
-            }
-        if (direction != null) {
-            val current = focusedPosition() ?: 0
-            focusPosition(BotControlsGrid.move(rowSizes, current, direction))
+        if (handleDpadKeyDown(keyCode)) {
             return true
         }
         if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
@@ -81,6 +83,20 @@ class BotControlsDialog(
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun handleDpadKeyDown(keyCode: Int): Boolean {
+        val direction =
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> BotControlsGrid.Direction.LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> BotControlsGrid.Direction.RIGHT
+                KeyEvent.KEYCODE_DPAD_UP -> BotControlsGrid.Direction.UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> BotControlsGrid.Direction.DOWN
+                else -> return false
+            }
+        val current = focusedPosition() ?: 0
+        focusPosition(BotControlsGrid.move(rowSizes, current, direction))
+        return true
+    }
+
     private fun focusedPosition(): Int? {
         val focused = currentFocus ?: return null
         val holder = recycler?.findContainingViewHolder(focused) ?: return null
@@ -89,9 +105,15 @@ class BotControlsDialog(
 
     private fun focusPosition(position: Int) {
         if (position !in options.indices) return
-        recycler?.scrollToPosition(position)
-        recycler?.post {
-            recycler?.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+        val rv = recycler ?: return
+        rv.scrollToPosition(position)
+        val holder = rv.findViewHolderForAdapterPosition(position)
+        if (holder != null) {
+            holder.itemView.requestFocus()
+        } else {
+            rv.post {
+                rv.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+            }
         }
     }
 

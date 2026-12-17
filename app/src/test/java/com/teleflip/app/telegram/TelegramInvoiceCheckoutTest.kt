@@ -504,4 +504,26 @@ class TelegramInvoiceCheckoutTest {
         assertEquals("⭐ 40 Stars (XTR)", summary?.details?.amountText)
         assertEquals("tx_abc_123", summary?.details?.transactionId)
     }
+
+    @Test
+    fun quoteInvoiceByNameAndPurchaseUsesInputInvoiceName() {
+        var quoted: TelegramManager.InvoiceQuote.Stars? = null
+        manager.quoteInvoiceByName("miniapp_slug_42") { q, err ->
+            assertEquals(null, err)
+            quoted = q as? TelegramManager.InvoiceQuote.Stars
+        }
+        assertNotNull(quoted)
+        assertEquals("miniapp_slug_42", quoted?.invoiceSlug)
+        val getForm = requests.filterIsInstance<TdApi.GetPaymentForm>().last()
+        assertTrue(getForm.inputInvoice is TdApi.InputInvoiceName)
+        assertEquals("miniapp_slug_42", (getForm.inputInvoice as TdApi.InputInvoiceName).name)
+
+        var paidResult: TelegramManager.StarsPurchaseResult? = null
+        manager.purchaseInvoiceWithResult(quoted!!) { paidResult = it }
+        assertTrue(paidResult is TelegramManager.StarsPurchaseResult.Success)
+        val sendForm = requests.filterIsInstance<TdApi.SendPaymentForm>().last()
+        assertTrue(sendForm.inputInvoice is TdApi.InputInvoiceName)
+        assertEquals("miniapp_slug_42", (sendForm.inputInvoice as TdApi.InputInvoiceName).name)
+        assertTrue(requests.filterIsInstance<TdApi.GetMessage>().isEmpty())
+    }
 }

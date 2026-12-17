@@ -10,14 +10,25 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.storage.ProxyStorage
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.ui.AttachMenuDialogs
+import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.LabeledInputView
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.ProxySettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -338,5 +350,209 @@ class MainActivityProxyTest {
         assertEquals(ProxyType.SOCKS5, parsed?.type)
         assertEquals("usr", parsed?.username)
         assertEquals("pwd", parsed?.password)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun extractMenuOptions(dialog: OptionsMenuDialog): List<MenuOption> {
+        val field = OptionsMenuDialog::class.java.getDeclaredField("options")
+        field.isAccessible = true
+        return field.get(dialog) as List<MenuOption>
+    }
+
+    private fun <T> extractLazyHolder(
+        activity: MainActivity,
+        fieldName: String,
+    ): T {
+        val field = MainActivity::class.java.getDeclaredField("$fieldName\$delegate")
+        field.isAccessible = true
+        val lazyHolder = field.get(activity) as Lazy<*>
+        @Suppress("UNCHECKED_CAST")
+        return lazyHolder.value as T
+    }
+
+    @Test
+    fun testChatListConnectionStatusIsInteractiveAndPreservesLiveRegion() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        activity.telegramManager.setConnectionStateForTesting("Waiting for network")
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_connection_status)
+        assertNotNull("tv_connection_status should exist on chat list", tvStatus)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, tvStatus.accessibilityLiveRegion)
+        assertTrue("tv_connection_status should be focusable", tvStatus.isFocusable)
+        assertTrue("tv_connection_status should be clickable", tvStatus.isClickable)
+        assertEquals("Waiting for network", tvStatus.text.toString())
+        assertNotEquals(
+            "tv_connection_status must not steal initial D-pad focus from chat list",
+            R.id.tv_connection_status,
+            activity.currentFocus?.id,
+        )
+
+        tvStatus.performClick()
+        ShadowLooper.idleMainLooper()
+
+        val recoveryDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Clicking tv_connection_status should open recovery OptionsMenuDialog", recoveryDialog)
+        val options = extractMenuOptions(recoveryDialog!!)
+        assertTrue("Recovery menu must include Reconnect", options.any { it.title.contains("Reconnect") })
+        val proxyOption = options.firstOrNull { it.title.contains("Proxy Settings") }
+        assertNotNull("Recovery menu must include Proxy Settings", proxyOption)
+
+        recoveryDialog.dismiss()
+        proxyOption!!.action()
+        ShadowLooper.idleMainLooper()
+
+        val proxyDialog = ShadowDialog.getLatestDialog() as? ProxySettingsDialog
+        assertNotNull("Proxy Settings action should open ProxySettingsDialog", proxyDialog)
+        proxyDialog?.dismiss()
+    }
+
+    @Test
+    fun testConversationHeaderSubtitleOverridesWhileDegradedAndRestoresWhenOnline() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        activity.telegramManager.setConnectionStateForTesting("Online")
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        val groupChat =
+            ChatModel(
+                id = 9001L,
+                title = "TeleFlip Dev",
+                lastMessage = "Hello",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.GROUP,
+                avatarLetters = "TD",
+            )
+        activity.openConversation(groupChat)
+        ShadowLooper.idleMainLooper()
+
+        val tvSubtitle = activity.findViewById<TextView>(R.id.tv_conv_subtitle)
+        assertNotNull("tv_conv_subtitle should exist in conversation", tvSubtitle)
+        assertEquals("Group", tvSubtitle.text.toString())
+
+        // Degraded state overrides conversation header subtitle live
+        activity.telegramManager.setConnectionStateForTesting("Waiting for network")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Waiting for network", tvSubtitle.text.toString())
+
+        activity.telegramManager.setConnectionStateForTesting("Connecting via Proxy...")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Connecting via Proxy...", tvSubtitle.text.toString())
+
+        // Returning to Online or Online via Proxy restores base/peer subtitle
+        activity.telegramManager.setConnectionStateForTesting("Online")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Group", tvSubtitle.text.toString())
+
+        activity.telegramManager.setConnectionStateForTesting("Offline")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Offline", tvSubtitle.text.toString())
+
+        activity.telegramManager.setConnectionStateForTesting("Online via Proxy")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Group", tvSubtitle.text.toString())
+    }
+
+    @Test
+    fun testChatListOptionsMenuExposesProxySettingsAndReconnect() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        activity.telegramManager.setConnectionStateForTesting("Online")
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        val optionsDialogs = extractLazyHolder<ChatListOptionsDialogs>(activity, "chatListOptionsDialogs")
+        optionsDialogs.showChatListOptionsMenu()
+        ShadowLooper.idleMainLooper()
+
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected Chat Options dialog to open", dialog)
+        val options = extractMenuOptions(dialog!!)
+        assertTrue("Chat Options must include Reconnect", options.any { it.title.contains("Reconnect") })
+        assertTrue("Chat Options must include Proxy Settings", options.any { it.title.contains("Proxy Settings") })
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testConversationAttachMenuExposesRecoveryActionsWhenDegradedOrProxyEnabled() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        ProxyStorage.getProxies(context).forEach { ProxyStorage.deleteProxy(context, it.id) }
+        activity.telegramManager.setConnectionStateForTesting("Online")
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        val chat =
+            ChatModel(
+                id = 9002L,
+                title = "Alice",
+                lastMessage = "Hi",
+                time = "10:05",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "AL",
+            )
+        activity.openConversation(chat)
+        ShadowLooper.idleMainLooper()
+
+        val attachDialogs = extractLazyHolder<AttachMenuDialogs>(activity, "attachMenuDialogs")
+
+        // Online without enabled proxy: recovery actions omitted
+        attachDialogs.showAttachMenu(chat)
+        ShadowLooper.idleMainLooper()
+        val onlineDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(onlineDialog)
+        val onlineOptions = extractMenuOptions(onlineDialog!!)
+        assertFalse("Reconnect should be omitted when online without proxy", onlineOptions.any { it.title.contains("Reconnect") })
+        assertFalse("Proxy Settings should be omitted when online without proxy", onlineOptions.any { it.title.contains("Proxy Settings") })
+        onlineDialog.dismiss()
+
+        // Degraded connection: recovery actions shown
+        activity.telegramManager.setConnectionStateForTesting("Waiting for network")
+        ShadowLooper.idleMainLooper()
+        attachDialogs.showAttachMenu(chat)
+        ShadowLooper.idleMainLooper()
+        val degradedDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(degradedDialog)
+        val degradedOptions = extractMenuOptions(degradedDialog!!)
+        assertTrue("Reconnect should be shown when degraded", degradedOptions.any { it.title.contains("Reconnect") })
+        assertTrue("Proxy Settings should be shown when degraded", degradedOptions.any { it.title.contains("Proxy Settings") })
+        degradedDialog.dismiss()
+
+        // Online via Proxy with enabled proxy configured: recovery actions shown
+        val savedProxy =
+            ProxyStorage.saveProxy(
+                context,
+                ProxyItem(
+                    id = 42,
+                    server = "127.0.0.1",
+                    port = 1080,
+                    type = ProxyType.SOCKS5,
+                    isEnabled = true,
+                ),
+            )
+        try {
+            activity.telegramManager.setConnectionStateForTesting("Online via Proxy")
+            ShadowLooper.idleMainLooper()
+            attachDialogs.showAttachMenu(chat)
+            ShadowLooper.idleMainLooper()
+            val proxyDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            assertNotNull(proxyDialog)
+            val proxyOptions = extractMenuOptions(proxyDialog!!)
+            assertTrue("Reconnect should be shown when proxy is enabled", proxyOptions.any { it.title.contains("Reconnect") })
+            assertTrue("Proxy Settings should be shown when proxy is enabled", proxyOptions.any { it.title.contains("Proxy Settings") })
+            proxyDialog.dismiss()
+        } finally {
+            ProxyStorage.deleteProxy(context, savedProxy.id)
+        }
     }
 }

@@ -165,4 +165,111 @@ class ReactionMapperTest {
         assertNull(ReactionMapper.displaySymbol("👍"))
         assertEquals("⭐ Star", ReactionMapper.labelForReactionKey(ReactionMapper.PAID_KEY))
     }
+
+    @Test
+    fun fromAvailableReactionsPreservesPaidAvailability() {
+        val withPaid =
+            TdApi.AvailableReactions(
+                arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypeEmoji("👍"), false)),
+                emptyArray(),
+                arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)),
+                false,
+                false,
+                null,
+            )
+        val resultWithPaid = ReactionMapper.fromAvailableReactions(withPaid, maxCount = 1)
+        assertTrue(resultWithPaid.allowPaidReaction)
+        assertEquals(1, resultWithPaid.options.size)
+        assertNull(resultWithPaid.unavailableReason)
+
+        val paidOnly =
+            TdApi.AvailableReactions(
+                arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)),
+                emptyArray(),
+                emptyArray(),
+                false,
+                false,
+                null,
+            )
+        val paidOnlyResult = ReactionMapper.fromAvailableReactions(paidOnly)
+        assertTrue(paidOnlyResult.allowPaidReaction)
+        assertTrue(paidOnlyResult.options.isEmpty())
+        assertNull(paidOnlyResult.unavailableReason)
+
+        val withoutPaid =
+            TdApi.AvailableReactions(
+                arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypeEmoji("👍"), false)),
+                emptyArray(),
+                emptyArray(),
+                false,
+                false,
+                null,
+            )
+        assertFalse(ReactionMapper.fromAvailableReactions(withoutPaid).allowPaidReaction)
+        assertFalse(ReactionMapper.fallbackAvailableReactions().allowPaidReaction)
+    }
+
+    @Test
+    fun fromPaidReactorsParsesPublicAnonymousAndChannelSupporters() {
+        val reactors =
+            arrayOf(
+                TdApi.PaidReactor(TdApi.MessageSenderUser(101L), 100L, true, true, false),
+                TdApi.PaidReactor(null, 50L, true, false, true),
+                TdApi.PaidReactor(TdApi.MessageSenderChat(-100999L), 25L, false, false, false),
+            )
+        val info =
+            TdApi.MessageInteractionInfo(
+                10,
+                0,
+                null,
+                TdApi.MessageReactions(emptyArray(), false, reactors, false),
+            )
+
+        val mapped =
+            ReactionMapper.fromPaidReactors(info) { sender ->
+                when (sender) {
+                    is TdApi.MessageSenderUser -> if (sender.userId == 101L) "Alice" else ""
+                    is TdApi.MessageSenderChat -> if (sender.chatId == -100999L) "News Channel" else ""
+                    else -> ""
+                }
+            }
+
+        assertEquals(3, mapped.size)
+        assertEquals(101L, mapped[0].senderId)
+        assertFalse(mapped[0].isChatSender)
+        assertEquals("Alice", mapped[0].senderName)
+        assertEquals(100L, mapped[0].starCount)
+        assertTrue(mapped[0].isTop)
+        assertTrue(mapped[0].isMe)
+        assertFalse(mapped[0].isAnonymous)
+
+        assertEquals(0L, mapped[1].senderId)
+        assertEquals("Anonymous", mapped[1].senderName)
+        assertEquals(50L, mapped[1].starCount)
+        assertTrue(mapped[1].isAnonymous)
+
+        assertEquals(-100999L, mapped[2].senderId)
+        assertTrue(mapped[2].isChatSender)
+        assertEquals("News Channel", mapped[2].senderName)
+        assertEquals(25L, mapped[2].starCount)
+    }
+
+    @Test
+    fun applyOptimisticPaidReactionAddsAndIncrementsStarCount() {
+        val added = ReactionMapper.applyOptimisticPaidReaction(emptyList(), 15L)
+        assertEquals(1, added.size)
+        assertEquals(MessageReactionSummary(ReactionMapper.PAID_KEY, totalCount = 15, isChosen = true), added[0])
+
+        val incremented = ReactionMapper.applyOptimisticPaidReaction(added, 10L)
+        assertEquals(1, incremented.size)
+        assertEquals(MessageReactionSummary(ReactionMapper.PAID_KEY, totalCount = 25, isChosen = true), incremented[0])
+    }
+
+    @Test
+    fun paidReactionSenderChoiceMapsToTdApiTypes() {
+        assertTrue(PaidReactionSenderChoice.Regular.toTdPaidReactionType() is TdApi.PaidReactionTypeRegular)
+        assertTrue(PaidReactionSenderChoice.Anonymous.toTdPaidReactionType() is TdApi.PaidReactionTypeAnonymous)
+        val chatType = PaidReactionSenderChoice.Chat(-10055L, "My Channel").toTdPaidReactionType() as TdApi.PaidReactionTypeChat
+        assertEquals(-10055L, chatType.chatId)
+    }
 }

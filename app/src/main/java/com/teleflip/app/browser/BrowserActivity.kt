@@ -38,6 +38,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.DownloadProgressFormatter
@@ -296,7 +297,7 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
-            if (::miniAppBridge.isInitialized) miniAppBridge.detach()
+            if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = true)
             domObserverBridge?.detach()
             if (::modeControllers.isInitialized) modeControllers.destroy()
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
@@ -333,8 +334,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val nativeTextInputActive = ::webView.isInitialized && webView.isNativeTextInputActive
-        if (isBrowserOwnedKey(keyCode, controller.mode, nativeTextInputActive) && isDownOrUp) {
-            modeControllers.dispatchBrowserKey(isInitialDown) { handleBrowserKey(keyCode) }
+        if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -348,7 +348,7 @@ class BrowserActivity : AppCompatActivity() {
         if (::modeControllers.isInitialized) modeControllers.destroy()
         webView = BrowserWebView(this)
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
-        miniAppBridge = MiniAppBridgeController(this, webView, miniAppSession, ::updateSoftkeys)
+        miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
         domObserverBridge =
             BrowserDomObserverBridge(webView) { count ->
                 applyReactiveDomCount(this, controller, webView, lightModeController.isLightMode(), readerMode, count, ::updateSoftkeys)
@@ -822,11 +822,14 @@ class BrowserActivity : AppCompatActivity() {
         updateSoftkeys()
     }
 
-    private fun handleBrowserKey(keyCode: Int): Boolean =
+    private fun handleBrowserKey(
+        keyCode: Int,
+        isInitialDown: Boolean,
+    ): Boolean =
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode)
+            -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode, isInitialDown)
             KeyEvent.KEYCODE_STAR -> {
                 toggleLinkMode()
                 true
@@ -839,11 +842,14 @@ class BrowserActivity : AppCompatActivity() {
             else -> false
         }
 
-    private fun handleDpadKey(keyCode: Int): Boolean {
+    private fun handleDpadKey(
+        keyCode: Int,
+        isInitialDown: Boolean,
+    ): Boolean {
         if (controller.mode == BrowserMode.LINK_JUMP) {
             dpadToSpatialDirection(keyCode)?.let(linkStepper::stepSpatialLink)
         } else {
-            scrollController.handleDpadScroll(keyCode)
+            scrollController.handleDpadScroll(keyCode, focusAddressBarAtTop = isInitialDown)
         }
         return true
     }
@@ -944,16 +950,15 @@ class BrowserActivity : AppCompatActivity() {
             // load and keeps what arrived; a second goes back.
             ::modeControllers.isInitialized && modeControllers.stopLoadingForBack() -> Unit
             ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
-            else -> finish()
+            else -> if (miniAppSession && ::miniAppBridge.isInitialized) miniAppBridge.requestUserClose() else finish()
         }
     }
 
     internal fun updateSoftkeys() {
         if (!::softkeyManager.isInitialized) return
-        // Fullscreen video: Back is the only softkey, so the
-        // menu cannot act on the hidden page behind the video.
+        // Fullscreen video: Restart / Play-or-Pause / Back match MediaViewerDialog.
         if (::modeControllers.isInitialized && modeControllers.isFullscreen) {
-            softkeyManager.update(left = "", center = "", right = "Back", onLeft = {}, onCenter = null, onRight = { handleBack() })
+            modeControllers.bindFullscreenSoftkeys(softkeyManager, ::handleBack)
             return
         }
         if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
@@ -1043,7 +1048,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         options.add(
             MenuOption(options.size + 1, "✖ Close") {
-                finish()
+                if (miniAppSession && ::miniAppBridge.isInitialized) miniAppBridge.requestUserClose() else finish()
             },
         )
         OptionsMenuDialog(this, getString(R.string.browser_menu_title), options).show()
@@ -1119,6 +1124,11 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
         const val EXTRA_MINI_APP = "com.teleflip.app.browser.EXTRA_MINI_APP"
+        const val EXTRA_MINI_APP_CHAT_ID = "com.teleflip.app.browser.EXTRA_MINI_APP_CHAT_ID"
+        const val EXTRA_MINI_APP_BOT_USER_ID = "com.teleflip.app.browser.EXTRA_MINI_APP_BOT_USER_ID"
+        const val EXTRA_MINI_APP_LAUNCH_ID = "com.teleflip.app.browser.EXTRA_MINI_APP_LAUNCH_ID"
+        const val EXTRA_MINI_APP_BUTTON_TEXT = "com.teleflip.app.browser.EXTRA_MINI_APP_BUTTON_TEXT"
+        const val EXTRA_MINI_APP_SOURCE = "com.teleflip.app.browser.EXTRA_MINI_APP_SOURCE"
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_DOWNLOAD_DIR_PATH = "com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"
@@ -1156,20 +1166,60 @@ private fun handleAddressBarShortcut(
     }
 }
 
+private fun dispatchPageKey(
+    event: KeyEvent,
+    mode: BrowserMode,
+    nativeTextInputActive: Boolean,
+    hasModeControllers: Boolean,
+    modeControllers: () -> BrowserModeControllers,
+    handleBrowserKey: (Int, Boolean) -> Boolean,
+): Boolean {
+    val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
+    val isFullscreen = hasModeControllers && modeControllers().isFullscreen
+    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen)) return false
+    if (hasModeControllers) {
+        val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val shouldDispatch = shouldDispatchBrowserKey(event, event.keyCode, mode)
+        modeControllers().dispatchBrowserKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, shouldDispatch) {
+            handleBrowserKey(event.keyCode, isInitialDown)
+        }
+    }
+    return true
+}
+
 private fun isBrowserOwnedKey(
     keyCode: Int,
     mode: BrowserMode,
     nativeTextInputActive: Boolean = false,
+    isFullscreen: Boolean = false,
+): Boolean =
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        -> isFullscreen || mode != BrowserMode.NATIVE_FOCUS
+        KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
+        KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
+        KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
+        KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
+        -> isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        else -> false
+    }
+
+private fun shouldDispatchBrowserKey(
+    event: KeyEvent,
+    keyCode: Int,
+    mode: BrowserMode,
+): Boolean = event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || allowsBrowserKeyRepeat(keyCode, mode))
+
+private fun allowsBrowserKeyRepeat(
+    keyCode: Int,
+    mode: BrowserMode,
 ): Boolean =
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         -> mode != BrowserMode.NATIVE_FOCUS
-        KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
-        KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
-        KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
-        KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-        -> !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_8 -> mode != BrowserMode.LINK_JUMP
         else -> false
     }
 
@@ -1186,6 +1236,37 @@ private fun hideAddressBarForMiniApp(addressBar: LabeledInputView) {
     addressBar.visibility = View.GONE
     addressBar.isFocusable = false
     addressBar.editText.isFocusable = false
+}
+
+internal fun readMiniAppLaunchSession(intent: Intent?): MiniAppPolicy.LaunchSession =
+    MiniAppPolicy.LaunchSession(
+        url = intent?.getStringExtra(BrowserActivity.EXTRA_URL).orEmpty(),
+        chatId = intent?.getLongExtra(BrowserActivity.EXTRA_MINI_APP_CHAT_ID, 0L) ?: 0L,
+        botUserId = intent?.getLongExtra(BrowserActivity.EXTRA_MINI_APP_BOT_USER_ID, 0L) ?: 0L,
+        launchId = intent?.getLongExtra(BrowserActivity.EXTRA_MINI_APP_LAUNCH_ID, 0L) ?: 0L,
+        buttonText = intent?.getStringExtra(BrowserActivity.EXTRA_MINI_APP_BUTTON_TEXT).orEmpty(),
+        source = MiniAppPolicy.LaunchSource.fromNameOrDefault(intent?.getStringExtra(BrowserActivity.EXTRA_MINI_APP_SOURCE)),
+    )
+
+private fun createMiniAppBridge(
+    activity: BrowserActivity,
+    webView: BrowserWebView,
+    miniAppSession: Boolean,
+    onSoftkeysChanged: () -> Unit,
+): MiniAppBridgeController {
+    val ipcSession =
+        if (miniAppSession) {
+            MiniAppIpcSession(readMiniAppLaunchSession(activity.intent), MiniAppBridgeClient(activity))
+        } else {
+            null
+        }
+    return MiniAppBridgeController(
+        activity = activity,
+        webView = webView,
+        miniAppSession = miniAppSession,
+        onSoftkeysChanged = onSoftkeysChanged,
+        ipcSession = ipcSession,
+    )
 }
 
 private fun addEditAddressOption(
