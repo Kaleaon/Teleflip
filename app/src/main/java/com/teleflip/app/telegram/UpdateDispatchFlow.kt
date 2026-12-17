@@ -132,6 +132,21 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateChatIsMarkedAsUnread
                 mutateChat(update.chatId) { it.copy(isMarkedUnread = update.isMarkedAsUnread) }
             }
+            TdApi.UpdateChatReadInbox.CONSTRUCTOR -> {
+                // The inbox read position moved (chat opened here or
+                // on another device): sync the unread badge live
+                // instead of leaving the stale count until the next
+                // chat-list reload. Reflects TDLib state only; this
+                // never marks anything read itself.
+                val update = obj as TdApi.UpdateChatReadInbox
+                mutateChat(update.chatId) {
+                    if (it.unreadCount != update.unreadCount) {
+                        it.copy(unreadCount = update.unreadCount)
+                    } else {
+                        it
+                    }
+                }
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
