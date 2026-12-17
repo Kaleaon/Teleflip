@@ -37,6 +37,7 @@ import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMessageLabel
+import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViewCountLabel
@@ -953,7 +954,10 @@ class MessageAdapter(
                 ) ?: ""
             val paidSuffix =
                 PaidMessageLabel.metaSuffix(message.paidMessageStarCount) ?: ""
-            tvTime.text = "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix"
+            val boostSuffix =
+                SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
+            tvTime.text =
+                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
                     MessageEffectLabel.contentDescription(
@@ -976,6 +980,9 @@ class MessageAdapter(
                     ),
                     PaidMessageLabel.contentDescription(
                         message.paidMessageStarCount,
+                    ),
+                    SenderBoostLabel.contentDescription(
+                        message.senderBoostCount,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 

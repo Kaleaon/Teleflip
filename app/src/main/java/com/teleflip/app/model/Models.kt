@@ -259,6 +259,9 @@ data class MessageModel(
     // Stars the sender paid to send this message (TDLib
     // paidMessageStarCount); 0 for ordinary messages.
     val paidMessageStarCount: Long = 0L,
+    // Times the sender boosted this chat (TDLib
+    // senderBoostCount); 0 for ordinary senders.
+    val senderBoostCount: Int = 0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
