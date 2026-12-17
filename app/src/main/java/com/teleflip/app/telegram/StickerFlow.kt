@@ -185,9 +185,6 @@ class StickerFlow(
                                         if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
                                             st.sticker.local.path
                                         } else {
-                                            if (!st.sticker.local.isDownloadingActive) {
-                                                requestFileDownload(st.sticker.id, 1)
-                                            }
                                             null
                                         }
                                     StickerItem(
@@ -443,9 +440,6 @@ class StickerFlow(
                         if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                             file.local.path
                         } else {
-                            if (file.local.canBeDownloaded && !file.local.isDownloadingActive) {
-                                requestFileDownload(file.id, 1)
-                            }
                             null
                         }
                     list.add(
@@ -497,9 +491,6 @@ class StickerFlow(
                             if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
                                 st.sticker.local.path
                             } else {
-                                if (!st.sticker.local.isDownloadingActive) {
-                                    requestFileDownload(st.sticker.id, 1)
-                                }
                                 null
                             }
                         StickerItem(

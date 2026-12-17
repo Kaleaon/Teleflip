@@ -2524,6 +2524,13 @@ class TelegramManager(
 
     fun cancelDownload(fileId: Int) = downloadFlow.cancelDownload(fileId)
 
+    fun requestEphemeralFileDownload(
+        fileId: Int,
+        priority: Int = 1,
+    ): Boolean = downloadFlow.requestEphemeralDownload(fileId, priority)
+
+    fun cancelEphemeralFileDownload(fileId: Int): Boolean = downloadFlow.cancelEphemeralDownload(fileId)
+
     fun cancelAllDownloads() = downloadFlow.cancelAllDownloads()
 
     fun retryDownload(fileId: Int) = downloadFlow.retryDownload(fileId)

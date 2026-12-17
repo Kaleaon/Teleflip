@@ -314,6 +314,30 @@ class DownloadFlow(
         }
     }
 
+    private fun isExternallyTrackedDownload(fileId: Int): Boolean =
+        fileId in readPendingDownloadIds() ||
+            fileId in pausedDownloadIds ||
+            fileId in fileDownloadWaiters
+
+    fun requestEphemeralDownload(
+        fileId: Int,
+        priority: Int = 1,
+    ): Boolean {
+        val unavailable = fileId <= 0 || tdClient() == null
+        val alreadyTracked =
+            !unavailable &&
+                (downloadProgress.value[fileId]?.isActive == true || isExternallyTrackedDownload(fileId))
+        if (unavailable || alreadyTracked) return false
+        requestFileDownload(fileId, priority = priority, recordPending = false)
+        return true
+    }
+
+    fun cancelEphemeralDownload(fileId: Int): Boolean {
+        if (fileId <= 0 || isExternallyTrackedDownload(fileId)) return false
+        cancelDownload(fileId)
+        return true
+    }
+
     fun requestFileDownload(
         fileId: Int,
         priority: Int = 32,
