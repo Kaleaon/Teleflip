@@ -474,16 +474,17 @@ class BrowserModeControllers(
         progressController.onPageStarted()
     }
 
-    /** Browser-owned key: fullscreen video handles playback keys, else run [handle] on initial down. */
+    /** Browser-owned key: fullscreen video handles playback keys, else run [handle] when [shouldDispatch]. */
     fun dispatchBrowserKey(
         keyCode: Int,
         isActionDown: Boolean,
         repeatCount: Int,
+        shouldDispatch: Boolean,
         handle: () -> Unit,
     ) {
         if (isFullscreen) {
             fullscreenController.handleKey(keyCode, isActionDown, repeatCount)
-        } else if (isActionDown && repeatCount == 0) {
+        } else if (shouldDispatch) {
             handle()
         }
     }

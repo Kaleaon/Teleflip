@@ -821,11 +821,14 @@ class BrowserActivity : AppCompatActivity() {
         updateSoftkeys()
     }
 
-    private fun handleBrowserKey(keyCode: Int): Boolean =
+    private fun handleBrowserKey(
+        keyCode: Int,
+        isInitialDown: Boolean,
+    ): Boolean =
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode)
+            -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode, isInitialDown)
             KeyEvent.KEYCODE_STAR -> {
                 toggleLinkMode()
                 true
@@ -838,11 +841,14 @@ class BrowserActivity : AppCompatActivity() {
             else -> false
         }
 
-    private fun handleDpadKey(keyCode: Int): Boolean {
+    private fun handleDpadKey(
+        keyCode: Int,
+        isInitialDown: Boolean,
+    ): Boolean {
         if (controller.mode == BrowserMode.LINK_JUMP) {
             dpadToSpatialDirection(keyCode)?.let(linkStepper::stepSpatialLink)
         } else {
-            scrollController.handleDpadScroll(keyCode)
+            scrollController.handleDpadScroll(keyCode, focusAddressBarAtTop = isInitialDown)
         }
         return true
     }
@@ -1160,14 +1166,16 @@ private fun dispatchPageKey(
     nativeTextInputActive: Boolean,
     hasModeControllers: Boolean,
     modeControllers: () -> BrowserModeControllers,
-    handleBrowserKey: (Int) -> Boolean,
+    handleBrowserKey: (Int, Boolean) -> Boolean,
 ): Boolean {
     val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
     val isFullscreen = hasModeControllers && modeControllers().isFullscreen
     if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen)) return false
     if (hasModeControllers) {
-        modeControllers().dispatchBrowserKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) {
-            handleBrowserKey(event.keyCode)
+        val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val shouldDispatch = shouldDispatchBrowserKey(event, event.keyCode, mode)
+        modeControllers().dispatchBrowserKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount, shouldDispatch) {
+            handleBrowserKey(event.keyCode, isInitialDown)
         }
     }
     return true
@@ -1188,6 +1196,24 @@ private fun isBrowserOwnedKey(
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
         -> isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        else -> false
+    }
+
+private fun shouldDispatchBrowserKey(
+    event: KeyEvent,
+    keyCode: Int,
+    mode: BrowserMode,
+): Boolean = event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || allowsBrowserKeyRepeat(keyCode, mode))
+
+private fun allowsBrowserKeyRepeat(
+    keyCode: Int,
+    mode: BrowserMode,
+): Boolean =
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        -> mode != BrowserMode.NATIVE_FOCUS
+        KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_8 -> mode != BrowserMode.LINK_JUMP
         else -> false
     }
 

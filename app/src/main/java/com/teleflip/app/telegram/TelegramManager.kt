@@ -2765,6 +2765,9 @@ class TelegramManager(
             handleMessageContentOpened = { chatId, messageId ->
                 messageModelFlow.handleMessageContentOpened(chatId, messageId)
             },
+            handleMessageEphemeralContentUpdated = { chatId, messageId, ephemeralContent ->
+                messageModelFlow.handleMessageEphemeralContentUpdated(chatId, messageId, ephemeralContent)
+            },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
             },
