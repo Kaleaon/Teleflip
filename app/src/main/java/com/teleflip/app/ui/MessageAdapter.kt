@@ -31,6 +31,7 @@ import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.FactCheckLabel
+import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
@@ -886,82 +887,10 @@ class MessageAdapter(
                     if (message.isPinned) append("📌 ")
                     if (message.isEdited) append("edited ")
                 }
-            val viewSuffix =
-                ViewCountLabel.metaSuffix(
-                    message.viewCount,
-                    message.forwardCount,
-                    message.replyCount,
-                ) ?: ""
-            val signatureSuffix =
-                AuthorSignatureLabel.metaSuffix(
-                    message.authorSignature,
-                    message.senderName,
-                ) ?: ""
-            val paidSuffix =
-                PaidMessageLabel.metaSuffix(message.paidMessageStarCount) ?: ""
-            val boostSuffix =
-                SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
-            val viaBotSuffix =
-                ViaBotLabel.metaSuffix(message.viaBotUsername) ?: ""
-            val mentionSuffix =
-                UnreadMentionLabel.metaSuffix(
-                    message.containsUnreadMention,
-                ) ?: ""
-            val pollVotesSuffix =
-                UnreadPollVotesLabel.metaSuffix(
-                    message.containsUnreadPollVotes,
-                ) ?: ""
-            val restrictionSuffix =
-                RestrictionLabel.metaSuffix(
-                    message.hasSensitiveContent,
-                    message.restrictionReason,
-                ) ?: ""
             tvTime.text =
-                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix$mentionSuffix$pollVotesSuffix$restrictionSuffix"
+                "$metaPrefix${message.time}${metaLineSuffixes(message)}"
             tvTime.contentDescription =
-                listOfNotNull(
-                    MessageEffectLabel.contentDescription(
-                        message.effectId,
-                        message.effectEmoji,
-                        message.effectIsPremium,
-                    ),
-                    ViewCountLabel.contentDescription(
-                        message.viewCount,
-                        message.forwardCount,
-                        message.replyCount,
-                    ),
-                    AuthorSignatureLabel.contentDescription(
-                        message.authorSignature,
-                        message.senderName,
-                    ),
-                    SenderTagLabel.contentDescription(
-                        message.senderTag,
-                        message.senderName,
-                    ),
-                    PaidMessageLabel.contentDescription(
-                        message.paidMessageStarCount,
-                    ),
-                    SenderBoostLabel.contentDescription(
-                        message.senderBoostCount,
-                    ),
-                    FactCheckLabel.contentDescription(
-                        message.factCheckText,
-                        message.factCheckCountryCode,
-                    ),
-                    ViaBotLabel.contentDescription(
-                        message.viaBotUsername,
-                    ),
-                    UnreadMentionLabel.contentDescription(
-                        message.containsUnreadMention,
-                    ),
-                    UnreadPollVotesLabel.contentDescription(
-                        message.containsUnreadPollVotes,
-                    ),
-                    RestrictionLabel.contentDescription(
-                        message.hasSensitiveContent,
-                        message.restrictionReason,
-                    ),
-                ).joinToString(", ").ifEmpty { null }
+                metaContentDescription(message)
 
             if (message.isOutbound) {
                 tvStatus.visibility = View.VISIBLE
@@ -1332,3 +1261,100 @@ private fun playbackStateText(
         else -> "▶ Play (${message.durationSeconds}s)"
     }
 }
+
+/**
+ * Meta-line suffixes after the time (counts, signature,
+ * paid/boost/via-bot/mention/poll/restriction/imported),
+ * assembled at file level so MessageViewHolder stays
+ * under detekt's LargeClass limit.
+ */
+private fun metaLineSuffixes(message: MessageModel): String {
+    val viewSuffix =
+        ViewCountLabel.metaSuffix(
+            message.viewCount,
+            message.forwardCount,
+            message.replyCount,
+        ) ?: ""
+    val signatureSuffix =
+        AuthorSignatureLabel.metaSuffix(
+            message.authorSignature,
+            message.senderName,
+        ) ?: ""
+    val paidSuffix =
+        PaidMessageLabel.metaSuffix(message.paidMessageStarCount) ?: ""
+    val boostSuffix =
+        SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
+    val viaBotSuffix =
+        ViaBotLabel.metaSuffix(message.viaBotUsername) ?: ""
+    val mentionSuffix =
+        UnreadMentionLabel.metaSuffix(
+            message.containsUnreadMention,
+        ) ?: ""
+    val pollVotesSuffix =
+        UnreadPollVotesLabel.metaSuffix(
+            message.containsUnreadPollVotes,
+        ) ?: ""
+    val restrictionSuffix =
+        RestrictionLabel.metaSuffix(
+            message.hasSensitiveContent,
+            message.restrictionReason,
+        ) ?: ""
+    val importedSuffix =
+        ImportedMessageLabel.metaSuffix(
+            message.importedSenderName,
+            message.importedDateSeconds,
+        ) ?: ""
+    return "$viewSuffix$signatureSuffix$paidSuffix" +
+        "$boostSuffix$viaBotSuffix$mentionSuffix" +
+        "$pollVotesSuffix$restrictionSuffix$importedSuffix"
+}
+
+/** Spoken form of the meta line; see [metaLineSuffixes]. */
+private fun metaContentDescription(message: MessageModel): String? =
+    listOfNotNull(
+        MessageEffectLabel.contentDescription(
+            message.effectId,
+            message.effectEmoji,
+            message.effectIsPremium,
+        ),
+        ViewCountLabel.contentDescription(
+            message.viewCount,
+            message.forwardCount,
+            message.replyCount,
+        ),
+        AuthorSignatureLabel.contentDescription(
+            message.authorSignature,
+            message.senderName,
+        ),
+        SenderTagLabel.contentDescription(
+            message.senderTag,
+            message.senderName,
+        ),
+        PaidMessageLabel.contentDescription(
+            message.paidMessageStarCount,
+        ),
+        SenderBoostLabel.contentDescription(
+            message.senderBoostCount,
+        ),
+        FactCheckLabel.contentDescription(
+            message.factCheckText,
+            message.factCheckCountryCode,
+        ),
+        ViaBotLabel.contentDescription(
+            message.viaBotUsername,
+        ),
+        UnreadMentionLabel.contentDescription(
+            message.containsUnreadMention,
+        ),
+        UnreadPollVotesLabel.contentDescription(
+            message.containsUnreadPollVotes,
+        ),
+        RestrictionLabel.contentDescription(
+            message.hasSensitiveContent,
+            message.restrictionReason,
+        ),
+        ImportedMessageLabel.contentDescription(
+            message.importedSenderName,
+            message.importedDateSeconds,
+        ),
+    ).joinToString(", ").ifEmpty { null }

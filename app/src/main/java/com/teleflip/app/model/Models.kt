@@ -284,6 +284,11 @@ data class MessageModel(
     // the sensitive-content flag; display only.
     val restrictionReason: String = "",
     val hasSensitiveContent: Boolean = false,
+    // Imported-message origin (TDLib importInfo): the original
+    // sender name and original send date (epoch seconds) for
+    // history imported from another app; blank/0 otherwise.
+    val importedSenderName: String = "",
+    val importedDateSeconds: Int = 0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
