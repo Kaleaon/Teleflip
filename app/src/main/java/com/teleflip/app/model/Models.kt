@@ -317,6 +317,9 @@ data class MessageModel(
     // (grouped photos/videos/audio/documents; TDLib
     // mediaAlbumId, 0 = none); display only.
     val mediaAlbumId: Long = 0L,
+    // True when a guest bot sent this message for someone
+    // (TDLib guestBotCallerId present); display only.
+    val hasGuestBotCaller: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

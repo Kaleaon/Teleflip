@@ -33,6 +33,7 @@ import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.FactCheckLabel
+import com.teleflip.app.model.GuestBotLabel
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
@@ -1306,6 +1307,7 @@ private fun metaLineSuffixes(message: MessageModel): String =
         OfflineMessageLabel.metaSuffix(message.isFromOffline),
         ProtectedContentLabel.metaSuffix(message.canBeSaved),
         MediaAlbumLabel.metaSuffix(message.mediaAlbumId),
+        GuestBotLabel.metaSuffix(message.hasGuestBotCaller),
     ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1376,5 +1378,8 @@ private fun metaContentDescription(message: MessageModel): String? =
         ),
         MediaAlbumLabel.contentDescription(
             message.mediaAlbumId,
+        ),
+        GuestBotLabel.contentDescription(
+            message.hasGuestBotCaller,
         ),
     ).joinToString(", ").ifEmpty { null }
