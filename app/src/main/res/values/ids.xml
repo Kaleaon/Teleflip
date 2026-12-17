@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="tag_accessibility_action_ids" type="id" />
+    <item name="tag_accessibility_action_state" type="id" />
     <item name="tag_folder_tab_id" type="id" />
     <item name="tag_folder_tab_title" type="id" />
 
