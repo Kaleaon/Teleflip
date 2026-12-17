@@ -298,6 +298,9 @@ data class MessageModel(
     // unreadReactions count); 0 when none. Display only,
     // never marks anything read.
     val unreadReactionCount: Int = 0,
+    // Seconds until this message auto-deletes (TDLib
+    // autoDeleteIn); 0 when it never does. Display only.
+    val autoDeleteInSeconds: Double = 0.0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

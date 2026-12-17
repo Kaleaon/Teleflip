@@ -391,6 +391,7 @@ class MessageModelFlow(
                 importedDateSeconds = msg.importInfo?.date ?: 0,
                 hasTimestampedMedia = msg.hasTimestampedMedia,
                 unreadReactionCount = msg.unreadReactions?.size ?: 0,
+                autoDeleteInSeconds = msg.autoDeleteIn,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
