@@ -43,6 +43,11 @@ interface VoicePlaybackHost {
         msg: String,
         isError: Boolean,
     )
+
+    fun openMessageContent(
+        chatId: Long,
+        messageId: Long,
+    ) {}
 }
 
 /**
@@ -71,6 +76,7 @@ class VoicePlaybackFlow(
     private val host: VoicePlaybackHost,
     private val views: VoicePlaybackViews,
 ) {
+    private var activeVoiceMessageId: Long? = null
     internal var playbackScopeProvider: () -> CoroutineScope = { activity.lifecycleScope }
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -85,6 +91,7 @@ class VoicePlaybackFlow(
      * re-entering).
      */
     internal fun cancelPendingPlayback() {
+        activeVoiceMessageId = null
         playbackJob?.cancel()
         playbackJob = null
         playbackGeneration++
@@ -93,6 +100,10 @@ class VoicePlaybackFlow(
 
     fun handlePlayVoiceMessage(msg: MessageModel) {
         readAloud().stopTts()
+        if (msg.isExpiredMedia) {
+            host.showToast("Voice message expired", false)
+            return
+        }
         playbackJob?.cancel()
         val path = msg.mediaFilePath
         if (path.isNullOrBlank()) {
@@ -247,6 +258,7 @@ class VoicePlaybackFlow(
                 },
                 onError = {
                     if (generation == playbackGeneration) {
+                        activeVoiceMessageId = null
                         views.messageAdapter()?.setPlayingMessageId(null)
                         refreshSoftkeysIfFocused(msg, force = false)
                         host.showToast("Unable to play audio recording", true)
@@ -257,11 +269,35 @@ class VoicePlaybackFlow(
                 },
             )
         if (!success) {
+            activeVoiceMessageId = null
             views.messageAdapter()?.setPlayingMessageId(null)
             refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
             host.showToast("Unable to play audio recording", true)
         } else {
+            activeVoiceMessageId = msg.id
+            if (msg.isViewOnce) {
+                host.openMessageContent(msg.chatId, msg.id)
+            }
             refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
+        }
+    }
+
+    fun stopIfExpired(messages: List<MessageModel>) {
+        val activeId = activeVoiceMessageId ?: return
+        val current = messages.find { it.id == activeId }
+        if (current == null || current.isExpiredMedia) {
+            activeVoiceMessageId = null
+            playbackJob?.cancel()
+            playbackJob = null
+            playbackGeneration++
+            downloadGeneration++
+            voicePlayer().stop()
+            views.messageAdapter()?.setPlayingMessageId(null)
+            views.messageAdapter()?.setPausedMessageId(null)
+            val chat = host.activeChat()
+            if (chat != null && current != null) {
+                host.updateSoftkeysForFocusedMessage(chat, current)
+            }
         }
     }
 
@@ -270,6 +306,7 @@ class VoicePlaybackFlow(
         generation: Long,
     ) {
         if (generation != playbackGeneration) return
+        activeVoiceMessageId = null
         views.messageAdapter()?.setPlayingMessageId(null)
         val nextTarget =
             if (isInActiveChat(completedMsg.chatId)) {
@@ -389,7 +426,8 @@ class VoicePlaybackFlow(
     ): Boolean {
         val isVoiceOrAudio = candidate.mediaType == MediaType.VOICE || candidate.mediaType == MediaType.AUDIO
         val hasSource = !candidate.mediaFilePath.isNullOrBlank() || candidate.mediaFileId > 0
-        return candidate.chatId == chatId && isVoiceOrAudio && hasSource
+        val isAllowed = !candidate.isViewOnce && !candidate.isExpiredMedia
+        return candidate.chatId == chatId && isVoiceOrAudio && hasSource && isAllowed
     }
 
     private fun isMessageRowFocused(messageId: Long): Boolean {

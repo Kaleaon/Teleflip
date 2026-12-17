@@ -140,7 +140,9 @@ class FocusedMessageSoftkeys(
             MediaType.PHOTO, MediaType.STICKER -> {
                 val isReadingAloud = menus.readAloud().isReadingAloud(msg)
                 val isSpoilerHidden =
-                    msg.mediaType == MediaType.PHOTO &&
+                    !msg.isViewOnce &&
+                        !msg.isExpiredMedia &&
+                        msg.mediaType == MediaType.PHOTO &&
                         msg.hasSpoiler &&
                         views.messageAdapter()?.isMediaSpoilerRevealed(msg.id) != true
                 softkeyManager().update(
@@ -148,6 +150,8 @@ class FocusedMessageSoftkeys(
                     center =
                         when {
                             isReadingAloud -> activity.getString(R.string.mcp_tts_stop)
+                            msg.isExpiredMedia -> "Compose"
+                            msg.isViewOnce -> "View Once"
                             isSpoilerHidden -> "Reveal"
                             else -> "Zoom/View"
                         },
@@ -156,6 +160,7 @@ class FocusedMessageSoftkeys(
                     onCenter = {
                         when {
                             isReadingAloud -> menus.readAloud().stopTts(msg)
+                            msg.isExpiredMedia -> views.etComposeInput()?.requestFocus()
                             isSpoilerHidden -> {
                                 views.messageAdapter()?.revealMediaSpoiler(msg.id)
                                 updateSoftkeysForFocusedMessage(chat, msg)
@@ -169,12 +174,17 @@ class FocusedMessageSoftkeys(
             MediaType.VIDEO, MediaType.ANIMATION -> {
                 val isReadingAloud = menus.readAloud().isReadingAloud(msg)
                 val isSpoilerHidden =
-                    msg.hasSpoiler && views.messageAdapter()?.isMediaSpoilerRevealed(msg.id) != true
+                    !msg.isViewOnce &&
+                        !msg.isExpiredMedia &&
+                        msg.hasSpoiler &&
+                        views.messageAdapter()?.isMediaSpoilerRevealed(msg.id) != true
                 softkeyManager().update(
                     left = "Options",
                     center =
                         when {
                             isReadingAloud -> activity.getString(R.string.mcp_tts_stop)
+                            msg.isExpiredMedia -> "Compose"
+                            msg.isViewOnce -> "View Once"
                             isSpoilerHidden -> "Reveal"
                             else -> "Play"
                         },
@@ -183,6 +193,7 @@ class FocusedMessageSoftkeys(
                     onCenter = {
                         when {
                             isReadingAloud -> menus.readAloud().stopTts(msg)
+                            msg.isExpiredMedia -> views.etComposeInput()?.requestFocus()
                             isSpoilerHidden -> {
                                 views.messageAdapter()?.revealMediaSpoiler(msg.id)
                                 updateSoftkeysForFocusedMessage(chat, msg)
@@ -292,10 +303,18 @@ class FocusedMessageSoftkeys(
     }
 
     fun handleMessageActionClick(msg: MessageModel) {
+        if (msg.isExpiredMedia) {
+            host.showMessageOptionsMenu(msg)
+            return
+        }
         if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
             host.openSharedStory(msg)
             return
         }
+        handleMediaTypeActionClick(msg)
+    }
+
+    private fun handleMediaTypeActionClick(msg: MessageModel) {
         when (msg.mediaType) {
             MediaType.VOICE, MediaType.AUDIO -> menus.voicePlayback().handlePlayVoiceMessage(msg)
             MediaType.DOCUMENT -> host.openDocument(msg)

@@ -5,6 +5,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollOption
@@ -37,6 +38,41 @@ class MediaMessageActions(
     private val activeReplyMessageId: () -> Long = { 0L },
     private val clearReplyOrEditMode: () -> Unit = {},
 ) {
+    fun openChatMedia(msg: MessageModel) {
+        if (msg.isExpiredMedia) {
+            notify("This media has expired", false)
+            return
+        }
+        if (msg.isViewOnce) {
+            openViewOnceMediaViewer(msg)
+            return
+        }
+        openMediaViewer(msg)
+    }
+
+    fun openViewOnceMediaViewer(msg: MessageModel): ViewOnceMediaDialog? {
+        commitInputEngines()
+        if (msg.isExpiredMedia) {
+            notify("This media has expired", false)
+            return null
+        }
+        val dialog =
+            ViewOnceMediaDialog(
+                context = activity,
+                message = msg,
+                onOpenContent = { chatId, messageId ->
+                    telegramManager.openMessageContent(chatId, messageId)
+                },
+                onRequestDownload = { fileId ->
+                    telegramManager.downloadFilePriority(fileId)
+                    notify("Downloading view-once media…", false)
+                },
+                messageUpdates = telegramManager.messages,
+            )
+        dialog.show()
+        return dialog
+    }
+
     fun openMediaViewer(
         msg: MessageModel,
         playlist: List<MessageModel> = emptyList(),
@@ -305,6 +341,7 @@ class MediaMessageActions(
             requestVideoNotePermissions()
             return
         }
+        val canSendViewOnce = chat.chatType == ChatType.DIRECT && !chat.isSecretChat
         VideoNoteRecordDialog(
             context = activity,
             chatTitle = chat.title,
@@ -316,12 +353,27 @@ class MediaMessageActions(
                     recording.durationSeconds,
                     recording.length,
                     replyToMessageId = replyId,
+                    isViewOnce = false,
                 )
                 if (replyId != 0L) clearReplyOrEditMode()
                 notify("Sending video note (${recording.durationSeconds}s)…", false)
             },
             onStatus = { message, isError -> notify(message, isError) },
             onChatAction = { action -> telegramManager.sendChatAction(chat.id, action, chat.activeTopicId) },
+            canSendViewOnce = canSendViewOnce,
+            onSendViewOnce = { recording ->
+                val replyId = activeReplyMessageId()
+                telegramManager.sendVideoNote(
+                    chat.id,
+                    recording.file.absolutePath,
+                    recording.durationSeconds,
+                    recording.length,
+                    replyToMessageId = replyId,
+                    isViewOnce = true,
+                )
+                if (replyId != 0L) clearReplyOrEditMode()
+                notify("Sending view-once video note (${recording.durationSeconds}s)…", false)
+            },
         ).show()
     }
 

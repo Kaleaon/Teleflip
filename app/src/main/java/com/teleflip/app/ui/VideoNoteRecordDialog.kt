@@ -31,6 +31,8 @@ class VideoNoteRecordDialog(
     private val onSend: (VideoNoteRecording) -> Unit,
     private val onStatus: (String, Boolean) -> Unit,
     private val onChatAction: (TdApi.ChatAction) -> Unit = {},
+    private val canSendViewOnce: Boolean = false,
+    private val onSendViewOnce: ((VideoNoteRecording) -> Unit)? = null,
 ) : BaseDialog(context) {
     private val recorder = VideoNoteRecorder(context)
     private lateinit var statusLabel: TextView
@@ -38,6 +40,8 @@ class VideoNoteRecordDialog(
     private var surfaceHolder: SurfaceHolder? = null
     private var finished = false
     private var recordingActionActive = false
+    internal var isViewOnce: Boolean = false
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +90,7 @@ class VideoNoteRecordDialog(
         layout.addView(timerLabel)
         statusLabel =
             TextView(context).apply {
-                text = "Center: start recording • RSK: cancel"
+                text = idleStatusText()
                 textSize = 13f
             }
         layout.addView(statusLabel)
@@ -110,7 +114,11 @@ class VideoNoteRecordDialog(
                 if (isInitialDown) cancelAndClose()
                 true
             }
-            isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL -> true
+            isSoftLeftKey(keyCode) -> {
+                if (isInitialDown && canSendViewOnce) toggleViewOnce()
+                true
+            }
+            keyCode == KeyEvent.KEYCODE_CALL -> true
             else -> super.dispatchKeyEvent(event)
         }
     }
@@ -162,9 +170,30 @@ class VideoNoteRecordDialog(
         }
         recordingActionActive = true
         onChatAction(TdApi.ChatActionRecordingVideoNote())
-        statusLabel.text = "Recording… Center: stop & send • RSK: cancel"
+        statusLabel.text = recordingStatusText()
         statusLabel.announceForAccessibility("Video note recording started")
     }
+
+    private fun toggleViewOnce() {
+        isViewOnce = !isViewOnce
+        statusLabel.text = if (recorder.isRecording()) recordingStatusText() else idleStatusText()
+        statusLabel.announceForAccessibility(if (isViewOnce) "View once enabled" else "View once disabled")
+    }
+
+    private fun idleStatusText(): String =
+        if (canSendViewOnce) {
+            val mode = if (isViewOnce) "1x View Once ON" else "1x View Once OFF"
+            "Center: start • LSK: $mode • RSK: cancel"
+        } else {
+            "Center: start recording • RSK: cancel"
+        }
+
+    private fun recordingStatusText(): String =
+        if (canSendViewOnce && isViewOnce) {
+            "Recording (1x View Once)… Center: stop & send • RSK: cancel"
+        } else {
+            "Recording… Center: stop & send • RSK: cancel"
+        }
 
     private fun finishWith(recording: VideoNoteRecording?) {
         if (finished) return
@@ -172,7 +201,11 @@ class VideoNoteRecordDialog(
         cancelRecordingActionIfNeeded()
         dismiss()
         if (recording != null && recording.file.exists()) {
-            onSend(recording)
+            if (canSendViewOnce && isViewOnce && onSendViewOnce != null) {
+                onSendViewOnce.invoke(recording)
+            } else {
+                onSend(recording)
+            }
         } else {
             onStatus("Recording was too short or empty", true)
         }

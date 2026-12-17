@@ -246,6 +246,7 @@ class ConversationMenus(
                 schedulingState = selection.schedulingState,
                 hasSpoiler = selection.hasSpoiler,
                 replyToMessageId = host.activeReplyMessageId(),
+                isViewOnce = selection.isViewOnce,
             )
             if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
             notify(formatMediaDeliveryToast("photo", fileName, selection), false)
@@ -255,13 +256,23 @@ class ConversationMenus(
         }
         val dialogs = sendOptionsDialogs?.invoke()
         if (dialogs != null) {
-            dialogs.showMediaDeliveryMenu(chat, "Send Photo", "📷 Send Photo", allowSpoiler = true, onSelected = dispatch)
+            dialogs.showMediaDeliveryMenu(
+                chat = chat,
+                title = "Send Photo",
+                normalLabel = "📷 Send Photo",
+                allowSpoiler = true,
+                allowViewOnce = true,
+                onSelected = dispatch,
+            )
         } else {
             val sendOptions =
-                listOf(
-                    MenuOption(1, "📷 Send Photo") { dispatch(MediaDeliverySelection()) },
-                    MenuOption(2, "🙈 Send as Spoiler") { dispatch(MediaDeliverySelection(hasSpoiler = true)) },
-                )
+                buildList {
+                    add(MenuOption(1, "📷 Send Photo") { dispatch(MediaDeliverySelection()) })
+                    add(MenuOption(2, "🙈 Send as Spoiler") { dispatch(MediaDeliverySelection(hasSpoiler = true)) })
+                    if (chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+                        add(MenuOption(3, "1️⃣ Send View Once") { dispatch(MediaDeliverySelection(isViewOnce = true)) })
+                    }
+                }
             OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
         }
     }

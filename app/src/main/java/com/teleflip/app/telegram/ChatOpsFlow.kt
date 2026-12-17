@@ -137,6 +137,14 @@ class ChatOpsFlow(
         tdClient()?.send(TdApi.ViewMessages(chatId, messageIds, source, forceRead), resultHandler)
     }
 
+    fun openMessageContent(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        if (chatId == 0L || messageId == 0L) return
+        tdClient()?.send(TdApi.OpenMessageContent(chatId, messageId), resultHandler)
+    }
+
     fun markChatAsRead(chatId: Long) {
         val chatMsgs = messages.value[chatId] ?: emptyList()
         val unreadIds = chatMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()

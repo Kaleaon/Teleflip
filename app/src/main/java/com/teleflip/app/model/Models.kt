@@ -264,6 +264,8 @@ data class MessageModel(
     val paymentReceiptIsRecurring: Boolean = false,
     val paymentReceiptIsFirstRecurring: Boolean = false,
     val hasSpoiler: Boolean = false,
+    val isViewOnce: Boolean = false,
+    val isExpiredMedia: Boolean = false,
     val storySenderChatId: Long = 0L,
     val storyId: Int = 0,
 ) {

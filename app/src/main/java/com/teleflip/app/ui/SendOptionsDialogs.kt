@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
@@ -15,6 +16,7 @@ data class MediaDeliverySelection(
     val disableNotification: Boolean = false,
     val schedulingState: TdApi.MessageSchedulingState? = null,
     val hasSpoiler: Boolean = false,
+    val isViewOnce: Boolean = false,
 )
 
 /**
@@ -154,6 +156,7 @@ class SendOptionsDialogs(
         title: String,
         normalLabel: String,
         allowSpoiler: Boolean = false,
+        allowViewOnce: Boolean = false,
         onCancel: (() -> Unit)? = null,
         onSelected: (MediaDeliverySelection) -> Unit,
     ) {
@@ -167,6 +170,13 @@ class SendOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, "🙈 Send as Spoiler") {
                     onSelected(MediaDeliverySelection(hasSpoiler = true))
+                },
+            )
+        }
+        if (allowViewOnce && chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+            options.add(
+                MenuOption(options.size + 1, "1️⃣ Send View Once") {
+                    onSelected(MediaDeliverySelection(isViewOnce = true))
                 },
             )
         }
@@ -353,7 +363,7 @@ class SendOptionsDialogs(
         val kind = if (isGif) "GIF" else "video"
         val normalLabel = if (isGif) "🎞️ Send GIF" else "📹 Send Video"
         val title = if (isGif) "Send GIF" else "Send Video"
-        showMediaDeliveryMenu(chat, title, normalLabel, allowSpoiler = true) { selection ->
+        showMediaDeliveryMenu(chat, title, normalLabel, allowSpoiler = true, allowViewOnce = !isGif) { selection ->
             if (isGif) {
                 telegramManager.sendAnimation(
                     chat.id,
@@ -374,6 +384,7 @@ class SendOptionsDialogs(
                     schedulingState = selection.schedulingState,
                     hasSpoiler = selection.hasSpoiler,
                     replyToMessageId = host.activeReplyMessageId(),
+                    isViewOnce = selection.isViewOnce,
                 )
             }
             notify(formatMediaDeliveryToast(kind, fileName, selection), false)
@@ -392,6 +403,7 @@ internal fun formatMediaDeliveryToast(
 ): String {
     val suffix = if (fileName.isNullOrEmpty()) "…" else ": $fileName"
     return when {
+        selection.isViewOnce -> "Sending view-once $kind$suffix"
         selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline -> "Scheduling $kind for when online$suffix"
         selection.schedulingState != null -> "Scheduling $kind$suffix"
         selection.disableNotification -> "Sending silent $kind$suffix"
