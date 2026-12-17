@@ -81,6 +81,7 @@ class UpdateDispatchFlow(
     private val handleMessageContentUpdated: (Long, Long, TdApi.MessageContent?) -> Unit,
     private val handleMessageContentOpened: (Long, Long) -> Unit = { _, _ -> },
     private val handleMessageEphemeralContentUpdated: (Long, Long, TdApi.EphemeralMessageContent?) -> Unit = { _, _, _ -> },
+    private val handleMessageFactCheckUpdated: (Long, Long, TdApi.FactCheck?) -> Unit = { _, _, _ -> },
     private val handleMessageEditedFlag: (Long, Long, Int) -> Unit,
     private val reconcileSentMessage: (Long, TdApi.Message) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -402,6 +403,14 @@ class UpdateDispatchFlow(
                     updateEphemeral.chatId,
                     updateEphemeral.messageId,
                     updateEphemeral.ephemeralContent,
+                )
+            }
+            TdApi.UpdateMessageFactCheck.CONSTRUCTOR -> {
+                val updateFactCheck = obj as TdApi.UpdateMessageFactCheck
+                handleMessageFactCheckUpdated(
+                    updateFactCheck.chatId,
+                    updateFactCheck.messageId,
+                    updateFactCheck.factCheck,
                 )
             }
             TdApi.UpdateMessageEdited.CONSTRUCTOR -> {

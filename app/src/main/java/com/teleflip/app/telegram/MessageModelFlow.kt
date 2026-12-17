@@ -227,6 +227,46 @@ class MessageModelFlow(
             hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
         )
 
+    /**
+     * Live fact-check change (UpdateMessageFactCheck): a note
+     * added, changed, or removed after the row rendered reaches
+     * the row without a reload, matching toMessageModel's
+     * extraction. A null fact check clears the note.
+     */
+    fun handleMessageFactCheckUpdated(
+        chatId: Long,
+        messageId: Long,
+        factCheck: TdApi.FactCheck?,
+    ) {
+        val factCheckText = factCheck?.text?.text.orEmpty()
+        val factCheckCountryCode = factCheck?.countryCode.orEmpty()
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            val changed =
+                list.any {
+                    it.id == messageId &&
+                        (it.factCheckText != factCheckText || it.factCheckCountryCode != factCheckCountryCode)
+                }
+            if (!changed) {
+                current
+            } else {
+                current + (
+                    chatId to
+                        list.map { old ->
+                            if (old.id == messageId) {
+                                old.copy(
+                                    factCheckText = factCheckText,
+                                    factCheckCountryCode = factCheckCountryCode,
+                                )
+                            } else {
+                                old
+                            }
+                        }
+                )
+            }
+        }
+    }
+
     private fun isUnreadOutboundViewOnce(
         message: MessageModel,
         messageId: Long,
