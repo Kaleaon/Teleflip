@@ -256,6 +256,9 @@ data class MessageModel(
     // Sender's tag/title in this chat (TDLib senderTag): the
     // member tag a supergroup assigns, blank when untagged.
     val senderTag: String = "",
+    // Stars the sender paid to send this message (TDLib
+    // paidMessageStarCount); 0 for ordinary messages.
+    val paidMessageStarCount: Long = 0L,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
