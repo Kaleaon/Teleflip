@@ -12,6 +12,7 @@ import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
+import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 
 class ChatListAdapter(
@@ -176,7 +177,12 @@ class ChatListAdapter(
                     chat.unreadPollVoteCount,
                 )
             val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
-            val metaSuffix = unreadSuffix.orEmpty() + scheduledSuffix.orEmpty()
+            // Chat-level protected content reuses the message-level
+            // label: hasProtectedContent means content cannot be saved.
+            val protectedSuffix =
+                ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
+            val metaSuffix =
+                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -184,7 +190,12 @@ class ChatListAdapter(
                     chat.time + metaSuffix
                 }
             tvTime.contentDescription =
-                ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages)
+                listOfNotNull(
+                    ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
+                    ProtectedContentLabel.contentDescription(
+                        canBeSaved = !chat.hasProtectedContent,
+                    ),
+                ).joinToString(", ").ifEmpty { null }
 
             when {
                 chat.activeChatAction.isNotBlank() -> {

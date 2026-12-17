@@ -110,6 +110,10 @@ data class CachedChat(
     // same cold-start reason. Default false keeps older cache
     // lines decoding as none.
     val hasScheduledMessages: Boolean = false,
+    // Slice 277 protected-content marker, persisted for the
+    // same cold-start reason. Default false keeps older cache
+    // lines decoding as unprotected.
+    val hasProtectedContent: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -137,6 +141,7 @@ data class CachedChat(
             unreadReactionCount = unreadReactionCount,
             unreadPollVoteCount = unreadPollVoteCount,
             hasScheduledMessages = hasScheduledMessages,
+            hasProtectedContent = hasProtectedContent,
         )
 
     companion object {
@@ -166,6 +171,7 @@ data class CachedChat(
                 unreadReactionCount = model.unreadReactionCount,
                 unreadPollVoteCount = model.unreadPollVoteCount,
                 hasScheduledMessages = model.hasScheduledMessages,
+                hasProtectedContent = model.hasProtectedContent,
             )
     }
 }
@@ -775,6 +781,7 @@ object ChatCacheCodec {
         w.intField("unreadReactionCount", chat.unreadReactionCount)
         w.intField("unreadPollVoteCount", chat.unreadPollVoteCount)
         w.booleanField("hasScheduledMessages", chat.hasScheduledMessages)
+        w.booleanField("hasProtectedContent", chat.hasProtectedContent)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -815,6 +822,7 @@ object ChatCacheCodec {
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
+            hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

@@ -206,6 +206,7 @@ class ChatModelFlow(
                 unreadReactionCount = chat.unreadReactionCount,
                 unreadPollVoteCount = chat.unreadPollVoteCount,
                 hasScheduledMessages = chat.hasScheduledMessages,
+                hasProtectedContent = chat.hasProtectedContent,
             )
 
         synchronized(pendingChats) {

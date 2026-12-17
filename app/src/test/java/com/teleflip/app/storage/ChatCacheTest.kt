@@ -61,6 +61,7 @@ class ChatCacheTest {
             unreadReactionCount = 1,
             unreadPollVoteCount = 4,
             hasScheduledMessages = true,
+            hasProtectedContent = true,
         )
 
     private fun sampleMessage(
@@ -168,6 +169,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.unreadReactionCount)
         assertEquals(0, legacy?.unreadPollVoteCount)
         assertEquals(false, legacy?.hasScheduledMessages)
+        assertEquals(false, legacy?.hasProtectedContent)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -254,6 +256,7 @@ class ChatCacheTest {
                 unreadReactionCount = 1,
                 unreadPollVoteCount = 4,
                 hasScheduledMessages = true,
+                hasProtectedContent = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

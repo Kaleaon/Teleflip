@@ -144,6 +144,10 @@ data class ChatModel(
     // UpdateChatHasScheduledMessages. Display only: the chat
     // list marks chats with messages waiting to send later.
     val hasScheduledMessages: Boolean = false,
+    // TdApi.Chat.hasProtectedContent, kept live by
+    // UpdateChatHasProtectedContent. Display only: content in
+    // this chat cannot be saved, copied, or forwarded.
+    val hasProtectedContent: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

@@ -163,6 +163,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatHasScheduledMessages.CONSTRUCTOR -> {
                 applyHasScheduledMessages(mutateChat, obj as TdApi.UpdateChatHasScheduledMessages)
             }
+            TdApi.UpdateChatHasProtectedContent.CONSTRUCTOR -> {
+                applyHasProtectedContent(mutateChat, obj as TdApi.UpdateChatHasProtectedContent)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -675,6 +678,19 @@ private fun applyHasScheduledMessages(
     mutateChat(update.chatId) {
         if (it.hasScheduledMessages != update.hasScheduledMessages) {
             it.copy(hasScheduledMessages = update.hasScheduledMessages)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyHasProtectedContent(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatHasProtectedContent,
+) {
+    mutateChat(update.chatId) {
+        if (it.hasProtectedContent != update.hasProtectedContent) {
+            it.copy(hasProtectedContent = update.hasProtectedContent)
         } else {
             it
         }
