@@ -49,6 +49,7 @@ import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
+import com.teleflip.app.model.SuggestedPostLabel
 import com.teleflip.app.model.TimestampedMediaLabel
 import com.teleflip.app.model.UnreadMentionLabel
 import com.teleflip.app.model.UnreadPollVotesLabel
@@ -1313,6 +1314,11 @@ private fun metaLineSuffixes(message: MessageModel): String =
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
         ),
+        SuggestedPostLabel.metaSuffix(
+            message.suggestedPostState,
+            message.suggestedPostStarCount,
+            message.suggestedPostGramCentCount,
+        ),
     ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1390,5 +1396,10 @@ private fun metaContentDescription(message: MessageModel): String? =
         PaidSuggestedPostLabel.contentDescription(
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
+        ),
+        SuggestedPostLabel.contentDescription(
+            message.suggestedPostState,
+            message.suggestedPostStarCount,
+            message.suggestedPostGramCentCount,
         ),
     ).joinToString(", ").ifEmpty { null }

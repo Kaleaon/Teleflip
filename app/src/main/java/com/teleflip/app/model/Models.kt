@@ -326,6 +326,13 @@ data class MessageModel(
     // display only.
     val isPaidStarSuggestedPost: Boolean = false,
     val isPaidGramSuggestedPost: Boolean = false,
+    // Suggested-post state (TDLib suggestedPostInfo):
+    // "pending" / "approved" / "declined", empty when the
+    // message is not a suggested post, plus its optional
+    // Stars / Gram-hundredths price; display only.
+    val suggestedPostState: String = "",
+    val suggestedPostStarCount: Long = 0L,
+    val suggestedPostGramCentCount: Long = 0L,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

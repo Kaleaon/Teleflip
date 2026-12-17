@@ -420,7 +420,22 @@ class MessageModelFlow(
             hasGuestBotCaller = msg.guestBotCallerId != null,
             isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
             isPaidGramSuggestedPost = msg.isPaidGramSuggestedPost,
+            suggestedPostState = suggestedPostStateName(msg.suggestedPostInfo),
+            suggestedPostStarCount =
+                (msg.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceStar)
+                    ?.starCount ?: 0L,
+            suggestedPostGramCentCount =
+                (msg.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceGram)
+                    ?.gramCentCount ?: 0L,
         )
+
+    private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
+        when (info?.state) {
+            is TdApi.SuggestedPostStatePending -> "pending"
+            is TdApi.SuggestedPostStateApproved -> "approved"
+            is TdApi.SuggestedPostStateDeclined -> "declined"
+            else -> ""
+        }
 
     private fun messageMediaInfo(
         msg: TdApi.Message,
