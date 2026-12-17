@@ -402,37 +402,19 @@ class MessageAdapter(
             reactionDisposables.clear()
         }
 
-        /**
-         * The voice/audio row's elapsed/total suffix (phase110 step 2):
-         * " 1:23 / 4:56" while the row is playing or paused and a position
-         * is stored. Unknown total (<= 0) shows no position — a
-         * "1:23 / 0:00" readout would be worse than none.
-         */
-        private fun playbackPositionSuffix(message: MessageModel): String {
-            val isActive = playingMessageId == message.id || pausedMessageId == message.id
-            if (!isActive) return ""
-            val progress = playbackProgressById[message.id] ?: return ""
-            if (progress.second <= 0) return ""
-            return " ${formatElapsedTotal(progress.first, progress.second)}"
-        }
-
-        /**
-         * Voice/audio row state text (phase110 step 2): state + speed, with
-         * elapsed/total while a position is stored — "⏸ Playing 1:23 /
-         * 4:56 (1.5x)". Shared by [bindPlaybackState] and [bind] so the
-         * payload rebind and the full bind can never drift apart.
-         */
-        private fun playbackStateText(message: MessageModel): String {
-            val isPlaying = (playingMessageId == message.id)
-            val isPaused = (pausedMessageId == message.id)
-            val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
-            val position = playbackPositionSuffix(message)
-            return when {
-                isPlaying -> "⏸ Playing$position ($speedStr)"
-                isPaused -> "⏸ Paused$position ($speedStr)"
-                else -> "▶ Play (${message.durationSeconds}s)"
-            }
-        }
+        // Voice/audio row state text lives at file level (detekt
+        // LargeClass: this holder crossed 600 lines in slice 250);
+        // this wrapper only binds the adapter's playback fields.
+        // Shared by [bindPlaybackState] and [bind] so the payload
+        // rebind and the full bind can never drift apart.
+        private fun playbackStateText(message: MessageModel): String =
+            playbackStateText(
+                message,
+                playingMessageId,
+                pausedMessageId,
+                currentSpeed,
+                playbackProgressById[message.id],
+            )
 
         fun bindPlaybackState(message: MessageModel) {
             if (message.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
@@ -1309,3 +1291,44 @@ private fun mediaTextWithCaption(
         .append(prefix)
         .append(MessageTextFormatter.formatCaption(message))
         .append(suffix)
+
+/**
+ * The voice/audio row's elapsed/total suffix (phase110 step 2):
+ * " 1:23 / 4:56" while the row is playing or paused and a position
+ * is stored. Unknown total (<= 0) shows no position — a
+ * "1:23 / 0:00" readout would be worse than none.
+ */
+private fun playbackPositionSuffix(
+    message: MessageModel,
+    playingMessageId: Long?,
+    pausedMessageId: Long?,
+    progress: Pair<Int, Int>?,
+): String {
+    val isActive = playingMessageId == message.id || pausedMessageId == message.id
+    if (!isActive) return ""
+    if (progress == null || progress.second <= 0) return ""
+    return " ${formatElapsedTotal(progress.first, progress.second)}"
+}
+
+/**
+ * Voice/audio row state text (phase110 step 2): state + speed, with
+ * elapsed/total while a position is stored — "⏸ Playing 1:23 /
+ * 4:56 (1.5x)".
+ */
+private fun playbackStateText(
+    message: MessageModel,
+    playingMessageId: Long?,
+    pausedMessageId: Long?,
+    currentSpeed: Float,
+    progress: Pair<Int, Int>?,
+): String {
+    val isPlaying = (playingMessageId == message.id)
+    val isPaused = (pausedMessageId == message.id)
+    val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
+    val position = playbackPositionSuffix(message, playingMessageId, pausedMessageId, progress)
+    return when {
+        isPlaying -> "⏸ Playing$position ($speedStr)"
+        isPaused -> "⏸ Paused$position ($speedStr)"
+        else -> "▶ Play (${message.durationSeconds}s)"
+    }
+}
