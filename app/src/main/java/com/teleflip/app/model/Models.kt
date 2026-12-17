@@ -415,6 +415,35 @@ enum class CallState {
     ERROR,
 }
 
+enum class CallAudioRouteType {
+    EARPIECE,
+    SPEAKER,
+    WIRED_HEADSET,
+    BLUETOOTH,
+}
+
+data class CallAudioRoute(
+    val id: String,
+    val type: CallAudioRouteType,
+    val label: String,
+    val deviceId: Int? = null,
+) {
+    fun indicatorLabel(): String =
+        when (type) {
+            CallAudioRouteType.SPEAKER -> "🔊 $label"
+            CallAudioRouteType.EARPIECE -> "🔈 $label"
+            CallAudioRouteType.WIRED_HEADSET -> "🎧 $label"
+            CallAudioRouteType.BLUETOOTH -> "🎧 $label"
+        }
+
+    fun optionLabel(isActive: Boolean): String = if (isActive) "✓ ${indicatorLabel()}" else indicatorLabel()
+
+    companion object {
+        val EARPIECE = CallAudioRoute(id = "earpiece", type = CallAudioRouteType.EARPIECE, label = "Earpiece")
+        val SPEAKER = CallAudioRoute(id = "speaker", type = CallAudioRouteType.SPEAKER, label = "Speaker")
+    }
+}
+
 data class ActiveCall(
     val callId: Int,
     val userId: Long,
@@ -426,6 +455,8 @@ data class ActiveCall(
     val isSpeakerOn: Boolean = false,
     val isVideo: Boolean = false,
     val verificationEmojis: List<String> = emptyList(),
+    val audioRoute: CallAudioRoute = if (isSpeakerOn) CallAudioRoute.SPEAKER else CallAudioRoute.EARPIECE,
+    val availableAudioRoutes: List<CallAudioRoute> = listOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER),
 )
 
 data class SlowModeState(

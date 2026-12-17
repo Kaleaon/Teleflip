@@ -16,6 +16,7 @@ import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
+import com.teleflip.app.model.CallAudioRoute
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
@@ -2582,7 +2583,12 @@ class TelegramManager(
     fun updateCallAudioState(
         isMuted: Boolean? = null,
         isSpeakerOn: Boolean? = null,
-    ) = callFlow.updateCallAudioState(isMuted, isSpeakerOn)
+        audioRoute: CallAudioRoute? = null,
+    ) = callFlow.updateCallAudioState(isMuted, isSpeakerOn, audioRoute)
+
+    fun selectCallAudioRoute(route: CallAudioRoute) = callFlow.selectCallAudioRoute(route)
+
+    fun refreshCallAudioRoutes() = callFlow.refreshCallAudioRoutes()
 
     fun updateCallDuration(durationSec: Int) = callFlow.updateCallDuration(durationSec)
 

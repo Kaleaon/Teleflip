@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.teleflip.app.calls.CallAudioSession
+import com.teleflip.app.calls.CallAudioState
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.CallTransportController
@@ -14,6 +15,8 @@ import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.CallAudioRoute
+import com.teleflip.app.model.CallAudioRouteType
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MemoryTrimPolicy
@@ -77,6 +80,8 @@ class CallFlow(
     private var connectedAt: Long? = null
 
     @Volatile private var callAudioPrepared = false
+
+    @Volatile private var lastAudioState = CallAudioState()
 
     @Volatile private var callRequestPending = false
 
@@ -206,14 +211,47 @@ class CallFlow(
 
     private fun prepareCallAudio() {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }
-        callAudio.start { activeCall.value?.let { failCall(it.callId, "Call audio focus was lost") } }
+        val preselectedRoute = activeCall.value?.takeIf { it.isSpeakerOn }?.audioRoute
+        callAudio.start(
+            onFocusLost = { activeCall.value?.let { failCall(it.callId, "Call audio focus was lost") } },
+            onRoutesChanged = { state -> applyAudioStateUpdate(state) },
+        )
         callAudioPrepared = true
-        callAudio.speaker(activeCall.value?.isSpeakerOn ?: false)
+        val initialActive = readActiveRouteOrNull() ?: lastAudioState.activeRoute
+        val initialAvailable = readAvailableRoutesOrNull()?.takeIf { it.isNotEmpty() } ?: lastAudioState.availableRoutes
+        applyAudioStateUpdate(CallAudioState(activeRoute = initialActive, availableRoutes = initialAvailable))
+        if (preselectedRoute != null && preselectedRoute.id != lastAudioState.activeRoute.id) {
+            callAudio.selectRoute(preselectedRoute)
+            applyAudioStateUpdate(
+                CallAudioState(
+                    activeRoute = readActiveRouteOrNull() ?: preselectedRoute,
+                    availableRoutes = readAvailableRoutesOrNull()?.takeIf { it.isNotEmpty() } ?: lastAudioState.availableRoutes,
+                ),
+            )
+        }
+    }
+
+    private fun readActiveRouteOrNull(): CallAudioRoute? = runCatching { callAudio.activeRoute() }.getOrNull()
+
+    private fun readAvailableRoutesOrNull(): List<CallAudioRoute>? = runCatching { callAudio.availableRoutes() }.getOrNull()
+
+    private fun applyAudioStateUpdate(state: CallAudioState) {
+        val routes = state.availableRoutes.ifEmpty { listOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER) }
+        val normalized = CallAudioState(activeRoute = state.activeRoute, availableRoutes = routes)
+        lastAudioState = normalized
+        activeCall.update { curr ->
+            curr?.copy(
+                audioRoute = normalized.activeRoute,
+                availableAudioRoutes = normalized.availableRoutes,
+                isSpeakerOn = normalized.activeRoute.type == CallAudioRouteType.SPEAKER,
+            )
+        }
     }
 
     private fun stopPreparedCallAudio() {
         callTonePlayer.stop()
         callAudioPrepared = false
+        lastAudioState = CallAudioState()
         runCatching { callAudio.stop() }
     }
 
@@ -280,6 +318,7 @@ class CallFlow(
                             return@launch
                         }
                         if (activeCall.value?.callId != result.id) {
+                            val audioState = lastAudioState
                             activeCall.value =
                                 ActiveCall(
                                     callId = result.id,
@@ -288,6 +327,9 @@ class CallFlow(
                                     isOutgoing = true,
                                     state = CallState.PENDING,
                                     durationSec = 0,
+                                    isSpeakerOn = audioState.activeRoute.type == CallAudioRouteType.SPEAKER,
+                                    audioRoute = audioState.activeRoute,
+                                    availableAudioRoutes = audioState.availableRoutes,
                                 )
                         }
                         callTonePlayer.startDialTone()
@@ -423,36 +465,70 @@ class CallFlow(
         }
     }
 
+    fun selectCallAudioRoute(route: CallAudioRoute) {
+        updateCallAudioState(audioRoute = route)
+    }
+
+    fun refreshCallAudioRoutes() {
+        if (callAudioPrepared) {
+            runCatching { callAudio.refreshRoutes() }
+        }
+    }
+
     fun updateCallAudioState(
         isMuted: Boolean? = null,
         isSpeakerOn: Boolean? = null,
+        audioRoute: CallAudioRoute? = null,
     ) {
         val curr = activeCall.value ?: return
+        val requestedRoute = resolveRequestedRoute(curr, isSpeakerOn, audioRoute)
         try {
-            if (isSpeakerOn != null) callAudio.speaker(isSpeakerOn)
-            val dispatcher =
-                synchronized(transportLock) {
-                    if (transportController == null) null else callTaskDispatcher ?: ownedDispatcher
-                }
-            if (isMuted != null && dispatcher != null) {
-                scope.launch(dispatcher) {
-                    try {
-                        val transport = synchronized(transportLock) { transportController } ?: return@launch
-                        transport.setMuted(curr.callId, isMuted)
-                    } catch (error: Throwable) {
-                        failCall(curr.callId, error.message ?: "Unable to mute call")
-                    }
-                }
-            }
+            if (requestedRoute != null) callAudio.selectRoute(requestedRoute)
+            if (isMuted != null) applyTransportMute(curr.callId, isMuted)
         } catch (error: Exception) {
             reportOperationError(error.message ?: "Unable to change audio output")
             return
         }
+        val effectiveRoute = requestedRoute ?: curr.audioRoute
+        val availableRoutes = readAvailableRoutesOrNull()?.takeIf { it.isNotEmpty() } ?: curr.availableAudioRoutes
+        lastAudioState = CallAudioState(activeRoute = effectiveRoute, availableRoutes = availableRoutes)
         activeCall.value =
             curr.copy(
                 isMuted = isMuted ?: curr.isMuted,
-                isSpeakerOn = isSpeakerOn ?: curr.isSpeakerOn,
+                isSpeakerOn = effectiveRoute.type == CallAudioRouteType.SPEAKER,
+                audioRoute = effectiveRoute,
+                availableAudioRoutes = availableRoutes,
             )
+    }
+
+    private fun resolveRequestedRoute(
+        curr: ActiveCall,
+        isSpeakerOn: Boolean?,
+        audioRoute: CallAudioRoute?,
+    ): CallAudioRoute? {
+        if (audioRoute != null) return audioRoute
+        if (isSpeakerOn == null) return null
+        val targetType = if (isSpeakerOn) CallAudioRouteType.SPEAKER else CallAudioRouteType.EARPIECE
+        return curr.availableAudioRoutes.firstOrNull { it.type == targetType }
+            ?: if (isSpeakerOn) CallAudioRoute.SPEAKER else CallAudioRoute.EARPIECE
+    }
+
+    private fun applyTransportMute(
+        callId: Int,
+        muted: Boolean,
+    ) {
+        val dispatcher =
+            synchronized(transportLock) {
+                if (transportController == null) null else callTaskDispatcher ?: ownedDispatcher
+            } ?: return
+        scope.launch(dispatcher) {
+            try {
+                val transport = synchronized(transportLock) { transportController } ?: return@launch
+                transport.setMuted(callId, muted)
+            } catch (error: Throwable) {
+                failCall(callId, error.message ?: "Unable to mute call")
+            }
+        }
     }
 
     fun updateCallDuration(durationSec: Int) {
@@ -489,19 +565,7 @@ class CallFlow(
             } ?: chatMap[call.userId]?.title ?: "Telegram Call"
 
         val existing = activeCall.value?.takeIf { it.callId == call.id }
-        val updated =
-            ActiveCall(
-                callId = call.id,
-                userId = call.userId,
-                userName = userName,
-                isOutgoing = call.isOutgoing,
-                state = state,
-                durationSec = existing?.durationSec ?: 0,
-                verificationEmojis = (call.state as? TdApi.CallStateReady)?.emojis?.toList() ?: existing?.verificationEmojis.orEmpty(),
-                isMuted = existing?.isMuted ?: false,
-                isSpeakerOn = existing?.isSpeakerOn ?: false,
-                isVideo = call.isVideo,
-            )
+        val updated = buildUpdatedActiveCall(call, state, userName, existing)
         activeCall.value = updated
         if (call.isOutgoing) {
             if ((state == CallState.PENDING || state == CallState.EXCHANGING_KEYS) && call.state !is TdApi.CallStateReady) {
@@ -560,6 +624,30 @@ class CallFlow(
                 }
             }
         }
+    }
+
+    private fun buildUpdatedActiveCall(
+        call: TdApi.Call,
+        state: CallState,
+        userName: String,
+        existing: ActiveCall?,
+    ): ActiveCall {
+        val currentRoute = existing?.audioRoute ?: lastAudioState.activeRoute
+        val currentAvailable = existing?.availableAudioRoutes ?: lastAudioState.availableRoutes
+        return ActiveCall(
+            callId = call.id,
+            userId = call.userId,
+            userName = userName,
+            isOutgoing = call.isOutgoing,
+            state = state,
+            durationSec = existing?.durationSec ?: 0,
+            verificationEmojis = (call.state as? TdApi.CallStateReady)?.emojis?.toList() ?: existing?.verificationEmojis.orEmpty(),
+            isMuted = existing?.isMuted ?: false,
+            isSpeakerOn = currentRoute.type == CallAudioRouteType.SPEAKER,
+            isVideo = call.isVideo,
+            audioRoute = currentRoute,
+            availableAudioRoutes = currentAvailable,
+        )
     }
 
     fun handleCallSignalingData(

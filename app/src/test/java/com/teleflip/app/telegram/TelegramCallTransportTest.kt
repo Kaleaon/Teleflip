@@ -4,10 +4,13 @@ import android.Manifest
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.calls.CallAudioSession
+import com.teleflip.app.calls.CallAudioState
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.CallAudioRoute
+import com.teleflip.app.model.CallAudioRouteType
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.storage.AccountSlots
@@ -169,7 +172,78 @@ class TelegramCallTransportTest {
         manager.updateCallAudioState(isMuted = true, isSpeakerOn = true)
         dispatcher.scheduler.runCurrent()
         assertTrue(transport.muted)
-        verify(audio).speaker(true)
+        verify(audio).selectRoute(CallAudioRoute.SPEAKER)
+        assertTrue(manager.activeCall.value!!.isSpeakerOn)
+        assertEquals(CallAudioRoute.SPEAKER, manager.activeCall.value!!.audioRoute)
+    }
+
+    @Test fun bluetoothAutoSelectionSwitchAndDisconnectUpdateActiveCallState() {
+        val btRoute = CallAudioRoute(id = "bt_7", type = CallAudioRouteType.BLUETOOTH, label = "Pixel Buds", deviceId = 7)
+        val initialRoutes = listOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER, btRoute)
+        var routeCallback: ((CallAudioState) -> Unit)? = null
+        val fakeAudio =
+            object : CallAudioSession {
+                var active: CallAudioRoute = CallAudioRoute.EARPIECE
+                var routes: List<CallAudioRoute> = listOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER)
+
+                override fun start(
+                    onFocusLost: () -> Unit,
+                    onRoutesChanged: (CallAudioState) -> Unit,
+                ) {
+                    routeCallback = onRoutesChanged
+                    routes = initialRoutes
+                    active = btRoute
+                    onRoutesChanged(CallAudioState(activeRoute = active, availableRoutes = routes))
+                }
+
+                override fun availableRoutes(): List<CallAudioRoute> = routes
+
+                override fun activeRoute(): CallAudioRoute = active
+
+                override fun selectRoute(route: CallAudioRoute) {
+                    active = route
+                    routeCallback?.invoke(CallAudioState(activeRoute = active, availableRoutes = routes))
+                }
+
+                override fun refreshRoutes() = Unit
+
+                override fun stop() = Unit
+            }
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val routingManager =
+            TelegramManager(
+                context,
+                transportFactory = { transport },
+                audioFactory = { fakeAudio },
+                callTaskDispatcher = dispatcher,
+                tonePlayerFactory = { tonePlayer },
+                protocolProvider = { transport.protocol() },
+            )
+        routingManager.setTdClientForTesting(client)
+
+        routingManager.handleCallUpdate(call(TdApi.CallStatePending()).apply { isOutgoing = false })
+        routingManager.acceptCall(7)
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(btRoute, routingManager.activeCall.value?.audioRoute)
+        assertFalse(routingManager.activeCall.value?.isSpeakerOn ?: true)
+        assertEquals(3, routingManager.activeCall.value?.availableAudioRoutes?.size)
+
+        routingManager.selectCallAudioRoute(CallAudioRoute.SPEAKER)
+        assertEquals(CallAudioRoute.SPEAKER, routingManager.activeCall.value?.audioRoute)
+        assertTrue(routingManager.activeCall.value?.isSpeakerOn ?: false)
+
+        routingManager.selectCallAudioRoute(btRoute)
+        assertEquals(btRoute, routingManager.activeCall.value?.audioRoute)
+        assertFalse(routingManager.activeCall.value?.isSpeakerOn ?: true)
+
+        fakeAudio.routes = listOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER)
+        fakeAudio.active = CallAudioRoute.EARPIECE
+        routeCallback?.invoke(CallAudioState(activeRoute = CallAudioRoute.EARPIECE, availableRoutes = fakeAudio.routes))
+        assertEquals(CallAudioRoute.EARPIECE, routingManager.activeCall.value?.audioRoute)
+        assertEquals(2, routingManager.activeCall.value?.availableAudioRoutes?.size)
+        assertFalse(routingManager.activeCall.value?.isSpeakerOn ?: true)
     }
 
     @Test fun signalingTravelsBothDirectionsAndHangupStopsTransport() {

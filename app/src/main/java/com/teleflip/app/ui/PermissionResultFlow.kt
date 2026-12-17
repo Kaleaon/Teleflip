@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.teleflip.app.Screen
@@ -56,8 +57,9 @@ class PermissionResultFlow(
     fun onRequestPermissionsResult(
         requestCode: Int,
         grantResults: IntArray,
+        permissions: Array<out String> = emptyArray(),
     ) {
-        handleCallAudioResult(requestCode, grantResults)
+        handleCallAudioResult(requestCode, grantResults, permissions)
         handleRecordingResults(requestCode, grantResults)
         handleLocationResult(requestCode, grantResults)
         handleStorageResult(requestCode, grantResults)
@@ -68,12 +70,28 @@ class PermissionResultFlow(
     private fun handleCallAudioResult(
         requestCode: Int,
         grantResults: IntArray,
+        permissions: Array<out String>,
     ) {
         if (requestCode != codes.callAudio) return
         val action = actions.takePendingCallPermission()
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+        val micIndex = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
+        val micGranted =
+            when {
+                micIndex >= 0 -> grantResults.getOrNull(micIndex) == PackageManager.PERMISSION_GRANTED
+                permissions.isEmpty() -> grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+                else -> ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            }
+        val btGranted =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                permissions.indexOf(Manifest.permission.BLUETOOTH_CONNECT).let { idx ->
+                    idx >= 0 && grantResults.getOrNull(idx) == PackageManager.PERMISSION_GRANTED
+                }
+        if (btGranted) {
+            state.telegramManager().refreshCallAudioRoutes()
+        }
+        if (micGranted) {
             action?.invoke()
-        } else {
+        } else if (action != null) {
             actions.showToast("Microphone permission is required for calls", true)
         }
     }

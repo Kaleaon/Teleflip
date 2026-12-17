@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
@@ -14,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.CallAudioRouteType
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
@@ -80,6 +82,8 @@ class InCallScreen(
 ) {
     private var callTimerJob: Job? = null
     private var pendingCallPermission: (() -> Unit)? = null
+    private var bluetoothPermissionRequested = false
+    private var audioRouteDialog: OptionsMenuDialog? = null
 
     /** Take (and clear) the action waiting on the mic permission. */
     fun takePendingCallPermission(): (() -> Unit)? {
@@ -172,10 +176,8 @@ class InCallScreen(
         )
 
         tvMuteInd?.text = if (call.isMuted) "🎤 Mic: Muted" else "🎤 Mic: On"
-        tvSpeakerInd?.text = if (call.isSpeakerOn) "🔊 Speaker: On" else "🔈 Earpiece"
-
         btnMute?.text = if (call.isMuted) "Unmute Mic" else "Mute Mic"
-        btnSpeaker?.text = if (call.isSpeakerOn) "Earpiece" else "Speaker"
+        updateAudioRouteUi(call, tvSpeakerInd, btnSpeaker)
 
         when (call.state) {
             CallState.PENDING -> {
@@ -268,16 +270,99 @@ class InCallScreen(
         }
     }
 
-    fun withCallMicrophone(action: () -> Unit) {
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            action()
-        } else {
-            pendingCallPermission = action
-            ActivityCompat.requestPermissions(
-                activity,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                callAudioPermissionRequestCode,
+    private fun updateAudioRouteUi(
+        call: ActiveCall,
+        tvSpeakerInd: TextView?,
+        btnSpeaker: Button?,
+    ) {
+        tvSpeakerInd?.text = call.audioRoute.indicatorLabel()
+        val hasPicker = hasAudioRoutePicker(call)
+        btnSpeaker?.text =
+            when {
+                hasPicker -> "Audio"
+                call.isSpeakerOn -> "Earpiece"
+                else -> "Speaker"
+            }
+        val dialog = audioRouteDialog
+        if (dialog != null && dialog.isShowing) {
+            if (call.state == CallState.DISCARDED || call.state == CallState.ERROR || call.state == CallState.HANGING_UP) {
+                dialog.dismiss()
+                audioRouteDialog = null
+            } else {
+                dialog.updateOptions(buildAudioRouteOptions(call))
+            }
+        }
+    }
+
+    private fun hasAudioRoutePicker(call: ActiveCall): Boolean =
+        call.availableAudioRoutes.size > 2 ||
+            call.availableAudioRoutes.any {
+                it.type == CallAudioRouteType.BLUETOOTH || it.type == CallAudioRouteType.WIRED_HEADSET
+            }
+
+    private fun buildAudioRouteOptions(call: ActiveCall): List<MenuOption> =
+        call.availableAudioRoutes.mapIndexed { index, route ->
+            val isActive = route.id == call.audioRoute.id
+            MenuOption(
+                id = index + 1,
+                title = route.optionLabel(isActive),
+                action = {
+                    audioRouteDialog = null
+                    telegramManager.selectCallAudioRoute(route)
+                    restoreSpeakerButtonFocus()
+                },
             )
+        }
+
+    private fun showAudioRoutePicker(call: ActiveCall) {
+        audioRouteDialog?.dismiss()
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Audio Output",
+                options = buildAudioRouteOptions(call),
+                onCancel = {
+                    audioRouteDialog = null
+                    restoreSpeakerButtonFocus()
+                },
+            )
+        audioRouteDialog = dialog
+        dialog.show()
+    }
+
+    private fun restoreSpeakerButtonFocus() {
+        if (hosts.nav.isInCallScreen()) {
+            activity.findViewById<Button>(R.id.btn_call_speaker)?.post {
+                activity.findViewById<Button>(R.id.btn_call_speaker)?.requestFocus()
+            }
+        }
+    }
+
+    fun withCallMicrophone(action: () -> Unit) {
+        val hasMic = ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val needsBluetooth =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        if (!hasMic) {
+            pendingCallPermission = action
+            val perms =
+                if (needsBluetooth) {
+                    bluetoothPermissionRequested = true
+                    arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT)
+                } else {
+                    arrayOf(Manifest.permission.RECORD_AUDIO)
+                }
+            ActivityCompat.requestPermissions(activity, perms, callAudioPermissionRequestCode)
+        } else {
+            if (needsBluetooth && !bluetoothPermissionRequested) {
+                bluetoothPermissionRequested = true
+                ActivityCompat.requestPermissions(
+                    activity,
+                    arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+                    callAudioPermissionRequestCode,
+                )
+            }
+            action()
         }
     }
 
@@ -310,10 +395,16 @@ class InCallScreen(
 
     fun toggleInCallSpeaker() {
         val current = telegramManager.activeCall.value ?: return
-        telegramManager.updateCallAudioState(isSpeakerOn = !current.isSpeakerOn)
+        if (hasAudioRoutePicker(current)) {
+            showAudioRoutePicker(current)
+        } else {
+            telegramManager.updateCallAudioState(isSpeakerOn = !current.isSpeakerOn)
+        }
     }
 
     fun cleanupInCallAudio() {
+        audioRouteDialog?.dismiss()
+        audioRouteDialog = null
         if (hosts.state.isTelegramManagerInitialized()) {
             telegramManager.stopDialTone()
         }

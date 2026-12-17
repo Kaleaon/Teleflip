@@ -4536,6 +4536,6 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        permissionResultFlow.onRequestPermissionsResult(requestCode, grantResults)
+        permissionResultFlow.onRequestPermissionsResult(requestCode, grantResults, permissions)
     }
 }
