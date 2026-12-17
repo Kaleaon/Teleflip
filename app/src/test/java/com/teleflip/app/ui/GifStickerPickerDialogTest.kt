@@ -25,6 +25,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
+import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -800,5 +801,288 @@ class GifStickerPickerDialogTest {
             recordingLoader.shutdown()
             sampleFile.delete()
         }
+    }
+
+    private fun focusedAdapterPosition(rv: RecyclerView): Int {
+        val focused = rv.findFocus() ?: return RecyclerView.NO_POSITION
+        return rv.findContainingViewHolder(focused)?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
+    }
+
+    @Test
+    fun testInstalledStickersLoadedWhileViewingPopularStickersPreservesPackAndFocus() {
+        var sentSticker: StickerItem? = null
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = false,
+                onSendSticker = { sentSticker = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // Advance from Saved Stickers (index 2) to Popular Stickers (index 3)
+        dialog.nextPack()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Popular Stickers", dialog.currentPack?.title)
+        assertEquals(3, dialog.currentPackIndex)
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val targetHolder = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(targetHolder)
+        assertTrue(targetHolder!!.itemView.requestFocus())
+        assertEquals(2, focusedAdapterPosition(rv))
+
+        val sets =
+            listOf(
+                StickerSetModel(10L, "Cats", listOf(StickerItem(901, "🐱", null, "Cats"))),
+                StickerSetModel(20L, "Dogs", listOf(StickerItem(902, "🐶", null, "Dogs"))),
+            )
+        dialog.onInstalledStickersLoaded(sets)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Popular Stickers", dialog.currentPack?.title)
+        assertEquals(5, dialog.currentPackIndex)
+        assertEquals(6, dialog.packCount)
+        assertEquals("Pack 6/6", dialog.findViewById<TextView>(R.id.tv_picker_title)?.text?.toString())
+        assertEquals(2, focusedAdapterPosition(rv))
+
+        dialog.activateFocusedItem()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("😂", sentSticker?.emoji)
+    }
+
+    @Test
+    fun testInstalledStickersLoadedWhileViewingEarlierPackUpdatesHeaderOnly() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // Advance from Saved GIFs (index 0) to Reaction GIFs (index 1)
+        dialog.nextPack()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Reaction GIFs", dialog.currentPack?.title)
+        assertEquals(1, dialog.currentPackIndex)
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val holder = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(holder)
+        assertTrue(holder!!.itemView.requestFocus())
+
+        dialog.onInstalledStickersLoaded(
+            listOf(StickerSetModel(30L, "Birds", listOf(StickerItem(903, "🐦", null, "Birds")))),
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, dialog.currentPackIndex)
+        assertEquals("Reaction GIFs", dialog.currentPack?.title)
+        assertEquals("Pack 2/5", dialog.findViewById<TextView>(R.id.tv_picker_title)?.text?.toString())
+        assertEquals(2, focusedAdapterPosition(rv))
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedGifsLoadedPrependingRemoteItemsPreservesFocusedFileIdAndSoftkey() {
+        telegramManager.saveGif(fileId = 101, duration = 2, caption = "Local 1", filePath = null)
+        telegramManager.saveGif(fileId = 102, duration = 3, caption = "Local 2", filePath = "/tmp/local2.mp4")
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val localHolder = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(localHolder)
+        assertTrue(localHolder!!.itemView.requestFocus())
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+
+        val mergedRemote =
+            listOf(
+                SavedGifItem(fileId = 201, filePath = null, durationSeconds = 1, caption = "Remote 1"),
+                SavedGifItem(fileId = 202, filePath = null, durationSeconds = 1, caption = "Remote 2"),
+                SavedGifItem(fileId = 101, filePath = null, durationSeconds = 2, caption = "Local 1"),
+                SavedGifItem(fileId = 102, filePath = "/tmp/local2.mp4", durationSeconds = 3, caption = "Local 2"),
+            )
+        dialog.onSavedGifsLoaded(mergedRemote)
+        layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(3, focusedAdapterPosition(rv))
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedStickersLoadedPrependingRemoteItemsPreservesFocusedFileId() {
+        telegramManager.saveSticker(fileId = 301, emoji = "😀", setName = "Local", filePath = null)
+        telegramManager.saveSticker(fileId = 302, emoji = "🎯", setName = "Local", filePath = null)
+
+        var sentSticker: StickerItem? = null
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = false,
+                onSendSticker = { sentSticker = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val localHolder = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(localHolder)
+        assertTrue(localHolder!!.itemView.requestFocus())
+
+        val mergedRemote =
+            listOf(
+                StickerItem(fileId = 401, emoji = "🌟", filePath = null, setName = "Favorites"),
+                StickerItem(fileId = 301, emoji = "😀", filePath = null, setName = "Local"),
+                StickerItem(fileId = 302, emoji = "🎯", filePath = null, setName = "Local"),
+            )
+        dialog.onSavedStickersLoaded(mergedRemote)
+        layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(2, focusedAdapterPosition(rv))
+        dialog.activateFocusedItem()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(302, sentSticker?.fileId)
+    }
+
+    @Test
+    fun testSavedGifsLoadedWhenFocusedItemRemovedClampsToNearestValidIndex() {
+        telegramManager.saveGif(fileId = 501, duration = 2, caption = "One", filePath = null)
+        telegramManager.saveGif(fileId = 502, duration = 2, caption = "Two", filePath = null)
+        telegramManager.saveGif(fileId = 503, duration = 2, caption = "Three", filePath = null)
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val holder = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(holder)
+        assertTrue(holder!!.itemView.requestFocus())
+
+        val shorterRemote =
+            listOf(
+                SavedGifItem(fileId = 601, filePath = null, durationSeconds = 1, caption = "New 1"),
+                SavedGifItem(fileId = 602, filePath = "/tmp/new2.mp4", durationSeconds = 1, caption = "New 2"),
+            )
+        dialog.onSavedGifsLoaded(shorterRemote)
+        layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, focusedAdapterPosition(rv))
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedGifsLoadedWhenStartingEmptyMovesFocusToZeroAndUpdatesSoftkey() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val emptyView = dialog.findViewById<TextView>(R.id.tv_picker_empty)
+        assertEquals(View.VISIBLE, emptyView?.visibility)
+        assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+
+        dialog.onSavedGifsLoaded(
+            listOf(SavedGifItem(fileId = 701, filePath = "/tmp/g701.mp4", durationSeconds = 2, caption = "First")),
+        )
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(View.GONE, emptyView?.visibility)
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+        assertEquals(0, focusedAdapterPosition(rv))
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedGifsLoadedWithUnchangedItemsSkipsGridRefresh() {
+        telegramManager.saveGif(fileId = 801, duration = 2, caption = "Same 1", filePath = null)
+        telegramManager.saveGif(fileId = 802, duration = 2, caption = "Same 2", filePath = null)
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val holder = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(holder)
+        assertTrue(holder!!.itemView.requestFocus())
+
+        dialog.onSavedGifsLoaded(telegramManager.getLocalSavedGifs())
+        assertEquals(1, focusedAdapterPosition(rv))
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testLateRemoteCallbacksIgnoredAfterDismiss() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val packCountBefore = dialog.packCount
+        val packIndexBefore = dialog.currentPackIndex
+        dialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        dialog.onSavedGifsLoaded(listOf(SavedGifItem(910, "/tmp/late.mp4", 2, "Late GIF")))
+        dialog.onSavedStickersLoaded(listOf(StickerItem(911, "🎉", null, "Late")))
+        dialog.onInstalledStickersLoaded(
+            listOf(StickerSetModel(99L, "LateSet", listOf(StickerItem(912, "🔥", null, "LateSet")))),
+        )
+
+        assertEquals(packCountBefore, dialog.packCount)
+        assertEquals(packIndexBefore, dialog.currentPackIndex)
+        assertTrue(dialog.packs.first { it.title == "Saved GIFs" }.items.isEmpty())
+        assertTrue(dialog.packs.first { it.title == "Saved Stickers" }.items.isEmpty())
     }
 }

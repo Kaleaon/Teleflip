@@ -574,10 +574,12 @@ class PollDialogTest {
         val handledNext = dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, centerEvent)
         assertTrue("Center key on Step 1 should advance to Step 2", handledNext)
 
-        // Now on Step 2
+        // Now on Step 2 (btn_poll_mode_toggle receives initial focus)
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
         val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
-        assertEquals("Submit", tvCenter.text.toString())
+        assertEquals("", tvLeft.text.toString())
+        assertEquals("Select", tvCenter.text.toString())
         assertEquals("Back", tvRight.text.toString())
 
         val btnAnon = dialog.findViewById<Button>(R.id.btn_poll_anonymous_toggle)
@@ -751,4 +753,89 @@ class PollDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun testSoftkeyLabelsAndDescriptionsSyncWithFocusAcrossStepsAndModes() {
+        val dialog = PollDialog(context, onCreatePoll = { _, _, _ -> })
+        dialog.show()
+
+        val etQuestion = dialog.findViewById<LabeledInputView>(R.id.liv_poll_question).editText
+        val btnNext = dialog.findViewById<Button>(R.id.btn_poll_next)
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_poll_cancel)
+
+        // Step 1: initial EditText focus -> Clear / Next / Cancel
+        assertPollSoftkeys(dialog, "Clear", "Next", "Cancel")
+
+        // Step 1: button focus -> blank Left / Select / Cancel
+        btnNext.requestFocus()
+        assertPollSoftkeys(dialog, "", "Select", "Cancel")
+        btnCancel.requestFocus()
+        assertPollSoftkeys(dialog, "", "Select", "Cancel")
+
+        // Step 1: returning to EditText restores Clear / Next
+        etQuestion.requestFocus()
+        assertPollSoftkeys(dialog, "Clear", "Next", "Cancel")
+
+        // Step 2 regular mode: initial focus on btn_poll_mode_toggle
+        advancePollToStep2(dialog)
+        assertPollSoftkeys(dialog, "", "Select", "Back")
+        dialog.findViewById<Button>(R.id.btn_poll_multiple_answers_toggle).requestFocus()
+        assertPollSoftkeys(dialog, "", "Select", "Back")
+
+        // Step 2 quiz mode: toggle reveals liv_poll_explanation
+        val btnModeToggle = dialog.findViewById<Button>(R.id.btn_poll_mode_toggle)
+        btnModeToggle.requestFocus()
+        btnModeToggle.performClick()
+        assertPollSoftkeys(dialog, "", "Select", "Back")
+
+        // Focus explanation EditText -> Clear / Submit / Back; moving to Submit button -> blank / Select / Back
+        dialog.findViewById<LabeledInputView>(R.id.liv_poll_explanation).editText.requestFocus()
+        assertPollSoftkeys(dialog, "Clear", "Submit", "Back")
+        dialog.findViewById<Button>(R.id.btn_poll_submit).requestFocus()
+        assertPollSoftkeys(dialog, "", "Select", "Back")
+
+        // Navigate back to Step 1 -> restores etQuestion focus and Clear / Next / Cancel
+        dialog.findViewById<Button>(R.id.btn_poll_back).performClick()
+        assertTrue(etQuestion.isFocused)
+        assertPollSoftkeys(dialog, "Clear", "Next", "Cancel")
+        dialog.dismiss()
+
+        // forcedQuiz = true focuses btn_poll_correct_choice; forcedQuiz = false focuses btn_poll_multiple_answers_toggle
+        val quizDialog = PollDialog(context, forcedQuiz = true, onCreatePoll = { _, _, _, _, _, _, _ -> })
+        quizDialog.show()
+        advancePollToStep2(quizDialog)
+        assertTrue(quizDialog.findViewById<Button>(R.id.btn_poll_correct_choice).isFocused)
+        assertPollSoftkeys(quizDialog, "", "Select", "Back")
+        quizDialog.dismiss()
+
+        val regularDialog = PollDialog(context, forcedQuiz = false, onCreatePoll = { _, _, _, _, _, _, _ -> })
+        regularDialog.show()
+        advancePollToStep2(regularDialog)
+        assertTrue(regularDialog.findViewById<Button>(R.id.btn_poll_multiple_answers_toggle).isFocused)
+        assertPollSoftkeys(regularDialog, "", "Select", "Back")
+        regularDialog.dismiss()
+    }
+}
+
+private fun assertPollSoftkeys(
+    dialog: PollDialog,
+    left: String,
+    center: String,
+    right: String,
+) {
+    val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+    val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+    val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+    assertEquals(left, tvLeft.text.toString())
+    assertEquals(if (left.isNotEmpty()) "$left softkey" else "", tvLeft.contentDescription.toString())
+    assertEquals(center, tvCenter.text.toString())
+    assertEquals(if (center.isNotEmpty()) "$center softkey" else "", tvCenter.contentDescription.toString())
+    assertEquals(right, tvRight.text.toString())
+}
+
+private fun advancePollToStep2(dialog: PollDialog) {
+    dialog.findViewById<LabeledInputView>(R.id.liv_poll_question).editText.setText("Capital of France?")
+    dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt1).editText.setText("Paris")
+    dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt2).editText.setText("London")
+    dialog.findViewById<Button>(R.id.btn_poll_next).performClick()
 }

@@ -20,11 +20,11 @@ import com.teleflip.app.telegram.TelegramManager
 class ProxySettingsDialog(
     context: Context,
     private val telegramManager: TelegramManager,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val initialProxyItem: ProxyItem? = null,
     private val onProxyChanged: (() -> Unit)? = null,
 ) : BaseDialog(context) {
-    private val engines = mutableMapOf<Int, KeypadInputEngine>()
+    internal val engines = mutableMapOf<Int, KeypadInputEngine>()
     private var selectedType = ProxyType.SOCKS5
     private var tvError: TextView? = null
 

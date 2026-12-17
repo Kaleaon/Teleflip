@@ -176,6 +176,8 @@
     <string name="browser_new_window_unsupported">Unsupported link type</string>
     <string name="browser_fullscreen_on">Fullscreen video — press Back to exit</string>
     <string name="browser_fullscreen_off">Left fullscreen video</string>
+    <string name="browser_fullscreen_needs_javascript">Playback controls need JavaScript</string>
+    <string name="browser_fullscreen_no_video">Video controls unavailable</string>
 
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>

@@ -284,6 +284,9 @@ class BrowserModeControllers(
     /** Whether a page-finished link count may be applied now. A property, like the title delegate above. */
     val shouldApplyPageCount: (Int, Boolean, Boolean) -> Boolean = linkCollectController::shouldApplyPageCount
 
+    /** Binds fullscreen video softkeys (Restart / Pause-or-Play / Back). A property, like the title delegate above. */
+    val bindFullscreenSoftkeys: (com.teleflip.app.ui.SoftkeyManager, () -> Unit) -> Unit = fullscreenController::bindSoftkeys
+
     /** Grouped mode entries for the root LSK menu and its category submenus. */
     fun addMenuEntries(
         group: BrowserMenuGroup,
@@ -487,12 +490,19 @@ class BrowserModeControllers(
         progressController.onPageStarted()
     }
 
-    /** Browser-owned key: fullscreen video swallows it, else handle it. */
+    /** Browser-owned key: fullscreen video handles playback keys, else run [handle] when [shouldDispatch]. */
     fun dispatchBrowserKey(
-        isInitialDown: Boolean,
+        keyCode: Int,
+        isActionDown: Boolean,
+        repeatCount: Int,
+        shouldDispatch: Boolean,
         handle: () -> Unit,
     ) {
-        if (!isFullscreen && isInitialDown) handle()
+        if (isFullscreen) {
+            fullscreenController.handleKey(keyCode, isActionDown, repeatCount)
+        } else if (shouldDispatch) {
+            handle()
+        }
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */

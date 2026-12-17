@@ -7,9 +7,13 @@ import com.teleflip.app.calls.CallAudioSession
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.TransportState
+import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
+import com.teleflip.app.model.MemoryTrimPolicy
+import com.teleflip.app.storage.AccountSlots
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import org.drinkless.tdlib.Client
@@ -17,12 +21,15 @@ import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.any
 import org.mockito.Mockito.atLeast
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.isA
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
@@ -32,6 +39,9 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -43,10 +53,13 @@ class TelegramCallTransportTest {
     private lateinit var audio: CallAudioSession
     private lateinit var tonePlayer: CallTonePlayer
     private val transport = TestTransport()
+    private var transportFactoryCalls = 0
+    private var protocolLookups = 0
 
     private class TestTransport : CallTransport {
         var starts = 0
         var stops = 0
+        var releases = 0
         var muted = false
         var connection: ((TransportState) -> Unit)? = null
         var outgoingSignal: ((ByteArray) -> Unit)? = null
@@ -84,16 +97,37 @@ class TelegramCallTransportTest {
         override fun stop(callId: Int) {
             stops++
         }
+
+        override fun release() {
+            releases++
+        }
     }
 
     @Before fun setUp() {
         setTestMainDispatcher(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        AccountSlots.setActiveSlot(context, 1)
+        transportFactoryCalls = 0
+        protocolLookups = 0
         audio = mock(CallAudioSession::class.java)
         tonePlayer = mock(CallTonePlayer::class.java)
         client = mock(Client::class.java)
-        manager = TelegramManager(context, { transport }, { audio }, dispatcher, { tonePlayer })
+        manager =
+            TelegramManager(
+                context,
+                transportFactory = {
+                    transportFactoryCalls++
+                    transport
+                },
+                audioFactory = { audio },
+                callTaskDispatcher = dispatcher,
+                tonePlayerFactory = { tonePlayer },
+                protocolProvider = {
+                    protocolLookups++
+                    transport.protocol()
+                },
+            )
         manager.setTdClientForTesting(client)
     }
 
@@ -221,5 +255,260 @@ class TelegramCallTransportTest {
         manager.handleCallUpdate(call(TdApi.CallStateDiscarded()).apply { isOutgoing = false })
         dispatcher.scheduler.runCurrent()
         verify(tonePlayer, atLeast(1)).stop()
+    }
+
+    @Test fun initiateAndAcceptFailureBeforeReadyUseStaticProtocolWithoutCreatingTransport() {
+        doAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler.onResult(TdApi.Error(400, "USER_PRIVACY_RESTRICTED"))
+            null
+        }.`when`(client).send(isA(TdApi.CreateCall::class.java), any())
+
+        var createSuccess: Boolean? = null
+        manager.initiateTelegramCall(10) { ok, _ -> createSuccess = ok }
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, createSuccess)
+        assertEquals(1, protocolLookups)
+        assertEquals(0, transportFactoryCalls)
+        assertFalse(manager.hasActiveCallTransportForTesting)
+
+        doAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler.onResult(TdApi.Error(400, "CALL_ALREADY_DECLINED"))
+            null
+        }.`when`(client).send(isA(TdApi.AcceptCall::class.java), any())
+
+        manager.handleCallUpdate(call(TdApi.CallStatePending()).apply { isOutgoing = false })
+        var acceptSuccess: Boolean? = null
+        manager.acceptCall(7) { ok, _ -> acceptSuccess = ok }
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, acceptSuccess)
+        assertEquals(2, protocolLookups)
+        assertEquals(0, transportFactoryCalls)
+        assertFalse(manager.hasActiveCallTransportForTesting)
+    }
+
+    @Test fun secondCallAfterPriorCallEndsCreatesFreshTransportAndSuppressesStaleCallbacks() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val created = mutableListOf<TestTransport>()
+        val multiManager =
+            TelegramManager(
+                context,
+                transportFactory = {
+                    TestTransport().also { created.add(it) }
+                },
+                audioFactory = { audio },
+                callTaskDispatcher = dispatcher,
+                tonePlayerFactory = { tonePlayer },
+                protocolProvider = { transport.protocol() },
+            )
+        multiManager.setTdClientForTesting(client)
+
+        multiManager.handleCallUpdate(call(ready()))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, created.size)
+        val first = created[0]
+        val staleConnection = first.connection!!
+        val staleSignal = first.outgoingSignal!!
+        first.connection!!(TransportState.CONNECTED)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(CallState.READY, multiManager.activeCall.value?.state)
+
+        multiManager.handleCallUpdate(call(TdApi.CallStateDiscarded()))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, first.stops)
+        assertEquals(1, first.releases)
+        assertFalse(multiManager.hasActiveCallTransportForTesting)
+
+        val secondCall = call(ready()).apply { id = 8 }
+        multiManager.handleCallUpdate(secondCall)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(2, created.size)
+        val second = created[1]
+        staleConnection(TransportState.FAILED)
+        staleSignal(byteArrayOf(9))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(CallState.CONNECTING, multiManager.activeCall.value?.state)
+
+        second.connection!!(TransportState.CONNECTED)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(CallState.READY, multiManager.activeCall.value?.state)
+
+        multiManager.handleCallUpdate(call(TdApi.CallStateDiscarded()).apply { id = 8 })
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, second.stops)
+        assertEquals(1, second.releases)
+        assertFalse(multiManager.hasActiveCallTransportForTesting)
+    }
+
+    @Test fun callTeardownDropsTransportAndTerminatesInternalExecutorThread() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val startedLatch = CountDownLatch(1)
+        val releasedLatch = CountDownLatch(1)
+        val capturedThread = AtomicReference<Thread?>()
+        val realExecutorTransport =
+            object : CallTransport {
+                var stops = 0
+                var releases = 0
+
+                override fun protocol() = transport.protocol()
+
+                override fun start(
+                    callId: Int,
+                    isOutgoing: Boolean,
+                    ready: TdApi.CallStateReady,
+                    initiallyMuted: Boolean,
+                    onSignaling: (ByteArray) -> Unit,
+                    onState: (TransportState) -> Unit,
+                ) {
+                    capturedThread.set(Thread.currentThread())
+                    startedLatch.countDown()
+                }
+
+                override fun receiveSignaling(
+                    callId: Int,
+                    data: ByteArray,
+                ) = Unit
+
+                override fun setMuted(
+                    callId: Int,
+                    muted: Boolean,
+                ) = Unit
+
+                override fun stop(callId: Int) {
+                    stops++
+                }
+
+                override fun release() {
+                    releases++
+                    releasedLatch.countDown()
+                }
+            }
+        val realExecutorManager =
+            TelegramManager(
+                context,
+                transportFactory = { realExecutorTransport },
+                audioFactory = { audio },
+                callTaskDispatcher = null,
+                tonePlayerFactory = { tonePlayer },
+                protocolProvider = { transport.protocol() },
+            )
+        realExecutorManager.setTdClientForTesting(client)
+
+        realExecutorManager.handleCallUpdate(call(ready()))
+        assertTrue(startedLatch.await(3, TimeUnit.SECONDS))
+        val workerThread = capturedThread.get()
+        assertNotNull(workerThread)
+        assertTrue(workerThread!!.name.startsWith("TeleFlipCall"))
+        assertTrue(realExecutorManager.hasActiveCallTransportForTesting)
+        assertTrue(realExecutorManager.hasActiveCallExecutorForTesting)
+
+        realExecutorManager.handleCallUpdate(call(TdApi.CallStateDiscarded()))
+        assertTrue(releasedLatch.await(3, TimeUnit.SECONDS))
+        workerThread.join(3000)
+
+        assertFalse(workerThread.isAlive)
+        assertEquals(1, realExecutorTransport.stops)
+        assertEquals(1, realExecutorTransport.releases)
+        assertFalse(realExecutorManager.hasActiveCallTransportForTesting)
+        assertFalse(realExecutorManager.hasActiveCallExecutorForTesting)
+    }
+
+    @Test fun onTrimMemoryPreservesOngoingCallAndReleasesIdleCallTransport() {
+        manager.handleCallUpdate(call(ready()))
+        dispatcher.scheduler.runCurrent()
+        assertTrue(manager.hasActiveCallTransportForTesting)
+
+        manager.onTrimMemory(MemoryTrimPolicy.TRIM_HEAVY_CACHE_LEVEL)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(manager.hasActiveCallTransportForTesting)
+        assertEquals(0, transport.releases)
+
+        // Simulate an idle transport remaining after call is no longer ongoing.
+        val activeCallField = TelegramManager::class.java.getDeclaredField("_activeCall").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (activeCallField.get(manager) as MutableStateFlow<ActiveCall?>).value = null
+
+        manager.onTrimMemory(MemoryTrimPolicy.TRIM_HEAVY_CACHE_LEVEL - 1)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(manager.hasActiveCallTransportForTesting)
+        assertEquals(0, transport.releases)
+
+        manager.onTrimMemory(MemoryTrimPolicy.TRIM_HEAVY_CACHE_LEVEL)
+        dispatcher.scheduler.runCurrent()
+        assertFalse(manager.hasActiveCallTransportForTesting)
+        assertEquals(1, transport.releases)
+    }
+
+    @Test fun switchAccountSlotReleasesCallTransportAndShutsDownInternalExecutor() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val startedLatch = CountDownLatch(1)
+        val releasedLatch = CountDownLatch(1)
+        val capturedThread = AtomicReference<Thread?>()
+        val switchTransport =
+            object : CallTransport {
+                var stops = 0
+                var releases = 0
+
+                override fun protocol() = transport.protocol()
+
+                override fun start(
+                    callId: Int,
+                    isOutgoing: Boolean,
+                    ready: TdApi.CallStateReady,
+                    initiallyMuted: Boolean,
+                    onSignaling: (ByteArray) -> Unit,
+                    onState: (TransportState) -> Unit,
+                ) {
+                    capturedThread.set(Thread.currentThread())
+                    startedLatch.countDown()
+                }
+
+                override fun receiveSignaling(
+                    callId: Int,
+                    data: ByteArray,
+                ) = Unit
+
+                override fun setMuted(
+                    callId: Int,
+                    muted: Boolean,
+                ) = Unit
+
+                override fun stop(callId: Int) {
+                    stops++
+                }
+
+                override fun release() {
+                    releases++
+                    releasedLatch.countDown()
+                }
+            }
+        val switchManager =
+            TelegramManager(
+                context,
+                transportFactory = { switchTransport },
+                audioFactory = { audio },
+                callTaskDispatcher = null,
+                tonePlayerFactory = { tonePlayer },
+                protocolProvider = { transport.protocol() },
+            )
+        switchManager.setTdClientForTesting(client)
+
+        switchManager.handleCallUpdate(call(ready()))
+        assertTrue(startedLatch.await(3, TimeUnit.SECONDS))
+        val workerThread = capturedThread.get()!!
+
+        var switched = false
+        switchManager.switchAccountSlot(2) { ok, _ -> switched = ok }
+        assertTrue(switched)
+        assertTrue(releasedLatch.await(3, TimeUnit.SECONDS))
+        workerThread.join(3000)
+
+        assertFalse(workerThread.isAlive)
+        assertEquals(1, switchTransport.stops)
+        assertEquals(1, switchTransport.releases)
+        assertFalse(switchManager.hasActiveCallTransportForTesting)
+        assertFalse(switchManager.hasActiveCallExecutorForTesting)
+        AccountSlots.setActiveSlot(context, 1)
     }
 }

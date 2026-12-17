@@ -26,6 +26,8 @@ interface CallTransport {
     )
 
     fun stop(callId: Int)
+
+    fun release() {}
 }
 
 enum class TransportState { CONNECTING, CONNECTED, FAILED, CLOSED }

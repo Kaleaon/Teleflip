@@ -263,7 +263,11 @@ class ContactsProfileDialogs(
 
     fun showEditProfileMenu() {
         commitInputEngines()
-        EditProfileDialog(activity, telegramManager).show()
+        EditProfileDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+        ).show()
     }
 
     fun showActiveSessionsMenu() {

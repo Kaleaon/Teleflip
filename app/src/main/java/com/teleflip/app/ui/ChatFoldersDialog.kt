@@ -32,7 +32,7 @@ import com.teleflip.app.telegram.TelegramManager
 class ChatFoldersDialog(
     context: Context,
     private val telegramManager: TelegramManager,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val startInCreateMode: Boolean = false,
     private val initialIncludedChatId: Long? = null,
     private val onFoldersChanged: (() -> Unit)? = null,

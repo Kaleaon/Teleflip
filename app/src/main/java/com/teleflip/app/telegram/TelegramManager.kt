@@ -144,6 +144,7 @@ class TelegramManager(
         val subdir = com.teleflip.app.model.AccountSlotPolicy.chatCacheDirName(slot)
         ChatCacheStore(if (subdir == null) base else java.io.File(base, subdir))
     },
+    private val protocolProvider: () -> TdApi.CallProtocol = { NtgCallTransport.supportedProtocol() },
 ) : Client.ResultHandler {
     private val context: Context = paramContext.applicationContext ?: paramContext
     private val tag = "TelegramManager"
@@ -2166,6 +2167,9 @@ class TelegramManager(
     fun onTrimMemory(level: Int) {
         chatLifecycleFlow.onTrimMemory(level)
         if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
+            if (callFlowDelegate.isInitialized()) {
+                callFlow.onTrimMemory(level)
+            }
             forumTopicsCache.clear()
             groupMembersCache.clear()
             userCache.clear()
@@ -2764,6 +2768,12 @@ class TelegramManager(
             },
             handleMessageContentOpened = { chatId, messageId ->
                 messageModelFlow.handleMessageContentOpened(chatId, messageId)
+            },
+            handleMessageEphemeralContentUpdated = { chatId, messageId, ephemeralContent ->
+                messageModelFlow.handleMessageEphemeralContentUpdated(chatId, messageId, ephemeralContent)
+            },
+            handleMessageFactCheckUpdated = { chatId, messageId, factCheck ->
+                messageModelFlow.handleMessageFactCheckUpdated(chatId, messageId, factCheck)
             },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
@@ -3545,25 +3555,35 @@ class TelegramManager(
         )
     }
 
-    private val callFlow by lazy {
-        CallFlow(
-            context = context,
-            scope = scope,
-            tag = tag,
-            activeCall = _activeCall,
-            missedCallCount = _missedCallCount,
-            missedNotifiedCallIds = missedNotifiedCallIds,
-            userCache = userCache,
-            chatMap = chatMap,
-            tdClient = { tdClient },
-            backgroundPushEnabled = { backgroundPushEnabled },
-            reportOperationError = { message -> reportOperationError(message) },
-            transportFactory = transportFactory,
-            audioFactory = audioFactory,
-            callTaskDispatcher = callTaskDispatcher,
-            tonePlayerFactory = tonePlayerFactory,
-        )
-    }
+    private val callFlowDelegate =
+        lazy {
+            CallFlow(
+                context = context,
+                scope = scope,
+                tag = tag,
+                activeCall = _activeCall,
+                missedCallCount = _missedCallCount,
+                missedNotifiedCallIds = missedNotifiedCallIds,
+                userCache = userCache,
+                chatMap = chatMap,
+                tdClient = { tdClient },
+                backgroundPushEnabled = { backgroundPushEnabled },
+                reportOperationError = { message -> reportOperationError(message) },
+                transportFactory = transportFactory,
+                audioFactory = audioFactory,
+                callTaskDispatcher = callTaskDispatcher,
+                tonePlayerFactory = tonePlayerFactory,
+                protocolProvider = protocolProvider,
+            )
+        }
+
+    private val callFlow get() = callFlowDelegate.value
+
+    internal val hasActiveCallTransportForTesting: Boolean
+        get() = callFlowDelegate.isInitialized() && callFlow.hasActiveTransportForTesting
+
+    internal val hasActiveCallExecutorForTesting: Boolean
+        get() = callFlowDelegate.isInitialized() && callFlow.hasActiveExecutorForTesting
 
     private val tdQueryFlow by lazy {
         TdQueryFlow(tdClient = { tdClient })

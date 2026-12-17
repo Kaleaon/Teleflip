@@ -26,6 +26,7 @@ import coil.request.Disposable
 import coil.request.ImageRequest
 import coil.size.Scale
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
@@ -79,6 +80,11 @@ class MessageAdapter(
     private val onInlineControlFocused: ((MessageModel, Int) -> Unit)? = null,
 ) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
     private val differ = BoundedListDiffer(this, MessageDiffCallback())
+
+    private val messageAccessibilityActionListener =
+        AccessibilityActionListener<MessageModel> { actionId, item ->
+            onMessageAccessibilityAction?.invoke(actionId, item) ?: false
+        }
 
     val currentList: List<MessageModel>
         get() = differ.currentList
@@ -939,9 +945,7 @@ class MessageAdapter(
                 onMessageAction?.invoke(message)
             }
 
-            AccessibilityActionManager.bindActions(itemView, message) { actionId, item ->
-                onMessageAccessibilityAction?.invoke(actionId, item) ?: false
-            }
+            AccessibilityActionManager.bindActions(itemView, message, messageAccessibilityActionListener)
 
             bindDownloadProgress(message, progressByFileId[message.mediaFileId])
         }

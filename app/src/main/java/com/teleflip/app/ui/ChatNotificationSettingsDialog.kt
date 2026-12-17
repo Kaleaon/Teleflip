@@ -35,7 +35,7 @@ class ChatNotificationSettingsDialog(
     private val telegramManager: TelegramManager,
     private val chatId: Long,
     private val chatTitle: String,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onSettingsChanged: ((isMuted: Boolean) -> Unit)? = null,
 ) : BaseDialog(context) {
     private var selectedMode = MuteDurationMode.UNMUTE

@@ -64,33 +64,27 @@ class MediaMigrationWorker(
 
             try {
                 var migratedCount = 0
-                val allFiles = sourceDir.walkTopDown().filter { it.isFile }.toList()
+                val involvesSdCard = targetType == StorageLocationType.SD_CARD || isPathOnSdCard(sourceDir)
+                val sdRoot = if (targetType == StorageLocationType.SD_CARD) targetDir else sourceDir
 
-                for (file in allFiles) {
+                for (file in sourceDir.walkTopDown().filter { it.isFile }) {
                     if (isStopped) {
                         Log.w(TAG, "Migration stopped or cancelled by WorkManager")
                         return@withContext Result.retry()
                     }
 
-                    // Check SD card availability if moving to or from SD card
-                    if (targetType == StorageLocationType.SD_CARD || isPathOnSdCard(sourceDir)) {
-                        var retries = 0
-                        while (!StorageManager.isSdCardAvailable(applicationContext, forceRefresh = true) && retries < MAX_SD_RETRY_COUNT) {
-                            if (isStopped) return@withContext Result.retry()
-                            Log.i(TAG, "SD Card is currently unmounted. Pausing migration (retry $retries)...")
-                            delay(SD_RETRY_DELAY_MS)
-                            retries++
-                        }
-                        if (!StorageManager.isSdCardAvailable(applicationContext, forceRefresh = true)) {
-                            Log.e(TAG, "SD Card unavailable during migration after timeout")
-                            notifyCompletion(applicationContext, migratedCount, success = false)
-                            return@withContext Result.retry()
-                        }
+                    if (involvesSdCard && !isSdCardFastAvailable(sdRoot)) {
+                        ensureSdCardAvailable(migratedCount)?.let { return@withContext it }
                     }
 
                     val relPath = file.relativeTo(sourceDir).path
                     val destFile = File(targetDir, relPath)
-                    val success = migrateSingleFile(file, destFile)
+                    var success = migrateSingleFile(file, destFile)
+
+                    if (!success && involvesSdCard) {
+                        ensureSdCardAvailable(migratedCount)?.let { return@withContext it }
+                        success = migrateSingleFile(file, destFile)
+                    }
 
                     if (success) {
                         migratedCount++
@@ -153,6 +147,34 @@ class MediaMigrationWorker(
         } finally {
             FallbackMediaResolver.inFlightMigrations.remove(migrationKey)
         }
+    }
+
+    private fun isSdCardFastAvailable(sdRoot: File): Boolean = sdRoot.exists() && StorageManager.isSdCardAvailable(applicationContext, forceRefresh = false)
+
+    private suspend fun awaitSdCardAvailable(): Boolean {
+        var available = StorageManager.isSdCardAvailable(applicationContext, forceRefresh = true)
+        var retries = 0
+        while (!available && retries < MAX_SD_RETRY_COUNT) {
+            if (isStopped) return false
+            Log.i(TAG, "SD Card is currently unmounted. Pausing migration (retry $retries)...")
+            delay(sdRetryDelayMs)
+            retries++
+            available = StorageManager.isSdCardAvailable(applicationContext, forceRefresh = true)
+        }
+        return available
+    }
+
+    private suspend fun ensureSdCardAvailable(migratedCount: Int): Result? {
+        val available = awaitSdCardAvailable()
+        if (isStopped) {
+            return Result.retry()
+        }
+        if (!available) {
+            Log.e(TAG, "SD Card unavailable during migration after timeout")
+            notifyCompletion(applicationContext, migratedCount, success = false)
+            return Result.retry()
+        }
+        return null
     }
 
     private fun isPathOnSdCard(dir: File): Boolean {
@@ -236,7 +258,9 @@ class MediaMigrationWorker(
         private const val NOTIFICATION_ID = 4001
         private const val CHANNEL_ID = "teleflip_media_migration"
         private const val SD_RETRY_DELAY_MS = 2000L
-        private const val MAX_SD_RETRY_COUNT = 5
+        internal const val MAX_SD_RETRY_COUNT = 5
+
+        internal var sdRetryDelayMs: Long = SD_RETRY_DELAY_MS
 
         private val _isMigrationRunning = AtomicBoolean(false)
         val isMigrationRunning: Boolean
@@ -283,6 +307,7 @@ class MediaMigrationWorker(
         fun resetStateForTests() {
             _isMigrationRunning.set(false)
             _migrationStatusFlow.value = false
+            sdRetryDelayMs = SD_RETRY_DELAY_MS
         }
 
         fun setMigrationRunningForTests(running: Boolean) {

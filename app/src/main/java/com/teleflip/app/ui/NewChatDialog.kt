@@ -14,7 +14,7 @@ import com.teleflip.app.input.KeypadInputEngine
 
 class NewChatDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onStartChatByQuery: (String) -> Unit,
     private val onOpenSavedMessages: () -> Unit,
     private val onCreateGroup: (String) -> Unit,
