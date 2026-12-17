@@ -380,32 +380,7 @@ class TelegramFeatures(
         done,
     )
 
-    fun privacy(
-        setting: TdApi.UserPrivacySetting,
-        done: (Result<TdApi.UserPrivacySettingRules>) -> Unit,
-    ) = query(TdApi.GetUserPrivacySettingRules(setting), done)
-
     enum class Audience { EVERYONE, CONTACTS, NOBODY }
-
-    fun setPrivacy(
-        setting: TdApi.UserPrivacySetting,
-        previous: TdApi.UserPrivacySettingRules,
-        audience: Audience,
-        done: (Result<TdApi.Ok>) -> Unit,
-    ) {
-        // Keep explicit user/chat exceptions in their existing priority order.
-        val exceptions =
-            previous.rules.orEmpty().filterNot {
-                it is TdApi.UserPrivacySettingRuleAllowAll || it is TdApi.UserPrivacySettingRuleAllowContacts || it is TdApi.UserPrivacySettingRuleRestrictAll || it is TdApi.UserPrivacySettingRuleRestrictContacts
-            }
-        val base =
-            when (audience) {
-                Audience.EVERYONE -> listOf(TdApi.UserPrivacySettingRuleAllowAll())
-                Audience.CONTACTS -> listOf(TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll())
-                Audience.NOBODY -> listOf(TdApi.UserPrivacySettingRuleRestrictAll())
-            }
-        query(TdApi.SetUserPrivacySettingRules(setting, TdApi.UserPrivacySettingRules((exceptions + base).toTypedArray())), done)
-    }
 
     fun privateChat(
         userId: Long,

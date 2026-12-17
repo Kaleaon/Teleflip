@@ -13,7 +13,6 @@ import com.teleflip.app.browser.MessageLinks
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
-import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -65,6 +64,9 @@ class TelegramFeatureMenus(
 
     // Two-step verification: unified password, hint, recovery email, and pending code flows.
     val twoStepMenus by lazy { TwoStepMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
+
+    // Privacy settings & account auto-delete TTL coordinator.
+    val privacyMenus by lazy { PrivacyMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
 
     private fun <T> display(
         result: Result<T>,
@@ -694,37 +696,7 @@ class TelegramFeatureMenus(
         picker(0)
     }
 
-    fun privacy() {
-        val settings =
-            listOf(
-                "Last seen / online" to TdApi.UserPrivacySettingShowStatus(),
-                "Phone number" to TdApi.UserPrivacySettingShowPhoneNumber(),
-                "Profile photo" to TdApi.UserPrivacySettingShowProfilePhoto(),
-                "Who can call" to TdApi.UserPrivacySettingAllowCalls(),
-                "Peer-to-peer calls" to TdApi.UserPrivacySettingAllowPeerToPeerCalls(),
-                "Group invitations" to TdApi.UserPrivacySettingAllowChatInvites(),
-                "Forwarded-message link" to TdApi.UserPrivacySettingShowLinkInForwardedMessages(),
-            )
-        menu(
-            "Privacy",
-            settings.mapIndexed { i, (name, setting) ->
-                MenuOption(i + 1, name) {
-                    api.privacy(setting) {
-                        display(it) { previous ->
-                            menu(
-                                "$name • keep existing exceptions",
-                                TelegramFeatures.Audience.entries.mapIndexed { index, audience ->
-                                    MenuOption(index + 1, audience.name.lowercase().replaceFirstChar { it.uppercase() }) {
-                                        api.setPrivacy(setting, previous, audience) { display(it) { notify("Privacy updated", false) } }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            },
-        )
-    }
+    fun privacy() = privacyMenus.open()
 
     fun twoStep() = twoStepMenus.open()
 }

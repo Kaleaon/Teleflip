@@ -3575,6 +3575,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_chat_folders to "Open",
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
+                R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
                 R.id.btn_blocked_users to "Open",

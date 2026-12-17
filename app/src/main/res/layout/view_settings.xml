@@ -249,6 +249,19 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_star_subscriptions"
+            android:nextFocusDown="@id/btn_account_ttl"
+            android:layout_marginBottom="12dp" />
+
+        <Button
+            android:id="@+id/btn_account_ttl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp"
+            android:text="Account auto-delete"
+            android:textColor="?attr/tfTextPrimary"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_telegram_privacy"
             android:nextFocusDown="@id/btn_two_step"
             android:layout_marginBottom="12dp" />
 
@@ -261,7 +274,7 @@
             android:textColor="?attr/tfTextPrimary"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_telegram_privacy"
+            android:nextFocusUp="@id/btn_account_ttl"
             android:nextFocusDown="@id/btn_active_sessions"
             android:layout_marginBottom="12dp" />
         <!-- Active Sessions & Security Button -->

@@ -26,7 +26,9 @@ import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
+import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.telegram.accountTtl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -133,9 +135,11 @@ class SettingsRenderFlow(
         val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
+        val btnAccountTtl = view.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
+        bindAccountTtlButton(btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
         val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
@@ -599,6 +603,7 @@ class SettingsRenderFlow(
                 btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
+                btnAccountTtl,
                 btnTwoStep,
                 btnActiveSessions,
                 btnBlockedUsers,
@@ -650,6 +655,40 @@ class SettingsRenderFlow(
             btnEditProfile?.requestFocus() ?: view.requestFocus()
         }
         actionsA.updateActiveCallOverlay()
+    }
+
+    private fun bindAccountTtlButton(
+        btnAccountTtl: Button?,
+        binding: SettingsBinding,
+    ) {
+        if (btnAccountTtl == null) return
+        var currentTtlDays: Int? = null
+        stateA.telegramManager().features.accountTtl { result ->
+            result.onSuccess { ttl ->
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    currentTtlDays = ttl.days
+                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+                }
+            }
+        }
+        btnAccountTtl.setOnClickListener {
+            dialogsA.featureMenus().privacyMenus.openAccountTtl(
+                cachedDays = currentTtlDays,
+                onUpdated = { updatedDays ->
+                    currentTtlDays = updatedDays
+                    if (!binding.isUnbound && !activity.isDestroyed) {
+                        btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                    }
+                },
+                onCancel = {
+                    if (!binding.isUnbound && !activity.isDestroyed) {
+                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                    }
+                },
+            )
+        }
     }
 
     private fun keypadTimeoutLabel(timeoutMs: Long): String =

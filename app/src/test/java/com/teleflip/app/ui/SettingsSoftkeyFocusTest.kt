@@ -76,6 +76,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_chat_folders,
                 R.id.btn_star_subscriptions,
                 R.id.btn_telegram_privacy,
+                R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,
                 R.id.btn_blocked_users,
