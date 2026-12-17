@@ -10,16 +10,19 @@ import com.teleflip.app.calls.CallAudioSession
 import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.CallTransportController
+import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.showMissedCallNotification
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -59,8 +63,13 @@ class CallFlow(
     private val audioFactory: (Context) -> CallAudioSession,
     private val callTaskDispatcher: CoroutineDispatcher?,
     private val tonePlayerFactory: (Context) -> CallTonePlayer,
+    private val protocolProvider: () -> TdApi.CallProtocol = { NtgCallTransport.supportedProtocol() },
 ) {
-    private val callDispatcher by lazy { callTaskDispatcher ?: Executors.newSingleThreadExecutor { task -> Thread(task, "TeleFlipCall").apply { isDaemon = true } }.asCoroutineDispatcher() }
+    private val transportLock = Any()
+    private var transportGeneration = 0L
+    private var transportController: CallTransportController? = null
+    private var ownedExecutor: ExecutorService? = null
+    private var ownedDispatcher: ExecutorCoroutineDispatcher? = null
     private val callAudio by lazy { audioFactory(context) }
     private val callTonePlayer by lazy { tonePlayerFactory(context) }
     private var callClock: Job? = null
@@ -74,48 +83,126 @@ class CallFlow(
     @Volatile private var cancelCallRequest = false
 
     val hasOngoingCall: Boolean get() = callRequestPending || activeCall.value?.state?.let { it != CallState.ERROR && it != CallState.DISCARDED } == true
-    private val callTransportDelegate =
-        lazy {
-            CallTransportController(
-                transportFactory(context),
-                onSignaling = { id, data ->
-                    tdClient()?.send(TdApi.SendCallSignalingData(id, data)) { result ->
-                        if (result is TdApi.Error) failCall(id, result.message)
-                    }
-                },
-                onState = { id, state ->
-                    scope.launch(Dispatchers.Main) {
-                        val current = activeCall.value
-                        if (current?.callId == id && current.state != CallState.ERROR && current.state != CallState.DISCARDED && current.state != CallState.HANGING_UP) {
-                            when (state) {
-                                TransportState.CONNECTED -> {
-                                    activeCall.value = current.copy(state = CallState.READY)
-                                    if (connectedAt == null) connectedAt = SystemClock.elapsedRealtime()
-                                    if (callClock?.isActive != true) {
-                                        callClock =
-                                            scope.launch {
-                                                while (activeCall.value?.callId == id) {
-                                                    activeCall.update {
-                                                        it?.takeIf {
-                                                                call ->
-                                                            call.callId == id
-                                                        }?.copy(durationSec = ((SystemClock.elapsedRealtime() - (connectedAt ?: SystemClock.elapsedRealtime())) / 1000).toInt()) ?: it
-                                                    }
-                                                    delay(1000)
+
+    internal val hasActiveTransportForTesting: Boolean
+        get() = synchronized(transportLock) { transportController != null }
+
+    internal val hasActiveExecutorForTesting: Boolean
+        get() = synchronized(transportLock) { ownedExecutor != null }
+
+    private fun ActiveCall.isActiveFor(callId: Int): Boolean = this.callId == callId && state !in TERMINAL_OR_ENDING_STATES
+
+    private fun obtainCallDispatcher(): CoroutineDispatcher {
+        if (callTaskDispatcher != null) return callTaskDispatcher
+        return synchronized(transportLock) {
+            ownedDispatcher ?: run {
+                val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "TeleFlipCall").apply { isDaemon = true } }
+                val dispatcher = executor.asCoroutineDispatcher()
+                ownedExecutor = executor
+                ownedDispatcher = dispatcher
+                dispatcher
+            }
+        }
+    }
+
+    private fun createTransportController(): CallTransportController =
+        CallTransportController(
+            transportFactory(context),
+            onSignaling = { id, data ->
+                tdClient()?.send(TdApi.SendCallSignalingData(id, data)) { result ->
+                    if (result is TdApi.Error) failCall(id, result.message)
+                }
+            },
+            onState = { id, state ->
+                scope.launch(Dispatchers.Main) {
+                    val current = activeCall.value
+                    if (current != null && current.isActiveFor(id)) {
+                        when (state) {
+                            TransportState.CONNECTED -> {
+                                activeCall.value = current.copy(state = CallState.READY)
+                                if (connectedAt == null) connectedAt = SystemClock.elapsedRealtime()
+                                if (callClock?.isActive != true) {
+                                    callClock =
+                                        scope.launch {
+                                            while (activeCall.value?.callId == id) {
+                                                activeCall.update {
+                                                    it?.takeIf {
+                                                            call ->
+                                                        call.callId == id
+                                                    }?.copy(durationSec = ((SystemClock.elapsedRealtime() - (connectedAt ?: SystemClock.elapsedRealtime())) / 1000).toInt()) ?: it
                                                 }
+                                                delay(1000)
                                             }
-                                    }
+                                        }
                                 }
-                                TransportState.CONNECTING -> activeCall.value = current.copy(state = CallState.CONNECTING)
-                                else -> failCall(id, "Call audio connection ended")
                             }
+                            TransportState.CONNECTING -> activeCall.value = current.copy(state = CallState.CONNECTING)
+                            else -> failCall(id, "Call audio connection ended")
                         }
                     }
-                },
-            )
-        }
+                }
+            },
+        )
 
-    private val callTransport get() = callTransportDelegate.value
+    private fun getOrCreateCallTransport(): CallTransportController? {
+        val generation =
+            synchronized(transportLock) {
+                transportController?.let { return it }
+                transportGeneration
+            }
+        val created = createTransportController()
+        val stale =
+            synchronized(transportLock) {
+                if (transportGeneration != generation) {
+                    true
+                } else {
+                    transportController = created
+                    false
+                }
+            }
+        if (stale) {
+            runCatching { created.release() }
+            return null
+        }
+        return created
+    }
+
+    private fun teardownCallTransport(callId: Int?) {
+        val controller: CallTransportController?
+        val dispatcher: CoroutineDispatcher?
+        val executor: ExecutorService?
+        synchronized(transportLock) {
+            transportGeneration++
+            controller = transportController
+            transportController = null
+            dispatcher = ownedDispatcher
+            ownedDispatcher = null
+            executor = ownedExecutor
+            ownedExecutor = null
+        }
+        if (controller == null) {
+            executor?.shutdown()
+            return
+        }
+        val teardownDispatcher = callTaskDispatcher ?: dispatcher
+        if (teardownDispatcher != null) {
+            scope.launch(teardownDispatcher) {
+                try {
+                    if (callId != null) runCatching { controller.stop(callId) }
+                    runCatching { controller.release() }
+                } finally {
+                    executor?.shutdown()
+                }
+            }
+        } else {
+            try {
+                if (callId != null) runCatching { controller.stop(callId) }
+                runCatching { controller.release() }
+            } finally {
+                executor?.shutdown()
+            }
+        }
+    }
 
     private fun prepareCallAudio() {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { "Microphone permission is required for calls" }
@@ -136,7 +223,7 @@ class CallFlow(
         callClock?.cancel()
         callClock = null
         connectedAt = null
-        if (callTransportDelegate.isInitialized()) scope.launch(callDispatcher) { runCatching { callTransport.stop(id) } }
+        teardownCallTransport(id)
         stopPreparedCallAudio()
     }
 
@@ -180,7 +267,7 @@ class CallFlow(
             prepareCallAudio()
             callRequestPending = true
             cancelCallRequest = false
-            val protocol = callTransport.protocol()
+            val protocol = protocolProvider()
             val req = TdApi.CreateCall(userId, protocol, false)
             client.send(req) { result ->
                 scope.launch(Dispatchers.Main) {
@@ -242,7 +329,7 @@ class CallFlow(
         val protocol =
             try {
                 prepareCallAudio()
-                callTransport.protocol()
+                protocolProvider()
             } catch (error: Throwable) {
                 runCatching { callAudio.stop() }
                 onResult?.invoke(false, error.message)
@@ -343,10 +430,15 @@ class CallFlow(
         val curr = activeCall.value ?: return
         try {
             if (isSpeakerOn != null) callAudio.speaker(isSpeakerOn)
-            if (isMuted != null && callTransportDelegate.isInitialized()) {
-                scope.launch(callDispatcher) {
+            val dispatcher =
+                synchronized(transportLock) {
+                    if (transportController == null) null else callTaskDispatcher ?: ownedDispatcher
+                }
+            if (isMuted != null && dispatcher != null) {
+                scope.launch(dispatcher) {
                     try {
-                        callTransport.setMuted(curr.callId, isMuted)
+                        val transport = synchronized(transportLock) { transportController } ?: return@launch
+                        transport.setMuted(curr.callId, isMuted)
                     } catch (error: Throwable) {
                         failCall(curr.callId, error.message ?: "Unable to mute call")
                     }
@@ -433,14 +525,15 @@ class CallFlow(
             runCatching { (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)?.cancel(900000 + call.id) }
         }
         if (call.state is TdApi.CallStateReady) {
-            scope.launch(callDispatcher) {
+            val dispatcher = obtainCallDispatcher()
+            scope.launch(dispatcher) {
                 try {
-                    val current = activeCall.value
-                    if (current?.callId != call.id || current.state == CallState.ERROR || current.state == CallState.DISCARDED || current.state == CallState.HANGING_UP) return@launch
-                    callTransport.select(call.id)
+                    val current = activeCall.value?.takeIf { it.isActiveFor(call.id) } ?: return@launch
+                    val transport = getOrCreateCallTransport() ?: return@launch
+                    transport.select(call.id)
                     (call.state as? TdApi.CallStateReady)?.let { ready ->
-                        callTransport.setMuted(call.id, current.isMuted)
-                        callTransport.start(call.id, call.isOutgoing, ready)
+                        transport.setMuted(call.id, current.isMuted)
+                        transport.start(call.id, call.isOutgoing, ready)
                     }
                 } catch (error: Throwable) {
                     failCall(call.id, error.message ?: "Unable to start call transport")
@@ -474,12 +567,14 @@ class CallFlow(
         data: ByteArray,
     ) {
         scope.launch(Dispatchers.Main) {
-            if (activeCall.value?.callId != callId) return@launch
-            scope.launch(callDispatcher) {
+            if (activeCall.value?.isActiveFor(callId) != true) return@launch
+            val dispatcher = obtainCallDispatcher()
+            scope.launch(dispatcher) {
                 try {
-                    if (activeCall.value?.callId == callId) {
-                        callTransport.select(callId)
-                        callTransport.receiveSignaling(callId, data)
+                    if (activeCall.value?.isActiveFor(callId) == true) {
+                        val transport = getOrCreateCallTransport() ?: return@launch
+                        transport.select(callId)
+                        transport.receiveSignaling(callId, data)
                     }
                 } catch (error: Throwable) {
                     failCall(callId, error.message ?: "Invalid call signaling")
@@ -488,11 +583,22 @@ class CallFlow(
         }
     }
 
+    fun onTrimMemory(level: Int) {
+        if (!MemoryTrimPolicy.shouldClearHeavyCaches(level)) return
+        if (hasOngoingCall) return
+        teardownCallTransport(callId = null)
+    }
+
     fun clearCallSession() {
         cancelCallRequest = true
         callRequestPending = false
         activeCall.value?.let { releaseCallAudio(it.callId) }
+        teardownCallTransport(callId = null)
         if (callAudioPrepared) stopPreparedCallAudio()
         activeCall.value = null
+    }
+
+    companion object {
+        private val TERMINAL_OR_ENDING_STATES = setOf(CallState.ERROR, CallState.DISCARDED, CallState.HANGING_UP)
     }
 }
