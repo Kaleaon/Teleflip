@@ -151,6 +151,7 @@ class ChatPinPersistenceTest {
                 isPinned = true
             }
         manager.onResult(update)
+        manager.flushChatListNowForTesting()
 
         val updatedChat = manager.chats.value.first { it.id == chatId }
         assertEquals(listOf(801L), updatedChat.getEffectivePinnedMessageIds())
@@ -176,6 +177,7 @@ class ChatPinPersistenceTest {
                 isPinned = false
             }
         manager.onResult(update)
+        manager.flushChatListNowForTesting()
 
         val updatedChat = manager.chats.value.first { it.id == chatId }
         assertEquals(listOf(902L), updatedChat.getEffectivePinnedMessageIds())
@@ -194,6 +196,7 @@ class ChatPinPersistenceTest {
         manager.setChatsForTesting(listOf(chat))
 
         manager.applyPinnedMessageSeed(chatId, listOf(802L, 803L))
+        manager.flushChatListNowForTesting()
 
         val updated = manager.chats.value.first { it.id == chatId }
         assertEquals(listOf(801L, 802L, 803L), updated.getEffectivePinnedMessageIds())
@@ -247,6 +250,7 @@ class ChatPinPersistenceTest {
         manager.setChatsForTesting(listOf(archivedChat))
 
         manager.toggleChatPin(chatId = 501L, currentPinned = false, chatList = ChatListTarget.Archive)
+        manager.flushChatListNowForTesting()
 
         val pinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
         assertTrue(pinReq.chatList is TdApi.ChatListArchive)
@@ -256,6 +260,7 @@ class ChatPinPersistenceTest {
 
         shouldFail = true
         manager.toggleChatPin(chatId = 501L, currentPinned = true, chatList = ChatListTarget.Archive)
+        manager.flushChatListNowForTesting()
 
         val unpinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
         assertTrue(unpinReq.chatList is TdApi.ChatListArchive)

@@ -42,7 +42,6 @@ class HistoryFlow(
     private val context: Context,
     private val tdClient: () -> Client?,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val pendingChats: MutableMap<Long, ChatModel>,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
@@ -54,7 +53,7 @@ class HistoryFlow(
     private val requestFileDownload: (Int, Int) -> Unit,
     private val downloadFileSuspending: suspend (Int) -> String?,
     private val activeChatCacheStore: () -> ChatCacheStore,
-    private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
+    private val scheduleChatListFlush: () -> Unit,
     private val reportOperationError: (String) -> Unit,
     private val applyMessageRetention: (Map<Long, List<MessageModel>>, Long, List<MessageModel>) -> Map<Long, List<MessageModel>> =
         { current, chatId, updated -> current + (chatId to updated) },
@@ -329,13 +328,11 @@ class HistoryFlow(
     ) {
         activeChatCacheStore().deleteChat(chatId)
         if (removeFromChatList) {
-            synchronized(chatMap) {
-                chatMap.remove(chatId)
+            val removedPending = synchronized(pendingChats) { pendingChats.remove(chatId) != null }
+            val removedChat = synchronized(chatMap) { chatMap.remove(chatId) != null }
+            if (removedPending || removedChat) {
+                scheduleChatListFlush()
             }
-            synchronized(pendingChats) {
-                pendingChats.remove(chatId)
-            }
-            chats.value = synchronized(chatMap) { sortChatList(chatMap.values.toList()) }
             messages.update { it - chatId }
         } else {
             messages.update { it + (chatId to emptyList()) }

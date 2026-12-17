@@ -5,7 +5,6 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ReportChatPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,9 +25,7 @@ import org.drinkless.tdlib.TdApi
 class ChatAdminFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
-    private val chatMap: MutableMap<Long, ChatModel>,
-    private val pendingChats: MutableMap<Long, ChatModel>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val addOrUpdateChat: (TdApi.Chat) -> Unit,
     private val formatTime: (Long) -> String,
@@ -40,13 +37,9 @@ class ChatAdminFlow(
         onResult: ((Boolean) -> Unit)? = null,
     ) {
         val newValue = !currentArchived
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(isArchived = newValue, isPinned = if (newValue) false else existing.isPinned)
-            }
+        mutateChat(chatId) {
+            it.copy(isArchived = newValue, isPinned = if (newValue) false else it.isPinned)
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
 
         val client = tdClient()
         if (client == null) {
@@ -58,13 +51,7 @@ class ChatAdminFlow(
         client.send(request) { result ->
             if (result is TdApi.Error) {
                 reportOperationError(result.message)
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) {
-                        chatMap[chatId] = existing.copy(isArchived = currentArchived)
-                    }
-                }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                mutateChat(chatId) { it.copy(isArchived = currentArchived) }
             }
             scope.launch(Dispatchers.Main) { onResult?.invoke(if (result is TdApi.Ok) newValue else currentArchived) }
         }
@@ -138,13 +125,7 @@ class ChatAdminFlow(
         chatId: Long,
         title: String,
     ) {
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let { pendingChats[chatId] = it.copy(title = title) }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let { chatMap[chatId] = it.copy(title = title) }
-        }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        mutateChat(chatId) { it.copy(title = title) }
     }
 
     fun createGroupOrChannel(

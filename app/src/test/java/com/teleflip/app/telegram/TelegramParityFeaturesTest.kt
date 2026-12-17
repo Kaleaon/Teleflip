@@ -251,6 +251,7 @@ class TelegramParityFeaturesTest {
         telegramManager.editMessageCaption(chatId, 901L, "Updated photo caption") { ok ->
             editSuccess = ok
         }
+        telegramManager.flushChatListNowForTesting()
 
         assertTrue(editSuccess)
         val updatedMsg = telegramManager.messages.value[chatId]?.first()

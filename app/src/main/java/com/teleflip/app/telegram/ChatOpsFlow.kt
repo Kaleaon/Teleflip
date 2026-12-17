@@ -32,8 +32,7 @@ class ChatOpsFlow(
     private val resultHandler: Client.ResultHandler,
     private val tag: String,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
-    private val chatMap: MutableMap<Long, ChatModel>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
 ) {
     fun addChatMember(
         chatId: Long,
@@ -153,11 +152,7 @@ class ChatOpsFlow(
             // chat: force-read is correct here (see markMessagesAsRead).
             markMessagesAsRead(chatId, unreadIds, forceRead = true)
         }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(unreadCount = 0)
-        }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        mutateChat(chatId) { it.copy(unreadCount = 0) }
     }
 
     fun loadSponsoredMessages(chatId: Long) {

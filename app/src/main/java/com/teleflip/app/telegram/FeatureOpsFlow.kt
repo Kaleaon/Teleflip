@@ -20,8 +20,7 @@ internal class FeatureOpsFlow(
     private val tdClient: () -> Client?,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val features: () -> TelegramFeatures,
-    private val pendingChats: () -> MutableMap<Long, ChatModel>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
 ) {
     fun sendFeatureRequest(
@@ -51,12 +50,7 @@ internal class FeatureOpsFlow(
     ) {
         features().markUnread(chatId, unread) { result ->
             if (result.isSuccess) {
-                synchronized(pendingChats()) { pendingChats()[chatId]?.let { pendingChats()[chatId] = it.copy(isMarkedUnread = unread) } }
-                synchronized(chatMap) {
-                    val existing = chatMap[chatId]
-                    if (existing != null) chatMap[chatId] = existing.copy(isMarkedUnread = unread)
-                }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                mutateChat(chatId) { it.copy(isMarkedUnread = unread) }
             }
             done(result)
         }

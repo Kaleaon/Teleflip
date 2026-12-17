@@ -34,8 +34,8 @@ class ChatFoldersFlow(
     private val chatFolders: MutableStateFlow<List<ChatFolderModel>>,
     private val folderChatIds: MutableStateFlow<Map<Int, List<Long>>>,
     private val folderUnreadCounts: MutableStateFlow<Map<Int, FolderUnreadCount>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
-    private val chatMap: MutableMap<Long, ChatModel>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    private val mutateAllChats: ((ChatModel) -> ChatModel) -> Boolean,
     private val folderLoadsInFlight: MutableSet<Int>,
     private val mainChatListPosition: () -> Int,
     private val setMainChatListPosition: (Int) -> Unit,
@@ -53,11 +53,7 @@ class ChatFoldersFlow(
                     for (model in folders.filter { chatId in it.includedChatIds }) {
                         toggleChatInFolderInternal(chatId, model.id, include = false)
                     }
-                    synchronized(chatMap) {
-                        val existing = chatMap[chatId]
-                        if (existing != null) chatMap[chatId] = existing.copy(folderName = "")
-                    }
-                    chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                    mutateChat(chatId) { it.copy(folderName = "") }
                     return@launch
                 }
                 val target = folders.find { it.title.equals(cleanName, ignoreCase = true) }
@@ -198,14 +194,13 @@ class ChatFoldersFlow(
                 chatFolders.update { current -> current.filterNot { it.id == folderId } }
                 folderChatIds.update { current -> current - folderId }
                 folderUnreadCounts.update { current -> current - folderId }
-                synchronized(chatMap) {
-                    chatMap.entries.forEach { (id, chat) ->
-                        if (chat.folderPositions.containsKey(folderId)) {
-                            chatMap[id] = chat.copy(folderPositions = chat.folderPositions - folderId)
-                        }
+                mutateAllChats { chat ->
+                    if (chat.folderPositions.containsKey(folderId)) {
+                        chat.copy(folderPositions = chat.folderPositions - folderId)
+                    } else {
+                        chat
                     }
                 }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
                 scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
             } catch (e: Exception) {
                 val msg = e.message ?: "Could not delete chat folder"

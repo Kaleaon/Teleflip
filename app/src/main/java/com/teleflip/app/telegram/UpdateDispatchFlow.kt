@@ -34,13 +34,11 @@ class UpdateDispatchFlow(
     private val scope: CoroutineScope,
     private val tag: String,
     private val authState: MutableStateFlow<AuthState>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val activeLiveShares: MutableStateFlow<List<com.teleflip.app.model.ActiveLiveShare>>,
     private val emojiChatThemes: MutableStateFlow<List<ChatThemeOption>>,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
-    private val chatMap: MutableMap<Long, ChatModel>,
-    private val pendingChats: MutableMap<Long, ChatModel>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val lastReadOutboxIds: BoundedCache<Long, Long>,
     private val tdClient: () -> Client?,
@@ -125,12 +123,7 @@ class UpdateDispatchFlow(
             }
             TdApi.UpdateChatIsMarkedAsUnread.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateChatIsMarkedAsUnread
-                synchronized(pendingChats) { pendingChats[update.chatId]?.let { pendingChats[update.chatId] = it.copy(isMarkedUnread = update.isMarkedAsUnread) } }
-                synchronized(chatMap) {
-                    val existing = chatMap[update.chatId]
-                    if (existing != null) chatMap[update.chatId] = existing.copy(isMarkedUnread = update.isMarkedAsUnread)
-                }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
+                mutateChat(update.chatId) { it.copy(isMarkedUnread = update.isMarkedAsUnread) }
             }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
@@ -315,24 +308,17 @@ class UpdateDispatchFlow(
                 // list the pinned banner reads), so a pin/unpin from
                 // another device or a server sync reaches the banner
                 // too — the row flag alone never got there.
-                var pinnedIdsChanged = false
-                synchronized(chatMap) {
-                    val existing = chatMap[update.chatId]
-                    if (existing != null) {
-                        val currentIds = existing.getEffectivePinnedMessageIds()
-                        val newIds = applyMessagePin(currentIds, update.messageId, update.isPinned)
-                        if (newIds != currentIds) {
-                            chatMap[update.chatId] =
-                                existing.copy(
-                                    pinnedMessageIds = newIds,
-                                    pinnedMessageId = newIds.lastOrNull() ?: 0L,
-                                )
-                            pinnedIdsChanged = true
-                        }
+                mutateChat(update.chatId) { existing ->
+                    val currentIds = existing.getEffectivePinnedMessageIds()
+                    val newIds = applyMessagePin(currentIds, update.messageId, update.isPinned)
+                    if (newIds != currentIds) {
+                        existing.copy(
+                            pinnedMessageIds = newIds,
+                            pinnedMessageId = newIds.lastOrNull() ?: 0L,
+                        )
+                    } else {
+                        existing
                     }
-                }
-                if (pinnedIdsChanged) {
-                    chats.value = synchronized(chatMap) { chatMap.values.toList() }
                 }
             }
             TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {

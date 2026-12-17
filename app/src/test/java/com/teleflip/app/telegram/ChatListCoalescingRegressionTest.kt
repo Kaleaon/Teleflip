@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -447,5 +448,191 @@ class ChatListCoalescingRegressionTest {
         } finally {
             job.cancel()
         }
+    }
+
+    @Test
+    fun burstNonSortingTdlibUpdatesCoalesceToSingleEmissionWithoutSorting() {
+        val chats =
+            (1..20).map { i ->
+                ChatModel(
+                    id = i.toLong(),
+                    title = "Chat $i",
+                    lastMessage = "Initial $i",
+                    time = "10:00",
+                    unreadCount = 0,
+                    chatType = ChatType.GROUP,
+                    avatarLetters = "C",
+                    lastMessageDate = 1_700_000_000L + i,
+                    lastMessageId = 100L,
+                    isForum = i == 5,
+                    activeTopicId = if (i == 5) 77L else 0L,
+                    activeTopicName = if (i == 5) "Old Topic" else "",
+                )
+            }
+        manager.setChatsForTesting(chats)
+        manager.forumTopicsCache[5L] = listOf(ForumTopicModel(77L, "Old Topic", 0, "💬"))
+        manager.resetSortChatListInvocationCountForTesting()
+
+        val (emissions, job) = collectEmissions()
+        try {
+            manager.onResult(TdApi.UpdateChatIsMarkedAsUnread(1L, true))
+            manager.onResult(
+                TdApi.UpdateMessageIsPinned().apply {
+                    chatId = 2L
+                    messageId = 500L
+                    isPinned = true
+                },
+            )
+            manager.onResult(TdApi.UpdateChatTitle(3L, "Renamed 3"))
+            manager.onResult(TdApi.UpdateChatMessageAutoDeleteTime(4L, 3600))
+            manager.onResult(
+                TdApi.UpdateForumTopicInfo(
+                    TdApi.ForumTopicInfo().apply {
+                        chatId = 5L
+                        forumTopicId = 77
+                        name = "Renamed Topic"
+                        isHidden = false
+                    },
+                ),
+            )
+            manager.onResult(
+                TdApi.UpdateChatNotificationSettings(
+                    6L,
+                    TdApi.ChatNotificationSettings().apply {
+                        useDefaultMuteFor = false
+                        muteFor = 3600
+                    },
+                ),
+            )
+
+            assertEquals("Burst updates must not write directly to _chats.value", 0, emissions.get())
+
+            Thread.sleep(250)
+            assertEquals("Burst of 6 TDLib update types must coalesce into 1 emission", 1, emissions.get())
+            assertEquals("Non-sorting updates must skip sortChatList", 0, manager.sortChatListInvocationCountForTesting())
+
+            val byId = manager.chats.value.associateBy { it.id }
+            assertTrue(byId.getValue(1L).isMarkedUnread)
+            assertEquals(listOf(500L), byId.getValue(2L).getEffectivePinnedMessageIds())
+            assertEquals("Renamed 3", byId.getValue(3L).title)
+            assertEquals(3600, byId.getValue(4L).selfDestructTimerSec)
+            assertEquals("Renamed Topic", byId.getValue(5L).activeTopicName)
+            assertTrue(byId.getValue(6L).isMuted)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun noOpScopeNotificationAndUnmatchedForumTopicEmitZeroChatListUpdates() {
+        val chats =
+            (1..5).map { i ->
+                ChatModel(
+                    id = i.toLong(),
+                    title = "Group $i",
+                    lastMessage = "Initial $i",
+                    time = "10:00",
+                    unreadCount = 0,
+                    chatType = ChatType.GROUP,
+                    avatarLetters = "G",
+                    isMuted = false,
+                    isForum = i == 1,
+                    activeTopicId = if (i == 1) 10L else 0L,
+                    activeTopicName = if (i == 1) "Active Topic" else "",
+                )
+            }
+        manager.setChatsForTesting(chats)
+        for (i in 1..5) {
+            manager.chatNotificationSettingsCache[i.toLong()] =
+                TdApi.ChatNotificationSettings().apply {
+                    useDefaultMuteFor = true
+                    muteFor = 0
+                }
+        }
+        manager.forumTopicsCache[1L] =
+            listOf(
+                ForumTopicModel(10L, "Active Topic", 0, "💬"),
+                ForumTopicModel(20L, "Other Topic", 0, "💬"),
+            )
+        manager.resetSortChatListInvocationCountForTesting()
+
+        val (emissions, job) = collectEmissions()
+        try {
+            manager.handleScopeNotificationSettingsUpdated(
+                TdApi.NotificationSettingsScopeGroupChats(),
+                TdApi.ScopeNotificationSettings().apply {
+                    muteFor = 0
+                    showPreview = true
+                },
+            )
+            manager.onResult(
+                TdApi.UpdateForumTopicInfo(
+                    TdApi.ForumTopicInfo().apply {
+                        chatId = 1L
+                        forumTopicId = 20
+                        name = "Unmatched Topic Renamed"
+                        isHidden = false
+                    },
+                ),
+            )
+            manager.onResult(
+                TdApi.UpdateForumTopicInfo(
+                    TdApi.ForumTopicInfo().apply {
+                        chatId = 1L
+                        forumTopicId = 10
+                        name = "Active Topic"
+                        isHidden = false
+                    },
+                ),
+            )
+
+            Thread.sleep(250)
+            assertEquals("No-op mute scope and unmatched/unchanged forum topic must emit 0 times", 0, emissions.get())
+            assertEquals(0, manager.sortChatListInvocationCountForTesting())
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun editMessageCaptionUpdatesChatMapAndSurvivesSubsequentFlush() {
+        val chatId = 10L
+        val chat =
+            ChatModel(
+                id = chatId,
+                title = "Photo Chat",
+                lastMessage = "Old caption",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "PC",
+            )
+        val photoMsg =
+            MessageModel(
+                id = 901L,
+                chatId = chatId,
+                senderName = "You",
+                text = "",
+                time = "10:01",
+                isOutbound = true,
+                status = MessageStatus.SENT,
+                mediaType = MediaType.PHOTO,
+                mediaCaption = "Old caption",
+            )
+        manager.setChatsForTesting(listOf(chat))
+        manager.setMessagesForTesting(mapOf(chatId to listOf(photoMsg)))
+
+        manager.editMessageCaption(chatId, 901L, "New edited caption")
+
+        assertEquals("chatMap must reflect edited caption immediately", "New edited caption", manager.chatMap[chatId]?.lastMessage)
+        manager.flushChatListNowForTesting()
+        assertEquals("New edited caption", manager.chats.value.first { it.id == chatId }.lastMessage)
+
+        // A subsequent coalesced flush must retain the edited caption instead of reverting it.
+        manager.onResult(TdApi.UpdateChatIsMarkedAsUnread(chatId, true))
+        manager.flushChatListNowForTesting()
+        val afterSecondFlush = manager.chats.value.first { it.id == chatId }
+        assertTrue(afterSecondFlush.isMarkedUnread)
+        assertEquals("New edited caption", afterSecondFlush.lastMessage)
     }
 }
