@@ -990,63 +990,27 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showBrowserMenu() {
         inputEngine?.commitCurrentChar()
-        val options = mutableListOf<MenuOption>()
-        if (::miniAppBridge.isInitialized) miniAppBridge.addMenuEntry(options)
-        // Back/Forward only while they can act,
-        // naming their destination; Reload
-        // retries the failed address on the
-        // error page — reloading the error HTML
-        // would just show the same page again.
-        modeControllers.addNavMenuEntries(options) {
-            if (errorUrl != null) retryErrorPage() else webView.reload()
-        }
-        options.add(
-            MenuOption(options.size + 1, "📖 Reader mode") {
-                toggleReaderMode()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🔗 Toggle link mode") {
-                toggleLinkMode()
-            },
-        )
-        lightModeController.addMenuEntry(options)
-        findController.addMenuEntry(options)
-        zoomController.addMenuEntries(options)
-        if (!miniAppSession) addEditAddressOption(options, addressBar, webView)
-        val pageUrl = currentPageUrl()
-        if (pageUrl != null) {
-            val bookmarked = BrowserStorage.isBookmarked(this, pageUrl)
-            options.add(
-                MenuOption(options.size + 1, if (bookmarked) "🔖 Remove bookmark" else "🔖 Add bookmark") {
-                    if (bookmarked) {
-                        BrowserStorage.removeBookmark(this, pageUrl)
-                        StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmark_removed))
-                    } else {
-                        BrowserStorage.addBookmark(this, BrowserEntry(pageUrl, currentTitle))
-                        StatusMessageDispatcher.showStatus(this, getString(R.string.browser_bookmark_added))
-                    }
-                },
-            )
-        }
-        options.add(MenuOption(options.size + 1, "🔎 Search: ${BrowserStorage.getSearchEngine(this).label}") { BrowserSearchEnginePicker.show(this) })
-        modeControllers.addMenuEntries(options)
-        options.add(
-            MenuOption(options.size + 1, "📑 Bookmarks") {
-                showBookmarks()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🕘 History") {
-                showHistory()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "✖ Close") {
-                finish()
-            },
-        )
-        OptionsMenuDialog(this, getString(R.string.browser_menu_title), options).show()
+        BrowserMenuCoordinator(
+            activity = this,
+            miniAppSession = miniAppSession,
+            miniAppBridge = if (::miniAppBridge.isInitialized) miniAppBridge else null,
+            modeControllers = modeControllers,
+            lightModeController = lightModeController,
+            findController = findController,
+            zoomController = zoomController,
+            callbacks =
+                BrowserMenuCallbacks(
+                    currentPageUrl = ::currentPageUrl,
+                    currentTitle = { currentTitle },
+                    onReload = { if (errorUrl != null) retryErrorPage() else webView.reload() },
+                    onShowBookmarks = ::showBookmarks,
+                    onShowHistory = ::showHistory,
+                    onClose = ::finish,
+                    onEditAddress = { focusAddressBarForEdit(addressBar, webView) },
+                    onToggleReaderMode = ::toggleReaderMode,
+                    onToggleLinkMode = ::toggleLinkMode,
+                ),
+        ).showRootMenu()
     }
 
     private fun showBookmarks() {
@@ -1188,18 +1152,13 @@ private fun hideAddressBarForMiniApp(addressBar: LabeledInputView) {
     addressBar.editText.isFocusable = false
 }
 
-private fun addEditAddressOption(
-    options: MutableList<MenuOption>,
+private fun focusAddressBarForEdit(
     addressBar: LabeledInputView,
     webView: WebView,
 ) {
-    options.add(
-        MenuOption(options.size + 1, "✏️ Edit address") {
-            addressBar.text = webView.url ?: ""
-            addressBar.editText.setSelection(addressBar.text.length)
-            addressBar.editText.requestFocus()
-        },
-    )
+    addressBar.text = webView.url ?: ""
+    addressBar.editText.setSelection(addressBar.text.length)
+    addressBar.editText.requestFocus()
 }
 
 private fun applyReactiveDomCount(

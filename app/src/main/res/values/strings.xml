@@ -58,6 +58,11 @@
     <!-- Browser -->
     <string name="browser_title_default">Browser</string>
     <string name="browser_menu_title">Browser</string>
+    <string name="browser_menu_page_and_share">Page &amp; share</string>
+    <string name="browser_menu_display_and_zoom">Display &amp; zoom</string>
+    <string name="browser_menu_privacy_and_data">Privacy &amp; data</string>
+    <string name="browser_menu_fonts_and_layout">Fonts &amp; layout</string>
+    <string name="browser_menu_scrollbars">Scrollbars</string>
     <string name="browser_address_label">Address</string>
     <string name="browser_address_hint">example.com</string>
     <string name="browser_unavailable">Browser isn\'t available on this phone</string>
