@@ -106,6 +106,10 @@ data class CachedChat(
     val unreadMentionCount: Int = 0,
     val unreadReactionCount: Int = 0,
     val unreadPollVoteCount: Int = 0,
+    // Slice 276 scheduled-messages marker, persisted for the
+    // same cold-start reason. Default false keeps older cache
+    // lines decoding as none.
+    val hasScheduledMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -132,6 +136,7 @@ data class CachedChat(
             unreadMentionCount = unreadMentionCount,
             unreadReactionCount = unreadReactionCount,
             unreadPollVoteCount = unreadPollVoteCount,
+            hasScheduledMessages = hasScheduledMessages,
         )
 
     companion object {
@@ -160,6 +165,7 @@ data class CachedChat(
                 unreadMentionCount = model.unreadMentionCount,
                 unreadReactionCount = model.unreadReactionCount,
                 unreadPollVoteCount = model.unreadPollVoteCount,
+                hasScheduledMessages = model.hasScheduledMessages,
             )
     }
 }
@@ -768,6 +774,7 @@ object ChatCacheCodec {
         w.intField("unreadMentionCount", chat.unreadMentionCount)
         w.intField("unreadReactionCount", chat.unreadReactionCount)
         w.intField("unreadPollVoteCount", chat.unreadPollVoteCount)
+        w.booleanField("hasScheduledMessages", chat.hasScheduledMessages)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -807,6 +814,7 @@ object ChatCacheCodec {
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
+            hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

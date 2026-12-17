@@ -12,6 +12,7 @@ import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
+import com.teleflip.app.model.ScheduledMessagesLabel
 
 class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
@@ -174,12 +175,16 @@ class ChatListAdapter(
                     chat.unreadReactionCount,
                     chat.unreadPollVoteCount,
                 )
+            val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
+            val metaSuffix = unreadSuffix.orEmpty() + scheduledSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
-                    unreadSuffix?.removePrefix(" · ").orEmpty()
+                    metaSuffix.removePrefix(" · ")
                 } else {
-                    chat.time + unreadSuffix.orEmpty()
+                    chat.time + metaSuffix
                 }
+            tvTime.contentDescription =
+                ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages)
 
             when {
                 chat.activeChatAction.isNotBlank() -> {

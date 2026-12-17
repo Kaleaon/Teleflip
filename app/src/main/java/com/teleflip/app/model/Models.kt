@@ -140,6 +140,10 @@ data class ChatModel(
     val unreadMentionCount: Int = 0,
     val unreadReactionCount: Int = 0,
     val unreadPollVoteCount: Int = 0,
+    // TdApi.Chat.hasScheduledMessages, kept live by
+    // UpdateChatHasScheduledMessages. Display only: the chat
+    // list marks chats with messages waiting to send later.
+    val hasScheduledMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

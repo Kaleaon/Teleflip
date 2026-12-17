@@ -160,6 +160,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatUnreadPollVoteCount.CONSTRUCTOR -> {
                 applyUnreadPollVoteCount(mutateChat, obj as TdApi.UpdateChatUnreadPollVoteCount)
             }
+            TdApi.UpdateChatHasScheduledMessages.CONSTRUCTOR -> {
+                applyHasScheduledMessages(mutateChat, obj as TdApi.UpdateChatHasScheduledMessages)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -659,6 +662,19 @@ private fun applyUnreadPollVoteCount(
     mutateChat(update.chatId) {
         if (it.unreadPollVoteCount != update.unreadPollVoteCount) {
             it.copy(unreadPollVoteCount = update.unreadPollVoteCount)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyHasScheduledMessages(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatHasScheduledMessages,
+) {
+    mutateChat(update.chatId) {
+        if (it.hasScheduledMessages != update.hasScheduledMessages) {
+            it.copy(hasScheduledMessages = update.hasScheduledMessages)
         } else {
             it
         }
