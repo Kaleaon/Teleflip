@@ -185,6 +185,9 @@ class SettingsBinding(
     var settingsFocusControls: List<View> = emptyList()
     var settingsSoftkeyUpdater: ((View?) -> Unit)? = null
     var currentUserJob: Job? = null
+    var storageLabelsJob: Job? = null
+    var proxyLabelJob: Job? = null
+    var mcpLabelJob: Job? = null
 
     override fun commitInputEngines() {
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
@@ -195,6 +198,12 @@ class SettingsBinding(
         isUnbound = true
         currentUserJob?.cancel()
         currentUserJob = null
+        storageLabelsJob?.cancel()
+        storageLabelsJob = null
+        proxyLabelJob?.cancel()
+        proxyLabelJob = null
+        mcpLabelJob?.cancel()
+        mcpLabelJob = null
         settingsInputEngines.values.forEach { it.release() }
         settingsInputEngines.clear()
         settingsFocusControls = emptyList()

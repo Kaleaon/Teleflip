@@ -19,7 +19,13 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.storage.FallbackMediaResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,6 +41,7 @@ import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ViewOnceUiTest {
     @get:Rule
@@ -46,6 +53,12 @@ class ViewOnceUiTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         context.setTheme(R.style.Theme_TeleFlip)
+    }
+
+    @After
+    fun tearDown() {
+        FallbackMediaResolver.ioDispatcher = Dispatchers.IO
+        FallbackMediaResolver.clearResolvedPathCache()
     }
 
     @Test
@@ -178,8 +191,10 @@ class ViewOnceUiTest {
         `when`(mockPlayer.isPausedPath(voiceFile.absolutePath)).thenReturn(false)
         `when`(mockPlayer.currentSpeed).thenReturn(1.0f)
         `when`(
-            mockPlayer.play(
-                path = anyArg(voiceFile.absolutePath),
+            mockPlayer.playResolved(
+                originalPath = anyArg(voiceFile.absolutePath),
+                resolvedPath = anyArg(voiceFile.absolutePath),
+                fileExists = anyArg(true),
                 onProgress = anyArg({ _, _ -> }),
                 onStateChanged = anyArg({ _ -> }),
                 onError = anyArg({}),
@@ -219,6 +234,8 @@ class ViewOnceUiTest {
                 }
             }
 
+        val testDispatcher = UnconfinedTestDispatcher()
+        FallbackMediaResolver.ioDispatcher = testDispatcher
         val flow =
             VoicePlaybackFlow(
                 activity = mock(AppCompatActivity::class.java),
@@ -226,7 +243,10 @@ class ViewOnceUiTest {
                 readAloud = { mock(ReadAloudDialogs::class.java) },
                 host = host,
                 views = VoicePlaybackViews({ null }, { null }, { null }),
-            )
+            ).apply {
+                playbackScopeProvider = { CoroutineScope(testDispatcher) }
+                ioDispatcher = testDispatcher
+            }
 
         flow.handlePlayVoiceMessage(voiceMsg)
         assertEquals(listOf(1L to 901L), opened)

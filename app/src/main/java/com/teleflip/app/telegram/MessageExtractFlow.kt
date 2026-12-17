@@ -5,6 +5,7 @@ import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageContentLabel
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ServiceMessageLabel
@@ -491,6 +492,7 @@ class MessageExtractFlow {
         giftBoostText(content)?.let { return it }
         invoiceOrReceiptText(content)?.let { return it }
         serviceMessageText(content)?.let { return it }
+        contentMessageText(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
@@ -563,58 +565,133 @@ class MessageExtractFlow {
             else -> "[Message]"
         }
     }
-
-    // Service contents that used to fall through to "[Message]"
-    // (parity §3.4); parameterized wording lives in
-    // ServiceMessageLabel, plain labels are a constructor map so
-    // this dispatch stays under the detekt complexity threshold.
-    private fun serviceMessageText(content: TdApi.MessageContent): String? =
-        when (content.constructor) {
-            TdApi.MessageChatSetMessageAutoDeleteTime.CONSTRUCTOR ->
-                ServiceMessageLabel.autoDeleteLabel(
-                    (content as TdApi.MessageChatSetMessageAutoDeleteTime).messageAutoDeleteTime,
-                )
-            TdApi.MessageVideoChatEnded.CONSTRUCTOR ->
-                ServiceMessageLabel.videoChatEndedLabel(
-                    (content as TdApi.MessageVideoChatEnded).duration,
-                )
-            TdApi.MessageForumTopicIsHiddenToggled.CONSTRUCTOR ->
-                ServiceMessageLabel.forumTopicHiddenLabel(
-                    (content as TdApi.MessageForumTopicIsHiddenToggled).isHidden,
-                )
-            TdApi.MessageChatHasProtectedContentToggled.CONSTRUCTOR ->
-                ServiceMessageLabel.protectedContentLabel(
-                    (content as TdApi.MessageChatHasProtectedContentToggled).newHasProtectedContent,
-                )
-            TdApi.MessageGameScore.CONSTRUCTOR ->
-                ServiceMessageLabel.gameScoreLabel(
-                    (content as TdApi.MessageGameScore).score,
-                )
-            else -> plainServiceLabels[content.constructor]
-        }
-
-    private val plainServiceLabels =
-        mapOf(
-            TdApi.MessageChatSetTheme.CONSTRUCTOR to "🎨 [Chat theme changed]",
-            TdApi.MessageChatSetBackground.CONSTRUCTOR to "🖼️ [Chat background changed]",
-            TdApi.MessageChatUpgradeTo.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
-            TdApi.MessageChatUpgradeFrom.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
-            TdApi.MessageContactRegistered.CONSTRUCTOR to "👤 [Contact joined Telegram]",
-            TdApi.MessageExpiredPhoto.CONSTRUCTOR to "📷 [Photo expired]",
-            TdApi.MessageExpiredVideo.CONSTRUCTOR to "📹 [Video expired]",
-            TdApi.MessageExpiredVideoNote.CONSTRUCTOR to "📹 [Video message expired]",
-            TdApi.MessageExpiredVoiceNote.CONSTRUCTOR to "🎤 [Voice message expired]",
-            TdApi.MessageVideoChatStarted.CONSTRUCTOR to "📹 [Video chat started]",
-            TdApi.MessageVideoChatScheduled.CONSTRUCTOR to "📹 [Video chat scheduled]",
-            TdApi.MessageInviteVideoChatParticipants.CONSTRUCTOR to "📹 [Invited to video chat]",
-            TdApi.MessageBotWriteAccessAllowed.CONSTRUCTOR to "🤖 [Bot allowed to message you]",
-            TdApi.MessageWebAppDataSent.CONSTRUCTOR to "🌐 [Data sent to web app]",
-            TdApi.MessageWebAppDataReceived.CONSTRUCTOR to "🌐 [Data received from web app]",
-            TdApi.MessagePassportDataSent.CONSTRUCTOR to "🪪 [Passport data sent]",
-            TdApi.MessagePassportDataReceived.CONSTRUCTOR to "🪪 [Passport data received]",
-            TdApi.MessageSuggestProfilePhoto.CONSTRUCTOR to "🖼️ [Suggested a profile photo]",
-            TdApi.MessageSuggestBirthdate.CONSTRUCTOR to "🎂 [Suggested a birthdate]",
-            TdApi.MessageChatOwnerChanged.CONSTRUCTOR to "👑 [Chat owner changed]",
-            TdApi.MessageChatOwnerLeft.CONSTRUCTOR to "👑 [Chat owner left]",
-        )
 }
+
+// User-visible contents that used to fall through to
+// "[Message]" (parity §3.4 continuation): checklists and
+// their task updates, bot games, group
+// calls, proximity alerts, stake dice, shared-user/chat bot
+// replies, and unsupported content. Wording lives in
+// MessageContentLabel; this dispatch only supplies fields.
+private fun contentMessageText(content: TdApi.MessageContent): String? =
+    when (content.constructor) {
+        TdApi.MessageChecklist.CONSTRUCTOR -> {
+            val list = (content as TdApi.MessageChecklist).list
+            MessageContentLabel.checklistLabel(
+                list?.title?.text.orEmpty(),
+                list?.tasks.orEmpty().map { task ->
+                    MessageContentLabel.Task(
+                        task.text?.text.orEmpty(),
+                        task.completedBy != null,
+                    )
+                },
+            )
+        }
+        TdApi.MessageChecklistTasksAdded.CONSTRUCTOR ->
+            MessageContentLabel.checklistTasksAddedLabel(
+                (content as TdApi.MessageChecklistTasksAdded).tasks.orEmpty().map { it.text?.text.orEmpty() },
+            )
+        TdApi.MessageChecklistTasksDone.CONSTRUCTOR -> {
+            val done = content as TdApi.MessageChecklistTasksDone
+            MessageContentLabel.checklistTasksDoneLabel(
+                done.markedAsDoneTaskIds?.size ?: 0,
+                done.markedAsNotDoneTaskIds?.size ?: 0,
+            )
+        }
+        TdApi.MessageGame.CONSTRUCTOR -> {
+            val game = (content as TdApi.MessageGame).game
+            MessageContentLabel.gameLabel(game?.title.orEmpty(), game?.description.orEmpty())
+        }
+        TdApi.MessageGroupCall.CONSTRUCTOR -> {
+            val call = content as TdApi.MessageGroupCall
+            MessageContentLabel.groupCallLabel(
+                call.isActive,
+                call.wasMissed,
+                call.isVideo,
+                call.duration,
+                call.otherParticipantIds?.size ?: 0,
+            )
+        }
+        else -> otherContentMessageText(content)
+    }
+
+// Split from contentMessageText so neither dispatch adds a
+// detekt complexity smell (same pattern as slice 236).
+private fun otherContentMessageText(content: TdApi.MessageContent): String? =
+    when (content.constructor) {
+        TdApi.MessageProximityAlertTriggered.CONSTRUCTOR ->
+            MessageContentLabel.proximityAlertLabel(
+                (content as TdApi.MessageProximityAlertTriggered).distance,
+            )
+        TdApi.MessageStakeDice.CONSTRUCTOR ->
+            MessageContentLabel.stakeDiceLabel((content as TdApi.MessageStakeDice).value)
+        TdApi.MessageChatShared.CONSTRUCTOR -> {
+            val chat = (content as TdApi.MessageChatShared).chat
+            MessageContentLabel.sharedChatLabel(chat?.title.orEmpty(), chat?.username.orEmpty())
+        }
+        TdApi.MessageUsersShared.CONSTRUCTOR ->
+            MessageContentLabel.sharedUsersLabel(
+                (content as TdApi.MessageUsersShared).users.orEmpty().map { user ->
+                    listOf(user.firstName.orEmpty(), user.lastName.orEmpty())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                        .ifBlank { user.username.orEmpty().let { if (it.isBlank()) "" else "@$it" } }
+                },
+            )
+        TdApi.MessageUnsupported.CONSTRUCTOR -> "⚠️ [Unsupported message]"
+        else -> null
+    }
+
+// Service contents that used to fall through to "[Message]"
+// (parity §3.4); parameterized wording lives in
+// ServiceMessageLabel, plain labels are a constructor map so
+// this dispatch stays under the detekt complexity threshold.
+private fun serviceMessageText(content: TdApi.MessageContent): String? =
+    when (content.constructor) {
+        TdApi.MessageChatSetMessageAutoDeleteTime.CONSTRUCTOR ->
+            ServiceMessageLabel.autoDeleteLabel(
+                (content as TdApi.MessageChatSetMessageAutoDeleteTime).messageAutoDeleteTime,
+            )
+        TdApi.MessageVideoChatEnded.CONSTRUCTOR ->
+            ServiceMessageLabel.videoChatEndedLabel(
+                (content as TdApi.MessageVideoChatEnded).duration,
+            )
+        TdApi.MessageForumTopicIsHiddenToggled.CONSTRUCTOR ->
+            ServiceMessageLabel.forumTopicHiddenLabel(
+                (content as TdApi.MessageForumTopicIsHiddenToggled).isHidden,
+            )
+        TdApi.MessageChatHasProtectedContentToggled.CONSTRUCTOR ->
+            ServiceMessageLabel.protectedContentLabel(
+                (content as TdApi.MessageChatHasProtectedContentToggled).newHasProtectedContent,
+            )
+        TdApi.MessageGameScore.CONSTRUCTOR ->
+            ServiceMessageLabel.gameScoreLabel(
+                (content as TdApi.MessageGameScore).score,
+            )
+        else -> plainServiceLabels[content.constructor]
+    }
+
+private val plainServiceLabels =
+    mapOf(
+        TdApi.MessageChatSetTheme.CONSTRUCTOR to "🎨 [Chat theme changed]",
+        TdApi.MessageChatSetBackground.CONSTRUCTOR to "🖼️ [Chat background changed]",
+        TdApi.MessageChatUpgradeTo.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
+        TdApi.MessageChatUpgradeFrom.CONSTRUCTOR to "👥 [Group upgraded to supergroup]",
+        TdApi.MessageContactRegistered.CONSTRUCTOR to "👤 [Contact joined Telegram]",
+        TdApi.MessageExpiredPhoto.CONSTRUCTOR to "📷 [Photo expired]",
+        TdApi.MessageExpiredVideo.CONSTRUCTOR to "📹 [Video expired]",
+        TdApi.MessageExpiredVideoNote.CONSTRUCTOR to "📹 [Video message expired]",
+        TdApi.MessageExpiredVoiceNote.CONSTRUCTOR to "🎤 [Voice message expired]",
+        TdApi.MessageVideoChatStarted.CONSTRUCTOR to "📹 [Video chat started]",
+        TdApi.MessageVideoChatScheduled.CONSTRUCTOR to "📹 [Video chat scheduled]",
+        TdApi.MessageInviteVideoChatParticipants.CONSTRUCTOR to "📹 [Invited to video chat]",
+        TdApi.MessageBotWriteAccessAllowed.CONSTRUCTOR to "🤖 [Bot allowed to message you]",
+        TdApi.MessageWebAppDataSent.CONSTRUCTOR to "🌐 [Data sent to web app]",
+        TdApi.MessageWebAppDataReceived.CONSTRUCTOR to "🌐 [Data received from web app]",
+        TdApi.MessagePassportDataSent.CONSTRUCTOR to "🪪 [Passport data sent]",
+        TdApi.MessagePassportDataReceived.CONSTRUCTOR to "🪪 [Passport data received]",
+        TdApi.MessageSuggestProfilePhoto.CONSTRUCTOR to "🖼️ [Suggested a profile photo]",
+        TdApi.MessageSuggestBirthdate.CONSTRUCTOR to "🎂 [Suggested a birthdate]",
+        TdApi.MessageChatOwnerChanged.CONSTRUCTOR to "👑 [Chat owner changed]",
+        TdApi.MessageChatOwnerLeft.CONSTRUCTOR to "👑 [Chat owner left]",
+    )

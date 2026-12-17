@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class PlayerState { IDLE, PLAYING, PAUSED, COMPLETED, ERROR }
@@ -181,16 +183,62 @@ class VoicePlayer(context: Context) {
         onError: (() -> Unit)? = null,
         onCompletion: () -> Unit,
     ): Boolean {
+        val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(appContext, path) ?: path
+        val fileExists = File(resolvedPath).exists()
+        return playResolved(
+            originalPath = path,
+            resolvedPath = resolvedPath,
+            fileExists = fileExists,
+            onProgress = onProgress,
+            onStateChanged = onStateChanged,
+            onError = onError,
+            onCompletion = onCompletion,
+        )
+    }
+
+    suspend fun playAsync(
+        path: String,
+        onProgress: ((currentMs: Int, totalMs: Int) -> Unit)? = null,
+        onStateChanged: ((PlayerState) -> Unit)? = null,
+        onError: (() -> Unit)? = null,
+        onCompletion: () -> Unit,
+    ): Boolean {
+        val (resolvedPath, fileExists) =
+            withContext(Dispatchers.IO) {
+                val resolved = com.teleflip.app.storage.FallbackMediaResolver.resolvePathAsync(appContext, path) ?: path
+                resolved to File(resolved).exists()
+            }
+        return withContext(Dispatchers.Main.immediate) {
+            playResolved(
+                originalPath = path,
+                resolvedPath = resolvedPath,
+                fileExists = fileExists,
+                onProgress = onProgress,
+                onStateChanged = onStateChanged,
+                onError = onError,
+                onCompletion = onCompletion,
+            )
+        }
+    }
+
+    internal fun playResolved(
+        originalPath: String,
+        resolvedPath: String,
+        fileExists: Boolean,
+        onProgress: ((currentMs: Int, totalMs: Int) -> Unit)? = null,
+        onStateChanged: ((PlayerState) -> Unit)? = null,
+        onError: (() -> Unit)? = null,
+        onCompletion: () -> Unit,
+    ): Boolean {
         try {
             stop()
             currentOnStateChanged = onStateChanged
             currentOnProgress = onProgress
-            val resolvedPath = com.teleflip.app.storage.FallbackMediaResolver.resolvePath(appContext, path) ?: path
             val file = File(resolvedPath)
             val player = mediaPlayerFactory()
             mediaPlayer = player
             player.apply {
-                if (file.exists()) {
+                if (fileExists) {
                     setDataSource(appContext, Uri.fromFile(file))
                 } else {
                     setDataSource(resolvedPath)
@@ -252,7 +300,7 @@ class VoicePlayer(context: Context) {
                 prepareAsync()
             }
 
-            currentPlayingPath = path
+            currentPlayingPath = originalPath
             return true
         } catch (e: Exception) {
             Log.e(tag, "Failed to initiate voice note playback: ${e.message}")

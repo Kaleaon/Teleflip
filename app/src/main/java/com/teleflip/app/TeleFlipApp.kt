@@ -76,7 +76,6 @@ class TeleFlipApp : Application() {
             TeleFlipNotificationService.startOrStop(this, true)
         }
 
-        val imageCacheDir = StorageManager.getCacheDirectory(this).resolve("image_cache")
         val imageLoader =
             ImageLoader
                 .Builder(this)
@@ -95,7 +94,7 @@ class TeleFlipApp : Application() {
                 }.diskCache {
                     DiskCache
                         .Builder()
-                        .directory(imageCacheDir)
+                        .directory(StorageManager.getCacheDirectory(this).resolve("image_cache"))
                         .maxSizeBytes(ImageCachePolicy.DISK_CACHE_BYTES)
                         .build()
                 }.components {

@@ -186,6 +186,14 @@ class MediaViewerDialogVideoResumeTest {
         val dialog = MediaViewerDialog(context, videoMessage(104), {}, {})
         dialog.show()
 
+        val videoView = videoViewOf(dialog)
+        val waitStart = System.currentTimeMillis()
+        while (org.robolectric.Shadows.shadowOf(videoView).onPreparedListener == null &&
+            System.currentTimeMillis() - waitStart < 3000
+        ) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         firePrepared(dialog)
 
         assertEquals(83000, videoViewOf(dialog).currentPosition)
