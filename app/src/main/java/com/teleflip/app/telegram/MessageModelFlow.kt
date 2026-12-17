@@ -309,13 +309,16 @@ class MessageModelFlow(
     }
 
     fun toMessageModel(msg: TdApi.Message): MessageModel {
-        (msg.content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
-        val mediaType = messageExtractFlow.extractMediaType(msg.content)
-        val paidMediaItems = extractPaidMediaItems(msg.content)
-        val paidMediaCount = messageExtractFlow.extractPaidMediaCount(msg.content)
-        val mediaInfo = messageMediaInfo(msg, paidMediaItems)
-        val stickerInfo = messageExtractFlow.extractStickerInfo(msg.content)
-        val pollData = extractPollData(msg.content)
+        // Ephemeral content (visible only to the signed-in
+        // user) replaces the regular content for display.
+        val content = msg.ephemeralContent?.content ?: msg.content
+        (content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
+        val mediaType = messageExtractFlow.extractMediaType(content)
+        val paidMediaItems = extractPaidMediaItems(content)
+        val paidMediaCount = messageExtractFlow.extractPaidMediaCount(content)
+        val mediaInfo = messageMediaInfo(content, paidMediaItems)
+        val stickerInfo = messageExtractFlow.extractStickerInfo(content)
+        val pollData = extractPollData(content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
         val model =
             MessageModel(
@@ -327,28 +330,32 @@ class MessageModelFlow(
                 isOutbound = msg.isOutgoing,
                 status = messageStatus(msg),
                 mediaType = mediaType,
-                formatting = messageExtractFlow.extractFormatting(msg.content),
-                hasBotButtons = msg.replyMarkup is TdApi.ReplyMarkupInlineKeyboard || msg.replyMarkup is TdApi.ReplyMarkupShowKeyboard,
-                mediaCaption = messageExtractFlow.extractMediaCaption(msg.content),
+                formatting = messageExtractFlow.extractFormatting(content),
+                hasBotButtons =
+                    (msg.ephemeralContent?.replyMarkup ?: msg.replyMarkup).let {
+                        it is TdApi.ReplyMarkupInlineKeyboard ||
+                            it is TdApi.ReplyMarkupShowKeyboard
+                    },
+                mediaCaption = messageExtractFlow.extractMediaCaption(content),
                 mediaFilePath = mediaInfo.second,
                 mediaFileId = mediaInfo.first,
-                mediaMimeType = messageExtractFlow.extractMediaMimeType(msg.content),
-                stickerFormat = stickerFormatName(msg),
+                mediaMimeType = messageExtractFlow.extractMediaMimeType(content),
+                stickerFormat = stickerFormatName(content),
                 stickerEmoji = stickerInfo.first,
                 isPremiumSticker = stickerInfo.second,
-                starCount = messageExtractFlow.extractStarCount(msg.content),
-                isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(msg.content),
+                starCount = messageExtractFlow.extractStarCount(content),
+                isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
                 paidMediaCount = paidMediaCount,
                 paidMediaItems = paidMediaItems,
-                hasSpoiler = messageExtractFlow.extractHasSpoiler(msg.content),
-                transcript = messageExtractFlow.extractVoiceTranscript(msg.content),
-                durationSeconds = extractDurationSeconds(msg, paidMediaItems),
-                latitude = messageExtractFlow.extractLatitude(msg.content),
-                longitude = messageExtractFlow.extractLongitude(msg.content),
-                livePeriodSeconds = (msg.content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
-                liveExpiresInSeconds = (msg.content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
-                venueTitle = (msg.content as? TdApi.MessageVenue)?.venue?.title ?: "",
-                venueAddress = (msg.content as? TdApi.MessageVenue)?.venue?.address ?: "",
+                hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
+                transcript = messageExtractFlow.extractVoiceTranscript(content),
+                durationSeconds = extractDurationSeconds(content, paidMediaItems),
+                latitude = messageExtractFlow.extractLatitude(content),
+                longitude = messageExtractFlow.extractLongitude(content),
+                livePeriodSeconds = (content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
+                liveExpiresInSeconds = (content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
+                venueTitle = (content as? TdApi.MessageVenue)?.venue?.title ?: "",
+                venueAddress = (content as? TdApi.MessageVenue)?.venue?.address ?: "",
                 pollQuestion = pollData.question,
                 pollOptions = pollData.options,
                 pollIsAnonymous = pollData.isAnonymous,
@@ -362,10 +369,10 @@ class MessageModelFlow(
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
-                linkPreview = extractLinkPreview(msg.content),
+                linkPreview = extractLinkPreview(content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isViewOnce = msg.selfDestructType is TdApi.MessageSelfDestructTypeImmediately,
-                isExpiredMedia = messageExtractFlow.isExpiredMediaContent(msg.content),
+                isExpiredMedia = messageExtractFlow.isExpiredMediaContent(content),
                 isEdited = msg.editDate > 0,
                 isPinned = msg.isPinned,
                 reactions = mappedReactions,
@@ -377,8 +384,8 @@ class MessageModelFlow(
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 replyCount = msg.interactionInfo?.replyInfo?.replyCount ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
-                storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
-                storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
+                storySenderChatId = (content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
+                storyId = (content as? TdApi.MessageStory)?.storyId ?: 0,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
@@ -386,7 +393,7 @@ class MessageModelFlow(
 
         val attributed = applyAttributionFields(model, msg)
         fileReferenceIndex.indexMessage(msg.chatId, attributed)
-        return messageExtractFlow.applyInvoiceFields(attributed, msg.content)
+        return messageExtractFlow.applyInvoiceFields(attributed, content)
     }
 
     // Attribution/meta fields split out of toMessageModel so the
@@ -410,12 +417,14 @@ class MessageModelFlow(
             hasSensitiveContent = msg.restrictionInfo?.hasSensitiveContent ?: false,
             importedSenderName = msg.importInfo?.senderName.orEmpty(),
             importedDateSeconds = msg.importInfo?.date ?: 0,
-            hasTimestampedMedia = msg.hasTimestampedMedia,
+            hasTimestampedMedia =
+                msg.ephemeralContent?.hasTimestampedMedia
+                    ?: msg.hasTimestampedMedia,
             unreadReactionCount = msg.unreadReactions?.size ?: 0,
             autoDeleteInSeconds = msg.autoDeleteIn,
             senderBusinessBotUserId = msg.senderBusinessBotUserId,
             isFromOffline = msg.isFromOffline,
-            canBeSaved = msg.canBeSaved,
+            canBeSaved = msg.ephemeralContent?.canBeSaved ?: msg.canBeSaved,
             mediaAlbumId = msg.mediaAlbumId,
             hasGuestBotCaller = msg.guestBotCallerId != null,
             isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
@@ -429,6 +438,7 @@ class MessageModelFlow(
                     ?.gramCentCount ?: 0L,
             summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
             selfDestructInSeconds = msg.selfDestructIn,
+            isEphemeral = msg.ephemeralContent != null,
         )
 
     private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
@@ -440,13 +450,13 @@ class MessageModelFlow(
         }
 
     private fun messageMediaInfo(
-        msg: TdApi.Message,
+        content: TdApi.MessageContent?,
         paidMediaItems: List<PaidMediaItem>,
     ): Pair<Int, String?> =
-        if (msg.content is TdApi.MessagePaidMedia) {
+        if (content is TdApi.MessagePaidMedia) {
             paidMediaItems.firstOrNull()?.let { Pair(it.fileId, it.filePath) } ?: Pair(0, null)
         } else {
-            extractMediaFileInfo(msg.content)
+            extractMediaFileInfo(content)
         }
 
     private fun replyToPreview(msg: TdApi.Message): String =
@@ -454,18 +464,18 @@ class MessageModelFlow(
             reply.quote?.text?.text ?: messageExtractFlow.extractMessageText(reply.content)
         }.orEmpty()
 
-    private fun stickerFormatName(msg: TdApi.Message): String =
-        when ((msg.content as? TdApi.MessageSticker)?.sticker?.format) {
+    private fun stickerFormatName(content: TdApi.MessageContent?): String =
+        when ((content as? TdApi.MessageSticker)?.sticker?.format) {
             is TdApi.StickerFormatTgs -> "tgs"
             is TdApi.StickerFormatWebm -> "webm"
             else -> "webp"
         }
 
     private fun extractDurationSeconds(
-        msg: TdApi.Message,
+        content: TdApi.MessageContent?,
         paidMediaItems: List<PaidMediaItem>,
     ): Int =
-        when (val content = msg.content) {
+        when (content) {
             is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
             is TdApi.MessageAudio -> content.audio?.duration ?: 0
             is TdApi.MessageVideo -> content.video?.duration ?: 0

@@ -342,6 +342,11 @@ data class MessageModel(
     // (TDLib selfDestructIn); 0 when self-destruction
     // isn't scheduled yet. Display only.
     val selfDestructInSeconds: Double = 0.0,
+    // True when TDLib carries ephemeral content for this
+    // message (Message.ephemeralContent): content visible
+    // only to the signed-in user, shown instead of the
+    // regular content. Display only.
+    val isEphemeral: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

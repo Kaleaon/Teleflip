@@ -476,7 +476,9 @@ class MessageExtractFlow {
 
     fun extractMessageTextForMessage(msg: TdApi.Message?): String {
         if (msg == null) return ""
-        val call = msg.content as? TdApi.MessageCall
+        // Ephemeral content replaces the regular content.
+        val content = msg.ephemeralContent?.content ?: msg.content
+        val call = content as? TdApi.MessageCall
         if (call != null) {
             return CallLabels.inlineCallMessageText(
                 isOutgoing = msg.isOutgoing,
@@ -485,7 +487,7 @@ class MessageExtractFlow {
                 durationSec = call.duration,
             )
         }
-        return extractMessageText(msg.content)
+        return extractMessageText(content)
     }
 
     fun extractMessageText(content: TdApi.MessageContent?): String {

@@ -32,6 +32,7 @@ import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.EphemeralLabel
 import com.teleflip.app.model.FactCheckLabel
 import com.teleflip.app.model.GuestBotLabel
 import com.teleflip.app.model.ImportedMessageLabel
@@ -1323,6 +1324,7 @@ private fun metaLineSuffixes(message: MessageModel): String =
         ),
         MessageSummaryLabel.metaSuffix(message.summaryLanguageCode),
         SelfDestructLabel.metaSuffix(message.selfDestructInSeconds),
+        EphemeralLabel.metaSuffix(message.isEphemeral),
     ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1412,4 +1414,5 @@ private fun metaContentDescription(message: MessageModel): String? =
         SelfDestructLabel.contentDescription(
             message.selfDestructInSeconds,
         ),
+        EphemeralLabel.contentDescription(message.isEphemeral),
     ).joinToString(", ").ifEmpty { null }
