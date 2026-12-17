@@ -30,7 +30,7 @@ enum class InputMode(val label: String) {
 class KeypadInputEngine(
     private val editText: EditText,
     private val modeIndicator: TextView? = null,
-    var timeoutMs: Long = 500L,
+    var timeoutMs: Long = readTimeoutMs(editText.context),
     private val onSymbolRequested: (() -> Unit)? = null,
     private val onCharCommitted: (() -> Unit)? = null,
 ) {
@@ -419,8 +419,13 @@ class KeypadInputEngine(
         const val DEFAULT_TIMEOUT_MS = 500L
         private val VALID_TIMEOUTS_MS = setOf(300L, DEFAULT_TIMEOUT_MS, 900L)
 
-        fun readTimeoutMs(context: Context): Long {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        fun readTimeoutMs(context: Context?): Long {
+            val prefs =
+                try {
+                    context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                } catch (_: Exception) {
+                    null
+                } ?: return DEFAULT_TIMEOUT_MS
             val raw =
                 try {
                     prefs.getLong(KEY_KEYPAD_TIMEOUT_MS, DEFAULT_TIMEOUT_MS)

@@ -24,7 +24,7 @@ import com.teleflip.app.storage.McpStorage
 @Suppress("MagicNumber", "LongMethod", "ComplexMethod")
 class McpSettingsDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onChanged: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private val engines = mutableMapOf<Int, KeypadInputEngine>()

@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
@@ -27,6 +28,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 @RunWith(AndroidJUnit4::class)
+@Suppress("LargeClass")
 class ProxySettingsDialogTest {
     private lateinit var context: Application
     private lateinit var mockTelegramManager: TelegramManager
@@ -601,5 +603,43 @@ class ProxySettingsDialogTest {
         assertTrue("Auto-failover label should change when Center softkey clicks it", btnAutoFailover.text.toString() != beforeText)
         assertEquals(View.GONE, dialog.findViewById<TextView>(R.id.tv_proxy_error).visibility)
         dialog.dismiss()
+    }
+
+    @Test
+    fun testProxySettingsDialogDefaultsToSavedKeypadTimeoutAndRespectsOverride() {
+        val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+
+        prefs.edit().clear().commit()
+        val defaultDialog = ProxySettingsDialog(context, mockTelegramManager)
+        defaultDialog.show()
+        assertEquals(5, defaultDialog.engines.size)
+        assertTrue(defaultDialog.engines.values.all { it.timeoutMs == 500L })
+        defaultDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val slowDialog = ProxySettingsDialog(context, mockTelegramManager)
+        slowDialog.show()
+        assertTrue(slowDialog.engines.values.all { it.timeoutMs == 900L })
+        slowDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 300L).commit()
+        val fastDialog = ProxySettingsDialog(context, mockTelegramManager)
+        fastDialog.show()
+        assertTrue(fastDialog.engines.values.all { it.timeoutMs == 300L })
+        fastDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 9999L).commit()
+        val invalidDialog = ProxySettingsDialog(context, mockTelegramManager)
+        invalidDialog.show()
+        assertTrue(invalidDialog.engines.values.all { it.timeoutMs == 500L })
+        invalidDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val overrideDialog = ProxySettingsDialog(context, mockTelegramManager, timeoutMs = 300L)
+        overrideDialog.show()
+        assertTrue(overrideDialog.engines.values.all { it.timeoutMs == 300L })
+        overrideDialog.dismiss()
+
+        prefs.edit().clear().commit()
     }
 }
