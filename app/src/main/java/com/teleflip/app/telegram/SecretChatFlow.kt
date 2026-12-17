@@ -4,8 +4,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
@@ -24,9 +23,8 @@ import org.drinkless.tdlib.TdApi
 class SecretChatFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
-    private val chats: MutableStateFlow<List<ChatModel>>,
-    private val pendingChats: MutableMap<Long, ChatModel>,
-    private val chatMap: MutableMap<Long, ChatModel>,
+    private val chats: StateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val cacheCreatedChat: (TdApi.Chat) -> ChatModel,
     private val reportOperationError: (String) -> Unit,
@@ -108,19 +106,6 @@ class SecretChatFlow(
         chatId: Long,
         autoDeleteTime: Int,
     ) {
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let {
-                pendingChats[chatId] = it.copy(selfDestructTimerSec = autoDeleteTime)
-            }
-        }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(selfDestructTimerSec = autoDeleteTime)
-            }
-        }
-        chats.update { chats ->
-            chats.map { if (it.id == chatId) it.copy(selfDestructTimerSec = autoDeleteTime) else it }
-        }
+        mutateChat(chatId) { it.copy(selfDestructTimerSec = autoDeleteTime) }
     }
 }

@@ -178,6 +178,21 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
+            MenuOption(options.size + 1, "🔄 Reconnect") {
+                telegramManager.retryConnection()
+                notify("Reconnecting...", false)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🌐 Proxy Settings") {
+                ProxySettingsDialog(
+                    context = activity,
+                    telegramManager = telegramManager,
+                    timeoutMs = telegramManager.keypadTimeoutMs,
+                ).show()
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "🩺 Diagnostics & Error Log") {
                 DiagnosticsDialog(activity).show()
             },

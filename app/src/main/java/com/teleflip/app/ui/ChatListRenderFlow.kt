@@ -94,8 +94,14 @@ class ChatListRenderFlow(
         state.setActiveChat(null)
         host.cancelActiveVoiceOperations()
 
-        activity.findViewById<TextView>(R.id.tv_connection_status)?.text =
-            telegramManager().connectionState.value
+        val tvConnectionStatus = view.findViewById<TextView>(R.id.tv_connection_status)
+        tvConnectionStatus?.text = telegramManager().connectionState.value
+        tvConnectionStatus?.setOnClickListener {
+            ConnectionStatusPolicy.showConnectionRecoveryMenu(
+                context = activity,
+                telegramManager = telegramManager(),
+            )
+        }
 
         val rvChats = binding.rvChats
         rvChats?.layoutManager = LinearLayoutManager(activity)

@@ -123,18 +123,16 @@ class MessageAdapter(
     /** Message IDs whose spoiler media has been revealed in this session. */
     private val revealedMediaSpoilerIds = mutableSetOf<Long>()
 
-    private var attachedRecyclerView: RecyclerView? = null
+    private val focusRestorer = RecyclerViewFocusRestorer()
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        attachedRecyclerView = recyclerView
+        focusRestorer.onAttachedToRecyclerView(recyclerView)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
-        if (attachedRecyclerView == recyclerView) {
-            attachedRecyclerView = null
-        }
+        focusRestorer.onDetachedFromRecyclerView(recyclerView)
     }
 
     fun submitList(newItems: List<MessageModel>?) {
@@ -145,7 +143,7 @@ class MessageAdapter(
         newItems: List<MessageModel>?,
         commitCallback: Runnable?,
     ) {
-        val rv = attachedRecyclerView
+        val rv = focusRestorer.attachedRecyclerView
         var focusedMessageId: Long? = null
         var oldPos = -1
 
@@ -170,7 +168,7 @@ class MessageAdapter(
                     }
 
                     if (targetPos != -1 && list.isNotEmpty()) {
-                        restoreFocusTo(rv, targetPos)
+                        focusRestorer.restoreFocusTo(rv, targetPos)
                     }
                 }
                 commitCallback?.run()
@@ -250,46 +248,6 @@ class MessageAdapter(
             val pos = getPositionForMessageId(messageId)
             if (pos != -1) {
                 notifyItemChanged(pos)
-            }
-        }
-    }
-
-    /**
-     * Scroll [targetPos] into view and focus it after a list swap —
-     * unless the focused row already sits there. Re-scrolling and
-     * re-requesting focus on every emission fought D-pad scrolling
-     * during sync (Joe, Dec 12 2026: text would not scroll).
-     */
-    private fun restoreFocusTo(
-        rv: RecyclerView,
-        targetPos: Int,
-    ) {
-        rv.post {
-            val focusedChild = rv.focusedChild
-            if (focusedChild != null &&
-                rv.getChildAdapterPosition(focusedChild) == targetPos
-            ) {
-                return@post
-            }
-            rv.scrollToPosition(targetPos)
-            val vh = rv.findViewHolderForAdapterPosition(targetPos)
-            if (vh != null) {
-                vh.itemView.requestFocus()
-            } else {
-                val listener =
-                    object : RecyclerView.OnChildAttachStateChangeListener {
-                        override fun onChildViewAttachedToWindow(view: View) {
-                            if (rv.getChildAdapterPosition(view) == targetPos) {
-                                view.requestFocus()
-                                rv.removeOnChildAttachStateChangeListener(this)
-                            }
-                        }
-
-                        override fun onChildViewDetachedFromWindow(view: View) {
-                            // no-op
-                        }
-                    }
-                rv.addOnChildAttachStateChangeListener(listener)
             }
         }
     }
@@ -1004,6 +962,16 @@ class MessageAdapter(
             }
             ssb.append(" ")
             ssb.append(com.teleflip.app.model.ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
+            if (key == ReactionMapper.PAID_KEY) {
+                ssb.setSpan(
+                    android.text.style.ForegroundColorSpan(
+                        ContextCompat.getColor(context, R.color.focus_highlight_gold),
+                    ),
+                    chipStart,
+                    ssb.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
             if (reaction.isChosen) {
                 ssb.setSpan(
                     android.text.style.StyleSpan(android.graphics.Typeface.BOLD),

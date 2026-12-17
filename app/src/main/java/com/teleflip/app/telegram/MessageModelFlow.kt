@@ -201,32 +201,6 @@ class MessageModelFlow(
         }
     }
 
-    private fun ephemeralFlagsDiffer(
-        old: MessageModel,
-        ephemeralContent: TdApi.EphemeralMessageContent?,
-        hasButtons: Boolean,
-        wasEdited: Boolean?,
-    ): Boolean =
-        old.isEphemeral != (ephemeralContent != null) ||
-            (wasEdited != null && old.isEdited != wasEdited) ||
-            (ephemeralContent != null && old.canBeSaved != ephemeralContent.canBeSaved) ||
-            (ephemeralContent != null && old.hasTimestampedMedia != ephemeralContent.hasTimestampedMedia) ||
-            (ephemeralContent != null && old.hasBotButtons != hasButtons)
-
-    private fun applyEphemeralFlags(
-        old: MessageModel,
-        ephemeralContent: TdApi.EphemeralMessageContent?,
-        hasButtons: Boolean,
-        wasEdited: Boolean?,
-    ): MessageModel =
-        old.copy(
-            isEphemeral = ephemeralContent != null,
-            isEdited = wasEdited ?: old.isEdited,
-            canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
-            hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
-            hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
-        )
-
     /**
      * Live fact-check change (UpdateMessageFactCheck): a note
      * added, changed, or removed after the row rendered reaches
@@ -261,6 +235,32 @@ class MessageModelFlow(
                             } else {
                                 old
                             }
+                        }
+                )
+            }
+        }
+    }
+
+    /**
+     * Live mention-read change (UpdateMessageMentionRead): the
+     * server says this message's @-mention of the user was read
+     * (here or on another device), so the row's "@ mention" flag
+     * clears without a reload. Display-only; this reacts to a
+     * read that already happened and never marks anything read.
+     */
+    fun handleMessageMentionRead(
+        chatId: Long,
+        messageId: Long,
+    ) {
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            if (list.none { it.id == messageId && it.containsUnreadMention }) {
+                current
+            } else {
+                current + (
+                    chatId to
+                        list.map { old ->
+                            if (old.id == messageId) old.copy(containsUnreadMention = false) else old
                         }
                 )
             }
@@ -542,7 +542,25 @@ class MessageModelFlow(
             summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
             selfDestructInSeconds = msg.selfDestructIn,
             isEphemeral = msg.ephemeralContent != null,
+            paidReactors =
+                ReactionMapper.fromPaidReactors(msg.interactionInfo) { sender ->
+                    resolveCachedSenderName(sender)
+                },
         )
+
+    private fun resolveCachedSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = userCache[sender.userId]
+                if (user != null) {
+                    "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                } else {
+                    ""
+                }
+            }
+            is TdApi.MessageSenderChat -> chats.value.find { it.id == sender.chatId }?.title.orEmpty()
+            else -> ""
+        }
 
     private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
         when (info?.state) {
@@ -680,3 +698,29 @@ class MessageModelFlow(
         }
     }
 }
+
+private fun ephemeralFlagsDiffer(
+    old: MessageModel,
+    ephemeralContent: TdApi.EphemeralMessageContent?,
+    hasButtons: Boolean,
+    wasEdited: Boolean?,
+): Boolean =
+    old.isEphemeral != (ephemeralContent != null) ||
+        (wasEdited != null && old.isEdited != wasEdited) ||
+        (ephemeralContent != null && old.canBeSaved != ephemeralContent.canBeSaved) ||
+        (ephemeralContent != null && old.hasTimestampedMedia != ephemeralContent.hasTimestampedMedia) ||
+        (ephemeralContent != null && old.hasBotButtons != hasButtons)
+
+private fun applyEphemeralFlags(
+    old: MessageModel,
+    ephemeralContent: TdApi.EphemeralMessageContent?,
+    hasButtons: Boolean,
+    wasEdited: Boolean?,
+): MessageModel =
+    old.copy(
+        isEphemeral = ephemeralContent != null,
+        isEdited = wasEdited ?: old.isEdited,
+        canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
+        hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
+        hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
+    )

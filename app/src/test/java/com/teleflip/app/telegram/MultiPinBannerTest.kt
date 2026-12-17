@@ -63,12 +63,14 @@ class MultiPinBannerTest {
 
         // Pin first message
         telegramManager.togglePinMessage(chatId, 801L, currentPinned = false)
+        telegramManager.flushChatListNowForTesting()
         var updatedChat = telegramManager.chats.value.first { it.id == chatId }
         assertEquals(listOf(801L), updatedChat.getEffectivePinnedMessageIds())
         assertTrue(telegramManager.messages.value[chatId]?.first { it.id == 801L }?.isPinned == true)
 
         // Pin second message - first pin must remain!
         telegramManager.togglePinMessage(chatId, 802L, currentPinned = false)
+        telegramManager.flushChatListNowForTesting()
         updatedChat = telegramManager.chats.value.first { it.id == chatId }
         assertEquals(listOf(801L, 802L), updatedChat.getEffectivePinnedMessageIds())
         assertTrue(telegramManager.messages.value[chatId]?.first { it.id == 801L }?.isPinned == true)
@@ -76,6 +78,7 @@ class MultiPinBannerTest {
 
         // Pin third message - previous pins remain!
         telegramManager.togglePinMessage(chatId, 803L, currentPinned = false)
+        telegramManager.flushChatListNowForTesting()
         updatedChat = telegramManager.chats.value.first { it.id == chatId }
         assertEquals(listOf(801L, 802L, 803L), updatedChat.getEffectivePinnedMessageIds())
         assertTrue(telegramManager.messages.value[chatId]?.first { it.id == 801L }?.isPinned == true)
@@ -95,12 +98,14 @@ class MultiPinBannerTest {
 
         telegramManager.togglePinMessage(chatId, 901L, currentPinned = false)
         telegramManager.togglePinMessage(chatId, 902L, currentPinned = false)
+        telegramManager.flushChatListNowForTesting()
 
         var updatedChat = telegramManager.chats.value.first { it.id == chatId }
         assertEquals(listOf(901L, 902L), updatedChat.getEffectivePinnedMessageIds())
 
         // Unpin msg1 (901L)
         telegramManager.togglePinMessage(chatId, 901L, currentPinned = true)
+        telegramManager.flushChatListNowForTesting()
         updatedChat = telegramManager.chats.value.first { it.id == chatId }
         assertEquals(listOf(902L), updatedChat.getEffectivePinnedMessageIds())
         assertFalse(telegramManager.messages.value[chatId]?.first { it.id == 901L }?.isPinned == true)

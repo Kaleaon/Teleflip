@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,17 +21,14 @@ import com.teleflip.app.R
 class KeypadReferenceDialog(
     context: Context,
 ) : BaseDialog(context) {
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_keypad_reference)
-        setupSoftkeys(
-            left = "",
-            center = "",
-            right = "Close",
-            onLeft = null,
-            onCenter = null,
-            onRight = { dismiss() },
-        )
 
         val tvRef = findViewById<TextView>(R.id.tv_keypad_ref)
         val btnClose = findViewById<Button>(R.id.btn_close_keypad)
@@ -41,8 +39,41 @@ class KeypadReferenceDialog(
         btnClose?.setOnClickListener {
             dismiss()
         }
+        btnClose?.setOnFocusChangeListener { _, hasFocus ->
+            updateSoftkeysForFocus(closeFocused = hasFocus)
+        }
 
-        scrollRef?.requestFocus()
+        scrollRef?.let {
+            registerDpadScroll(
+                scrollView = it,
+                requestInitialFocus = true,
+                entryFocusView = { btnClose },
+            )
+        }
+
+        updateSoftkeysForFocus(closeFocused = false)
+    }
+
+    private fun updateSoftkeysForFocus(closeFocused: Boolean) {
+        if (closeFocused) {
+            setupSoftkeys(
+                left = "",
+                center = "Close",
+                right = "Close",
+                onLeft = null,
+                onCenter = { dismiss() },
+                onRight = { dismiss() },
+            )
+        } else {
+            setupSoftkeys(
+                left = "",
+                center = "",
+                right = "Close",
+                onLeft = null,
+                onCenter = null,
+                onRight = { dismiss() },
+            )
+        }
     }
 
     override fun onBackPressed() {

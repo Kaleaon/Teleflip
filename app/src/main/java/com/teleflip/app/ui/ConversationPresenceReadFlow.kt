@@ -83,18 +83,25 @@ class ConversationPresenceReadFlow(
         }
 
     /**
-     * Header subtitle for [chat]: active peer chat action (filtered by forum
-     * topic when inside a topic) takes priority over presence or static labels.
+     * Header subtitle for [chat]: degraded connection states take priority over
+     * peer chat actions and presence; once online, active peer chat action
+     * (filtered by forum topic when inside a topic) takes priority over
+     * presence or static labels.
      */
     fun conversationHeaderSubtitle(chat: ChatModel): String {
+        val connectionStatus = telegramManager().connectionState.value
+        if (ConnectionStatusPolicy.isDegraded(connectionStatus)) {
+            return connectionStatus
+        }
         val topicId = if (chat.isForum) chat.activeTopicId else 0L
         val activeAction = telegramManager().getActiveChatAction(chat.id, topicId)
         return activeAction.ifBlank { baseConversationSubtitle(chat) }
     }
 
     /**
-     * Keep the conversation header's presence and live chat-action line up to
-     * date while the chat is open: collects [TelegramManager.chatActions] for
+     * Keep the conversation header's connection state, presence, and live
+     * chat-action line up to date while the chat is open: collects
+     * [TelegramManager.connectionState] and [TelegramManager.chatActions] for
      * all chat types and [TelegramManager.userStatuses] for direct chats.
      */
     fun startConversationStatusUpdates(chat: ChatModel) {
@@ -109,6 +116,13 @@ class ConversationPresenceReadFlow(
         conversationStatusJob =
             scope().launch {
                 activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    launch {
+                        telegramManager().connectionState.collect {
+                            if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
+                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                            }
+                        }
+                    }
                     launch {
                         telegramManager().chatActions.collect {
                             if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {

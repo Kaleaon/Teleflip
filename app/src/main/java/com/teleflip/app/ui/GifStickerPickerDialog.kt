@@ -2,6 +2,8 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -20,7 +22,11 @@ import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.TdApi
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+private const val PICKER_THUMB_SIZE_DP = 48
 
 data class PickerItem(
     val id: String,
@@ -62,10 +68,29 @@ class GifStickerPickerDialog(
         get() = packs.getOrNull(currentPackIndex)
 
     private var adapter: PickerGridAdapter? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val activePickerDownloadIds = ConcurrentHashMap.newKeySet<Int>()
+    private val currentPackFileIds = ConcurrentHashMap.newKeySet<Int>()
+    private var gifsRemoteLoaded = false
+    private var stickersRemoteLoaded = false
+    private var fileUpdateListenerRegistered = false
+    private var searchGeneration = 0
+
+    private val fileUpdateListener: (TdApi.File) -> Unit = { file ->
+        val path = file.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
+        if (path != null) {
+            activePickerDownloadIds.remove(file.id)
+            if (isShowing && file.id in currentPackFileIds) {
+                mainHandler.post {
+                    if (!isShowing) return@post
+                    onPickerFileDownloaded(file.id, path)
+                }
+            }
+        }
+    }
 
     companion object {
         private const val GRID_COLUMNS = 3
-        private const val THUMB_SIZE_DP = 48
 
         private val REACTION_GIFS =
             listOf(
@@ -113,14 +138,20 @@ class GifStickerPickerDialog(
         rv?.layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter =
             PickerGridAdapter(
-                items = emptyList(),
                 onItemClick = { item -> activateItem(item) },
                 onItemFocused = { item -> updateSoftkeys(item) },
+                onItemBound = { position -> requestVisibleThumbnails(position) },
             )
         rv?.adapter = adapter
 
+        registerFileUpdateListener()
         updatePackDisplay()
-        loadRemotePacks()
+        ensureRemotePacksLoaded(initialIsGif)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerFileUpdateListener()
     }
 
     private fun buildInitialPacks() {
@@ -167,8 +198,39 @@ class GifStickerPickerDialog(
             }
     }
 
-    private fun loadRemotePacks() {
+    private fun registerFileUpdateListener() {
+        if (!fileUpdateListenerRegistered) {
+            telegramManager.addFileUpdateListener(fileUpdateListener)
+            fileUpdateListenerRegistered = true
+        }
+    }
+
+    private fun unregisterFileUpdateListener() {
+        if (fileUpdateListenerRegistered) {
+            telegramManager.removeFileUpdateListener(fileUpdateListener)
+            fileUpdateListenerRegistered = false
+        }
+    }
+
+    private fun ensureRemotePacksLoaded(isGif: Boolean) {
+        if (isGif) {
+            if (!gifsRemoteLoaded) {
+                gifsRemoteLoaded = true
+                loadRemoteGifs()
+            }
+        } else {
+            if (!stickersRemoteLoaded) {
+                stickersRemoteLoaded = true
+                loadRemoteStickers()
+            }
+        }
+    }
+
+    private fun loadRemoteGifs() {
         telegramManager.loadSavedGifs { gifs -> onSavedGifsLoaded(gifs) }
+    }
+
+    private fun loadRemoteStickers() {
         telegramManager.loadSavedStickers { stickers -> onSavedStickersLoaded(stickers) }
         telegramManager.loadInstalledStickers { sets -> onInstalledStickersLoaded(sets) }
     }
@@ -220,14 +282,18 @@ class GifStickerPickerDialog(
 
     internal fun nextPack() {
         if (packs.isEmpty()) return
+        if (packs.size > 1) cancelPickerDownloads()
         currentPackIndex = (currentPackIndex + 1) % packs.size
         updatePackDisplay()
+        currentPack?.let { ensureRemotePacksLoaded(it.isGif) }
     }
 
     internal fun prevPack() {
         if (packs.isEmpty()) return
+        if (packs.size > 1) cancelPickerDownloads()
         currentPackIndex = (currentPackIndex - 1 + packs.size) % packs.size
         updatePackDisplay()
+        currentPack?.let { ensureRemotePacksLoaded(it.isGif) }
     }
 
     /** '*' opens keyword search for whichever kind of pack is showing. */
@@ -246,6 +312,8 @@ class GifStickerPickerDialog(
     ) {
         val query = MediaSearchPolicy.normalizeQuery(rawQuery)
         if (query.isEmpty()) return
+        val generation = ++searchGeneration
+        cancelPickerDownloads()
         showSearchPack(
             PickerPack(
                 title = MediaSearchPolicy.packTitle(isGif, query),
@@ -257,6 +325,7 @@ class GifStickerPickerDialog(
         )
         if (isGif) {
             telegramManager.searchInlineGifs(query, chat.id) { gifs ->
+                if (!isShowing || generation != searchGeneration) return@searchInlineGifs
                 val items =
                     gifs.mapIndexed { idx, gif ->
                         PickerItem(
@@ -272,6 +341,7 @@ class GifStickerPickerDialog(
             }
         } else {
             telegramManager.searchStickers(query) { stickers ->
+                if (!isShowing || generation != searchGeneration) return@searchStickers
                 val items =
                     stickers.mapIndexed { idx, st ->
                         PickerItem(
@@ -303,6 +373,7 @@ class GifStickerPickerDialog(
 
     /** One search pack at a time: a new search replaces the old one. */
     private fun showSearchPack(pack: PickerPack) {
+        cancelPickerDownloads()
         val existing = packs.indexOfFirst { it.searchQuery != null }
         if (existing >= 0) {
             packs[existing] = pack
@@ -328,6 +399,7 @@ class GifStickerPickerDialog(
         packNameView?.text = pack.title
 
         if (pack.items.isEmpty()) {
+            currentPackFileIds.clear()
             emptyView?.visibility = View.VISIBLE
             emptyView?.text =
                 when {
@@ -349,12 +421,67 @@ class GifStickerPickerDialog(
         val emptyView = findViewById<TextView>(R.id.tv_picker_empty)
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
 
+        currentPackFileIds.clear()
+        items.forEach { item ->
+            if (item.fileId > 0) currentPackFileIds.add(item.fileId)
+        }
         emptyView?.visibility = View.GONE
         adapter?.submitItems(items)
         updateSoftkeys(items.getOrNull(targetPosition))
         rv?.scrollToPosition(targetPosition)
         rv?.post {
             rv.findViewHolderForAdapterPosition(targetPosition)?.itemView?.requestFocus()
+        }
+    }
+
+    private fun requestVisibleThumbnails(boundPosition: Int) {
+        if (!isShowing) return
+        val items = currentPack?.items ?: return
+        if (boundPosition !in items.indices) return
+        val endPosition = minOf(items.lastIndex, boundPosition + GRID_COLUMNS)
+        for (pos in boundPosition..endPosition) {
+            requestThumbnailIfNeeded(items[pos])
+        }
+    }
+
+    private fun requestThumbnailIfNeeded(item: PickerItem) {
+        val fileId = item.fileId
+        if (fileId <= 0 || !item.filePath.isNullOrBlank()) return
+        if (fileId in activePickerDownloadIds) return
+        if (telegramManager.requestEphemeralFileDownload(fileId, priority = 1)) {
+            activePickerDownloadIds.add(fileId)
+        }
+    }
+
+    private fun cancelPickerDownloads() {
+        if (activePickerDownloadIds.isEmpty()) return
+        val toCancel = activePickerDownloadIds.toList()
+        activePickerDownloadIds.clear()
+        toCancel.forEach { fileId ->
+            telegramManager.cancelEphemeralFileDownload(fileId)
+        }
+    }
+
+    private fun onPickerFileDownloaded(
+        fileId: Int,
+        filePath: String,
+    ) {
+        val pack = currentPack ?: return
+        var matched = false
+        val updatedItems =
+            pack.items.map { item ->
+                if (item.fileId == fileId) {
+                    matched = true
+                    item.withFilePath(filePath)
+                } else {
+                    item
+                }
+            }
+        if (!matched) return
+        packs[currentPackIndex] = pack.copy(items = updatedItems)
+        val updatedItem = adapter?.updateItemFilePath(fileId, filePath)
+        if (updatedItem != null && focusedItem()?.fileId == fileId) {
+            updateSoftkeys(updatedItem)
         }
     }
 
@@ -491,6 +618,9 @@ class GifStickerPickerDialog(
     }
 
     override fun onStop() {
+        cancelPickerDownloads()
+        unregisterFileUpdateListener()
+        currentPackFileIds.clear()
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
         if (rv != null) {
             for (i in 0 until rv.childCount) {
@@ -504,97 +634,124 @@ class GifStickerPickerDialog(
     override fun onBackPressed() {
         dismiss()
     }
+}
 
-    private class PickerGridAdapter(
-        private var items: List<PickerItem>,
+private fun PickerItem.withFilePath(newFilePath: String): PickerItem =
+    copy(
+        filePath = newFilePath,
+        rawSticker = rawSticker?.copy(filePath = newFilePath),
+        rawGif = rawGif?.copy(filePath = newFilePath),
+    )
+
+private class PickerGridAdapter(
+    private val onItemClick: (PickerItem) -> Unit,
+    private val onItemFocused: (PickerItem) -> Unit,
+    private val onItemBound: (Int) -> Unit,
+) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
+    private val items = mutableListOf<PickerItem>()
+
+    fun submitItems(newItems: List<PickerItem>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
+    }
+
+    fun updateItemFilePath(
+        fileId: Int,
+        filePath: String,
+    ): PickerItem? {
+        var updatedItem: PickerItem? = null
+        for (i in items.indices) {
+            if (items[i].fileId == fileId) {
+                val updated = items[i].withFilePath(filePath)
+                items[i] = updated
+                updatedItem = updated
+                notifyItemChanged(i)
+            }
+        }
+        return updatedItem
+    }
+
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): PickerViewHolder {
+        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
+        return PickerViewHolder(view, onItemClick, onItemFocused)
+    }
+
+    override fun onBindViewHolder(
+        holder: PickerViewHolder,
+        position: Int,
+    ) {
+        holder.bind(items[position])
+        onItemBound(position)
+    }
+
+    override fun onViewRecycled(holder: PickerViewHolder) {
+        super.onViewRecycled(holder)
+        holder.clearImage()
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    class PickerViewHolder(
+        itemView: View,
         private val onItemClick: (PickerItem) -> Unit,
         private val onItemFocused: (PickerItem) -> Unit,
-    ) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
-        fun submitItems(newItems: List<PickerItem>) {
-            this.items = newItems
-            notifyDataSetChanged()
-        }
+    ) : RecyclerView.ViewHolder(itemView) {
+        private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
+        private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
+        private val tvCaption: TextView = itemView.findViewById(R.id.tv_picker_caption)
 
-        override fun onCreateViewHolder(
-            parent: ViewGroup,
-            viewType: Int,
-        ): PickerViewHolder {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
-            return PickerViewHolder(view, onItemClick, onItemFocused)
-        }
+        fun bind(item: PickerItem) {
+            tvCaption.text = item.title
 
-        override fun onBindViewHolder(
-            holder: PickerViewHolder,
-            position: Int,
-        ) {
-            holder.bind(items[position])
-        }
-
-        override fun onViewRecycled(holder: PickerViewHolder) {
-            super.onViewRecycled(holder)
-            holder.clearImage()
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        class PickerViewHolder(
-            itemView: View,
-            private val onItemClick: (PickerItem) -> Unit,
-            private val onItemFocused: (PickerItem) -> Unit,
-        ) : RecyclerView.ViewHolder(itemView) {
-            private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
-            private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
-            private val tvCaption: TextView = itemView.findViewById(R.id.tv_picker_caption)
-
-            fun bind(item: PickerItem) {
-                tvCaption.text = item.title
-
-                val path = item.filePath
-                if (!path.isNullOrBlank()) {
-                    val thumbPx = (THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-                    ivThumb.visibility = View.VISIBLE
-                    tvEmoji.visibility = View.GONE
-                    ivThumb.load(File(path)) {
-                        size(thumbPx, thumbPx)
-                        setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
-                        listener(
-                            onError = { _, _ ->
-                                ivThumb.setImageDrawable(null)
-                                showFallbackText(item)
-                            },
-                        )
-                    }
-                } else {
-                    clearImage()
-                    showFallbackText(item)
+            val path = item.filePath
+            if (!path.isNullOrBlank()) {
+                val thumbPx = (PICKER_THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                ivThumb.visibility = View.VISIBLE
+                tvEmoji.visibility = View.GONE
+                ivThumb.load(File(path)) {
+                    size(thumbPx, thumbPx)
+                    setParameter(TgsDecoder.PARAM_STATIC_FRAME, true)
+                    listener(
+                        onError = { _, _ ->
+                            ivThumb.setImageDrawable(null)
+                            showFallbackText(item)
+                        },
+                    )
                 }
-
-                itemView.contentDescription = item.title
-                itemView.setOnClickListener {
-                    onItemClick(item)
-                }
-                itemView.setOnFocusChangeListener { _, hasFocus ->
-                    if (hasFocus) {
-                        onItemFocused(item)
-                    }
-                }
+            } else {
+                clearImage()
+                showFallbackText(item)
             }
 
-            fun clearImage() {
-                ivThumb.dispose()
-                ivThumb.setImageDrawable(null)
+            itemView.contentDescription = item.title
+            itemView.setOnClickListener {
+                onItemClick(item)
             }
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    onItemFocused(item)
+                }
+            }
+        }
 
-            private fun showFallbackText(item: PickerItem) {
-                ivThumb.visibility = View.GONE
-                tvEmoji.visibility = View.VISIBLE
-                tvEmoji.text =
-                    when {
-                        item.emoji.isNotBlank() -> item.emoji
-                        item.isGif -> "🎞️"
-                        else -> "🎨"
-                    }
-            }
+        fun clearImage() {
+            ivThumb.dispose()
+            ivThumb.setImageDrawable(null)
+        }
+
+        private fun showFallbackText(item: PickerItem) {
+            ivThumb.visibility = View.GONE
+            tvEmoji.visibility = View.VISIBLE
+            tvEmoji.text =
+                when {
+                    item.emoji.isNotBlank() -> item.emoji
+                    item.isGif -> "🎞️"
+                    else -> "🎨"
+                }
         }
     }
 }

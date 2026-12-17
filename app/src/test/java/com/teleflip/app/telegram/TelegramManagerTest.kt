@@ -224,6 +224,7 @@ class TelegramManagerTest {
         manager.setChatsForTesting(listOf(chat1, chat2))
 
         manager.toggleChatPin(102L, false)
+        manager.flushChatListNowForTesting()
 
         val chats = manager.chats.value
         assertEquals(102L, chats[0].id)

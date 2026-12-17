@@ -85,6 +85,7 @@ class AutoDeleteTimerTest {
 
         val update = TdApi.UpdateChatMessageAutoDeleteTime(301L, 2592000) // 30 Days
         telegramManager.onResult(update)
+        telegramManager.flushChatListNowForTesting()
 
         val updatedChat = telegramManager.chats.value.find { it.id == 301L }
         assertNotNull(updatedChat)
@@ -106,6 +107,7 @@ class AutoDeleteTimerTest {
         Thread.sleep(300)
 
         telegramManager.handleChatMessageAutoDeleteTimeUpdated(401L, 86400)
+        telegramManager.flushChatListNowForTesting()
 
         val updatedChat = telegramManager.chats.value.find { it.id == 401L }
         assertNotNull(updatedChat)

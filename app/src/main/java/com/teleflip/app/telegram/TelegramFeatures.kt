@@ -289,7 +289,8 @@ class TelegramFeatures(
         botUserId: Long,
         url: String,
         source: MiniAppPolicy.Source,
-        done: (Result<String>) -> Unit,
+        buttonText: String = "",
+        done: (Result<MiniAppPolicy.LaunchSession>) -> Unit,
     ) {
         if (botUserId == 0L) {
             done(Result.failure(IllegalStateException("This Mini App's bot could not be identified")))
@@ -298,11 +299,35 @@ class TelegramFeatures(
         when (source) {
             MiniAppPolicy.Source.INLINE ->
                 query<TdApi.WebAppInfo>(TdApi.OpenWebApp(chatId, botUserId, url, null, null, miniAppParameters())) {
-                    resolvedMiniApp(it.map { info -> info.url?.url }, done)
+                    resolvedMiniApp(
+                        it.map { info ->
+                            RawMiniAppResolution(
+                                url = info.url?.url,
+                                chatId = chatId,
+                                botUserId = botUserId,
+                                launchId = info.launchId,
+                                buttonText = buttonText,
+                                source = MiniAppPolicy.LaunchSource.INLINE,
+                            )
+                        },
+                        done,
+                    )
                 }
             MiniAppPolicy.Source.KEYBOARD ->
                 query<TdApi.WebAppUrl>(TdApi.GetWebAppUrl(botUserId, url, miniAppParameters())) {
-                    resolvedMiniApp(it.map { webAppUrl -> webAppUrl.url }, done)
+                    resolvedMiniApp(
+                        it.map { webAppUrl ->
+                            RawMiniAppResolution(
+                                url = webAppUrl.url,
+                                chatId = chatId,
+                                botUserId = botUserId,
+                                launchId = 0L,
+                                buttonText = buttonText,
+                                source = MiniAppPolicy.LaunchSource.KEYBOARD,
+                            )
+                        },
+                        done,
+                    )
                 }
         }
     }
@@ -315,7 +340,7 @@ class TelegramFeatures(
      */
     fun openMainWebApp(
         chatId: Long,
-        done: (Result<String>) -> Unit,
+        done: (Result<MiniAppPolicy.LaunchSession>) -> Unit,
     ) {
         query<TdApi.Chat>(TdApi.GetChat(chatId)) { chat ->
             chat.fold(onFailure = { done(Result.failure(it)) }, onSuccess = { value ->
@@ -332,7 +357,21 @@ class TelegramFeatures(
                         } else {
                             query<TdApi.MainWebApp>(
                                 TdApi.GetMainWebApp(chatId, userId, "", miniAppParameters()),
-                            ) { resolvedMiniApp(it.map { main -> main.url?.url }, done) }
+                            ) {
+                                resolvedMiniApp(
+                                    it.map { main ->
+                                        RawMiniAppResolution(
+                                            url = main.url?.url,
+                                            chatId = chatId,
+                                            botUserId = userId,
+                                            launchId = 0L,
+                                            buttonText = "",
+                                            source = MiniAppPolicy.LaunchSource.MAIN,
+                                        )
+                                    },
+                                    done,
+                                )
+                            }
                         }
                     })
                 }
@@ -347,7 +386,7 @@ class TelegramFeatures(
      */
     fun openWebAppLink(
         link: MiniAppPolicy.AppLink,
-        done: (Result<String>) -> Unit,
+        done: (Result<MiniAppPolicy.LaunchSession>) -> Unit,
     ) {
         query<TdApi.Chat>(TdApi.SearchPublicChat(link.botUsername)) { chat ->
             chat.fold(onFailure = { done(Result.failure(it)) }, onSuccess = { value ->
@@ -365,7 +404,21 @@ class TelegramFeatures(
                         false,
                         miniAppParameters(),
                     ),
-                ) { resolvedMiniApp(it.map { webAppUrl -> webAppUrl.url }, done) }
+                ) {
+                    resolvedMiniApp(
+                        it.map { webAppUrl ->
+                            RawMiniAppResolution(
+                                url = webAppUrl.url,
+                                chatId = value.id,
+                                botUserId = userId,
+                                launchId = 0L,
+                                buttonText = "",
+                                source = MiniAppPolicy.LaunchSource.LINK,
+                            )
+                        },
+                        done,
+                    )
+                }
             })
         }
     }
@@ -380,32 +433,7 @@ class TelegramFeatures(
         done,
     )
 
-    fun privacy(
-        setting: TdApi.UserPrivacySetting,
-        done: (Result<TdApi.UserPrivacySettingRules>) -> Unit,
-    ) = query(TdApi.GetUserPrivacySettingRules(setting), done)
-
     enum class Audience { EVERYONE, CONTACTS, NOBODY }
-
-    fun setPrivacy(
-        setting: TdApi.UserPrivacySetting,
-        previous: TdApi.UserPrivacySettingRules,
-        audience: Audience,
-        done: (Result<TdApi.Ok>) -> Unit,
-    ) {
-        // Keep explicit user/chat exceptions in their existing priority order.
-        val exceptions =
-            previous.rules.orEmpty().filterNot {
-                it is TdApi.UserPrivacySettingRuleAllowAll || it is TdApi.UserPrivacySettingRuleAllowContacts || it is TdApi.UserPrivacySettingRuleRestrictAll || it is TdApi.UserPrivacySettingRuleRestrictContacts
-            }
-        val base =
-            when (audience) {
-                Audience.EVERYONE -> listOf(TdApi.UserPrivacySettingRuleAllowAll())
-                Audience.CONTACTS -> listOf(TdApi.UserPrivacySettingRuleAllowContacts(), TdApi.UserPrivacySettingRuleRestrictAll())
-                Audience.NOBODY -> listOf(TdApi.UserPrivacySettingRuleRestrictAll())
-            }
-        query(TdApi.SetUserPrivacySettingRules(setting, TdApi.UserPrivacySettingRules((exceptions + base).toTypedArray())), done)
-    }
 
     fun privateChat(
         userId: Long,
@@ -579,15 +607,34 @@ private fun miniAppParameters() =
         TdApi.WebAppOpenModeFullSize(),
     )
 
+private data class RawMiniAppResolution(
+    val url: String?,
+    val chatId: Long,
+    val botUserId: Long,
+    val launchId: Long,
+    val buttonText: String,
+    val source: MiniAppPolicy.LaunchSource,
+)
+
 private fun resolvedMiniApp(
-    result: Result<String?>,
-    done: (Result<String>) -> Unit,
+    result: Result<RawMiniAppResolution>,
+    done: (Result<MiniAppPolicy.LaunchSession>) -> Unit,
 ) {
     done(
         result.fold(
             onSuccess = { raw ->
-                MiniAppPolicy.openableUrl(raw)?.let { Result.success(it) }
-                    ?: Result.failure(IllegalStateException("Telegram returned an unusable Mini App address"))
+                MiniAppPolicy.openableUrl(raw.url)?.let { safeUrl ->
+                    Result.success(
+                        MiniAppPolicy.LaunchSession(
+                            url = safeUrl,
+                            chatId = raw.chatId,
+                            botUserId = raw.botUserId,
+                            launchId = raw.launchId,
+                            buttonText = raw.buttonText,
+                            source = raw.source,
+                        ),
+                    )
+                } ?: Result.failure(IllegalStateException("Telegram returned an unusable Mini App address"))
             },
             onFailure = { Result.failure(it) },
         ),

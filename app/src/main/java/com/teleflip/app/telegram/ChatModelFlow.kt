@@ -5,7 +5,6 @@ import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -38,7 +37,7 @@ class ChatModelFlow(
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val avatarDownloadsInFlight: MutableSet<Int>,
     private val chatActions: StateFlow<Map<Long, String>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val chats: StateFlow<List<ChatModel>>,
     private val tdClient: () -> Client?,
     private val resultHandler: Client.ResultHandler,
     private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
@@ -65,7 +64,7 @@ class ChatModelFlow(
             chatMap.clear()
             list.forEach { chatMap[it.id] = it }
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        scheduleChatListFlush()
         return model
     }
 

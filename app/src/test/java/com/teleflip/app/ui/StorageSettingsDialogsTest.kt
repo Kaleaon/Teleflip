@@ -2,19 +2,30 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.storage.ChatCacheSizeOptions
+import com.teleflip.app.storage.ChatStorageUsage
+import com.teleflip.app.storage.MediaTypeUsage
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.StorageMediaCategory
+import com.teleflip.app.storage.StorageUsageSummary
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.any
+import org.mockito.Mockito.anyInt
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -87,5 +98,154 @@ class StorageSettingsDialogsTest {
 
         assertEquals(2, rv.adapter?.itemCount)
         shown.dismiss()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> anyKotlin(): T = any<T>() as T
+
+    private fun buildGroupSummary(
+        videosMb: Long,
+        photosMb: Long,
+    ): StorageUsageSummary {
+        val types =
+            buildList {
+                if (videosMb > 0L) add(MediaTypeUsage(StorageMediaCategory.VIDEOS, videosMb * ChatCacheSizeOptions.MB, 2))
+                if (photosMb > 0L) add(MediaTypeUsage(StorageMediaCategory.PHOTOS, photosMb * ChatCacheSizeOptions.MB, 4))
+            }
+        val total = (videosMb + photosMb) * ChatCacheSizeOptions.MB
+        return StorageUsageSummary(
+            totalBytes = total,
+            totalFileCount = types.sumOf { it.fileCount },
+            byMediaType = types,
+            byChat = listOf(ChatStorageUsage(101L, "Group Chat", total, types.sumOf { it.fileCount }, types)),
+        )
+    }
+
+    @Test
+    fun testStorageUsageDialogLoadsChatsOpensNestedChatMenuClearsMediaTypeAndRefreshes() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        val telegramManager = mock(TelegramManager::class.java)
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+
+        val initialSummary = buildGroupSummary(videosMb = 20L, photosMb = 5L)
+        val refreshedSummary = buildGroupSummary(videosMb = 0L, photosMb = 5L)
+
+        var statsCalls = 0
+        doAnswer { invocation ->
+            statsCalls++
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.arguments[1] as (StorageUsageSummary?, String?) -> Unit
+            cb(if (statsCalls == 1) initialSummary else refreshedSummary, null)
+            null
+        }.`when`(telegramManager).getStorageStatistics(anyInt(), anyKotlin())
+
+        var clearedChatIds: LongArray? = null
+        var clearedCategories: List<StorageMediaCategory>? = null
+        doAnswer { invocation ->
+            clearedChatIds = invocation.arguments[0] as LongArray
+            @Suppress("UNCHECKED_CAST")
+            clearedCategories = invocation.arguments[1] as List<StorageMediaCategory>
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.arguments[2] as (Boolean, Long, String?) -> Unit
+            cb(true, 20L * ChatCacheSizeOptions.MB, null)
+            null
+        }.`when`(telegramManager).optimizeStorageCache(anyKotlin(), anyKotlin(), anyKotlin())
+
+        val dialogs =
+            StorageSettingsDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                storagePermissionRequestCode = 1001,
+            )
+
+        var changedCalls = 0
+        dialogs.showStorageUsageDialog { changedCalls++ }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val overviewDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(overviewDialog)
+        assertTrue(overviewDialog!!.isShowing)
+        assertEquals(
+            "📊 Storage Usage (25 MB)",
+            overviewDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString(),
+        )
+        // Row 1: Media Types, Row 2: Clear All Cached Media, Row 3: Group Chat
+        val rvOverview = overviewDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertEquals(3, rvOverview.adapter?.itemCount)
+
+        // Press '3' to open Group Chat submenu
+        overviewDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val chatDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(chatDialog)
+        assertTrue(chatDialog!!.isShowing)
+        assertEquals(
+            "💬 Group Chat (25 MB)",
+            chatDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString(),
+        )
+        // Row 1: Videos, Row 2: Photos, Row 3: Clear All Media in Chat
+        assertEquals(3, chatDialog.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+
+        // Press '1' to clear Videos in Group Chat
+        chatDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, clearedChatIds?.size)
+        assertEquals(101L, clearedChatIds?.first())
+        assertEquals(listOf(StorageMediaCategory.VIDEOS), clearedCategories)
+        assertEquals(1, changedCalls)
+        assertEquals(1, notifications.size)
+        assertEquals("Cleared Videos in Group Chat (20 MB freed)", notifications[0].first)
+        assertFalse(notifications[0].second)
+        assertEquals(2, statsCalls)
+
+        val refreshedDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(refreshedDialog)
+        assertTrue(refreshedDialog!!.isShowing)
+        assertEquals(
+            "📊 Storage Usage (5 MB)",
+            refreshedDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString(),
+        )
+        refreshedDialog.dismiss()
+    }
+
+    @Test
+    fun testStorageUsageDialogHandlesEmptyAndDismissCancellation() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        val telegramManager = mock(TelegramManager::class.java)
+
+        var pendingCallback: ((StorageUsageSummary?, String?) -> Unit)? = null
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingCallback = invocation.arguments[1] as (StorageUsageSummary?, String?) -> Unit
+            null
+        }.`when`(telegramManager).getStorageStatistics(anyInt(), anyKotlin())
+
+        val dialogs =
+            StorageSettingsDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { _, _ -> },
+                storagePermissionRequestCode = 1001,
+            )
+
+        dialogs.showStorageUsageDialog {}
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(dialog)
+        assertTrue(dialog!!.isShowing)
+        assertEquals(1, dialog.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+
+        // Dismiss while loading; late callback must not throw or re-show
+        dialog.dismiss()
+        pendingCallback?.invoke(
+            StorageUsageSummary(0L, 0, emptyList(), emptyList()),
+            null,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
     }
 }

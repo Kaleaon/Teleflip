@@ -6,8 +6,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.StyleSpan
+import androidx.core.content.ContextCompat
+import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.StickerItem
@@ -90,6 +93,14 @@ object StickerEffectDecorator {
             }
             ssb.append(" ")
             ssb.append(ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
+            if (key == ReactionMapper.PAID_KEY) {
+                ssb.setSpan(
+                    ForegroundColorSpan(ContextCompat.getColor(context, R.color.focus_highlight_gold)),
+                    chipStart,
+                    ssb.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
             if (reaction.isChosen) {
                 ssb.setSpan(
                     StyleSpan(Typeface.BOLD),
@@ -156,18 +167,24 @@ object StickerEffectDecorator {
         if (reactions.isEmpty()) return ""
         val parts =
             reactions.map { reaction ->
-                val symbol =
-                    if (reaction.key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
-                        val sticker =
-                            customEmojiStickerResolver?.invoke(reaction.key)
-                                ?: TelegramManager.getCustomEmojiSticker(reaction.key)
-                        sticker?.emoji?.ifBlank { "custom emoji" } ?: "custom emoji"
-                    } else {
-                        ReactionMapper.displaySymbol(reaction.key) ?: reaction.key
-                    }
-                val countLabel = ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1))
+                val count = reaction.totalCount.coerceAtLeast(1)
+                val countLabel = ViewCountLabel.compact(count)
                 val chosenSuffix = if (reaction.isChosen) " (chosen)" else ""
-                "$symbol $countLabel$chosenSuffix"
+                if (reaction.key == ReactionMapper.PAID_KEY) {
+                    val unit = if (count == 1) "Star" else "Stars"
+                    "${ReactionMapper.PAID_SYMBOL} $countLabel $unit$chosenSuffix"
+                } else {
+                    val symbol =
+                        if (reaction.key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
+                            val sticker =
+                                customEmojiStickerResolver?.invoke(reaction.key)
+                                    ?: TelegramManager.getCustomEmojiSticker(reaction.key)
+                            sticker?.emoji?.ifBlank { "custom emoji" } ?: "custom emoji"
+                        } else {
+                            ReactionMapper.displaySymbol(reaction.key) ?: reaction.key
+                        }
+                    "$symbol $countLabel$chosenSuffix"
+                }
             }
         return "Reactions: ${parts.joinToString(", ")}"
     }

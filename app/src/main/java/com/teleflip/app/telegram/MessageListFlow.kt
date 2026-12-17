@@ -6,6 +6,7 @@ import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidMediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.TdApi
 
@@ -25,8 +26,8 @@ import org.drinkless.tdlib.TdApi
 @Suppress("LongParameterList")
 class MessageListFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
-    private val chatMap: MutableMap<Long, ChatModel>,
+    private val chats: StateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val openChatId: () -> Long,
@@ -153,15 +154,17 @@ class MessageListFlow(
         if (allPinnedMsgIds.isNotEmpty()) {
             val updatedPinnedIds = (chat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
             if (updatedPinnedIds != chat.pinnedMessageIds) {
-                synchronized(chatMap) {
-                    val existingChat = chatMap[chatId] ?: chat
-                    chatMap[chatId] =
+                mutateChat(chatId) { existingChat ->
+                    val mergedPinnedIds = (existingChat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
+                    if (mergedPinnedIds != existingChat.pinnedMessageIds) {
                         existingChat.copy(
-                            pinnedMessageIds = updatedPinnedIds,
-                            pinnedMessageId = updatedPinnedIds.lastOrNull() ?: existingChat.pinnedMessageId,
+                            pinnedMessageIds = mergedPinnedIds,
+                            pinnedMessageId = mergedPinnedIds.lastOrNull() ?: existingChat.pinnedMessageId,
                         )
+                    } else {
+                        existingChat
+                    }
                 }
-                chats.value = synchronized(chatMap) { chatMap.values.toList() }
             }
         }
     }

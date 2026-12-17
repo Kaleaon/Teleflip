@@ -50,8 +50,65 @@ class MiniAppBridgeTest {
         val openLink = MiniAppBridge.parseEvent("web_app_open_link", """{"url":"https://telegram.org"}""") as MiniAppEvent.OpenLink
         assertEquals("https://telegram.org", openLink.url)
 
-        val dataSend = MiniAppBridge.parseEvent("web_app_data_send", """{"data":"payload"}""") as MiniAppEvent.Unsupported
-        assertEquals("web_app_data_send", dataSend.eventType)
+        val badLink = MiniAppBridge.parseEvent("web_app_open_link", """{"url":"javascript:alert(1)"}""") as MiniAppEvent.Invalid
+        assertEquals("web_app_open_link", badLink.eventType)
+
+        val dataSend = MiniAppBridge.parseEvent("web_app_data_send", """{"data":"payload"}""") as MiniAppEvent.DataSend
+        assertEquals("payload", dataSend.data)
+
+        val tgLink = MiniAppBridge.parseEvent("web_app_open_tg_link", """{"path_full":"/teleflip_news/42"}""") as MiniAppEvent.OpenTgLink
+        assertEquals("https://t.me/teleflip_news/42", tgLink.url)
+
+        val invoice = MiniAppBridge.parseEvent("web_app_open_invoice", """{"slug":"inv_abc-123"}""") as MiniAppEvent.OpenInvoice
+        assertEquals("inv_abc-123", invoice.slug)
+
+        val closing =
+            MiniAppBridge.parseEvent("web_app_setup_closing_behavior", """{"need_confirmation":true}""") as MiniAppEvent.SetupClosingBehavior
+        assertTrue(closing.needConfirmation)
+
+        val haptic =
+            MiniAppBridge.parseEvent(
+                "web_app_trigger_haptic_feedback",
+                """{"type":"impact","impact_style":"heavy"}""",
+            ) as MiniAppEvent.TriggerHapticFeedback
+        assertEquals("impact", haptic.type)
+        assertEquals("heavy", haptic.style)
+    }
+
+    @Test
+    fun testWebAppDataSendEnforces4096ByteUtf8Limit() {
+        val exactAscii = "a".repeat(MiniAppBridge.MAX_WEB_APP_DATA_BYTES)
+        val okEvent = MiniAppBridge.parseEvent("web_app_data_send", """{"data":"$exactAscii"}""") as MiniAppEvent.DataSend
+        assertEquals(exactAscii, okEvent.data)
+
+        val tooLongAscii = "a".repeat(MiniAppBridge.MAX_WEB_APP_DATA_BYTES + 1)
+        val rejectedAscii = MiniAppBridge.parseEvent("web_app_data_send", """{"data":"$tooLongAscii"}""")
+        assertTrue(rejectedAscii is MiniAppEvent.Invalid)
+
+        // 4-byte UTF-8 emoji: 1024 * 4 = 4096 bytes (valid); 1025 * 4 = 4100 bytes (invalid)
+        val emoji = "\uD83D\uDE80"
+        assertTrue(MiniAppBridge.isValidWebAppData(emoji.repeat(1024)))
+        assertFalse(MiniAppBridge.isValidWebAppData(emoji.repeat(1025)))
+        assertFalse(MiniAppBridge.isValidWebAppData(""))
+        assertFalse(MiniAppBridge.isValidWebAppData(null))
+    }
+
+    @Test
+    fun testTelegramLinkAndInvoiceSlugValidationRejectMalformedValues() {
+        assertEquals("https://t.me/bot?start=1", parseMiniAppTelegramLinkUrl("/bot?start=1"))
+        assertNull(parseMiniAppTelegramLinkUrl(""))
+        assertNull(parseMiniAppTelegramLinkUrl("bot"))
+        assertNull(parseMiniAppTelegramLinkUrl("//evil.example/path"))
+        assertNull(parseMiniAppTelegramLinkUrl("/bot with space"))
+
+        assertEquals("slug_1-A", parseMiniAppInvoiceSlug("slug_1-A"))
+        assertNull(parseMiniAppInvoiceSlug(""))
+        assertNull(parseMiniAppInvoiceSlug("bad/slug"))
+        assertNull(parseMiniAppInvoiceSlug("bad slug"))
+
+        val invoicePayload = MiniAppBridge.buildInvoiceClosedPayload("slug_1", MiniAppBridge.INVOICE_STATUS_PAID)
+        assertTrue(invoicePayload.contains("\"slug\":\"slug_1\""))
+        assertTrue(invoicePayload.contains("\"status\":\"paid\""))
     }
 
     @Test

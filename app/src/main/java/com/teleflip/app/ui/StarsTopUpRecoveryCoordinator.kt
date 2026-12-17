@@ -105,6 +105,24 @@ class StarsTopUpRecoveryCoordinator(
             override val targetMessageId: Long? = null,
             val onRetry: () -> Unit,
         ) : RecoveryTarget()
+
+        data class PaidReaction(
+            val message: MessageModel,
+            val starCount: Long,
+            val senderIdentityLabel: String,
+            val onRetry: () -> Unit,
+        ) : RecoveryTarget() {
+            override val requiredStars: Long get() = starCount
+            override val actionDescription: String get() = "send this Star reaction"
+            override val retryTitle: String get() = "Retry Star Reaction"
+            override val retryMessage: String
+                get() {
+                    val unit = starUnit(starCount)
+                    return "Send $starCount Telegram $unit to this post as $senderIdentityLabel?"
+                }
+            override val retryButtonLabel: String get() = "Send $starCount ${starUnit(starCount)}"
+            override val targetMessageId: Long get() = message.id
+        }
     }
 
     private data class PendingRecovery(
@@ -202,6 +220,7 @@ class StarsTopUpRecoveryCoordinator(
                             is RecoveryTarget.BotInvoice -> target.onRetry(target.quote)
                             is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
                             is RecoveryTarget.StarGift -> target.onRetry()
+                            is RecoveryTarget.PaidReaction -> target.onRetry()
                         }
                     },
                 negative = PromptAction("Cancel") { clearPendingRecovery() },

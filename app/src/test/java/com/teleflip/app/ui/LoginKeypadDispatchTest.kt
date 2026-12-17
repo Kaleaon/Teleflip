@@ -699,4 +699,91 @@ class LoginKeypadDispatchTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0))
         assertEquals("+", etLoginInput.text.toString())
     }
+
+    private fun launchLogin(state: AuthState): MainActivity =
+        Robolectric.buildActivity(MainActivity::class.java).setup().get().also {
+            it.window.callback?.onWindowFocusChanged(true)
+            setAuthState(it, state)
+        }
+
+    @Test
+    fun testLoginEditKeysRequireFieldFocusWhileDigitsAutoFocus() {
+        val activity = launchLogin(AuthState.WaitPassword(hint = "secret"))
+        val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
+        val btnForgot = activity.findViewById<Button>(R.id.btn_forgot_password)
+
+        // Focused input: DPAD_RIGHT commits pending char, falls through when idle, and DEL deletes
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals("aa", etLoginInput.text.toString())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertFalse(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        assertEquals("a", etLoginInput.text.toString())
+
+        // Unfocused button: DPAD_RIGHT, DEL, and typing ACTION_UP must not steal focus
+        btnForgot.requestFocus()
+        listOf(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT),
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2),
+        ).forEach { event ->
+            activity.dispatchKeyEvent(event)
+            assertTrue("Event $event should keep focus on btn_forgot_password", btnForgot.hasFocus())
+            assertFalse(etLoginInput.hasFocus())
+            assertEquals("a", etLoginInput.text.toString())
+        }
+
+        // Digit ACTION_DOWN still auto-focuses etLoginInput and appends text
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(etLoginInput.hasFocus())
+        assertEquals("aa", etLoginInput.text.toString())
+    }
+
+    @Test
+    fun testRegistrationEditKeysRequireFieldFocusWhileDigitsAutoFocus() {
+        val activity = launchLogin(AuthState.WaitRegistration())
+        val etFirstName = activity.findViewById<LabeledInputView>(R.id.liv_register_first_name).editText
+        val etLastName = activity.findViewById<LabeledInputView>(R.id.liv_register_last_name).editText
+        val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
+
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        val initialFirst = etFirstName.text.toString()
+        assertEquals(1, initialFirst.length)
+
+        // Unfocused registration button: DPAD_RIGHT, DEL, and typing ACTION_UP keep button focus
+        btnSubmit.requestFocus()
+        listOf(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT),
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL),
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3),
+        ).forEach { event ->
+            activity.dispatchKeyEvent(event)
+            assertTrue("Event $event should keep focus on btn_login_submit", btnSubmit.hasFocus())
+            assertFalse(etFirstName.hasFocus())
+            assertEquals(initialFirst, etFirstName.text.toString())
+        }
+
+        // Digit ACTION_DOWN auto-focuses first name; focused first and last names handle edit keys
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertTrue(etFirstName.hasFocus())
+        assertEquals(2, etFirstName.text.toString().length)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        assertEquals(initialFirst, etFirstName.text.toString())
+
+        etLastName.requestFocus()
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        assertEquals(2, etLastName.text.toString().length)
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        assertTrue(etLastName.hasFocus())
+        assertEquals(1, etLastName.text.toString().length)
+    }
 }

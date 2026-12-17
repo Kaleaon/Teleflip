@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PaidReactorSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,7 @@ class ReactionsFlow(
         messageId: Long,
         emoji: String,
     ) {
-        if (emoji.isBlank()) return
+        if (emoji.isBlank() || emoji == ReactionMapper.PAID_KEY) return
         val client = tdClient()
         if (client == null) {
             reportOperationError("TDLib is not initialized")
@@ -192,5 +193,244 @@ class ReactionsFlow(
                 onResult(page)
             }
         }
+    }
+
+    fun addPaidMessageReaction(
+        chatId: Long,
+        messageId: Long,
+        starCount: Long,
+        type: PaidReactionSenderChoice,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (starCount <= 0L) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Star count must be at least 1")
+            }
+            return
+        }
+        if (tdClient() == null || connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "TDLib is not initialized")
+            }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val addResponse =
+                try {
+                    withTimeoutOrNull(PAID_REACTION_TIMEOUT_MS) {
+                        sendQuery(
+                            TdApi.AddPendingPaidMessageReaction(
+                                chatId,
+                                messageId,
+                                starCount,
+                                type.toTdPaidReactionType(),
+                            ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    TdApi.Error(0, e.message ?: "Could not send Star reaction")
+                }
+            if (addResponse !is TdApi.Ok) {
+                val msg = (addResponse as? TdApi.Error)?.message ?: "Could not send Star reaction"
+                withContext(Dispatchers.Main) { onResult(false, msg) }
+                return@launch
+            }
+            val commitResponse =
+                try {
+                    withTimeoutOrNull(PAID_REACTION_TIMEOUT_MS) {
+                        sendQuery(TdApi.CommitPendingPaidMessageReactions(chatId, messageId))
+                    }
+                } catch (e: Exception) {
+                    TdApi.Error(0, e.message ?: "Could not commit Star reaction")
+                }
+            if (commitResponse is TdApi.Ok) {
+                applyOptimisticPaidReactionUpdate(chatId, messageId, starCount)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } else {
+                runCatching {
+                    withTimeoutOrNull(2_000L) {
+                        sendQuery(TdApi.RemovePendingPaidMessageReactions(chatId, messageId))
+                    }
+                }
+                val msg = (commitResponse as? TdApi.Error)?.message ?: "Could not commit Star reaction"
+                withContext(Dispatchers.Main) { onResult(false, msg) }
+            }
+        }
+    }
+
+    fun setPaidMessageReactionType(
+        chatId: Long,
+        messageId: Long,
+        type: PaidReactionSenderChoice,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null || connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "TDLib is not initialized")
+            }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val response =
+                try {
+                    withTimeoutOrNull(PAID_REACTION_TIMEOUT_MS) {
+                        sendQuery(
+                            TdApi.SetPaidMessageReactionType(
+                                chatId,
+                                messageId,
+                                type.toTdPaidReactionType(),
+                            ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    TdApi.Error(0, e.message ?: "Could not update Star reaction privacy")
+                }
+            if (response is TdApi.Ok) {
+                applyOptimisticPaidReactionTypeUpdate(chatId, messageId, type)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } else {
+                val msg = (response as? TdApi.Error)?.message ?: "Could not update Star reaction privacy"
+                withContext(Dispatchers.Main) { onResult(false, msg) }
+            }
+        }
+    }
+
+    fun fetchAvailablePaidReactionSenders(
+        chatId: Long,
+        onResult: (List<PaidReactionSenderChoice.Chat>) -> Unit,
+    ) {
+        if (tdClient() == null || connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) { onResult(emptyList()) }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val response =
+                try {
+                    withTimeoutOrNull(5_000L) {
+                        sendQuery(TdApi.GetChatAvailablePaidMessageReactionSenders(chatId))
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            val channels =
+                if (response is TdApi.MessageSenders) {
+                    response.senders.orEmpty().mapNotNull { sender ->
+                        val chatSender = sender as? TdApi.MessageSenderChat ?: return@mapNotNull null
+                        val title = resolveSenderName(chatSender).ifBlank { "Channel" }
+                        PaidReactionSenderChoice.Chat(chatSender.chatId, title)
+                    }
+                } else {
+                    emptyList()
+                }
+            withContext(Dispatchers.Main) { onResult(channels) }
+        }
+    }
+
+    fun resolvePaidReactorNames(
+        reactors: List<PaidReactorSummary>,
+        onResult: (List<PaidReactorSummary>) -> Unit,
+    ) {
+        if (reactors.isEmpty() || tdClient() == null || connectionState.value == "Offline") {
+            scope.launch(Dispatchers.Main) { onResult(reactors) }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val resolved =
+                reactors.map { reactor ->
+                    if (reactor.isAnonymous || reactor.senderName.isNotBlank() || reactor.senderId == 0L) {
+                        reactor
+                    } else {
+                        val tdSender: TdApi.MessageSender =
+                            if (reactor.isChatSender) {
+                                TdApi.MessageSenderChat(reactor.senderId)
+                            } else {
+                                TdApi.MessageSenderUser(reactor.senderId)
+                            }
+                        val name =
+                            try {
+                                resolveSenderName(tdSender)
+                            } catch (_: Exception) {
+                                ""
+                            }
+                        if (name.isNotBlank()) reactor.copy(senderName = name) else reactor
+                    }
+                }
+            withContext(Dispatchers.Main) { onResult(resolved) }
+        }
+    }
+
+    private fun applyOptimisticPaidReactionUpdate(
+        chatId: Long,
+        messageId: Long,
+        starCount: Long,
+    ) {
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            current + (
+                chatId to
+                    list.map { item ->
+                        if (item.id == messageId) {
+                            item.copy(
+                                reactions = ReactionMapper.applyOptimisticPaidReaction(item.reactions, starCount),
+                            )
+                        } else {
+                            item
+                        }
+                    }
+            )
+        }
+    }
+
+    private fun applyOptimisticPaidReactionTypeUpdate(
+        chatId: Long,
+        messageId: Long,
+        type: PaidReactionSenderChoice,
+    ) {
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            current + (
+                chatId to
+                    list.map { item ->
+                        if (item.id == messageId && item.paidReactors.any { it.isMe }) {
+                            val updatedReactors =
+                                item.paidReactors.map { reactor ->
+                                    if (!reactor.isMe) {
+                                        reactor
+                                    } else {
+                                        when (type) {
+                                            is PaidReactionSenderChoice.Anonymous ->
+                                                reactor.copy(
+                                                    senderId = 0L,
+                                                    isChatSender = false,
+                                                    senderName = "Anonymous",
+                                                    isAnonymous = true,
+                                                )
+                                            is PaidReactionSenderChoice.Regular ->
+                                                reactor.copy(
+                                                    isChatSender = false,
+                                                    senderName = if (reactor.isAnonymous) "" else reactor.senderName,
+                                                    isAnonymous = false,
+                                                )
+                                            is PaidReactionSenderChoice.Chat ->
+                                                reactor.copy(
+                                                    senderId = type.chatId,
+                                                    isChatSender = true,
+                                                    senderName = type.title,
+                                                    isAnonymous = false,
+                                                )
+                                        }
+                                    }
+                                }
+                            item.copy(paidReactors = updatedReactors)
+                        } else {
+                            item
+                        }
+                    }
+            )
+        }
+    }
+
+    companion object {
+        private const val PAID_REACTION_TIMEOUT_MS = 10_000L
     }
 }

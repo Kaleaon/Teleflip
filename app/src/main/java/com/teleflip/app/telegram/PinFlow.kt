@@ -27,10 +27,9 @@ class PinFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
     private val chatMap: MutableMap<Long, ChatModel>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
     private val chatFolders: MutableStateFlow<List<ChatFolderModel>>,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val sortChatList: (List<ChatModel>) -> List<ChatModel>,
+    private val mutateChat: (Long, Boolean, (ChatModel) -> ChatModel) -> Boolean,
     private val reportOperationError: (String) -> Unit,
 ) {
     private fun ChatListTarget.toTdApiChatList(): TdApi.ChatList =
@@ -44,16 +43,7 @@ class PinFlow(
         chatId: Long,
         pinned: Boolean,
     ) {
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(isPinned = pinned)
-            }
-            val sortedList = sortChatList(chatMap.values.toList())
-            chatMap.clear()
-            sortedList.forEach { chatMap[it.id] = it }
-        }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
+        mutateChat(chatId, true) { it.copy(isPinned = pinned) }
     }
 
     private fun applyFolderPin(
@@ -61,25 +51,21 @@ class PinFlow(
         folderId: Int,
         pinned: Boolean,
     ) {
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                val existingPos = existing.folderPositions[folderId]
-                val order =
-                    when {
-                        existingPos != null && existingPos.order > 0L -> existingPos.order
-                        existing.order > 0L -> existing.order
-                        existing.lastMessageDate > 0L -> existing.lastMessageDate
-                        else -> 1L
-                    }
-                val updatedPositions =
-                    existing.folderPositions.toMutableMap().apply {
-                        put(folderId, ChatFolderPosition(order = order, isPinned = pinned))
-                    }
-                chatMap[chatId] = existing.copy(folderPositions = updatedPositions)
-            }
+        mutateChat(chatId, false) { existing ->
+            val existingPos = existing.folderPositions[folderId]
+            val order =
+                when {
+                    existingPos != null && existingPos.order > 0L -> existingPos.order
+                    existing.order > 0L -> existing.order
+                    existing.lastMessageDate > 0L -> existing.lastMessageDate
+                    else -> 1L
+                }
+            val updatedPositions =
+                existing.folderPositions.toMutableMap().apply {
+                    put(folderId, ChatFolderPosition(order = order, isPinned = pinned))
+                }
+            existing.copy(folderPositions = updatedPositions)
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
         chatFolders.update { folders ->
             folders.map { folder ->
                 if (folder.id == folderId) {
@@ -103,21 +89,17 @@ class PinFlow(
         previousPosition: ChatFolderPosition?,
         previousPinnedChatIds: List<Long>?,
     ) {
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                val updatedPositions =
-                    existing.folderPositions.toMutableMap().apply {
-                        if (previousPosition != null) {
-                            put(folderId, previousPosition)
-                        } else {
-                            remove(folderId)
-                        }
+        mutateChat(chatId, false) { existing ->
+            val updatedPositions =
+                existing.folderPositions.toMutableMap().apply {
+                    if (previousPosition != null) {
+                        put(folderId, previousPosition)
+                    } else {
+                        remove(folderId)
                     }
-                chatMap[chatId] = existing.copy(folderPositions = updatedPositions)
-            }
+                }
+            existing.copy(folderPositions = updatedPositions)
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
         if (previousPinnedChatIds != null) {
             chatFolders.update { folders ->
                 folders.map { folder ->
@@ -202,49 +184,20 @@ class PinFlow(
             current + (chatId to chatMsgs)
         }
 
-        synchronized(chatMap) {
-            val existing = chatMap[chatId] ?: chats.value.find { it.id == chatId }
-            if (existing != null) {
-                val currentPinnedIds = existing.getEffectivePinnedMessageIds()
-                val newPinnedIds =
-                    if (newPinned) {
-                        if (currentPinnedIds.contains(messageId)) currentPinnedIds else currentPinnedIds + messageId
-                    } else {
-                        currentPinnedIds.filter { it != messageId }
-                    }
-                val newPinnedSingleId = newPinnedIds.lastOrNull() ?: 0L
-                chatMap[chatId] =
-                    existing.copy(
-                        pinnedMessageId = newPinnedSingleId,
-                        pinnedMessageIds = newPinnedIds,
-                    )
-            }
-        }
-        chats.value =
-            synchronized(chatMap) {
-                if (chatMap.isNotEmpty()) {
-                    chatMap.values.toList()
+        mutateChat(chatId, false) { existing ->
+            val currentPinnedIds = existing.getEffectivePinnedMessageIds()
+            val newPinnedIds =
+                if (newPinned) {
+                    if (currentPinnedIds.contains(messageId)) currentPinnedIds else currentPinnedIds + messageId
                 } else {
-                    chats.value.map { chat ->
-                        if (chat.id == chatId) {
-                            val currentPinnedIds = chat.getEffectivePinnedMessageIds()
-                            val newPinnedIds =
-                                if (newPinned) {
-                                    if (currentPinnedIds.contains(messageId)) currentPinnedIds else currentPinnedIds + messageId
-                                } else {
-                                    currentPinnedIds.filter { it != messageId }
-                                }
-                            val newPinnedSingleId = newPinnedIds.lastOrNull() ?: 0L
-                            chat.copy(
-                                pinnedMessageId = newPinnedSingleId,
-                                pinnedMessageIds = newPinnedIds,
-                            )
-                        } else {
-                            chat
-                        }
-                    }
+                    currentPinnedIds.filter { it != messageId }
                 }
-            }
+            val newPinnedSingleId = newPinnedIds.lastOrNull() ?: 0L
+            existing.copy(
+                pinnedMessageId = newPinnedSingleId,
+                pinnedMessageIds = newPinnedIds,
+            )
+        }
     }
 
     fun togglePinMessage(

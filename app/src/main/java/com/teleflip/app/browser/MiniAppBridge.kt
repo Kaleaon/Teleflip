@@ -54,6 +54,32 @@ sealed class MiniAppEvent {
         val params: MiniAppPopupParams,
     ) : MiniAppEvent()
 
+    data class DataSend(
+        val data: String,
+    ) : MiniAppEvent()
+
+    data class OpenTgLink(
+        val url: String,
+    ) : MiniAppEvent()
+
+    data class OpenInvoice(
+        val slug: String,
+    ) : MiniAppEvent()
+
+    data class SetupClosingBehavior(
+        val needConfirmation: Boolean,
+    ) : MiniAppEvent()
+
+    data class TriggerHapticFeedback(
+        val type: String,
+        val style: String,
+    ) : MiniAppEvent()
+
+    data class Invalid(
+        val eventType: String,
+        val reason: String,
+    ) : MiniAppEvent()
+
     object RequestTheme : MiniAppEvent()
 
     object RequestViewport : MiniAppEvent()
@@ -81,17 +107,34 @@ object MiniAppBridge {
     const val EVENT_REQUEST_THEME = "web_app_request_theme"
     const val EVENT_REQUEST_VIEWPORT = "web_app_request_viewport"
     const val EVENT_DATA_SEND = "web_app_data_send"
+    const val EVENT_OPEN_TG_LINK = "web_app_open_tg_link"
+    const val EVENT_OPEN_INVOICE = "web_app_open_invoice"
+    const val EVENT_SETUP_CLOSING_BEHAVIOR = "web_app_setup_closing_behavior"
+    const val EVENT_TRIGGER_HAPTIC_FEEDBACK = "web_app_trigger_haptic_feedback"
 
     const val NATIVE_MAIN_BUTTON_PRESSED = "main_button_pressed"
     const val NATIVE_BACK_BUTTON_PRESSED = "back_button_pressed"
     const val NATIVE_POPUP_CLOSED = "popup_closed"
     const val NATIVE_THEME_CHANGED = "theme_changed"
     const val NATIVE_VIEWPORT_CHANGED = "viewport_changed"
+    const val NATIVE_INVOICE_CLOSED = "invoice_closed"
+
+    const val INVOICE_STATUS_PAID = "paid"
+    const val INVOICE_STATUS_CANCELLED = "cancelled"
+    const val INVOICE_STATUS_FAILED = "failed"
+
+    const val MAX_WEB_APP_DATA_BYTES = 4096
 
     private const val MAX_POPUP_BUTTONS = 3
 
     /** Rejects non-HTTPS or malformed origins per [MiniAppPolicy]. */
     fun isTrustedOrigin(url: String?): Boolean = MiniAppPolicy.openableUrl(url) != null
+
+    /** Validates UTF-8 byte length for `web_app_data_send` (1..4096 bytes). */
+    fun isValidWebAppData(data: String?): Boolean {
+        if (data.isNullOrEmpty()) return false
+        return data.toByteArray(Charsets.UTF_8).size <= MAX_WEB_APP_DATA_BYTES
+    }
 
     /** Parses a `TelegramWebviewProxy.postEvent(eventType, eventData)` call. */
     fun parseEvent(
@@ -100,18 +143,7 @@ object MiniAppBridge {
     ): MiniAppEvent {
         val type = eventType?.trim().orEmpty()
         val json = parseJsonObject(eventData)
-        return when (type) {
-            EVENT_READY -> MiniAppEvent.Ready
-            EVENT_CLOSE -> MiniAppEvent.Close
-            EVENT_EXPAND -> MiniAppEvent.Expand
-            EVENT_SETUP_MAIN_BUTTON -> MiniAppEvent.SetupMainButton(parseMainButton(json))
-            EVENT_SETUP_BACK_BUTTON -> MiniAppEvent.SetupBackButton(json?.optBoolean("is_visible", false) == true)
-            EVENT_OPEN_LINK -> MiniAppEvent.OpenLink(json?.optString("url", "")?.trim().orEmpty())
-            EVENT_OPEN_POPUP -> MiniAppEvent.OpenPopup(parsePopup(json))
-            EVENT_REQUEST_THEME -> MiniAppEvent.RequestTheme
-            EVENT_REQUEST_VIEWPORT -> MiniAppEvent.RequestViewport
-            else -> MiniAppEvent.Unsupported(type)
-        }
+        return parseUiEvent(type, json) ?: parseActionEvent(type, json) ?: MiniAppEvent.Unsupported(type)
     }
 
     /** Softkey label for the Mini App MainButton, or null when hidden/blank. */
@@ -136,12 +168,27 @@ object MiniAppBridge {
         payloadJson: String = "{}",
     ): String {
         val quotedType = JSONObject.quote(eventType)
-        val safePayload = payloadJson.trim().ifEmpty { "{}" }
+        val safePayload =
+            payloadJson
+                .trim()
+                .ifEmpty { "{}" }
+                .replace("\u2028", "\\u2028")
+                .replace("\u2029", "\\u2029")
         return "(function(){" +
             "if(window.Telegram&&window.Telegram.WebView&&typeof window.Telegram.WebView.receiveEvent==='function'){" +
             "window.Telegram.WebView.receiveEvent($quotedType,$safePayload);" +
             "}})();"
     }
+
+    /** Formats `invoice_closed` payload JSON with `slug` and `status`. */
+    fun buildInvoiceClosedPayload(
+        slug: String,
+        status: String,
+    ): String =
+        JSONObject()
+            .put("slug", slug)
+            .put("status", status)
+            .toString()
 
     /** Formats `popup_closed` payload JSON with optional `button_id`. */
     fun buildPopupClosedPayload(buttonId: String?): String =
@@ -236,3 +283,98 @@ private fun defaultPopupButtonText(type: String): String =
         "cancel" -> "Cancel"
         else -> "OK"
     }
+
+private fun parseOpenLinkEvent(json: JSONObject?): MiniAppEvent {
+    val url = json?.optString("url", "")?.trim().orEmpty()
+    val allowed = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+    return if (allowed && !url.any { it.isWhitespace() }) {
+        MiniAppEvent.OpenLink(url)
+    } else {
+        MiniAppEvent.Invalid(MiniAppBridge.EVENT_OPEN_LINK, "Unsupported link scheme")
+    }
+}
+
+private fun parseDataSendEvent(json: JSONObject?): MiniAppEvent {
+    val data = json?.optString("data", "") ?: ""
+    if (data.isEmpty()) {
+        return MiniAppEvent.Invalid(MiniAppBridge.EVENT_DATA_SEND, "Empty Web App data")
+    }
+    if (!MiniAppBridge.isValidWebAppData(data)) {
+        return MiniAppEvent.Invalid(MiniAppBridge.EVENT_DATA_SEND, "Web App data exceeds 4096 bytes")
+    }
+    return MiniAppEvent.DataSend(data)
+}
+
+private const val MAX_TG_PATH_LENGTH = 2048
+private val INVOICE_SLUG_PATTERN = Regex("^[A-Za-z0-9_-]{1,256}$")
+
+/** Validates a `web_app_open_tg_link` `path_full` and resolves it to `https://t.me/...`. */
+fun parseMiniAppTelegramLinkUrl(pathFull: String?): String? {
+    val raw = pathFull?.trim().orEmpty()
+    if (raw.isEmpty() || raw.length > MAX_TG_PATH_LENGTH) return null
+    if (!raw.startsWith("/") || raw.startsWith("//")) return null
+    if (raw.any { it.isWhitespace() || it.isISOControl() }) return null
+    return "https://t.me$raw"
+}
+
+/** Validates a `web_app_open_invoice` slug. */
+fun parseMiniAppInvoiceSlug(raw: String?): String? {
+    val slug = raw?.trim().orEmpty()
+    return slug.takeIf { INVOICE_SLUG_PATTERN.matches(it) }
+}
+
+private fun parseUiEvent(
+    type: String,
+    json: JSONObject?,
+): MiniAppEvent? =
+    when (type) {
+        MiniAppBridge.EVENT_READY -> MiniAppEvent.Ready
+        MiniAppBridge.EVENT_CLOSE -> MiniAppEvent.Close
+        MiniAppBridge.EVENT_EXPAND -> MiniAppEvent.Expand
+        MiniAppBridge.EVENT_SETUP_MAIN_BUTTON -> MiniAppEvent.SetupMainButton(parseMainButton(json))
+        MiniAppBridge.EVENT_SETUP_BACK_BUTTON -> MiniAppEvent.SetupBackButton(json?.optBoolean("is_visible", false) == true)
+        MiniAppBridge.EVENT_SETUP_CLOSING_BEHAVIOR -> MiniAppEvent.SetupClosingBehavior(json?.optBoolean("need_confirmation", false) == true)
+        MiniAppBridge.EVENT_REQUEST_THEME -> MiniAppEvent.RequestTheme
+        MiniAppBridge.EVENT_REQUEST_VIEWPORT -> MiniAppEvent.RequestViewport
+        else -> null
+    }
+
+private fun parseActionEvent(
+    type: String,
+    json: JSONObject?,
+): MiniAppEvent? =
+    when (type) {
+        MiniAppBridge.EVENT_OPEN_LINK -> parseOpenLinkEvent(json)
+        MiniAppBridge.EVENT_OPEN_POPUP -> MiniAppEvent.OpenPopup(parsePopup(json))
+        MiniAppBridge.EVENT_DATA_SEND -> parseDataSendEvent(json)
+        MiniAppBridge.EVENT_OPEN_TG_LINK -> parseOpenTgLinkEvent(json)
+        MiniAppBridge.EVENT_OPEN_INVOICE -> parseOpenInvoiceEvent(json)
+        MiniAppBridge.EVENT_TRIGGER_HAPTIC_FEEDBACK -> parseHapticEvent(json)
+        else -> null
+    }
+
+private fun parseOpenTgLinkEvent(json: JSONObject?): MiniAppEvent {
+    val url =
+        parseMiniAppTelegramLinkUrl(json?.optString("path_full", ""))
+            ?: return MiniAppEvent.Invalid(MiniAppBridge.EVENT_OPEN_TG_LINK, "Invalid Telegram link path")
+    return MiniAppEvent.OpenTgLink(url)
+}
+
+private fun parseOpenInvoiceEvent(json: JSONObject?): MiniAppEvent {
+    val slug =
+        parseMiniAppInvoiceSlug(json?.optString("slug", ""))
+            ?: return MiniAppEvent.Invalid(MiniAppBridge.EVENT_OPEN_INVOICE, "Invalid invoice slug")
+    return MiniAppEvent.OpenInvoice(slug)
+}
+
+private fun parseHapticEvent(json: JSONObject?): MiniAppEvent {
+    val type = json?.optString("type", "")?.trim()?.lowercase().orEmpty()
+    val style =
+        when (type) {
+            "impact" -> json?.optString("impact_style", "medium")?.trim()?.lowercase().orEmpty()
+            "notification" -> json?.optString("notification_type", "success")?.trim()?.lowercase().orEmpty()
+            "selection_change" -> "selection_change"
+            else -> return MiniAppEvent.Invalid(MiniAppBridge.EVENT_TRIGGER_HAPTIC_FEEDBACK, "Unknown haptic type")
+        }
+    return MiniAppEvent.TriggerHapticFeedback(type = type, style = style)
+}

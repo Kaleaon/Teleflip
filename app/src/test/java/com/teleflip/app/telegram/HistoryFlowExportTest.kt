@@ -78,7 +78,6 @@ class HistoryFlowExportTest {
                     context = mockContext,
                     tdClient = { mockClient },
                     messages = MutableStateFlow(emptyMap()),
-                    chats = MutableStateFlow(emptyList()),
                     chatMap = mutableMapOf(),
                     pendingChats = mutableMapOf(),
                     replacedMessageIds = BoundedCache(16),
@@ -102,7 +101,7 @@ class HistoryFlowExportTest {
                     requestFileDownload = { _, _ -> },
                     downloadFileSuspending = { null },
                     activeChatCacheStore = { mock(ChatCacheStore::class.java) },
-                    sortChatList = { it },
+                    scheduleChatListFlush = {},
                     reportOperationError = {},
                 )
 

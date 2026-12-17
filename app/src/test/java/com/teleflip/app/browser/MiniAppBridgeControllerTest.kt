@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
@@ -248,6 +249,122 @@ class MiniAppBridgeControllerTest {
         // Close
         assertTrue(bridge.handlePostEventOnUiThread("web_app_close", "{}"))
         assertTrue(closed)
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testIpcDataSendCloseOnceTgLinkInvoiceAndClosingBehavior() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+
+        var bound = 0
+        var unbound = 0
+        val sentData = mutableListOf<Triple<Long, String, String>>()
+        val closedLaunches = mutableListOf<Long>()
+        val openedTgLinks = mutableListOf<String>()
+        var invoiceCallback: ((String, String) -> Unit)? = null
+        var closedCount = 0
+
+        val fakeIpc =
+            object : MiniAppBridgeIpc {
+                override fun bind() {
+                    bound++
+                }
+
+                override fun unbind() {
+                    unbound++
+                }
+
+                override fun sendWebAppData(
+                    botUserId: Long,
+                    buttonText: String,
+                    data: String,
+                    onResult: (Boolean, String?) -> Unit,
+                ) {
+                    sentData.add(Triple(botUserId, buttonText, data))
+                    onResult(true, null)
+                }
+
+                override fun closeWebApp(launchId: Long) {
+                    closedLaunches.add(launchId)
+                }
+
+                override fun openTelegramLink(url: String) {
+                    openedTgLinks.add(url)
+                }
+
+                override fun openInvoice(
+                    slug: String,
+                    onClosed: (slug: String, status: String) -> Unit,
+                ) {
+                    invoiceCallback = onClosed
+                }
+            }
+
+        val session =
+            MiniAppPolicy.LaunchSession(
+                url = "https://miniapp.example/",
+                chatId = 10L,
+                botUserId = 99L,
+                launchId = 777L,
+                buttonText = "Submit Form",
+                source = MiniAppPolicy.LaunchSource.KEYBOARD,
+            )
+
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                onClose = { closedCount++ },
+                urlProvider = { "https://miniapp.example/" },
+                ipcSession = MiniAppIpcSession(session, fakeIpc),
+            )
+
+        assertEquals(1, bound)
+
+        // Open Telegram link routes over IPC
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_open_tg_link", """{"path_full":"/teleflip_bot"}"""))
+        assertEquals(listOf("https://t.me/teleflip_bot"), openedTgLinks)
+
+        // Open invoice routes over IPC and delivers invoice_closed back to WebView
+        RecordingShadowWebView.evaluatedScripts.clear()
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_open_invoice", """{"slug":"stars_10"}"""))
+        assertNotNull(invoiceCallback)
+        invoiceCallback!!.invoke("stars_10", MiniAppBridge.INVOICE_STATUS_PAID)
+        ShadowLooper.idleMainLooper()
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("\"invoice_closed\"") && it.contains("\"slug\":\"stars_10\"") && it.contains("\"status\":\"paid\"")
+            },
+        )
+
+        // Haptic feedback and closing confirmation
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_trigger_haptic_feedback", """{"type":"selection_change"}"""))
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_setup_closing_behavior", """{"need_confirmation":true}"""))
+        assertTrue(bridge.closingConfirmationNeeded)
+        bridge.requestUserClose()
+        ShadowLooper.idleMainLooper()
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(confirmDialog)
+        confirmDialog!!.dismiss()
+        assertEquals(0, closedCount)
+
+        // sendData relays payload via IPC, calls CloseWebApp once, and closes activity
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_data_send", """{"data":"hello=world"}"""))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf(Triple(99L, "Submit Form", "hello=world")), sentData)
+        assertEquals(1, closedCount)
+        assertEquals(listOf(777L), closedLaunches)
+
+        // Subsequent close & detach(closingActivity = true) do NOT send CloseWebApp a second time, and unbind cleanly
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_close", "{}"))
+        bridge.detach(closingActivity = true)
+        assertEquals(listOf(777L), closedLaunches)
+        assertEquals(1, unbound)
 
         controller.pause().stop().destroy()
     }

@@ -24,7 +24,7 @@ class MessageEditFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val parseFormattedText: (String) -> TdApi.FormattedText,
     private val handleMessageContentUpdated: (Long, Long, TdApi.MessageContent?) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -95,15 +95,8 @@ class MessageEditFlow(
             messages.value = currentMap
 
             if (idx == chatMsgs.lastIndex) {
-                chats.value =
-                    chats.value.map {
-                        if (it.id == chatId) {
-                            val newSummary = updatedMsg.text.ifBlank { parsedCaption.text }
-                            it.copy(lastMessage = newSummary)
-                        } else {
-                            it
-                        }
-                    }
+                val newSummary = updatedMsg.text.ifBlank { parsedCaption.text }
+                mutateChat(chatId) { it.copy(lastMessage = newSummary) }
             }
         }
 
