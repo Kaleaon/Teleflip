@@ -2850,6 +2850,13 @@ class TelegramManager(
                     containsUnreadPollVotes,
                 )
             },
+            handleMessageUnreadReactionsUpdated = { chatId, messageId, unreadReactionCount ->
+                messageModelFlow.handleMessageUnreadReactionsUpdated(
+                    chatId,
+                    messageId,
+                    unreadReactionCount,
+                )
+            },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
             },

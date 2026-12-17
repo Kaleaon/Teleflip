@@ -279,6 +279,28 @@ class MessageModelFlow(
         }
     }
 
+    /**
+     * Live unread-reactions change
+     * (UpdateMessageUnreadReactions): reactions on the user's
+     * message arrived, or were read elsewhere, so the row's
+     * new-reaction count follows without a reload.
+     * Display-only; never marks anything read.
+     */
+    fun handleMessageUnreadReactionsUpdated(
+        chatId: Long,
+        messageId: Long,
+        unreadReactionCount: Int,
+    ) {
+        patchMessageRow(
+            messages,
+            chatId,
+            messageId,
+            { it.unreadReactionCount != unreadReactionCount },
+        ) {
+            it.copy(unreadReactionCount = unreadReactionCount)
+        }
+    }
+
     private fun isUnreadOutboundViewOnce(
         message: MessageModel,
         messageId: Long,
