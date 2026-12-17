@@ -93,7 +93,9 @@
                     android:layout_height="wrap_content"
                     android:text="🔈 Earpiece"
                     android:textColor="?attr/tfTextSecondary"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
             </LinearLayout>
 
             <!-- Header / Encryption Notice -->
