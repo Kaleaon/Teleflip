@@ -3592,6 +3592,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.btn_keep_media to "Select",
                 R.id.btn_chat_cache_size to "Select",
                 R.id.btn_save_to_gallery to "Toggle",
+                R.id.btn_storage_usage to "Open",
                 R.id.btn_clear_cache to "Clear",
                 R.id.btn_backup_session to "Back Up",
                 R.id.btn_restore_session to "Restore",
