@@ -191,7 +191,7 @@ class OverlaySoftkeySync(
             onCenter = {
                 val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus()
                 val rv = views.rvChats()
-                if (focusedView != null && focusHost.isTabViewFocused()) {
+                if (focusedView != null && (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status)) {
                     focusedView.performClick()
                 } else if (focusedView != null && rv != null) {
                     val itemView = rv.findContainingItemView(focusedView)

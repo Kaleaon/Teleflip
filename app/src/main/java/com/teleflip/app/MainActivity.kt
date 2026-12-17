@@ -1704,6 +1704,8 @@ class MainActivity : AppCompatActivity() {
     private val attachMenuDialogs by lazy {
         AttachMenuDialogs(
             activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
             commitInputEngines = { commitActiveInputEngines() },
             composeHost =
                 object : AttachComposeHost {
