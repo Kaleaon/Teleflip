@@ -167,6 +167,7 @@ enum class MediaType {
     INVOICE,
     PAYMENT_RECEIPT,
     PREMIUM_GIFT_CODE,
+    STAR_GIFT,
 }
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
@@ -176,6 +177,14 @@ data class MessageReactionSummary(
     val totalCount: Int = 1,
     val isChosen: Boolean = false,
     val recentSenderIds: List<Long> = emptyList(),
+)
+
+data class PaidMediaItem(
+    val fileId: Int,
+    val filePath: String? = null,
+    val mimeType: String = "",
+    val isVideo: Boolean = false,
+    val durationSeconds: Int = 0,
 )
 
 data class MessageModel(
@@ -224,6 +233,8 @@ data class MessageModel(
     val transcript: String = "",
     val starCount: Long = 0L,
     val isPaidMediaLocked: Boolean = false,
+    val paidMediaCount: Int = 0,
+    val paidMediaItems: List<PaidMediaItem> = emptyList(),
     val mediaMimeType: String = "",
     val stickerFormat: String = "",
     val hasBotButtons: Boolean = false,

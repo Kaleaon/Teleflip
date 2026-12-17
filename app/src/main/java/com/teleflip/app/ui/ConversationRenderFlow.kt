@@ -5,7 +5,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -123,7 +122,7 @@ class ConversationRenderSiblingsB(
     val overlaySoftkeySync: () -> OverlaySoftkeySync,
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val softkeyManager: () -> SoftkeyManager,
-    val clearConversationViews: () -> Unit = {},
+    val swapScreenBinding: (ConversationBinding) -> Unit = {},
 )
 
 /**
@@ -149,7 +148,15 @@ class ConversationRenderFlow(
         chat: ChatModel,
         targetMessageId: Long? = null,
     ) {
-        actions.commitActiveInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, viewsA.mainContainer(), false)
+        val binding =
+            ConversationBinding(
+                rootView = view,
+                chatId = chat.id,
+                onClearWallpaperState = { siblingsA.chatFolderAppearanceDialogs().clearWallpaperState() },
+                onUnbindInlineDrawer = { siblingsB.inlineBotDrawerController().unbind() },
+            )
+        siblingsB.swapScreenBinding(binding)
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
@@ -157,21 +164,16 @@ class ConversationRenderFlow(
         if (chat.chatType == ChatType.CHANNEL) {
             state.telegramManager().loadSponsoredMessages(chat.id)
         }
-        siblingsB.clearConversationViews()
-        viewsA.mainContainer().removeAllViews()
-
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, viewsA.mainContainer(), true)
 
         val tvConvTitle = view.findViewById<TextView>(R.id.tv_conv_title)
         tvConvTitle.text = chat.title
         val tvConvStarBadge = view.findViewById<TextView>(R.id.tv_conv_star_badge)
         tvConvStarBadge?.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
-        val subtitle = view.findViewById<TextView>(R.id.tv_conv_subtitle)
-        viewsA.setTvConvSubtitle(subtitle)
-        subtitle.text = siblingsA.conversationPresenceReadFlow().conversationHeaderSubtitle(chat)
+        val subtitle = binding.tvConvSubtitle
+        subtitle?.text = siblingsA.conversationPresenceReadFlow().conversationHeaderSubtitle(chat)
         siblingsA.conversationPresenceReadFlow().startConversationStatusUpdates(chat)
 
-        val ivConvAvatar = view.findViewById<ImageView>(R.id.iv_conv_avatar)
+        val ivConvAvatar = binding.ivConvAvatar
         val tvConvAvatar = view.findViewById<TextView>(R.id.tv_conv_avatar)
         ivConvAvatar?.contentDescription = ContentDescriptionFormatter.getAvatarDescription(activity, chat.title)
         ivConvAvatar?.loadCircularAvatarOrFallback(chat.avatarPath, chat.avatarLetters, tvConvAvatar)
@@ -188,7 +190,6 @@ class ConversationRenderFlow(
         state.setInitialConversationScrollDone(false)
         state.setLastAutoLoadedOldestMsgId(0L)
 
-        viewsA.setRvMessages(view.findViewById(R.id.rv_messages))
         val layoutManager =
             object : LinearLayoutManager(activity) {
                 init {
@@ -206,21 +207,16 @@ class ConversationRenderFlow(
                     return true
                 }
             }
-        viewsA.rvMessages()?.layoutManager = layoutManager
-        viewsA.rvMessages()?.itemAnimator = null
+        binding.rvMessages?.layoutManager = layoutManager
+        binding.rvMessages?.itemAnimator = null
         siblingsA.chatFolderAppearanceDialogs().applyChatWallpaper(chat.id)
 
-        viewsA.setLayoutVoiceRecording(view.findViewById(R.id.layout_voice_recording))
-        viewsA.setLayoutCompose(view.findViewById(R.id.layout_compose))
-        viewsA.setTvRecordTimer(view.findViewById(R.id.tv_record_timer))
-        viewsA.setTvRecordStatus(view.findViewById(R.id.tv_record_status))
-        viewsB.setLayoutReplyEditBar(view.findViewById(R.id.layout_reply_edit_bar))
-        viewsA.layoutReplyEditBar()?.isFocusable = true
-        viewsA.layoutReplyEditBar()?.isClickable = true
-        viewsA.layoutReplyEditBar()?.setOnClickListener {
+        binding.layoutReplyEditBar?.isFocusable = true
+        binding.layoutReplyEditBar?.isClickable = true
+        binding.layoutReplyEditBar?.setOnClickListener {
             val targetId = composeState.activeReplyMessage()?.id ?: composeState.activeEditMessage()?.id
             if (targetId != null) {
-                val pos = viewsC.messageAdapter()?.getPositionForMessageId(targetId) ?: -1
+                val pos = binding.messageAdapter?.getPositionForMessageId(targetId) ?: -1
                 if (pos >= 0) {
                     actions.focusMessageAt(pos)
                 } else {
@@ -228,23 +224,16 @@ class ConversationRenderFlow(
                 }
             }
         }
-        viewsB.setTvReplyEditPreview(view.findViewById(R.id.tv_reply_edit_preview))
-        viewsB.setLayoutPinnedBanner(view.findViewById(R.id.layout_pinned_banner))
-        viewsB.layoutPinnedBanner()?.isFocusable = true
-        viewsB.layoutPinnedBanner()?.isClickable = true
-        viewsB.setTvPinnedBannerText(view.findViewById(R.id.tv_pinned_banner_text))
-        viewsB.setLayoutSlowModeBanner(view.findViewById(R.id.layout_slow_mode_banner))
-        viewsB.setTvSlowModeBannerText(view.findViewById(R.id.tv_slow_mode_banner_text))
+        binding.layoutPinnedBanner?.isFocusable = true
+        binding.layoutPinnedBanner?.isClickable = true
         siblingsA.slowModeResendFlow().startSlowModeTicker(chat.id)
-        viewsB.setBtnCancelReplyEdit(view.findViewById(R.id.btn_cancel_reply_edit))
-        viewsB.btnCancelReplyEdit()?.setOnClickListener {
+        binding.btnCancelReplyEdit?.setOnClickListener {
             siblingsA.replyEditComposeFlow().clearReplyOrEditMode()
         }
-        viewsC.setBtnJumpToBottom(view.findViewById(R.id.btn_jump_to_bottom))
-        viewsC.btnJumpToBottom()?.setOnClickListener {
-            val count = viewsC.messageAdapter()?.itemCount ?: 0
+        binding.btnJumpToBottom?.setOnClickListener {
+            val count = binding.messageAdapter?.itemCount ?: 0
             if (count > 0) {
-                viewsA.rvMessages()?.smoothScrollToPosition(count - 1)
+                binding.rvMessages?.smoothScrollToPosition(count - 1)
                 actions.focusMessageAt(count - 1)
             }
         }
@@ -363,20 +352,18 @@ class ConversationRenderFlow(
             },
         )
 
-        viewsC.setEtComposeInput(view.findViewById(R.id.et_message_input))
-        siblingsB.inlineBotDrawerController().bind(view, viewsC.etComposeInput())
+        siblingsB.inlineBotDrawerController().bind(view, binding.etComposeInput)
         val tvMode = view.findViewById<TextView>(R.id.tv_input_mode)
-        viewsC.setBtnSendMessage(view.findViewById(R.id.btn_send))
 
         val engine =
             KeypadInputEngine(
-                editText = viewsC.etComposeInput()!!,
+                editText = binding.etComposeInput!!,
                 modeIndicator = tvMode,
                 timeoutMs = state.telegramManager().keypadTimeoutMs,
-                onSymbolRequested = { siblingsB.smallDialogsFlow().showSymbolsDialog { symbol -> viewsC.composeInputEngine()?.insertSymbol(symbol) } },
+                onSymbolRequested = { siblingsB.smallDialogsFlow().showSymbolsDialog { symbol -> binding.composeInputEngine?.insertSymbol(symbol) } },
                 onCharCommitted = { actions.onComposeCharCommitted(chat) },
             )
-        composeState.setComposeInputEngine(engine)
+        binding.composeInputEngine = engine
 
         val savedDraft = state.telegramManager().getChatDraft(chat.id)
         if (savedDraft.isNotBlank()) {

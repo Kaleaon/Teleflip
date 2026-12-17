@@ -57,21 +57,66 @@ class MediaFileInfoFlow(
         return summary.takeIf { it.hasContent }
     }
 
+    private fun resolvePhotoSizes(sizes: Array<TdApi.PhotoSize>?): Pair<Int, String?> {
+        if (sizes.isNullOrEmpty()) return Pair(0, null)
+        val downloadedSize = sizes.lastOrNull { localFilePath(it.photo) != null }
+        return if (downloadedSize != null) {
+            Pair(downloadedSize.photo.id, localFilePath(downloadedSize.photo))
+        } else {
+            val targetSize =
+                sizes.find { it.type == "m" || it.type == "x" }
+                    ?: sizes.maxByOrNull { it.width.toLong() * it.height }
+            resolveFile(targetSize?.photo)
+        }
+    }
+
+    fun extractPaidMediaItems(content: TdApi.MessageContent?): List<com.teleflip.app.model.PaidMediaItem> {
+        val paidMedia = content as? TdApi.MessagePaidMedia ?: return emptyList()
+        val items = mutableListOf<com.teleflip.app.model.PaidMediaItem>()
+        for (m in paidMedia.media.orEmpty()) {
+            when (m.constructor) {
+                TdApi.PaidMediaPhoto.CONSTRUCTOR -> {
+                    val photo = (m as TdApi.PaidMediaPhoto).photo
+                    val (fileId, filePath) = resolvePhotoSizes(photo?.sizes)
+                    if (fileId != 0) {
+                        items.add(
+                            com.teleflip.app.model.PaidMediaItem(
+                                fileId = fileId,
+                                filePath = filePath,
+                                mimeType = "",
+                                isVideo = false,
+                                durationSeconds = 0,
+                            ),
+                        )
+                    }
+                }
+                TdApi.PaidMediaVideo.CONSTRUCTOR -> {
+                    val video = (m as TdApi.PaidMediaVideo).video
+                    if (video != null) {
+                        val (fileId, filePath) = resolveFile(video.video)
+                        if (fileId != 0) {
+                            items.add(
+                                com.teleflip.app.model.PaidMediaItem(
+                                    fileId = fileId,
+                                    filePath = filePath,
+                                    mimeType = video.mimeType.orEmpty().ifBlank { "video/mp4" },
+                                    isVideo = true,
+                                    durationSeconds = video.duration,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return items
+    }
+
     fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair<Int, String?> {
         if (content == null) return Pair(0, null)
         return when (content.constructor) {
             TdApi.MessagePhoto.CONSTRUCTOR -> {
-                val photo = content as TdApi.MessagePhoto
-                val sizes = photo.photo.sizes
-                val downloadedSize = sizes.lastOrNull { localFilePath(it.photo) != null }
-                if (downloadedSize != null) {
-                    Pair(downloadedSize.photo.id, localFilePath(downloadedSize.photo))
-                } else {
-                    val targetSize =
-                        sizes.find { it.type == "m" || it.type == "x" }
-                            ?: sizes.maxByOrNull { it.width.toLong() * it.height }
-                    resolveFile(targetSize?.photo)
-                }
+                resolvePhotoSizes((content as TdApi.MessagePhoto).photo.sizes)
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> {
                 val voice = (content as TdApi.MessageVoiceNote).voiceNote.voice
@@ -103,12 +148,12 @@ class MediaFileInfoFlow(
             }
             TdApi.MessagePaidMedia.CONSTRUCTOR -> {
                 val paidMedia = content as TdApi.MessagePaidMedia
-                for (m in paidMedia.media) {
+                for (m in paidMedia.media.orEmpty()) {
                     when (m.constructor) {
                         TdApi.PaidMediaPhoto.CONSTRUCTOR -> {
                             val photo = (m as TdApi.PaidMediaPhoto).photo
-                            val size = photo.sizes.lastOrNull()
-                            if (size != null) return resolveFile(size.photo)
+                            val info = resolvePhotoSizes(photo?.sizes)
+                            if (info.first != 0) return info
                         }
                         TdApi.PaidMediaVideo.CONSTRUCTOR -> {
                             val video = (m as TdApi.PaidMediaVideo).video
@@ -119,16 +164,7 @@ class MediaFileInfoFlow(
                 Pair(0, null)
             }
             TdApi.MessageInvoice.CONSTRUCTOR -> {
-                val sizes = (content as TdApi.MessageInvoice).productInfo?.photo?.sizes.orEmpty()
-                val downloadedSize = sizes.lastOrNull { localFilePath(it.photo) != null }
-                if (downloadedSize != null) {
-                    Pair(downloadedSize.photo.id, localFilePath(downloadedSize.photo))
-                } else {
-                    val targetSize =
-                        sizes.find { it.type == "m" || it.type == "x" }
-                            ?: sizes.maxByOrNull { it.width.toLong() * it.height }
-                    resolveFile(targetSize?.photo)
-                }
+                resolvePhotoSizes((content as TdApi.MessageInvoice).productInfo?.photo?.sizes)
             }
             else -> Pair(0, null)
         }

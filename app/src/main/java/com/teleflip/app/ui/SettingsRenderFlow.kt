@@ -27,7 +27,6 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.TelegramManager
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -38,9 +37,7 @@ class SettingsRenderStateA(
     val setCurrentScreen: (Screen) -> Unit,
     val mainContainer: () -> FrameLayout,
     val softkeyManager: () -> SoftkeyManager,
-    val settingsInputEngines: () -> MutableMap<Int, KeypadInputEngine>,
-    val setSettingsFocusControls: (List<View>) -> Unit,
-    val setSettingsSoftkeyUpdater: ((View?) -> Unit) -> Unit,
+    val swapScreenBinding: (SettingsBinding) -> Unit,
     val settingsCenterLabels: () -> Map<Int, String>,
     val extraReopenSettings: String,
 )
@@ -104,21 +101,11 @@ class SettingsRenderFlow(
     private val actionsA: SettingsRenderActionsA,
     private val actionsB: SettingsRenderActionsB,
 ) {
-    private var currentUserJob: Job? = null
-
-    /** Stop the Settings profile collector (re-render, exit, lock, or destroy). */
-    fun clearSettingsState() {
-        currentUserJob?.cancel()
-        currentUserJob = null
-    }
-
     fun renderSettingsScreen() {
-        clearSettingsState()
-        actionsA.commitActiveInputEngines()
+        val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), false)
+        val binding = SettingsBinding(view)
+        stateA.swapScreenBinding(binding)
         stateA.setCurrentScreen(Screen.SETTINGS)
-        stateA.mainContainer().removeAllViews()
-
-        val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), true)
 
         val layoutProfileCard = view.findViewById<View>(R.id.layout_settings_profile_card)
         val livId = view.findViewById<LabeledInputView>(R.id.liv_api_id)
@@ -127,6 +114,7 @@ class SettingsRenderFlow(
         val etHash = livHash?.editText
         val btnKeypadTimeout = view.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
+        val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
@@ -170,7 +158,7 @@ class SettingsRenderFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
 
         stateA.telegramManager().loadCurrentUser()
-        currentUserJob =
+        binding.currentUserJob =
             activity.lifecycleScope.launch {
                 stateA.telegramManager().currentUser.collectLatest { profile ->
                     if (profile != null) {
@@ -435,6 +423,9 @@ class SettingsRenderFlow(
             TeleFlipNotificationService.startOrStop(activity, newState)
             actionsA.showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled", false)
         }
+        btnNotificationScopes?.setOnClickListener {
+            dialogsA.chatMuteBlockedUsersDialogs().showNotificationScopesMenu()
+        }
 
         fun updateSyncContactsLabel(enabled: Boolean) {
             btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
@@ -468,7 +459,7 @@ class SettingsRenderFlow(
         }
 
         val tvSettingsInputMode = view.findViewById<TextView>(R.id.tv_settings_input_mode)
-        stateA.settingsInputEngines().clear()
+        binding.settingsInputEngines.clear()
         listOfNotNull(etId, etHash).forEach { field ->
             val modeIndicator = tvSettingsInputMode ?: if (field === etId) livId?.modeView else livHash?.modeView
             val engine =
@@ -478,7 +469,7 @@ class SettingsRenderFlow(
                     timeoutMs = stateA.telegramManager().keypadTimeoutMs,
                     onSymbolRequested = {
                         com.teleflip.app.ui.SymbolsDialog(activity) { sym ->
-                            stateA.settingsInputEngines()[field.id]?.insertSymbol(sym)
+                            binding.settingsInputEngines[field.id]?.insertSymbol(sym)
                         }.show()
                     },
                 )
@@ -488,7 +479,7 @@ class SettingsRenderFlow(
             } else if (field === etHash) {
                 engine.setMode(InputMode.LOWER)
             }
-            stateA.settingsInputEngines()[field.id] = engine
+            binding.settingsInputEngines[field.id] = engine
         }
 
         etId?.setText(stateA.telegramManager().apiId.toString())
@@ -499,7 +490,7 @@ class SettingsRenderFlow(
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(btnKeypadTimeout) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
         }
 
         val doSave = {
@@ -566,6 +557,7 @@ class SettingsRenderFlow(
                 etHash,
                 btnKeypadTimeout,
                 btnBgPush,
+                btnNotificationScopes,
                 btnSyncContacts,
                 btnEditProfile,
                 btnProfilePhoto,
@@ -603,8 +595,8 @@ class SettingsRenderFlow(
                 btnBack,
             )
 
-        stateA.setSettingsFocusControls(focusableControls)
-        stateA.setSettingsSoftkeyUpdater(::updateSettingsSoftkeysForView)
+        binding.settingsFocusControls = focusableControls
+        binding.settingsSoftkeyUpdater = ::updateSettingsSoftkeysForView
 
         actionsA.updateActiveCallOverlay()
         actionsB.rebuildProfileFocusChain(focusableControls)
@@ -636,6 +628,7 @@ class SettingsRenderFlow(
 
     private fun showKeypadTimeoutDialog(
         btnKeypadTimeout: Button,
+        binding: SettingsBinding,
         onChanged: () -> Unit,
     ) {
         val rawTimeout = stateA.telegramManager().keypadTimeoutMs
@@ -650,7 +643,7 @@ class SettingsRenderFlow(
                 val check = if (ms == activeTimeout) "✓ " else ""
                 MenuOption(idx + 1, "$check⏱ $label") {
                     stateA.telegramManager().keypadTimeoutMs = ms
-                    stateA.settingsInputEngines().values.forEach { it.timeoutMs = ms }
+                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
                     onChanged()
                     actionsA.showToast("Multi-tap timeout set to $label", false)
                     btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }

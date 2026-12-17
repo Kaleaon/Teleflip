@@ -65,24 +65,16 @@ class SettingsCollectorCleanupTest {
         return field.get(activity.telegramManager) as MutableStateFlow<UserProfileModel?>
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun settingsInputEngines(activity: MainActivity): MutableMap<Int, Any> {
-        val field = MainActivity::class.java.getDeclaredField("settingsInputEngines")
-        field.isAccessible = true
-        return field.get(activity) as MutableMap<Int, Any>
+    private fun settingsInputEngines(activity: MainActivity): Map<Int, Any> {
+        return activity.screenBindingHost.current<SettingsBinding>()?.settingsInputEngines ?: emptyMap()
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun settingsFocusControls(activity: MainActivity): List<View> {
-        val field = MainActivity::class.java.getDeclaredField("settingsFocusControls")
-        field.isAccessible = true
-        return field.get(activity) as List<View>
+        return activity.screenBindingHost.current<SettingsBinding>()?.settingsFocusControls ?: emptyList()
     }
 
     private fun settingsSoftkeyUpdater(activity: MainActivity): Any? {
-        val field = MainActivity::class.java.getDeclaredField("settingsSoftkeyUpdater")
-        field.isAccessible = true
-        return field.get(activity)
+        return activity.screenBindingHost.current<SettingsBinding>()?.settingsSoftkeyUpdater
     }
 
     private fun isSettingsRenderFlowInitialized(activity: MainActivity): Boolean {

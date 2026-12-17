@@ -230,4 +230,36 @@ class DpadWebViewControllerTest {
         )
         assertEquals(-1, fresh.currentIndex)
     }
+
+    @Test
+    fun testOnDomReindexedPreservesValidIndexClampsShrinkAndDropsEmptyLinkJump() {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(5)
+        controller.toggleMode()
+        controller.jumpToLink(4) // index 3
+        assertEquals(BrowserMode.LINK_JUMP, controller.mode)
+        assertEquals(3, controller.currentIndex)
+
+        // Growing element count preserves currentIndex
+        assertEquals(3, controller.onDomReindexed(8))
+        assertEquals(8, controller.linkCount)
+        assertEquals(3, controller.currentIndex)
+        assertEquals(BrowserMode.LINK_JUMP, controller.mode)
+
+        // Shrinking element count clamps currentIndex to linkCount - 1
+        assertEquals(1, controller.onDomReindexed(2))
+        assertEquals(2, controller.linkCount)
+        assertEquals(1, controller.currentIndex)
+        assertEquals(BrowserMode.LINK_JUMP, controller.mode)
+
+        // Zero elements drops LINK_JUMP back to SCROLL
+        assertEquals(-1, controller.onDomReindexed(0))
+        assertEquals(0, controller.linkCount)
+        assertEquals(BrowserMode.SCROLL, controller.mode)
+
+        // New elements appearing later initialize index to 0 while remaining in SCROLL
+        assertEquals(0, controller.onDomReindexed(3))
+        assertEquals(3, controller.linkCount)
+        assertEquals(BrowserMode.SCROLL, controller.mode)
+    }
 }

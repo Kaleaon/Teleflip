@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PaidMediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.TdApi
@@ -67,6 +68,7 @@ class MessageListFlow(
             val merged =
                 rawMerged.map { item ->
                     val resolvedPath = downloadedFilePaths[item.mediaFileId] ?: item.mediaFilePath
+                    val resolvedPaidItems = resolvePaidMediaItems(item.paidMediaItems)
                     val resolvedPreview =
                         if (item.replyToMessageId != 0L && item.replyToPreview.isBlank()) {
                             val target = byId[item.replyToMessageId]
@@ -80,7 +82,7 @@ class MessageListFlow(
                         } else {
                             item.replyToPreview
                         }
-                    copyIfResolved(item, resolvedPath, resolvedPreview)
+                    copyIfResolved(item, resolvedPath, resolvedPreview, resolvedPaidItems)
                 }
             val anchor =
                 LiveMessageRetentionPolicy.anchorForMergedPage(
@@ -103,6 +105,20 @@ class MessageListFlow(
         }
     }
 
+    private fun resolvePaidMediaItems(items: List<PaidMediaItem>): List<PaidMediaItem> =
+        if (items.any { paid ->
+                val cached = downloadedFilePaths[paid.fileId]
+                cached != null && cached != paid.filePath
+            }
+        ) {
+            items.map { paid ->
+                val cached = downloadedFilePaths[paid.fileId]
+                if (cached != null && cached != paid.filePath) paid.copy(filePath = cached) else paid
+            }
+        } else {
+            items
+        }
+
     /**
      * Perf round 2: only copy when something actually resolved —
      * the history merge maps over the chat's whole retained
@@ -113,11 +129,19 @@ class MessageListFlow(
         item: MessageModel,
         resolvedPath: String?,
         resolvedPreview: String,
+        resolvedPaidItems: List<PaidMediaItem>,
     ): MessageModel =
-        if (resolvedPath == item.mediaFilePath && resolvedPreview == item.replyToPreview) {
+        if (resolvedPath == item.mediaFilePath &&
+            resolvedPreview == item.replyToPreview &&
+            resolvedPaidItems == item.paidMediaItems
+        ) {
             item
         } else {
-            item.copy(mediaFilePath = resolvedPath, replyToPreview = resolvedPreview)
+            item.copy(
+                mediaFilePath = resolvedPath,
+                replyToPreview = resolvedPreview,
+                paidMediaItems = resolvedPaidItems,
+            )
         }
 
     private fun syncPinnedMessagesToChat(

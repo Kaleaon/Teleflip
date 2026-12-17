@@ -28,14 +28,15 @@ class ChatListTabFilter(
     private val telegramManager: () -> TelegramManager,
     private val isChatHidden: (Long) -> Boolean,
     private val isFolderHidden: (Int) -> Boolean = { false },
+    private val getChatListAdapter: () -> ChatListAdapter? = { null },
+    private val getTabDebounceJob: () -> Job? = { null },
+    private val setTabDebounceJob: (Job?) -> Unit = {},
 ) {
     var currentChatTypeFilter: ChatType? = null
     var isArchivedTabSelected: Boolean = false
     var isFoldersTabSelected: Boolean = false
     var activeFolderId: Int? = null
     var activeFolderFilter: String? = null
-    var chatListAdapter: ChatListAdapter? = null
-    var tabDebounceJob: Job? = null
 
     fun activeChatListTarget(): ChatListTarget {
         if (isArchivedTabSelected) return ChatListTarget.Archive
@@ -124,7 +125,7 @@ class ChatListTabFilter(
     fun loadMoreChatsForActiveTab() {
         val folderId = activeFolderId
         if (isFoldersTabSelected && folderId != null) {
-            val nextLimit = ((chatListAdapter?.itemCount ?: 0) + 50).coerceAtLeast(100)
+            val nextLimit = ((getChatListAdapter()?.itemCount ?: 0) + 50).coerceAtLeast(100)
             telegramManager().loadFolderChats(folderId, nextLimit)
         } else {
             telegramManager().loadMoreChats()
@@ -175,7 +176,8 @@ class ChatListTabFilter(
         archivedMode: Boolean = false,
         foldersMode: Boolean = false,
     ) {
-        tabDebounceJob?.cancel()
+        getTabDebounceJob()?.cancel()
+        setTabDebounceJob(null)
         currentChatTypeFilter = filter
         isArchivedTabSelected = archivedMode
         isFoldersTabSelected = foldersMode
@@ -219,7 +221,7 @@ class ChatListTabFilter(
 
         val allChats = telegramManager().chats.value
         val filtered = filterChatsForCurrentTab(allChats)
-        chatListAdapter?.submitList(filtered)
+        getChatListAdapter()?.submitList(filtered)
 
         val emptyView = activity.findViewById<View>(R.id.layout_empty_state)
         val progressView = activity.findViewById<View>(R.id.progress_chats)
@@ -231,7 +233,7 @@ class ChatListTabFilter(
             progressView?.visibility = View.VISIBLE
             emptyView?.visibility = View.GONE
 
-            tabDebounceJob =
+            setTabDebounceJob(
                 activity.lifecycleScope.launch {
                     kotlinx.coroutines.delay(200)
                     val reCheckedChats = telegramManager().chats.value
@@ -243,7 +245,8 @@ class ChatListTabFilter(
                         activity.findViewById<View>(R.id.progress_chats)?.visibility = View.GONE
                         activity.findViewById<View>(R.id.layout_empty_state)?.visibility = View.GONE
                     }
-                }
+                },
+            )
         }
     }
 }

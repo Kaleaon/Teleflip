@@ -21,6 +21,8 @@ class ReportStatsDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
     private val openConversation: (ChatModel) -> Unit = {},
+    private val openReceivedGifts: () -> Unit = {},
+    private val openSendStarGift: () -> Unit = {},
 ) {
     /** C5: walk Telegram's report steps with D-pad menus. */
     fun showReportChatMenu(
@@ -260,6 +262,15 @@ class ReportStatsDialogs(
                 notify("Nothing to show yet", false)
                 return@loadPremiumStars
             }
+            val giftsHeaderIdx = lines.indexOfFirst { it.startsWith("🎁 Gifts received:") }
+            val nonGiftLines = if (giftsHeaderIdx >= 0) lines.take(giftsHeaderIdx) else lines
+            val browseGiftsLabel =
+                if (giftsHeaderIdx >= 0) {
+                    val count = lines[giftsHeaderIdx].substringAfter("🎁 Gifts received:").trim().toIntOrNull()
+                    if (count != null && count > 0) "🎁 Browse Received Gifts ($count)" else "🎁 Browse Received Gifts"
+                } else {
+                    "🎁 Browse Received Gifts"
+                }
             val options =
                 buildList {
                     add(
@@ -267,8 +278,18 @@ class ReportStatsDialogs(
                             openPremiumBotForTopUp()
                         },
                     )
-                    lines.forEachIndexed { idx, line ->
-                        add(MenuOption(idx + 2, line) {})
+                    add(
+                        MenuOption(2, browseGiftsLabel) {
+                            openReceivedGifts()
+                        },
+                    )
+                    add(
+                        MenuOption(3, "✨ Send a Star Gift") {
+                            openSendStarGift()
+                        },
+                    )
+                    nonGiftLines.forEach { line ->
+                        add(MenuOption(size + 1, line) {})
                     }
                 }
             OptionsMenuDialog(

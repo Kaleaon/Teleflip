@@ -77,12 +77,18 @@ class FileReferenceIndex {
         chatId: Long,
         mediaFileId: Int,
         linkPreviewPhotoFileId: Int = 0,
+        paidMediaFileIds: Collection<Int> = emptyList(),
     ) {
         if (mediaFileId > 0) {
             messageFileIdToChatIds.getOrPut(mediaFileId) { LinkedHashSet() }.add(chatId)
         }
         if (linkPreviewPhotoFileId > 0) {
             messageFileIdToChatIds.getOrPut(linkPreviewPhotoFileId) { LinkedHashSet() }.add(chatId)
+        }
+        for (fileId in paidMediaFileIds) {
+            if (fileId > 0) {
+                messageFileIdToChatIds.getOrPut(fileId) { LinkedHashSet() }.add(chatId)
+            }
         }
     }
 
@@ -95,6 +101,12 @@ class FileReferenceIndex {
             chatId = chatId,
             mediaFileId = message.mediaFileId,
             linkPreviewPhotoFileId = message.linkPreview?.photoFileId ?: 0,
+            paidMediaFileIds =
+                if (message.paidMediaItems.isEmpty()) {
+                    emptyList()
+                } else {
+                    message.paidMediaItems.map { it.fileId }
+                },
         )
     }
 

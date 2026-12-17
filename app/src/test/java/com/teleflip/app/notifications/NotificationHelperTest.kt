@@ -8,7 +8,14 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.telegram.IncomingMessageFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -385,5 +392,202 @@ class NotificationHelperTest {
         assertEquals(NotificationActionReceiver.ACTION_DECLINE_CALL, declineIntent.action)
         assertEquals(callId, declineIntent.getIntExtra(NotificationActionReceiver.EXTRA_CALL_ID, 0))
         assertFalse((shadowOf(actions[0].actionIntent).flags and PendingIntent.FLAG_MUTABLE) != 0)
+    }
+
+    @Test
+    fun testShowPreviewFalseRedactsSingleAndBufferedMessages() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatId = 5001L
+
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Alice",
+                senderKey = "user:1",
+                senderName = "Alice",
+                messageText = "Earlier secret",
+                timestampMs = 1_000L,
+                showPreview = true,
+            ),
+        )
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Alice",
+                senderKey = "user:1",
+                senderName = "Alice",
+                messageText = "Latest secret",
+                timestampMs = 2_000L,
+                showPreview = false,
+            ),
+        )
+
+        val posted = shadowOf(nm).getNotification(chatId.hashCode())
+        assertNotNull(posted)
+        assertEquals(NotificationHelper.REDACTED_MESSAGE_TEXT, posted!!.extras.getString(Notification.EXTRA_TEXT))
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertNotNull(style)
+        assertEquals(
+            listOf(NotificationHelper.REDACTED_MESSAGE_TEXT, NotificationHelper.REDACTED_MESSAGE_TEXT),
+            style!!.messages.map { it.text.toString() },
+        )
+    }
+
+    @Test
+    fun testPasscodeLockedRedactsContentSetsVisibilityPrivateAndOmitsActions() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        assertTrue(PasscodeManager.isLocked(context))
+
+        val chatId = 5002L
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = chatId,
+                chatTitle = "Bob",
+                senderKey = "user:2",
+                senderName = "Bob",
+                messageText = "Top secret PIN 9999",
+                timestampMs = 1_000L,
+                showPreview = true,
+            ),
+        )
+
+        val posted = shadowOf(nm).getNotification(chatId.hashCode())
+        assertNotNull(posted)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted!!.visibility)
+        assertEquals(NotificationHelper.REDACTED_MESSAGE_TEXT, posted.extras.getString(Notification.EXTRA_TEXT))
+        assertTrue(posted.actions == null || posted.actions.isEmpty())
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertNotNull(style)
+        assertEquals(listOf(NotificationHelper.REDACTED_MESSAGE_TEXT), style!!.messages.map { it.text.toString() })
+    }
+
+    @Test
+    fun testGroupSummaryRedactsProtectedChatsAndAllChatsWhenLocked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = 6001L,
+                chatTitle = "Private Chat",
+                senderKey = "user:1",
+                senderName = "Alice",
+                messageText = "Hidden body",
+                timestampMs = 1_000L,
+                showPreview = false,
+            ),
+        )
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = 6002L,
+                chatTitle = "Public Group",
+                senderKey = "user:2",
+                senderName = "Bob",
+                messageText = "Visible body",
+                timestampMs = 2_000L,
+                showPreview = true,
+            ),
+        )
+
+        val unlockedSummary = shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID)
+        assertNotNull(unlockedSummary)
+        val unlockedLines = unlockedSummary!!.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
+        assertTrue(unlockedLines.contains("Private Chat: ${NotificationHelper.REDACTED_MESSAGE_TEXT}"))
+        assertTrue(unlockedLines.contains("Public Group: Visible body"))
+
+        // Now lock passcode and post another message; all summary lines must redact
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        NotificationHelper.showIncomingMessageNotification(
+            context,
+            IncomingMessageNotification(
+                chatId = 6002L,
+                chatTitle = "Public Group",
+                senderKey = "user:2",
+                senderName = "Bob",
+                messageText = "Another visible body",
+                timestampMs = 3_000L,
+                showPreview = true,
+            ),
+        )
+
+        val lockedSummary = shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID)
+        assertNotNull(lockedSummary)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, lockedSummary!!.visibility)
+        val lockedLines = lockedSummary.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
+        assertEquals(
+            listOf(
+                "Private Chat: ${NotificationHelper.REDACTED_MESSAGE_TEXT}",
+                "Public Group: ${NotificationHelper.REDACTED_MESSAGE_TEXT}",
+            ),
+            lockedLines,
+        )
+    }
+
+    @Test
+    fun testIncomingMessageFlowPassesShowPreviewFalseToNotificationHelper() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatId = 7001L
+        val chatMap =
+            mutableMapOf(
+                chatId to ChatModel(chatId, "Secret Friend", "", "", 0, ChatType.DIRECT, "SF"),
+            )
+        val flow =
+            IncomingMessageFlow(
+                context = context,
+                replacedMessageIds = BoundedCache(16),
+                messages = MutableStateFlow(emptyMap()),
+                chatMap = chatMap,
+                chatNotificationSettingsCache = BoundedCache(16),
+                openChatId = { 0L },
+                backgroundPushEnabled = { true },
+                tdClient = { null },
+                clearChatActionForSender = { _, _ -> },
+                toMessageModel = { msg ->
+                    MessageModel(
+                        id = msg.id,
+                        chatId = msg.chatId,
+                        senderName = "Secret Friend",
+                        text = "Sensitive text",
+                        time = "12:00",
+                        isOutbound = false,
+                    )
+                },
+                appendMessage = { _, _ -> },
+                isChatMuted = { false },
+                isChatSoundMuted = { false },
+                getChatSoundUri = { null },
+                isNotificationSettingsMuted = { _, _ -> false },
+                persistChatMuted = { _, _ -> },
+                shouldShowChatPreview = { false },
+                isNotificationSettingsShowPreview = { _, _ -> false },
+            )
+
+        val tdMsg =
+            TdApi.Message().apply {
+                id = 99L
+                this.chatId = chatId
+                isOutgoing = false
+                date = 1_700_000_000
+                senderId = TdApi.MessageSenderUser(123L)
+            }
+        flow.handleIncomingMessage(tdMsg)
+
+        val posted = shadowOf(nm).getNotification(chatId.hashCode())
+        assertNotNull(posted)
+        assertEquals(NotificationHelper.REDACTED_MESSAGE_TEXT, posted!!.extras.getString(Notification.EXTRA_TEXT))
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertNotNull(style)
+        assertEquals(listOf(NotificationHelper.REDACTED_MESSAGE_TEXT), style!!.messages.map { it.text.toString() })
     }
 }

@@ -302,6 +302,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (msg.mediaType == MediaType.STAR_GIFT) {
+            options.add(
+                MenuOption(options.size + 1, "🎁 Inspect / Manage Star Gift") {
+                    featureMenus.starGifts.openFromMessage(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {

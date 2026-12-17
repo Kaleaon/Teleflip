@@ -16,6 +16,8 @@ class BrowserLinkStepper(
     private val webView: WebView,
     private val announcePosition: (Int) -> Unit,
     private val formController: BrowserFormController? = null,
+    private val onReindexed: ((Int) -> Unit)? = null,
+    private val postClickRefreshDelayMs: Long = POST_CLICK_REFRESH_DELAY_MS,
 ) {
     /** Steps to the next/previous link in DOM order (wraps around). */
     fun stepLink(previous: Boolean) {
@@ -51,7 +53,7 @@ class BrowserLinkStepper(
         announcePosition(index)
     }
 
-    /** Activates the currently highlighted element (form dialog or direct click). */
+    /** Activates the currently highlighted element (form dialog or direct click) and schedules a post-click DOM refresh. */
     fun clickCurrentLink() {
         val index = controller.currentIndex
         if (index >= 0) {
@@ -61,6 +63,24 @@ class BrowserLinkStepper(
             } else {
                 BrowserFocusIndexer.click(webView, index)
             }
+            webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
         }
+    }
+
+    private fun refreshAfterClick() {
+        if (!webView.settings.javaScriptEnabled) return
+        BrowserFocusIndexer.collect(webView) { count ->
+            val updatedIndex = controller.onDomReindexed(count)
+            if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
+                BrowserFocusIndexer.highlight(webView, updatedIndex)
+            } else if (count == 0) {
+                BrowserFocusIndexer.highlight(webView, -1)
+            }
+            onReindexed?.invoke(count)
+        }
+    }
+
+    companion object {
+        internal const val POST_CLICK_REFRESH_DELAY_MS = 200L
     }
 }

@@ -40,6 +40,7 @@ import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
@@ -430,6 +431,21 @@ class TelegramManager(
         get() = notificationMuteFlow.scopeChannelChatsMuted
         set(value) {
             notificationMuteFlow.scopeChannelChatsMuted = value
+        }
+    var scopePrivateChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopePrivateChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopePrivateChatsShowPreview = value
+        }
+    var scopeGroupChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeGroupChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeGroupChatsShowPreview = value
+        }
+    var scopeChannelChatsShowPreview: Boolean
+        get() = notificationMuteFlow.scopeChannelChatsShowPreview
+        set(value) {
+            notificationMuteFlow.scopeChannelChatsShowPreview = value
         }
     val fileDownloadWaiters =
         java.util.concurrent.ConcurrentHashMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>()
@@ -2591,6 +2607,28 @@ class TelegramManager(
 
     fun loadScopeNotificationSettings() = notificationMuteFlow.loadScopeNotificationSettings()
 
+    fun isScopeMuted(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeMuted(scope)
+
+    fun isScopeShowPreview(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeShowPreview(scope)
+
+    fun getScopeNotificationSettings(scope: TdApi.NotificationSettingsScope): TdApi.ScopeNotificationSettings {
+        return notificationMuteFlow.getScopeNotificationSettings(scope)
+    }
+
+    fun setScopeNotificationSettings(
+        scope: TdApi.NotificationSettingsScope,
+        muteFor: Int,
+        showPreview: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
+
+    fun isNotificationSettingsShowPreview(
+        settings: TdApi.ChatNotificationSettings?,
+        chatType: ChatType = ChatType.DIRECT,
+    ): Boolean = notificationMuteFlow.isNotificationSettingsShowPreview(settings, chatType)
+
+    fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
+
     fun setNetworkType(type: TdApi.NetworkType) {
         tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
     }
@@ -3017,6 +3055,8 @@ class TelegramManager(
     // (CODE-01 slice 124); stubs keep the original signatures.
     private fun extractMediaFileInfo(content: TdApi.MessageContent?): Pair<Int, String?> = mediaFileInfoFlow.extractMediaFileInfo(content)
 
+    private fun extractPaidMediaItems(content: TdApi.MessageContent?): List<PaidMediaItem> = mediaFileInfoFlow.extractPaidMediaItems(content)
+
     private val downloadedFilePaths = BoundedCache<Int, String>(DOWNLOADED_PATH_CACHE_LIMIT)
 
     private fun localFilePath(file: TdApi.File): String? = mediaFileInfoFlow.localFilePath(file)
@@ -3281,6 +3321,7 @@ class TelegramManager(
             availableMessageEffectIds = _availableMessageEffectIds,
             messageExtractFlow = messageExtractFlow,
             extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
+            extractPaidMediaItems = { content -> extractPaidMediaItems(content) },
             extractLinkPreview = { content -> extractLinkPreview(content) },
             fileReferenceIndex = fileReferenceIndex,
             downloadedFilePaths = downloadedFilePaths,
@@ -3429,6 +3470,10 @@ class TelegramManager(
                 isNotificationSettingsMuted(settings, chatType)
             },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
+            shouldShowChatPreview = { chatId -> shouldShowChatPreview(chatId) },
+            isNotificationSettingsShowPreview = { settings, chatType ->
+                isNotificationSettingsShowPreview(settings, chatType)
+            },
         )
     }
 

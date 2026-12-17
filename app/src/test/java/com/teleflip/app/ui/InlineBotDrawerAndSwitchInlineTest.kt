@@ -57,6 +57,7 @@ class InlineBotDrawerAndSwitchInlineTest {
         var openedChat: ChatModel? = null
         var composeOutboundCount = 0
         var controllerRef: InlineBotDrawerController? = null
+        var drawerBinding: InlineBotDrawerBinding? = null
         val toasts = mutableListOf<Pair<String, Boolean>>()
         val controller =
             InlineBotDrawerController(
@@ -100,6 +101,8 @@ class InlineBotDrawerAndSwitchInlineTest {
                             toasts.add(msg to isError)
                         }
                     },
+                getBinding = { drawerBinding },
+                setBinding = { drawerBinding = it },
             )
         controllerRef = controller
         val etCompose = root.findViewById<EditText>(R.id.et_message_input)
