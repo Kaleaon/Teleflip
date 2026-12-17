@@ -36,6 +36,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.DownloadProgress
@@ -537,7 +538,14 @@ class MessageAdapter(
                 bubbleLayout.background = ContextCompat.getDrawable(context, R.drawable.bg_inbound_bubble)
                 tvSender.visibility =
                     if (message.senderName.isNotBlank() && message.senderName != "You") {
-                        tvSender.text = message.senderName
+                        tvSender.text =
+                            message.senderName +
+                            (
+                                SenderTagLabel.senderSuffix(
+                                    message.senderTag,
+                                    message.senderName,
+                                ) ?: ""
+                            )
                         View.VISIBLE
                     } else {
                         View.GONE
@@ -957,6 +965,10 @@ class MessageAdapter(
                     ),
                     AuthorSignatureLabel.contentDescription(
                         message.authorSignature,
+                        message.senderName,
+                    ),
+                    SenderTagLabel.contentDescription(
+                        message.senderTag,
                         message.senderName,
                     ),
                 ).joinToString(", ").ifEmpty { null }

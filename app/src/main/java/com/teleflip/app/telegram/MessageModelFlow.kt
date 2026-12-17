@@ -373,6 +373,7 @@ class MessageModelFlow(
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 replyCount = msg.interactionInfo?.replyInfo?.replyCount ?: 0,
                 authorSignature = msg.authorSignature.orEmpty(),
+                senderTag = msg.senderTag.orEmpty(),
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
