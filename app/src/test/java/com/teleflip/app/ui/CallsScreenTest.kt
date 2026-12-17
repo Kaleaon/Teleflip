@@ -125,6 +125,7 @@ class CallsScreenTest {
                 transportFactory = { NoOpTransport() },
                 audioFactory = { mock(CallAudioSession::class.java) },
                 tonePlayerFactory = { mock(CallTonePlayer::class.java) },
+                protocolProvider = { NoOpTransport().protocol() },
             )
         TelegramManager.setInstanceForTesting(tm)
         tm.setTdClientForTesting(tdClient)

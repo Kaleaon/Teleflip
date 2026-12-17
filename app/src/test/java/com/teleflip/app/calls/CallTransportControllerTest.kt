@@ -11,6 +11,7 @@ class CallTransportControllerTest {
     private class FakeTransport : CallTransport {
         var starts = 0
         var stops = 0
+        var releases = 0
         var muted = false
         var initiallyMuted = false
         val packets = mutableListOf<ByteArray>()
@@ -49,6 +50,10 @@ class CallTransportControllerTest {
 
         override fun stop(callId: Int) {
             stops++
+        }
+
+        override fun release() {
+            releases++
         }
     }
 
@@ -118,5 +123,35 @@ class CallTransportControllerTest {
         val controller = CallTransportController(FakeTransport(), { _, _ -> }, { _, _ -> })
         controller.select(7)
         assertThrows(IllegalStateException::class.java) { controller.select(8) }
+    }
+
+    @Test fun releaseStopsActiveCallSuppressesStaleCallbacksAndReleasesTransport() {
+        val transport = FakeTransport()
+        val states = mutableListOf<Int>()
+        val signals = mutableListOf<Int>()
+        val controller = CallTransportController(transport, { id, _ -> signals.add(id) }, { id, _ -> states.add(id) })
+        controller.start(7, true, ready())
+        val oldSignal = transport.signal!!
+        val oldState = transport.state!!
+
+        controller.release()
+
+        oldSignal(byteArrayOf(1))
+        oldState(TransportState.CONNECTED)
+        assertEquals(1, transport.stops)
+        assertEquals(1, transport.releases)
+        assertTrue(signals.isEmpty())
+        assertTrue(states.isEmpty())
+    }
+
+    @Test fun releaseAfterStopDoesNotDoubleStop() {
+        val transport = FakeTransport()
+        val controller = CallTransportController(transport, { _, _ -> }, { _, _ -> })
+        controller.start(7, true, ready())
+        controller.stop(7)
+        controller.release()
+
+        assertEquals(1, transport.stops)
+        assertEquals(1, transport.releases)
     }
 }

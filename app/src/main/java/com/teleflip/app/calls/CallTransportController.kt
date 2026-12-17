@@ -90,6 +90,24 @@ class CallTransportController(
         if (wasStarted) transport.stop(callId)
     }
 
+    fun release() {
+        val activeId = selectedId
+        val wasStarted = started
+        selectedId = null
+        started = false
+        muted = false
+        generation++
+        pending.clear()
+        pendingBytes = 0
+        try {
+            if (wasStarted && activeId != null) {
+                runCatching { transport.stop(activeId) }
+            }
+        } finally {
+            transport.release()
+        }
+    }
+
     companion object {
         private const val MAX_SIGNAL_BYTES = 256 * 1024
         private const val MAX_PENDING_BYTES = 2 * 1024 * 1024

@@ -6,7 +6,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -16,6 +18,21 @@ import com.teleflip.app.telegram.TelegramManager
 
 class CallAudioService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var destroyed = false
+    private val wakeLockRefreshRunnable =
+        object : Runnable {
+            override fun run() {
+                if (destroyed) return
+                val lock = wakeLock ?: return
+                if (TelegramManager.getInstance(this@CallAudioService).hasOngoingCall) {
+                    lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+                    mainHandler.postDelayed(this, WAKE_LOCK_REFRESH_INTERVAL_MS)
+                } else if (lock.isHeld) {
+                    lock.release()
+                }
+            }
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -33,7 +50,14 @@ class CallAudioService : Service() {
                 "TeleFlip call",
             ).setContentText("Call in progress").setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setContentIntent(open).addAction(0, "End call", end).build(),
         )
-        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TeleFlip:Call").apply { acquire() }
+        wakeLock =
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TeleFlip:Call")
+                .apply {
+                    setReferenceCounted(false)
+                    acquire(WAKE_LOCK_TIMEOUT_MS)
+                }
+        mainHandler.postDelayed(wakeLockRefreshRunnable, WAKE_LOCK_REFRESH_INTERVAL_MS)
     }
 
     override fun onStartCommand(
@@ -49,6 +73,8 @@ class CallAudioService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
+        mainHandler.removeCallbacks(wakeLockRefreshRunnable)
         if (wakeLock?.isHeld == true) wakeLock?.release()
         wakeLock = null
         TelegramManager.getInstance(this).onCallAudioServiceStopped()
@@ -60,6 +86,8 @@ class CallAudioService : Service() {
     companion object {
         private const val CHANNEL = "ongoing_call_audio"
         private const val END = "com.teleflip.app.END_CALL"
+        internal const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
+        internal const val WAKE_LOCK_REFRESH_INTERVAL_MS = 8 * 60 * 1000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, CallAudioService::class.java))
