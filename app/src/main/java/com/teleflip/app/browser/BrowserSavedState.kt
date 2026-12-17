@@ -42,7 +42,27 @@ object BrowserSavedState {
 
         /** A saved back-forward stack exists: restore it. */
         RESTORE_STACK,
+
+        /** The WebView stack exceeded the size cap: reload the saved current page URL. */
+        LOAD_FALLBACK_URL,
     }
+
+    /**
+     * Maximum serialized Parcel size (in bytes)
+     * allowed for a saved WebView state bundle.
+     * Staying well under Android's 1 MB Binder
+     * transaction buffer avoids
+     * TransactionTooLargeException and limits
+     * system_server memory retention on low-RAM
+     * Go devices.
+     */
+    const val MAX_WEBVIEW_STATE_BYTES = 128 * 1024
+
+    /**
+     * Whether a serialized WebView state bundle
+     * fits within [MAX_WEBVIEW_STATE_BYTES].
+     */
+    fun isWebViewStateWithinLimit(sizeBytes: Int): Boolean = sizeBytes in 0..MAX_WEBVIEW_STATE_BYTES
 
     /**
      * Whether this session may save its stack
@@ -62,17 +82,24 @@ object BrowserSavedState {
      * one); a saved failed address wins over
      * a saved stack, because the two are
      * never saved together and the retry is
-     * the more useful of the two.
+     * the more useful of the two. When no
+     * stack was saved (for example because it
+     * exceeded [MAX_WEBVIEW_STATE_BYTES]), a
+     * safe fallback URL reloads the current
+     * page instead of resetting to the opening
+     * link.
      */
     fun restoreAction(
         miniAppSession: Boolean,
         hasWebViewState: Boolean,
         savedErrorUrl: String?,
+        savedFallbackUrl: String? = null,
     ): RestoreAction =
         when {
             miniAppSession -> RestoreAction.LOAD_START
             isRetryableErrorUrl(savedErrorUrl) -> RestoreAction.RETRY_ERROR
             hasWebViewState -> RestoreAction.RESTORE_STACK
+            isRetryableErrorUrl(savedFallbackUrl) -> RestoreAction.LOAD_FALLBACK_URL
             else -> RestoreAction.LOAD_START
         }
 

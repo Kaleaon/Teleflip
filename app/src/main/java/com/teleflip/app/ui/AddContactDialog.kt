@@ -47,7 +47,7 @@ enum class ContactDialogMode(
  */
 class AddContactDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val mode: ContactDialogMode = ContactDialogMode.ADD_BY_PHONE,
     private val initialFirstName: String = "",
     private val initialLastName: String = "",

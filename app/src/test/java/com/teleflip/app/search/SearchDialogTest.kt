@@ -837,4 +837,44 @@ class SearchDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun testSearchDialogDefaultsToSavedKeypadTimeoutAndRespectsOverride() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+        val tm = mock(TelegramManager::class.java)
+
+        prefs.edit().clear().commit()
+        val defaultDialog = SearchDialog(context, tm, {}, { _, _ -> })
+        defaultDialog.show()
+        assertEquals(500L, defaultDialog.keypadEngine?.timeoutMs)
+        defaultDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val slowDialog = SearchDialog(context, tm, {}, { _, _ -> })
+        slowDialog.show()
+        assertEquals(900L, slowDialog.keypadEngine?.timeoutMs)
+        slowDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 300L).commit()
+        val fastDialog = SearchDialog(context, tm, {}, { _, _ -> })
+        fastDialog.show()
+        assertEquals(300L, fastDialog.keypadEngine?.timeoutMs)
+        fastDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 777L).commit()
+        val invalidDialog = SearchDialog(context, tm, {}, { _, _ -> })
+        invalidDialog.show()
+        assertEquals(500L, invalidDialog.keypadEngine?.timeoutMs)
+        invalidDialog.dismiss()
+
+        prefs.edit().putLong("keypad_timeout_ms", 900L).commit()
+        val overrideDialog = SearchDialog(context, tm, {}, { _, _ -> }, timeoutMs = 300L)
+        overrideDialog.show()
+        assertEquals(300L, overrideDialog.keypadEngine?.timeoutMs)
+        overrideDialog.dismiss()
+
+        prefs.edit().clear().commit()
+    }
 }

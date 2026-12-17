@@ -41,10 +41,13 @@ class BrowserScrollController(
     }
 
     /** Handles D-pad directional keys in scroll mode. */
-    fun handleDpadScroll(keyCode: Int) {
+    fun handleDpadScroll(
+        keyCode: Int,
+        focusAddressBarAtTop: Boolean = true,
+    ) {
         val step = pageStep()
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> scroll(dx = 0, dy = -step, focusAddressBarAtTop = true)
+            KeyEvent.KEYCODE_DPAD_UP -> scroll(dx = 0, dy = -step, focusAddressBarAtTop = focusAddressBarAtTop)
             KeyEvent.KEYCODE_DPAD_DOWN -> scroll(dx = 0, dy = step, focusAddressBarAtTop = false)
             KeyEvent.KEYCODE_DPAD_LEFT -> scroll(dx = -step, dy = 0, focusAddressBarAtTop = false)
             KeyEvent.KEYCODE_DPAD_RIGHT -> scroll(dx = step, dy = 0, focusAddressBarAtTop = false)
@@ -92,8 +95,8 @@ class BrowserScrollController(
         dy: Int,
         focusAddressBarAtTop: Boolean,
     ) {
-        if (focusAddressBarAtTop && dy < 0 && webView.scrollY <= 0) {
-            if (!miniAppSession) {
+        if (dy < 0 && webView.scrollY <= 0) {
+            if (focusAddressBarAtTop && !miniAppSession) {
                 onFocusAddressBar()
             }
             return
