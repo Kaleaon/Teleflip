@@ -29,6 +29,7 @@ import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
+import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
 import com.teleflip.app.model.MediaType
@@ -936,7 +937,12 @@ class MessageAdapter(
                     message.forwardCount,
                     message.replyCount,
                 ) ?: ""
-            tvTime.text = "$metaPrefix${message.time}$viewSuffix"
+            val signatureSuffix =
+                AuthorSignatureLabel.metaSuffix(
+                    message.authorSignature,
+                    message.senderName,
+                ) ?: ""
+            tvTime.text = "$metaPrefix${message.time}$viewSuffix$signatureSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
                     MessageEffectLabel.contentDescription(
@@ -948,6 +954,10 @@ class MessageAdapter(
                         message.viewCount,
                         message.forwardCount,
                         message.replyCount,
+                    ),
+                    AuthorSignatureLabel.contentDescription(
+                        message.authorSignature,
+                        message.senderName,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 

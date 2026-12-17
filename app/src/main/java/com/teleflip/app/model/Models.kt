@@ -250,6 +250,9 @@ data class MessageModel(
     val viewCount: Int = 0,
     val forwardCount: Int = 0,
     val replyCount: Int = 0,
+    // Channel-post author signature (TDLib authorSignature):
+    // the signing admin's name, blank for unsigned posts.
+    val authorSignature: String = "",
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
