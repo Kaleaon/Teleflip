@@ -1,0 +1,403 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.ui
+
+import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ContactModel
+import com.teleflip.app.telegram.PrivacyRuleConfig
+import com.teleflip.app.telegram.PrivacyRulePolicy
+import com.teleflip.app.telegram.TelegramFeatures
+import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.telegram.accountTtl
+import com.teleflip.app.telegram.privacy
+import com.teleflip.app.telegram.privacyUser
+import com.teleflip.app.telegram.setAccountTtl
+import com.teleflip.app.telegram.setPrivacyRules
+import org.drinkless.tdlib.TdApi
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Keypad-first coordinator for Telegram privacy categories, base audience
+ * selection, per-user/per-chat Always Share and Never Share exception pickers,
+ * and Account auto-delete (TTL) presets.
+ */
+class PrivacyMenus(
+    private val activity: AppCompatActivity,
+    private val manager: TelegramManager,
+    private val api: () -> TelegramFeatures,
+    private val menu: (String, List<MenuOption>) -> Unit,
+    private val confirm: (String, String, () -> Unit) -> Unit,
+    private val notify: (String, Boolean) -> Unit,
+) {
+    data class PrivacyCategory(
+        val name: String,
+        val setting: TdApi.UserPrivacySetting,
+    )
+
+    private data class ExceptionCandidate(
+        val id: Long,
+        val label: String,
+    )
+
+    fun open() {
+        menu(
+            "Privacy",
+            PRIVACY_CATEGORIES.mapIndexed { index, category ->
+                MenuOption(index + 1, category.name) {
+                    openCategory(category)
+                }
+            },
+        )
+    }
+
+    internal fun openCategory(category: PrivacyCategory) {
+        api().privacy(category.setting) { result ->
+            display(result) { rules ->
+                showCategoryDetail(category, PrivacyRulePolicy.parse(rules))
+            }
+        }
+    }
+
+    internal fun showCategoryDetail(
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val options = buildCategoryDetailOptions(category, config)
+        OptionsMenuDialog(
+            context = activity,
+            title = category.name,
+            options = options,
+            onCancel = { open() },
+        ).show()
+    }
+
+    internal fun buildCategoryDetailOptions(
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+    ): List<MenuOption> {
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        TelegramFeatures.Audience.entries.forEach { audience ->
+            val prefix = if (audience == config.audience) "✓ " else ""
+            actions += "$prefix${audienceLabel(audience)}" to {
+                val updated = config.copy(audience = audience)
+                savePrivacyConfig(category, updated)
+            }
+        }
+        actions += "Always Share: Users (${config.allowUserIds.size})" to {
+            openUserExceptionPicker(category, config, isAllow = true)
+        }
+        actions += "Always Share: Chats (${config.allowChatIds.size})" to {
+            openChatExceptionPicker(category, config, isAllow = true)
+        }
+        actions += "Never Share: Users (${config.restrictUserIds.size})" to {
+            openUserExceptionPicker(category, config, isAllow = false)
+        }
+        actions += "Never Share: Chats (${config.restrictChatIds.size})" to {
+            openChatExceptionPicker(category, config, isAllow = false)
+        }
+        return actions.mapIndexed { index, (title, action) -> MenuOption(index + 1, title, action) }
+    }
+
+    fun openAccountTtl(
+        cachedDays: Int? = null,
+        onUpdated: (Int) -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ) {
+        api().accountTtl { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { ttl -> showAccountTtlPicker(ttl.days, onUpdated, onCancel) },
+                    onFailure = { error ->
+                        if (cachedDays != null) {
+                            showAccountTtlPicker(cachedDays, onUpdated, onCancel)
+                        } else {
+                            notify(error.message ?: "Unable to load account auto-delete timer", true)
+                            onCancel?.invoke()
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showAccountTtlPicker(
+        currentDays: Int,
+        onUpdated: (Int) -> Unit,
+        onCancel: (() -> Unit)?,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val options =
+            PrivacyRulePolicy.ACCOUNT_TTL_PRESETS.mapIndexed { index, preset ->
+                val prefix = if (preset.days == currentDays) "✓ " else ""
+                MenuOption(index + 1, "$prefix${preset.label}") {
+                    if (PrivacyRulePolicy.isShorteningTtl(currentDays, preset.days)) {
+                        confirm(
+                            "Shorten auto-delete timer?",
+                            "Your account will be deleted after ${preset.label} of inactivity.",
+                        ) {
+                            saveAccountTtl(preset.days, onUpdated)
+                        }
+                    } else {
+                        saveAccountTtl(preset.days, onUpdated)
+                    }
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "Account auto-delete (${PrivacyRulePolicy.formatTtl(currentDays)})",
+            options = options,
+            onCancel = onCancel,
+        ).show()
+    }
+
+    private fun saveAccountTtl(
+        days: Int,
+        onUpdated: (Int) -> Unit,
+    ) {
+        api().setAccountTtl(days) { result ->
+            display(result) {
+                notify("Account auto-delete set to ${PrivacyRulePolicy.formatTtl(days)}", false)
+                onUpdated(days)
+            }
+        }
+    }
+
+    private fun savePrivacyConfig(
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+    ) {
+        api().setPrivacyRules(category.setting, config) { result ->
+            display(result) {
+                notify("Privacy updated", false)
+                showCategoryDetail(category, config)
+            }
+        }
+    }
+
+    private fun openUserExceptionPicker(
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+        isAllow: Boolean,
+    ) {
+        val existingIds = if (isAllow) config.allowUserIds else config.restrictUserIds
+        manager.loadContacts { contacts ->
+            val knownById = contacts.associate { it.userId to formatContactName(it) }
+            val missingIds = existingIds.filterNot { it in knownById }
+            resolveMissingUsers(missingIds) { resolved ->
+                val candidates = buildCandidates(knownById, resolved, existingIds)
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    if (candidates.isEmpty()) {
+                        notify("No contacts available", false)
+                        showCategoryDetail(category, config)
+                    } else {
+                        val header = if (isAllow) "Always Share: Users" else "Never Share: Users"
+                        showExceptionPicker(header, candidates, existingIds, category, config) { selected ->
+                            savePrivacyConfig(
+                                category,
+                                PrivacyRulePolicy.withUserExceptions(config, isAllow, selected),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openChatExceptionPicker(
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+        isAllow: Boolean,
+    ) {
+        val existingIds = if (isAllow) config.allowChatIds else config.restrictChatIds
+        val groupChats = manager.chats.value.filter { it.chatType == ChatType.GROUP && !it.isSecretChat }
+        val knownById = groupChats.associate { it.id to it.title.ifBlank { "Chat #${it.id}" } }
+        val missingIds = existingIds.filterNot { it in knownById }
+        resolveMissingChats(missingIds) { resolved ->
+            val candidates = buildCandidates(knownById, resolved, existingIds)
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (candidates.isEmpty()) {
+                    notify("No group chats available", false)
+                    showCategoryDetail(category, config)
+                } else {
+                    val header = if (isAllow) "Always Share: Chats" else "Never Share: Chats"
+                    showExceptionPicker(header, candidates, existingIds, category, config) { selected ->
+                        savePrivacyConfig(
+                            category,
+                            PrivacyRulePolicy.withChatExceptions(config, isAllow, selected),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveMissingUsers(
+        missingIds: List<Long>,
+        onComplete: (Map<Long, String>) -> Unit,
+    ) {
+        if (missingIds.isEmpty()) {
+            onComplete(emptyMap())
+            return
+        }
+        val resolved = ConcurrentHashMap<Long, String>()
+        val remaining = AtomicInteger(missingIds.size)
+        missingIds.forEach { userId ->
+            api().privacyUser(userId) { result ->
+                val label =
+                    result.getOrNull()?.let { user -> formatTdUserName(user, userId) }
+                        ?: "User #$userId"
+                resolved[userId] = label
+                if (remaining.decrementAndGet() == 0) {
+                    onComplete(resolved)
+                }
+            }
+        }
+    }
+
+    private fun resolveMissingChats(
+        missingIds: List<Long>,
+        onComplete: (Map<Long, String>) -> Unit,
+    ) {
+        if (missingIds.isEmpty()) {
+            onComplete(emptyMap())
+            return
+        }
+        val resolved = ConcurrentHashMap<Long, String>()
+        val remaining = AtomicInteger(missingIds.size)
+        missingIds.forEach { chatId ->
+            api().chat(chatId) { result ->
+                val label =
+                    result.getOrNull()?.title?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: "Chat #$chatId"
+                resolved[chatId] = label
+                if (remaining.decrementAndGet() == 0) {
+                    onComplete(resolved)
+                }
+            }
+        }
+    }
+
+    private fun showExceptionPicker(
+        title: String,
+        candidates: List<ExceptionCandidate>,
+        initialSelected: Set<Long>,
+        category: PrivacyCategory,
+        config: PrivacyRuleConfig,
+        onSave: (Set<Long>) -> Unit,
+    ) {
+        val selected = LinkedHashSet(initialSelected)
+
+        fun renderPage(page: Int) {
+            if (activity.isFinishing || activity.isDestroyed) return
+            lateinit var dialog: OptionsMenuDialog
+            val options = mutableListOf<MenuOption>()
+            options +=
+                MenuOption(1, "Save (${selected.size})") {
+                    onSave(LinkedHashSet(selected))
+                }
+            candidates.forEach { candidate ->
+                val mark = if (candidate.id in selected) "✓" else "○"
+                options +=
+                    MenuOption(options.size + 1, "$mark ${candidate.label}") {
+                        if (!selected.add(candidate.id)) selected.remove(candidate.id)
+                        renderPage(dialog.currentPage)
+                    }
+            }
+            dialog =
+                OptionsMenuDialog(
+                    context = activity,
+                    title = "$title • ${selected.size} selected",
+                    options = options,
+                    initialPage = page,
+                    onCancel = { showCategoryDetail(category, config) },
+                )
+            dialog.show()
+        }
+
+        renderPage(0)
+    }
+
+    private fun buildCandidates(
+        knownById: Map<Long, String>,
+        resolvedMissing: Map<Long, String>,
+        existingIds: Set<Long>,
+    ): List<ExceptionCandidate> {
+        val combined = LinkedHashMap<Long, String>()
+        existingIds.forEach { id ->
+            val label = knownById[id] ?: resolvedMissing[id] ?: "#$id"
+            combined[id] = label
+        }
+        knownById.entries
+            .sortedBy { it.value.lowercase() }
+            .forEach { (id, label) -> combined.putIfAbsent(id, label) }
+        return combined.map { (id, label) -> ExceptionCandidate(id, label) }
+    }
+
+    private fun <T> display(
+        result: Result<T>,
+        action: (T) -> Unit,
+    ) {
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            result.fold(
+                onSuccess = action,
+                onFailure = { notify(it.message ?: "Telegram operation failed", true) },
+            )
+        }
+    }
+
+    companion object {
+        internal val PRIVACY_CATEGORIES: List<PrivacyCategory> =
+            listOf(
+                PrivacyCategory("Last seen / online", TdApi.UserPrivacySettingShowStatus()),
+                PrivacyCategory("Phone number", TdApi.UserPrivacySettingShowPhoneNumber()),
+                PrivacyCategory("Phone number discovery", TdApi.UserPrivacySettingAllowFindingByPhoneNumber()),
+                PrivacyCategory("Profile photo", TdApi.UserPrivacySettingShowProfilePhoto()),
+                PrivacyCategory("Bio", TdApi.UserPrivacySettingShowBio()),
+                PrivacyCategory("Birthdate", TdApi.UserPrivacySettingShowBirthdate()),
+                PrivacyCategory("Who can call", TdApi.UserPrivacySettingAllowCalls()),
+                PrivacyCategory("Peer-to-peer calls", TdApi.UserPrivacySettingAllowPeerToPeerCalls()),
+                PrivacyCategory("Group invitations", TdApi.UserPrivacySettingAllowChatInvites()),
+                PrivacyCategory("Forwarded-message link", TdApi.UserPrivacySettingShowLinkInForwardedMessages()),
+                PrivacyCategory(
+                    "Voice and video messages",
+                    TdApi.UserPrivacySettingAllowPrivateVoiceAndVideoNoteMessages(),
+                ),
+            )
+
+        internal fun audienceLabel(audience: TelegramFeatures.Audience): String =
+            when (audience) {
+                TelegramFeatures.Audience.EVERYONE -> "Everyone"
+                TelegramFeatures.Audience.CONTACTS -> "Contacts"
+                TelegramFeatures.Audience.NOBODY -> "Nobody"
+            }
+
+        private fun formatContactName(contact: ContactModel): String {
+            val fullName = "${contact.firstName} ${contact.lastName}".trim()
+            return when {
+                fullName.isNotEmpty() -> fullName
+                contact.username.isNotBlank() -> "@${contact.username}"
+                else -> "User #${contact.userId}"
+            }
+        }
+
+        private fun formatTdUserName(
+            user: TdApi.User,
+            fallbackId: Long,
+        ): String {
+            val fullName = "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim()
+            val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+            return when {
+                fullName.isNotEmpty() -> fullName
+                username.isNotBlank() -> "@$username"
+                else -> "User #$fallbackId"
+            }
+        }
+    }
+}
