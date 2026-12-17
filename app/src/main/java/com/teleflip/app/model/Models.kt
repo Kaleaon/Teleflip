@@ -338,6 +338,10 @@ data class MessageModel(
     // no summary is available. Display only — requesting a
     // summary is not wired here.
     val summaryLanguageCode: String = "",
+    // Seconds left before the self-destruct timer expires
+    // (TDLib selfDestructIn); 0 when self-destruction
+    // isn't scheduled yet. Display only.
+    val selfDestructInSeconds: Double = 0.0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

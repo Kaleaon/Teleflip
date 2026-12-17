@@ -48,6 +48,7 @@ import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
+import com.teleflip.app.model.SelfDestructLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.SuggestedPostLabel
@@ -1321,6 +1322,7 @@ private fun metaLineSuffixes(message: MessageModel): String =
             message.suggestedPostGramCentCount,
         ),
         MessageSummaryLabel.metaSuffix(message.summaryLanguageCode),
+        SelfDestructLabel.metaSuffix(message.selfDestructInSeconds),
     ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1406,5 +1408,8 @@ private fun metaContentDescription(message: MessageModel): String? =
         ),
         MessageSummaryLabel.contentDescription(
             message.summaryLanguageCode,
+        ),
+        SelfDestructLabel.contentDescription(
+            message.selfDestructInSeconds,
         ),
     ).joinToString(", ").ifEmpty { null }
