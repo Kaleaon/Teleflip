@@ -252,18 +252,30 @@ class MessageModelFlow(
         chatId: Long,
         messageId: Long,
     ) {
-        messages.update { current ->
-            val list = current[chatId] ?: return@update current
-            if (list.none { it.id == messageId && it.containsUnreadMention }) {
-                current
-            } else {
-                current + (
-                    chatId to
-                        list.map { old ->
-                            if (old.id == messageId) old.copy(containsUnreadMention = false) else old
-                        }
-                )
-            }
+        patchMessageRow(messages, chatId, messageId, { it.containsUnreadMention }) {
+            it.copy(containsUnreadMention = false)
+        }
+    }
+
+    /**
+     * Live unread-poll-votes change
+     * (UpdateMessageContainsUnreadPollVotes): votes on the
+     * user's own poll arrived, or were read elsewhere, so the
+     * row's "new poll votes" flag follows without a reload.
+     * Display-only; never marks anything read.
+     */
+    fun handleMessageContainsUnreadPollVotesUpdated(
+        chatId: Long,
+        messageId: Long,
+        containsUnreadPollVotes: Boolean,
+    ) {
+        patchMessageRow(
+            messages,
+            chatId,
+            messageId,
+            { it.containsUnreadPollVotes != containsUnreadPollVotes },
+        ) {
+            it.copy(containsUnreadPollVotes = containsUnreadPollVotes)
         }
     }
 
@@ -724,3 +736,28 @@ private fun applyEphemeralFlags(
         hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
         hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
     )
+
+/**
+ * Patch one rendered row in place when [changed] says the
+ * stored row differs; a no-op (same map instance) otherwise,
+ * so live flag updates never churn collectors.
+ */
+private fun patchMessageRow(
+    messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    chatId: Long,
+    messageId: Long,
+    changed: (MessageModel) -> Boolean,
+    patch: (MessageModel) -> MessageModel,
+) {
+    messages.update { current ->
+        val list = current[chatId] ?: return@update current
+        if (list.none { it.id == messageId && changed(it) }) {
+            current
+        } else {
+            current + (
+                chatId to
+                    list.map { old -> if (old.id == messageId) patch(old) else old }
+            )
+        }
+    }
+}

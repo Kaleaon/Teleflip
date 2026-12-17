@@ -2829,6 +2829,13 @@ class TelegramManager(
             handleMessageMentionRead = { chatId, messageId ->
                 messageModelFlow.handleMessageMentionRead(chatId, messageId)
             },
+            handleMessageContainsUnreadPollVotesUpdated = { chatId, messageId, containsUnreadPollVotes ->
+                messageModelFlow.handleMessageContainsUnreadPollVotesUpdated(
+                    chatId,
+                    messageId,
+                    containsUnreadPollVotes,
+                )
+            },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
             },

@@ -81,6 +81,7 @@ class UpdateDispatchFlow(
     private val handleMessageEphemeralContentUpdated: (Long, Long, TdApi.EphemeralMessageContent?) -> Unit = { _, _, _ -> },
     private val handleMessageFactCheckUpdated: (Long, Long, TdApi.FactCheck?) -> Unit = { _, _, _ -> },
     private val handleMessageMentionRead: (Long, Long) -> Unit = { _, _ -> },
+    private val handleMessageContainsUnreadPollVotesUpdated: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
     private val handleMessageEditedFlag: (Long, Long, Int) -> Unit,
     private val reconcileSentMessage: (Long, TdApi.Message) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -410,6 +411,14 @@ class UpdateDispatchFlow(
             TdApi.UpdateMessageMentionRead.CONSTRUCTOR -> {
                 val updateMentionRead = obj as TdApi.UpdateMessageMentionRead
                 handleMessageMentionRead(updateMentionRead.chatId, updateMentionRead.messageId)
+            }
+            TdApi.UpdateMessageContainsUnreadPollVotes.CONSTRUCTOR -> {
+                val updatePollVotes = obj as TdApi.UpdateMessageContainsUnreadPollVotes
+                handleMessageContainsUnreadPollVotesUpdated(
+                    updatePollVotes.chatId,
+                    updatePollVotes.messageId,
+                    updatePollVotes.containsUnreadPollVotes,
+                )
             }
             TdApi.UpdateMessageEdited.CONSTRUCTOR -> {
                 val updateEdited = obj as TdApi.UpdateMessageEdited
