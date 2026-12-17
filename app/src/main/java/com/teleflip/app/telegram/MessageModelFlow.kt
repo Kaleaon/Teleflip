@@ -164,6 +164,69 @@ class MessageModelFlow(
         }
     }
 
+    /**
+     * Live ephemeral-content change (UpdateMessageEphemeralContent):
+     * the private content replaces what the row shows, without
+     * marking the message edited, and its canBeSaved /
+     * hasTimestampedMedia / reply markup override the regular
+     * ones, matching toMessageModel. A null ephemeral content
+     * means it was removed; the regular content is not carried
+     * by the update, so only the "only visible to you" flag
+     * clears here and the regular content returns on reload.
+     */
+    fun handleMessageEphemeralContentUpdated(
+        chatId: Long,
+        messageId: Long,
+        ephemeralContent: TdApi.EphemeralMessageContent?,
+    ) {
+        val wasEdited = messages.value[chatId]?.firstOrNull { it.id == messageId }?.isEdited
+        if (ephemeralContent?.content != null) {
+            handleMessageContentUpdated(chatId, messageId, ephemeralContent.content)
+        }
+        val hasButtons =
+            ephemeralContent?.replyMarkup is TdApi.ReplyMarkupInlineKeyboard ||
+                ephemeralContent?.replyMarkup is TdApi.ReplyMarkupShowKeyboard
+        messages.update { current ->
+            val list = current[chatId] ?: return@update current
+            if (list.none { it.id == messageId && ephemeralFlagsDiffer(it, ephemeralContent, hasButtons, wasEdited) }) {
+                current
+            } else {
+                current + (
+                    chatId to
+                        list.map { old ->
+                            if (old.id == messageId) applyEphemeralFlags(old, ephemeralContent, hasButtons, wasEdited) else old
+                        }
+                )
+            }
+        }
+    }
+
+    private fun ephemeralFlagsDiffer(
+        old: MessageModel,
+        ephemeralContent: TdApi.EphemeralMessageContent?,
+        hasButtons: Boolean,
+        wasEdited: Boolean?,
+    ): Boolean =
+        old.isEphemeral != (ephemeralContent != null) ||
+            (wasEdited != null && old.isEdited != wasEdited) ||
+            (ephemeralContent != null && old.canBeSaved != ephemeralContent.canBeSaved) ||
+            (ephemeralContent != null && old.hasTimestampedMedia != ephemeralContent.hasTimestampedMedia) ||
+            (ephemeralContent != null && old.hasBotButtons != hasButtons)
+
+    private fun applyEphemeralFlags(
+        old: MessageModel,
+        ephemeralContent: TdApi.EphemeralMessageContent?,
+        hasButtons: Boolean,
+        wasEdited: Boolean?,
+    ): MessageModel =
+        old.copy(
+            isEphemeral = ephemeralContent != null,
+            isEdited = wasEdited ?: old.isEdited,
+            canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
+            hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
+            hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
+        )
+
     private fun isUnreadOutboundViewOnce(
         message: MessageModel,
         messageId: Long,
