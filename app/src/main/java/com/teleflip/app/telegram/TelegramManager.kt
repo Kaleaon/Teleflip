@@ -2813,6 +2813,9 @@ class TelegramManager(
             handleMessageFactCheckUpdated = { chatId, messageId, factCheck ->
                 messageModelFlow.handleMessageFactCheckUpdated(chatId, messageId, factCheck)
             },
+            handleMessageMentionRead = { chatId, messageId ->
+                messageModelFlow.handleMessageMentionRead(chatId, messageId)
+            },
             handleMessageEditedFlag = { chatId, messageId, editDate ->
                 handleMessageEditedFlag(chatId, messageId, editDate)
             },
