@@ -294,6 +294,10 @@ data class MessageModel(
     // than the replied-to message's (TDLib
     // hasTimestampedMedia); display only.
     val hasTimestampedMedia: Boolean = false,
+    // Reactions on this message not yet seen (TDLib
+    // unreadReactions count); 0 when none. Display only,
+    // never marks anything read.
+    val unreadReactionCount: Int = 0,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

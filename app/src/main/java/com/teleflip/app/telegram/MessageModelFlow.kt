@@ -390,6 +390,7 @@ class MessageModelFlow(
                 importedSenderName = msg.importInfo?.senderName.orEmpty(),
                 importedDateSeconds = msg.importInfo?.date ?: 0,
                 hasTimestampedMedia = msg.hasTimestampedMedia,
+                unreadReactionCount = msg.unreadReactions?.size ?: 0,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,
