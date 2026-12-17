@@ -183,6 +183,11 @@ class MediaViewerDialogAudioFocusTest {
         `when`(mockPlayer.playbackParams).thenReturn(mockParams)
         `when`(mockParams.setSpeed(1.0f)).thenReturn(mockParams)
         val videoView = dialog.findViewById<VideoView>(R.id.vv_viewer_video)
+        val waitStart = System.currentTimeMillis()
+        while (shadowOf(videoView).onPreparedListener == null && System.currentTimeMillis() - waitStart < 3000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         shadowOf(videoView).onPreparedListener?.onPrepared(mockPlayer)
 
         verify(mockAudioManager).requestAudioFocus(any(AudioFocusRequest::class.java))

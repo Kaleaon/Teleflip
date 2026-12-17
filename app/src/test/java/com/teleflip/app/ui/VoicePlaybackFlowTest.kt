@@ -11,6 +11,12 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.storage.FallbackMediaResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -18,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.any
+import org.mockito.Mockito.anyBoolean
 import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anyLong
 import org.mockito.Mockito.anyString
@@ -26,6 +33,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoicePlaybackFlowTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -118,6 +126,8 @@ class VoicePlaybackFlowTest {
         stubMessageAdapter()
         stubVoicePlayer()
 
+        val testDispatcher = UnconfinedTestDispatcher()
+        FallbackMediaResolver.ioDispatcher = testDispatcher
         flow =
             VoicePlaybackFlow(
                 activity = activity,
@@ -130,7 +140,16 @@ class VoicePlaybackFlowTest {
                         etComposeInput = { etComposeInput },
                         messageAdapter = { messageAdapter },
                     ),
-            )
+            ).apply {
+                playbackScopeProvider = { CoroutineScope(testDispatcher) }
+                ioDispatcher = testDispatcher
+            }
+    }
+
+    @After
+    fun tearDown() {
+        FallbackMediaResolver.ioDispatcher = Dispatchers.IO
+        FallbackMediaResolver.clearResolvedPathCache()
     }
 
     private fun stubMessageAdapter() {
@@ -186,8 +205,10 @@ class VoicePlaybackFlowTest {
             null
         }.`when`(voicePlayer).stop()
         `when`(
-            voicePlayer.play(
-                path = anyKotlin(),
+            voicePlayer.playResolved(
+                originalPath = anyKotlin(),
+                resolvedPath = anyKotlin(),
+                fileExists = anyBoolean(),
                 onProgress = anyNullable(),
                 onStateChanged = anyNullable(),
                 onError = anyNullable(),
@@ -197,8 +218,8 @@ class VoicePlaybackFlowTest {
             val path = inv.getArgument<String>(0)
             activePath = path
             pausedPath = null
-            activeOnError = inv.getArgument(3)
-            activeOnCompletion = inv.getArgument(4)
+            activeOnError = inv.getArgument(5)
+            activeOnCompletion = inv.getArgument(6)
             playedPaths.add(path)
             true
         }

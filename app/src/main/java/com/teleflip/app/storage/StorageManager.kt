@@ -97,8 +97,9 @@ object StorageManager {
     private val internalFilesDirCache = ConcurrentHashMap<Int, File>()
     private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
 
-    @Volatile
-    private var cacheMigrationDone = false
+    private val cacheMigrationScheduled = AtomicBoolean(false)
+
+    internal var cacheMigrator: (File, File) -> Int = ::migrateInternalCacheTo
 
     private val migratedDownloadSources = mutableSetOf<String>()
 
@@ -111,15 +112,32 @@ object StorageManager {
         sdRefreshInFlight.set(false)
         internalFilesDirCache.clear()
         sdFilesDirCache.clear()
-        cacheMigrationDone = false
+        cacheMigrationScheduled.set(false)
         migratedDownloadSources.clear()
     }
 
     /**
-     * Warms the SD card detection cache asynchronously on [sdRefreshDispatcher].
+     * Warms the SD card detection cache asynchronously on [sdRefreshDispatcher],
+     * and optionally pre-warms [ProxyStorage], [McpStorage], and active [ChatCacheStore]
+     * metadata off the main thread.
      */
-    fun warmCacheAsync(context: Context) {
-        scheduleBackgroundSdRefresh(context)
+    fun warmCacheAsync(
+        context: Context,
+        warmConfigs: Boolean = true,
+        warmChatCacheMaxBytes: (() -> Long)? = null,
+    ) {
+        val appContext = context.applicationContext ?: context
+        scheduleBackgroundSdRefresh(appContext)
+        if (warmConfigs) {
+            sdRefreshScope.launch(sdRefreshDispatcher) {
+                runCatching { ProxyStorage.getProxies(appContext) }
+                runCatching { McpStorage.getConfig(appContext) }
+                runCatching {
+                    warmChatCacheMaxBytes?.invoke()
+                        ?: com.teleflip.app.telegram.TelegramManager.getInstanceOrNull()?.getChatCacheMaxBytes()
+                }
+            }
+        }
     }
 
     fun formatStorageSize(bytes: Long): String {
@@ -532,11 +550,11 @@ object StorageManager {
     fun getCacheDirectory(context: Context): File {
         val internalCacheDir = context.cacheDir ?: context.filesDir
         val target = resolveSdCacheDirectory(context) ?: internalCacheDir
-        if (target != internalCacheDir) {
-            migrateCacheOnce(internalCacheDir, target)
-        }
         if (!target.exists()) {
             target.mkdirs()
+        }
+        if (target != internalCacheDir) {
+            migrateCacheOnce(internalCacheDir, target)
         }
         return target
     }
@@ -557,11 +575,9 @@ object StorageManager {
         internalCacheDir: File,
         target: File,
     ) {
-        if (cacheMigrationDone) return
-        synchronized(this) {
-            if (cacheMigrationDone) return
-            cacheMigrationDone = true
-            migrateInternalCacheTo(internalCacheDir, target)
+        if (!cacheMigrationScheduled.compareAndSet(false, true)) return
+        sdRefreshScope.launch(sdRefreshDispatcher) {
+            cacheMigrator(internalCacheDir, target)
         }
     }
 

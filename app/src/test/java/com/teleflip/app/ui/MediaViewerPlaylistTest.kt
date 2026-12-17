@@ -318,6 +318,12 @@ class MediaViewerPlaylistTest {
             )
         dialog.updateMessage(updatedBundle)
 
+        val waitStart = System.currentTimeMillis()
+        while (status.text.toString().contains("Downloading") && System.currentTimeMillis() - waitStart < 3000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
         assertEquals(1, dialog.playlistIndex)
         val title = dialog.findViewById<TextView>(R.id.tv_viewer_title)
         assertEquals("🔓 Unlocked Paid Media (2/2)", title.text.toString())

@@ -70,40 +70,48 @@ class PickerResultHandlers(
         pendingGroupPhotoChatId = 0L
     }
 
+    private fun isActivityActive(): Boolean = !activity.isDestroyed && !activity.isFinishing
+
+    private suspend fun copyPickedUriToCache(
+        uri: Uri,
+        fileName: String,
+    ): File? =
+        withContext(Dispatchers.IO) {
+            host.takePickerUriPermission(uri)
+            val target = File(StorageManager.getCacheDirectory(activity), fileName)
+            activity.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.takeIf { it.exists() && it.length() > 0L }
+        }
+
     fun handlePickerResult(
         result: ActivityResult,
         ext: String,
         successToast: String,
         sendAction: (chatId: Long, path: String, caption: String, replyToMessageId: Long) -> Unit,
     ) {
-        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) return
+        if (result.resultCode != Activity.RESULT_OK) return
         val uri = result.data?.data ?: return
         val chat = host.activeChat() ?: return
-        try {
-            host.takePickerUriPermission(uri)
-            val tempFile = File(StorageManager.getCacheDirectory(activity), "upload_${System.currentTimeMillis()}.$ext")
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "upload_${System.currentTimeMillis()}.$ext")
+                if (!isActivityActive() || tempFile == null) return@launch
                 val caption = host.composeInput()?.text?.toString()?.trim().orEmpty()
                 val replyId = host.activeReplyMessageId()
                 sendAction(chat.id, tempFile.absolutePath, caption, replyId)
                 if (replyId != 0L) host.clearReplyOrEditMode()
-                if (successToast.isNotEmpty()) {
-                    notify(successToast, false)
-                }
-                if (caption.isNotEmpty()) {
-                    host.composeInput()?.setText("")
-                }
+                if (successToast.isNotEmpty()) notify(successToast, false)
+                if (caption.isNotEmpty()) host.composeInput()?.setText("")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
             }
-        } catch (e: Exception) {
-            notify("Failed to attach file: ${e.message}", true)
         }
     }
 
+    @Suppress("LongParameterList")
     fun handlePickerResultWithOptions(
         result: ActivityResult,
         ext: String,
@@ -119,18 +127,17 @@ class PickerResultHandlers(
             selection: MediaDeliverySelection,
         ) -> Unit,
     ) {
-        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) return
+        if (result.resultCode != Activity.RESULT_OK) return
         val uri = result.data?.data ?: return
         val chat = host.activeChat() ?: return
-        try {
-            host.takePickerUriPermission(uri)
-            val tempFile = File(StorageManager.getCacheDirectory(activity), "upload_${System.currentTimeMillis()}.$ext")
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output)
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "upload_${System.currentTimeMillis()}.$ext")
+                if (tempFile == null) return@launch
+                if (!isActivityActive()) {
+                    tempFile.delete()
+                    return@launch
                 }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
                 val caption = host.composeInput()?.text?.toString()?.trim().orEmpty()
                 val replyId = host.activeReplyMessageId()
                 val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
@@ -154,9 +161,10 @@ class PickerResultHandlers(
                 } else {
                     dispatch(MediaDeliverySelection())
                 }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
             }
-        } catch (e: Exception) {
-            notify("Failed to attach file: ${e.message}", true)
         }
     }
 
@@ -168,32 +176,24 @@ class PickerResultHandlers(
     fun handleGroupPhotoPickerResult(result: ActivityResult) {
         val chatId = pendingGroupPhotoChatId
         pendingGroupPhotoChatId = 0L
-        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null || chatId == 0L) return
+        if (result.resultCode != Activity.RESULT_OK || chatId == 0L) return
         val uri = result.data?.data ?: return
-        try {
-            host.takePickerUriPermission(uri)
-            val tempFile =
-                File(
-                    StorageManager.getCacheDirectory(activity),
-                    "group_photo_${System.currentTimeMillis()}.jpg",
-                )
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                notify("Changing photo…", false)
-                telegramManager.updateGroupPhoto(chatId, tempFile.absolutePath) { ok, err ->
-                    if (ok) {
-                        notify("Photo updated", false)
-                    } else {
-                        notify(err ?: "Could not change the photo", true)
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "group_photo_${System.currentTimeMillis()}.jpg")
+                if (!isActivityActive()) return@launch
+                if (tempFile != null) {
+                    notify("Changing photo…", false)
+                    telegramManager.updateGroupPhoto(chatId, tempFile.absolutePath) { ok, err ->
+                        notify(if (ok) "Photo updated" else err ?: "Could not change the photo", !ok)
                     }
+                } else {
+                    notify("Could not read that file", true)
                 }
-            } else {
-                notify("Could not read that file", true)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to load photo: ${e.message}", true)
             }
-        } catch (e: Exception) {
-            notify("Failed to load photo: ${e.message}", true)
         }
     }
 
@@ -203,32 +203,24 @@ class PickerResultHandlers(
      * to SetProfilePhoto via TelegramManager.
      */
     fun handleProfilePhotoPickerResult(result: ActivityResult) {
-        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) return
+        if (result.resultCode != Activity.RESULT_OK) return
         val uri = result.data?.data ?: return
-        try {
-            host.takePickerUriPermission(uri)
-            val tempFile =
-                File(
-                    StorageManager.getCacheDirectory(activity),
-                    "profile_photo_${System.currentTimeMillis()}.jpg",
-                )
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                notify("Setting profile photo…", false)
-                telegramManager.setProfilePhoto(tempFile.absolutePath) { ok, err ->
-                    if (ok) {
-                        notify("Profile photo updated", false)
-                    } else {
-                        notify(err ?: "Could not set the profile photo", true)
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "profile_photo_${System.currentTimeMillis()}.jpg")
+                if (!isActivityActive()) return@launch
+                if (tempFile != null) {
+                    notify("Setting profile photo…", false)
+                    telegramManager.setProfilePhoto(tempFile.absolutePath) { ok, err ->
+                        notify(if (ok) "Profile photo updated" else err ?: "Could not set the profile photo", !ok)
                     }
+                } else {
+                    notify("Could not read that file", true)
                 }
-            } else {
-                notify("Could not read that file", true)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to load photo: ${e.message}", true)
             }
-        } catch (e: Exception) {
-            notify("Failed to load photo: ${e.message}", true)
         }
     }
 
@@ -261,11 +253,11 @@ class PickerResultHandlers(
             notify("Select 2–10 photos for an album", true)
             return
         }
-        val albumCacheDir = StorageManager.getCacheDirectory(activity)
         activity.lifecycleScope.launch {
             val files = mutableListOf<File>()
             try {
                 withContext(Dispatchers.IO) {
+                    val albumCacheDir = StorageManager.getCacheDirectory(activity)
                     uris.forEach { uri ->
                         host.takePickerUriPermission(uri)
                         val mime = activity.contentResolver.getType(uri).orEmpty()

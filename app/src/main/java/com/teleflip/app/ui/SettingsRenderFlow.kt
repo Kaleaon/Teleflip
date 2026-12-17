@@ -27,8 +27,10 @@ import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 
 /** Session/screen state the settings render reads/writes. */
@@ -101,6 +103,14 @@ class SettingsRenderFlow(
     private val actionsA: SettingsRenderActionsA,
     private val actionsB: SettingsRenderActionsB,
 ) {
+    private data class SettingsStorageSnapshot(
+        val storageType: com.teleflip.app.storage.StorageLocationType,
+        val autoMode: com.teleflip.app.storage.AutoDownloadMode,
+        val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
+        val chatCacheMaxBytes: Long,
+        val saveEnabled: Boolean,
+    )
+
     fun renderSettingsScreen() {
         val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), false)
         val binding = SettingsBinding(view)
@@ -176,25 +186,32 @@ class SettingsRenderFlow(
             }
 
         fun updateStorageLabels() {
-            val currentStorage = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity)
-            val storageLabel =
-                if (currentStorage == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
-                    "MicroSD Card"
-                } else {
-                    "Internal Storage"
+            binding.storageLabelsJob?.cancel()
+            binding.storageLabelsJob =
+                activity.lifecycleScope.launch {
+                    val snapshot =
+                        withContext(Dispatchers.IO) {
+                            SettingsStorageSnapshot(
+                                storageType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity),
+                                autoMode = com.teleflip.app.storage.StorageManager.getAutoDownloadMode(activity),
+                                keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity),
+                                chatCacheMaxBytes = stateA.telegramManager().getChatCacheMaxBytes(),
+                                saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity),
+                            )
+                        }
+                    if (binding.isUnbound || activity.isDestroyed) return@launch
+                    val storageLabel =
+                        if (snapshot.storageType == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
+                            "MicroSD Card"
+                        } else {
+                            "Internal Storage"
+                        }
+                    btnStorageLocation?.text = "💾 Storage: $storageLabel"
+                    btnAutoDownload?.text = "📥 Auto-Download: ${snapshot.autoMode.label}"
+                    btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
+                    btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
+                    btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
                 }
-            btnStorageLocation?.text = "💾 Storage: $storageLabel"
-
-            val autoMode = com.teleflip.app.storage.StorageManager.getAutoDownloadMode(activity)
-            btnAutoDownload?.text = "📥 Auto-Download: ${autoMode.label}"
-
-            val keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity)
-            btnKeepMedia?.text = "⏳ Keep Media: ${keepMedia.label}"
-
-            btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(stateA.telegramManager().getChatCacheMaxBytes())}"
-
-            val saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity)
-            btnSaveToGallery?.text = "📁 Save to Downloads: ${if (saveEnabled) "ON" else "OFF"}"
         }
         updateStorageLabels()
 
@@ -244,12 +261,20 @@ class SettingsRenderFlow(
         }
 
         fun updateProxyLabel() {
-            val enabledProxy = stateA.telegramManager().getEnabledProxy()
-            btnProxySettings?.text =
-                if (enabledProxy != null) {
-                    "🌐 Proxy: [${enabledProxy.type.name}] ${enabledProxy.server}:${enabledProxy.port}"
-                } else {
-                    "🌐 Proxy Settings: Disabled"
+            binding.proxyLabelJob?.cancel()
+            binding.proxyLabelJob =
+                activity.lifecycleScope.launch {
+                    val enabledProxy =
+                        withContext(Dispatchers.IO) {
+                            stateA.telegramManager().getEnabledProxy()
+                        }
+                    if (binding.isUnbound || activity.isDestroyed) return@launch
+                    btnProxySettings?.text =
+                        if (enabledProxy != null) {
+                            "🌐 Proxy: [${enabledProxy.type.name}] ${enabledProxy.server}:${enabledProxy.port}"
+                        } else {
+                            "🌐 Proxy Settings: Disabled"
+                        }
                 }
         }
         updateProxyLabel()
@@ -260,13 +285,21 @@ class SettingsRenderFlow(
         }
 
         fun updateMcpLabel() {
-            val config = McpStorage.getConfig(activity)
-            val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
-            btnMcpSettings?.text =
-                when {
-                    normalized == null -> "🎤 Speech Server: Not set up"
-                    !config.enabled -> "🎤 Speech Server: Disabled"
-                    else -> "🎤 Speech Server: ${URI(normalized).host ?: normalized}"
+            binding.mcpLabelJob?.cancel()
+            binding.mcpLabelJob =
+                activity.lifecycleScope.launch {
+                    val config =
+                        withContext(Dispatchers.IO) {
+                            McpStorage.getConfig(activity)
+                        }
+                    if (binding.isUnbound || activity.isDestroyed) return@launch
+                    val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
+                    btnMcpSettings?.text =
+                        when {
+                            normalized == null -> "🎤 Speech Server: Not set up"
+                            !config.enabled -> "🎤 Speech Server: Disabled"
+                            else -> "🎤 Speech Server: ${URI(normalized).host ?: normalized}"
+                        }
                 }
         }
         updateMcpLabel()
