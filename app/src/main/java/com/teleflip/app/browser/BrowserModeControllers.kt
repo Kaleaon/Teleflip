@@ -473,10 +473,10 @@ class BrowserModeControllers(
 
     /** Browser-owned key: fullscreen video swallows it, else handle it. */
     fun dispatchBrowserKey(
-        isInitialDown: Boolean,
+        shouldDispatch: Boolean,
         handle: () -> Unit,
     ) {
-        if (!isFullscreen && isInitialDown) handle()
+        if (!isFullscreen && shouldDispatch) handle()
     }
 
     /** Empty response for a blocked ad/tracker request, else null to load normally. */
