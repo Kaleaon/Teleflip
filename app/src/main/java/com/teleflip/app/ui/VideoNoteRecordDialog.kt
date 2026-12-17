@@ -8,8 +8,8 @@ import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.TextView
+import com.teleflip.app.R
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.media.VideoNoteRecording
 import com.teleflip.app.media.VideoNoteSpec
@@ -45,21 +45,14 @@ class VideoNoteRecordDialog(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val density = context.resources.displayMetrics.density
-        val padding = (8 * density).toInt()
-        val previewSide = (240 * density).toInt()
-        val layout =
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(padding, padding, padding, padding)
-            }
-        layout.addView(
-            TextView(context).apply {
-                text = "⭕ Video note to $chatTitle"
-                textSize = 17f
-            },
+        setContentView(R.layout.dialog_video_note_record)
+        window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        val preview = SurfaceView(context)
+
+        findViewById<TextView>(R.id.tv_video_note_title)?.text = "⭕ Video note to $chatTitle"
+        val preview = findViewById<SurfaceView>(R.id.sv_video_note_preview)
         preview.holder.addCallback(
             object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) {
@@ -81,46 +74,26 @@ class VideoNoteRecordDialog(
                 }
             },
         )
-        layout.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewSide))
-        timerLabel =
-            TextView(context).apply {
-                text = timerText(0)
-                textSize = 20f
-            }
-        layout.addView(timerLabel)
-        statusLabel =
-            TextView(context).apply {
-                text = idleStatusText()
-                textSize = 13f
-            }
-        layout.addView(statusLabel)
-        setContentView(layout)
+        timerLabel = findViewById(R.id.tv_video_note_timer)
+        timerLabel.text = timerText(0)
+        statusLabel = findViewById(R.id.tv_video_note_status)
+        statusLabel.text = idleStatusText()
+        updateSoftkeys(recording = false)
         setCanceledOnTouchOutside(false)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val action = event.action
-        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
-            return super.dispatchKeyEvent(event)
+        if (event.keyCode == KeyEvent.KEYCODE_CALL &&
+            (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)
+        ) {
+            return true
         }
-        val isInitialDown = action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-        val keyCode = event.keyCode
-        return when {
-            isCenterKey(keyCode) -> {
-                if (isInitialDown) onCenterPressed()
-                true
-            }
-            isBackOrRightSoftKey(keyCode) -> {
-                if (isInitialDown) cancelAndClose()
-                true
-            }
-            isSoftLeftKey(keyCode) -> {
-                if (isInitialDown && canSendViewOnce) toggleViewOnce()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_CALL -> true
-            else -> super.dispatchKeyEvent(event)
-        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        cancelAndClose()
     }
 
     override fun dismiss() {
@@ -171,13 +144,33 @@ class VideoNoteRecordDialog(
         recordingActionActive = true
         onChatAction(TdApi.ChatActionRecordingVideoNote())
         statusLabel.text = recordingStatusText()
+        updateSoftkeys(recording = true)
         statusLabel.announceForAccessibility("Video note recording started")
     }
 
     private fun toggleViewOnce() {
         isViewOnce = !isViewOnce
-        statusLabel.text = if (recorder.isRecording()) recordingStatusText() else idleStatusText()
+        val isRecording = recorder.isRecording()
+        statusLabel.text = if (isRecording) recordingStatusText() else idleStatusText()
+        updateSoftkeys(recording = isRecording)
         statusLabel.announceForAccessibility(if (isViewOnce) "View once enabled" else "View once disabled")
+    }
+
+    private fun updateSoftkeys(recording: Boolean) {
+        val leftLabel =
+            if (canSendViewOnce) {
+                if (isViewOnce) "1x ON" else "1x OFF"
+            } else {
+                ""
+            }
+        setupSoftkeys(
+            left = leftLabel,
+            center = if (recording) "Send" else "Record",
+            right = "Cancel",
+            onLeft = if (canSendViewOnce) ({ toggleViewOnce() }) else null,
+            onCenter = { onCenterPressed() },
+            onRight = { cancelAndClose() },
+        )
     }
 
     private fun idleStatusText(): String =
