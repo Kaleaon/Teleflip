@@ -1000,6 +1000,16 @@ class MessageAdapter(
             }
             ssb.append(" ")
             ssb.append(com.teleflip.app.model.ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
+            if (key == ReactionMapper.PAID_KEY) {
+                ssb.setSpan(
+                    android.text.style.ForegroundColorSpan(
+                        ContextCompat.getColor(context, R.color.focus_highlight_gold),
+                    ),
+                    chipStart,
+                    ssb.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
             if (reaction.isChosen) {
                 ssb.setSpan(
                     android.text.style.StyleSpan(android.graphics.Typeface.BOLD),

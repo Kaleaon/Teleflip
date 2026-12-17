@@ -439,7 +439,25 @@ class MessageModelFlow(
             summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
             selfDestructInSeconds = msg.selfDestructIn,
             isEphemeral = msg.ephemeralContent != null,
+            paidReactors =
+                ReactionMapper.fromPaidReactors(msg.interactionInfo) { sender ->
+                    resolveCachedSenderName(sender)
+                },
         )
+
+    private fun resolveCachedSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = userCache[sender.userId]
+                if (user != null) {
+                    "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                } else {
+                    ""
+                }
+            }
+            is TdApi.MessageSenderChat -> chats.value.find { it.id == sender.chatId }?.title.orEmpty()
+            else -> ""
+        }
 
     private fun suggestedPostStateName(info: TdApi.SuggestedPostInfo?): String =
         when (info?.state) {

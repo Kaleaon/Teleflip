@@ -41,6 +41,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
+import com.teleflip.app.model.PaidReactorSummary
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
@@ -1083,6 +1084,31 @@ class TelegramManager(
         limit,
         onResult,
     )
+
+    fun addPaidMessageReaction(
+        chatId: Long,
+        messageId: Long,
+        starCount: Long,
+        type: PaidReactionSenderChoice,
+        onResult: (Boolean, String?) -> Unit,
+    ) = reactionsFlow.addPaidMessageReaction(chatId, messageId, starCount, type, onResult)
+
+    fun setPaidMessageReactionType(
+        chatId: Long,
+        messageId: Long,
+        type: PaidReactionSenderChoice,
+        onResult: (Boolean, String?) -> Unit,
+    ) = reactionsFlow.setPaidMessageReactionType(chatId, messageId, type, onResult)
+
+    fun fetchAvailablePaidReactionSenders(
+        chatId: Long,
+        onResult: (List<PaidReactionSenderChoice.Chat>) -> Unit,
+    ) = reactionsFlow.fetchAvailablePaidReactionSenders(chatId, onResult)
+
+    fun resolvePaidReactorNames(
+        reactors: List<PaidReactorSummary>,
+        onResult: (List<PaidReactorSummary>) -> Unit,
+    ) = reactionsFlow.resolvePaidReactorNames(reactors, onResult)
 
     fun toggleChatPin(
         chatId: Long,
@@ -2779,6 +2805,20 @@ class TelegramManager(
             handleFileUpdate = { file -> handleFileUpdate(file) },
             clearAuthTimeoutSafeguard = { clearAuthTimeoutSafeguard() },
             retryConnection = { retryConnection() },
+            resolveCachedSenderName = { sender ->
+                when (sender) {
+                    is TdApi.MessageSenderUser -> {
+                        val user = userCache[sender.userId]
+                        if (user != null) {
+                            "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                        } else {
+                            ""
+                        }
+                    }
+                    is TdApi.MessageSenderChat -> synchronized(chatMap) { chatMap[sender.chatId]?.title.orEmpty() }
+                    else -> ""
+                }
+            },
         )
     }
 

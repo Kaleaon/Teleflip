@@ -62,7 +62,17 @@ class ConversationMenus(
     private val views: ConversationMenusViews,
     private val host: ConversationMenusHost,
     private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
+    private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
 ) {
+    private val paidReactionMenus by lazy {
+        PaidReactionMenus(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            starsTopUpRecovery = starsTopUpRecovery,
+        )
+    }
+
     fun formatAutoDeleteTimer(sec: Int): String {
         return when {
             sec <= 0 -> "Off"
@@ -347,29 +357,71 @@ class ConversationMenus(
             val currentMsg =
                 telegramManager.messages.value[msg.chatId]?.find { it.id == msg.id } ?: msg
             val canViewReactors = canViewMessageReactors(currentMsg)
+            val hasPaidReactors = currentMsg.paidReactors.isNotEmpty()
+            val hasSentPaidReaction = hasUserSentPaidReaction(currentMsg)
 
-            if (available.unavailableReason != null && available.options.isEmpty() && !available.allowCustomEmoji) {
-                if (!canViewReactors) {
-                    notify(available.unavailableReason, false)
-                    return@fetchAvailableReactions
-                }
+            val noSendableOptions =
+                available.options.isEmpty() && !available.allowCustomEmoji && !available.allowPaidReaction
+            if (available.unavailableReason != null && noSendableOptions) {
                 val viewOnlyOptions =
-                    listOf(
-                        MenuOption(1, "👥 View reactions") {
-                            showMessageReactorsDialog(currentMsg)
-                        },
-                    )
-                OptionsMenuDialog(activity, "Reactions", viewOnlyOptions).show()
+                    buildViewOnlyReactionOptions(currentMsg, canViewReactors, hasPaidReactors, hasSentPaidReaction)
+                if (viewOnlyOptions.isEmpty()) {
+                    notify(available.unavailableReason, false)
+                } else {
+                    OptionsMenuDialog(activity, "Reactions", viewOnlyOptions).show()
+                }
                 return@fetchAvailableReactions
             }
 
-            val options = buildReactionPickerOptions(currentMsg, available, canViewReactors)
+            val options =
+                buildReactionPickerOptions(
+                    currentMsg = currentMsg,
+                    available = available,
+                    canViewReactors = canViewReactors,
+                    hasPaidReactors = hasPaidReactors,
+                    hasSentPaidReaction = hasSentPaidReaction,
+                )
             if (options.isEmpty()) {
                 notify("Reactions are disabled for this message", false)
             } else {
                 OptionsMenuDialog(activity, "React to Message", options).show()
             }
         }
+    }
+
+    private fun hasUserSentPaidReaction(msg: MessageModel): Boolean =
+        msg.reactions.any { it.key == ReactionMapper.PAID_KEY && it.isChosen } ||
+            msg.paidReactors.any { it.isMe }
+
+    private fun buildViewOnlyReactionOptions(
+        currentMsg: MessageModel,
+        canViewReactors: Boolean,
+        hasPaidReactors: Boolean,
+        hasSentPaidReaction: Boolean,
+    ): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        if (canViewReactors) {
+            options.add(
+                MenuOption(options.size + 1, "👥 View reactions") {
+                    showMessageReactorsDialog(currentMsg)
+                },
+            )
+        }
+        if (hasPaidReactors) {
+            options.add(
+                MenuOption(options.size + 1, "🏆 Top Star supporters (${currentMsg.paidReactors.size})") {
+                    paidReactionMenus.showLeaderboardDialog(currentMsg)
+                },
+            )
+        }
+        if (hasSentPaidReaction) {
+            options.add(
+                MenuOption(options.size + 1, "🔒 Change Star reaction privacy") {
+                    paidReactionMenus.showPrivacyPicker(currentMsg)
+                },
+            )
+        }
+        return options
     }
 
     private fun canViewMessageReactors(msg: MessageModel): Boolean =
@@ -380,6 +432,8 @@ class ConversationMenus(
         currentMsg: MessageModel,
         available: com.teleflip.app.telegram.AvailableReactionsResult,
         canViewReactors: Boolean,
+        hasPaidReactors: Boolean,
+        hasSentPaidReaction: Boolean,
     ): List<MenuOption> {
         val options = mutableListOf<MenuOption>()
         if (canViewReactors) {
@@ -387,6 +441,29 @@ class ConversationMenus(
             options.add(
                 MenuOption(options.size + 1, "👥 View reactions (${ViewCountLabel.compact(totalCount)})") {
                     showMessageReactorsDialog(currentMsg)
+                },
+            )
+        }
+        if (available.allowPaidReaction) {
+            val paidSummary = currentMsg.reactions.find { it.key == ReactionMapper.PAID_KEY }
+            val countSuffix = paidSummary?.let { " (${ViewCountLabel.compact(it.totalCount)})" } ?: ""
+            options.add(
+                MenuOption(options.size + 1, "⭐ Send Star reaction$countSuffix...") {
+                    paidReactionMenus.showAmountPicker(currentMsg)
+                },
+            )
+        }
+        if (hasPaidReactors) {
+            options.add(
+                MenuOption(options.size + 1, "🏆 Top Star supporters (${currentMsg.paidReactors.size})") {
+                    paidReactionMenus.showLeaderboardDialog(currentMsg)
+                },
+            )
+        }
+        if (hasSentPaidReaction) {
+            options.add(
+                MenuOption(options.size + 1, "🔒 Change Star reaction privacy") {
+                    paidReactionMenus.showPrivacyPicker(currentMsg)
                 },
             )
         }
