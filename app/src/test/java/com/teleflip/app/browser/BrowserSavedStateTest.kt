@@ -91,4 +91,79 @@ class BrowserSavedStateTest {
         val longUrl = "https://example.com/" + "a".repeat(2048)
         assertFalse(BrowserSavedState.isRetryableErrorUrl(longUrl))
     }
+
+    @Test
+    fun `webview state size limit allows zero up to 128 KB and rejects negative or oversized`() {
+        assertEquals(128 * 1024, BrowserSavedState.MAX_WEBVIEW_STATE_BYTES)
+        assertTrue(BrowserSavedState.isWebViewStateWithinLimit(0))
+        assertTrue(BrowserSavedState.isWebViewStateWithinLimit(BrowserSavedState.MAX_WEBVIEW_STATE_BYTES))
+        assertFalse(BrowserSavedState.isWebViewStateWithinLimit(BrowserSavedState.MAX_WEBVIEW_STATE_BYTES + 1))
+        assertFalse(BrowserSavedState.isWebViewStateWithinLimit(-1))
+        assertFalse(BrowserSavedState.isWebViewStateWithinLimit(Int.MIN_VALUE))
+    }
+
+    @Test
+    fun `a saved fallback address loads when no stack exists`() {
+        assertEquals(
+            BrowserSavedState.RestoreAction.LOAD_FALLBACK_URL,
+            BrowserSavedState.restoreAction(
+                miniAppSession = false,
+                hasWebViewState = false,
+                savedErrorUrl = null,
+                savedFallbackUrl = "https://example.com/article",
+            ),
+        )
+    }
+
+    @Test
+    fun `restoreAction precedence prefers mini-app, then error retry, then stack, then fallback`() {
+        val errorUrl = "https://example.com/error"
+        val fallbackUrl = "https://example.com/current"
+
+        assertEquals(
+            BrowserSavedState.RestoreAction.LOAD_START,
+            BrowserSavedState.restoreAction(
+                miniAppSession = true,
+                hasWebViewState = true,
+                savedErrorUrl = errorUrl,
+                savedFallbackUrl = fallbackUrl,
+            ),
+        )
+        assertEquals(
+            BrowserSavedState.RestoreAction.RETRY_ERROR,
+            BrowserSavedState.restoreAction(
+                miniAppSession = false,
+                hasWebViewState = true,
+                savedErrorUrl = errorUrl,
+                savedFallbackUrl = fallbackUrl,
+            ),
+        )
+        assertEquals(
+            BrowserSavedState.RestoreAction.RESTORE_STACK,
+            BrowserSavedState.restoreAction(
+                miniAppSession = false,
+                hasWebViewState = true,
+                savedErrorUrl = null,
+                savedFallbackUrl = fallbackUrl,
+            ),
+        )
+        assertEquals(
+            BrowserSavedState.RestoreAction.LOAD_FALLBACK_URL,
+            BrowserSavedState.restoreAction(
+                miniAppSession = false,
+                hasWebViewState = false,
+                savedErrorUrl = null,
+                savedFallbackUrl = fallbackUrl,
+            ),
+        )
+        assertEquals(
+            BrowserSavedState.RestoreAction.LOAD_START,
+            BrowserSavedState.restoreAction(
+                miniAppSession = false,
+                hasWebViewState = false,
+                savedErrorUrl = null,
+                savedFallbackUrl = "about:blank",
+            ),
+        )
+    }
 }
