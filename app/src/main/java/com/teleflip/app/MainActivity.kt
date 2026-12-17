@@ -2942,6 +2942,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
             sendOptionsDialogs = { sendOptionsDialogs },
+            starsTopUpRecovery = { starsTopUpRecovery },
         )
     }
 

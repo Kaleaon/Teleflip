@@ -92,6 +92,7 @@ class UpdateDispatchFlow(
     private val handleFileUpdate: (TdApi.File) -> Unit,
     private val clearAuthTimeoutSafeguard: () -> Unit,
     private val retryConnection: () -> Unit,
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -330,13 +331,18 @@ class UpdateDispatchFlow(
                 val forwards = update.interactionInfo?.forwardCount ?: 0
                 val replies = update.interactionInfo?.replyInfo?.replyCount ?: 0
                 val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(update.interactionInfo)
+                val mappedPaidReactors =
+                    ReactionMapper.fromPaidReactors(update.interactionInfo, resolveCachedSenderName)
                 messages.update { current ->
                     val existing = current[update.chatId] ?: return@update current
                     val needsUpdate =
                         existing.any {
                             val countsChanged =
                                 it.viewCount != views || it.forwardCount != forwards || it.replyCount != replies
-                            val reactionsChanged = it.reactions != mappedReactions || it.canGetAddedReactions != canGetAdded
+                            val reactionsChanged =
+                                it.reactions != mappedReactions ||
+                                    it.canGetAddedReactions != canGetAdded ||
+                                    it.paidReactors != mappedPaidReactors
                             it.id == update.messageId && (countsChanged || reactionsChanged)
                         }
                     if (!needsUpdate) {
@@ -352,6 +358,7 @@ class UpdateDispatchFlow(
                                             replyCount = replies,
                                             reactions = mappedReactions,
                                             canGetAddedReactions = canGetAdded,
+                                            paidReactors = mappedPaidReactors,
                                         )
                                     } else {
                                         it

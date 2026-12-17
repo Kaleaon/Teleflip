@@ -201,4 +201,39 @@ class StickerEffectDecoratorTest {
 
         tempImageFile.delete()
     }
+
+    @Test
+    fun testFormatPaidStarBadgeAndContentDescription() {
+        val unchosen =
+            StickerEffectDecorator.formatReactions(
+                context = context,
+                reactions = listOf(MessageReactionSummary("paid_star", totalCount = 10, isChosen = false)),
+            )
+        assertEquals("⭐ 10", unchosen.toString())
+        val unchosenSpannable = unchosen as android.text.Spannable
+        val colorSpans = unchosenSpannable.getSpans(0, unchosenSpannable.length, android.text.style.ForegroundColorSpan::class.java)
+        assertTrue("Paid Star badge should have distinct gold foreground color span", colorSpans.isNotEmpty())
+
+        val chosen =
+            StickerEffectDecorator.formatReactions(
+                context = context,
+                reactions = listOf(MessageReactionSummary("paid_star", totalCount = 25, isChosen = true)),
+            )
+        assertEquals("✓⭐ 25", chosen.toString())
+        val chosenSpannable = chosen as android.text.Spannable
+        val boldSpans = chosenSpannable.getSpans(0, chosenSpannable.length, StyleSpan::class.java)
+        assertTrue("Chosen paid Star badge should be bold", boldSpans.any { it.style == Typeface.BOLD })
+
+        val singleDesc =
+            StickerEffectDecorator.formatReactionsContentDescription(
+                listOf(MessageReactionSummary("paid_star", totalCount = 1, isChosen = false)),
+            )
+        assertEquals("Reactions: ⭐ 1 Star", singleDesc)
+
+        val pluralChosenDesc =
+            StickerEffectDecorator.formatReactionsContentDescription(
+                listOf(MessageReactionSummary("paid_star", totalCount = 10, isChosen = true)),
+            )
+        assertEquals("Reactions: ⭐ 10 Stars (chosen)", pluralChosenDesc)
+    }
 }
