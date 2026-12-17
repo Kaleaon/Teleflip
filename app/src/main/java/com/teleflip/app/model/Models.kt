@@ -305,6 +305,10 @@ data class MessageModel(
     // senderBusinessBotUserId); 0 when sent directly.
     // Display only.
     val senderBusinessBotUserId: Long = 0L,
+    // True when sent by a scheduled action while the
+    // sender was offline, e.g. an away/greeting message
+    // (TDLib isFromOffline); display only.
+    val isFromOffline: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

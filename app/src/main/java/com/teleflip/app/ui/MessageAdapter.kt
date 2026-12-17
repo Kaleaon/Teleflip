@@ -40,6 +40,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SenderBoostLabel
@@ -1324,11 +1325,15 @@ private fun metaLineSuffixes(message: MessageModel): String {
         BusinessBotLabel.metaSuffix(
             message.senderBusinessBotUserId,
         ) ?: ""
+    val offlineSuffix =
+        OfflineMessageLabel.metaSuffix(
+            message.isFromOffline,
+        ) ?: ""
     return "$viewSuffix$signatureSuffix$paidSuffix" +
         "$boostSuffix$viaBotSuffix$mentionSuffix" +
         "$pollVotesSuffix$restrictionSuffix$importedSuffix" +
         "$timestampedSuffix$unreadReactionsSuffix$autoDeleteSuffix" +
-        businessBotSuffix
+        "$businessBotSuffix$offlineSuffix"
 }
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1390,5 +1395,8 @@ private fun metaContentDescription(message: MessageModel): String? =
         ),
         BusinessBotLabel.contentDescription(
             message.senderBusinessBotUserId,
+        ),
+        OfflineMessageLabel.contentDescription(
+            message.isFromOffline,
         ),
     ).joinToString(", ").ifEmpty { null }
