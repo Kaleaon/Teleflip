@@ -5,19 +5,28 @@ package com.teleflip.app.browser
 import android.app.Activity
 import android.graphics.Color
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.teleflip.app.R
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.PromptAction
 import com.teleflip.app.ui.PromptDialog
 import com.teleflip.app.ui.PromptSpec
 import com.teleflip.app.ui.StatusMessageDispatcher
 
+/** Pairs structured Mini App launch metadata with its `:browser` -> main-process IPC client. */
+data class MiniAppIpcSession(
+    val launch: MiniAppPolicy.LaunchSession,
+    val ipc: MiniAppBridgeIpc,
+)
+
 /**
  * Owns the Telegram Mini App `TelegramWebviewProxy` JS bridge and its native
  * UI bindings (`MainButton` softkey/menu, `BackButton` routing, popups, theme,
- * and viewport events).
+ * viewport, closing behavior, haptic feedback, and bound IPC to the main
+ * process for TDLib WebApp calls and invoice checkout).
  *
  * Lives outside [BrowserActivity] so the Activity stays under Detekt's
  * LargeClass and TooManyFunctions thresholds.
@@ -37,6 +46,7 @@ class MiniAppBridgeController(
             isError = true,
         )
     },
+    private val ipcSession: MiniAppIpcSession? = null,
 ) {
     var isReady: Boolean = false
         private set
@@ -49,6 +59,11 @@ class MiniAppBridgeController(
 
     var backButtonVisible: Boolean = false
         private set
+
+    var closingConfirmationNeeded: Boolean = false
+        private set
+
+    private var closeWebAppSent: Boolean = false
 
     private val proxy =
         object {
@@ -67,14 +82,46 @@ class MiniAppBridgeController(
     init {
         if (miniAppSession) {
             webView.addJavascriptInterface(proxy, MiniAppBridge.JS_INTERFACE_NAME)
+            ipcSession?.ipc?.bind()
         }
     }
 
-    /** Removes the JS interface on teardown. */
-    fun detach() {
-        if (miniAppSession) {
-            webView.removeJavascriptInterface(MiniAppBridge.JS_INTERFACE_NAME)
+    /**
+     * Removes the JS interface on teardown, dispatches `TdApi.CloseWebApp`
+     * once when the activity is closing, and unbinds the main-process service.
+     */
+    fun detach(closingActivity: Boolean = false) {
+        if (!miniAppSession) return
+        if (closingActivity) {
+            sendCloseWebAppOnce()
         }
+        ipcSession?.ipc?.unbind()
+        webView.removeJavascriptInterface(MiniAppBridge.JS_INTERFACE_NAME)
+    }
+
+    /**
+     * Handles a user-initiated close (Back/RSK or menu Close), prompting for
+     * confirmation when `web_app_setup_closing_behavior` requested it.
+     */
+    fun requestUserClose() {
+        if (!miniAppSession || !closingConfirmationNeeded) {
+            sendCloseWebAppOnce()
+            onClose()
+            return
+        }
+        val spec =
+            PromptSpec(
+                title = "Close Mini App?",
+                message = "Changes you made may not be saved.",
+                positive =
+                    PromptAction("Close") {
+                        sendCloseWebAppOnce()
+                        onClose()
+                    },
+                negative = PromptAction("Cancel") {},
+                destructive = true,
+            )
+        PromptDialog(activity, spec).show()
     }
 
     /**
@@ -87,33 +134,166 @@ class MiniAppBridgeController(
     ): Boolean {
         if (!miniAppSession) return false
         if (!MiniAppBridge.isTrustedOrigin(urlProvider())) return false
-        when (val event = MiniAppBridge.parseEvent(eventType, eventData)) {
-            MiniAppEvent.Ready -> isReady = true
-            MiniAppEvent.Close -> onClose()
+        val event = MiniAppBridge.parseEvent(eventType, eventData)
+        return dispatchUiEvent(event) ?: dispatchActionEvent(event)
+    }
+
+    private fun dispatchUiEvent(event: MiniAppEvent): Boolean? =
+        when (event) {
+            MiniAppEvent.Ready -> {
+                isReady = true
+                true
+            }
+            MiniAppEvent.Close -> {
+                sendCloseWebAppOnce()
+                onClose()
+                true
+            }
             MiniAppEvent.Expand -> {
                 isExpanded = true
                 dispatchViewportChanged()
+                true
             }
             is MiniAppEvent.SetupMainButton -> {
                 mainButtonState = event.state
                 onSoftkeysChanged()
+                true
             }
             is MiniAppEvent.SetupBackButton -> {
                 backButtonVisible = event.isVisible
                 onSoftkeysChanged()
+                true
             }
-            is MiniAppEvent.OpenLink -> handleOpenLink(event.url)
-            is MiniAppEvent.OpenPopup -> showPopup(event.params)
-            MiniAppEvent.RequestTheme -> dispatchThemeChanged()
-            MiniAppEvent.RequestViewport -> dispatchViewportChanged()
+            is MiniAppEvent.SetupClosingBehavior -> {
+                closingConfirmationNeeded = event.needConfirmation
+                true
+            }
+            MiniAppEvent.RequestTheme -> {
+                dispatchThemeChanged()
+                true
+            }
+            MiniAppEvent.RequestViewport -> {
+                dispatchViewportChanged()
+                true
+            }
+            else -> null
+        }
+
+    private fun dispatchActionEvent(event: MiniAppEvent): Boolean =
+        when (event) {
+            is MiniAppEvent.TriggerHapticFeedback -> {
+                triggerHaptic(event)
+                true
+            }
+            is MiniAppEvent.OpenLink -> {
+                handleOpenLink(event.url)
+                true
+            }
+            is MiniAppEvent.OpenTgLink -> {
+                handleOpenTgLink(event.url)
+                true
+            }
+            is MiniAppEvent.OpenInvoice -> {
+                handleOpenInvoice(event.slug)
+                true
+            }
+            is MiniAppEvent.DataSend -> handleDataSend(event.data)
+            is MiniAppEvent.OpenPopup -> {
+                showPopup(event.params)
+                true
+            }
+            is MiniAppEvent.Invalid -> false
             is MiniAppEvent.Unsupported -> {
                 if (event.eventType == MiniAppBridge.EVENT_DATA_SEND) {
                     onUnsupportedEvent(event.eventType)
                 }
-                return false
+                false
+            }
+            else -> false
+        }
+
+    private fun handleDataSend(data: String): Boolean {
+        val binding = ipcSession
+        if (binding == null || binding.launch.botUserId == 0L) {
+            onUnsupportedEvent(MiniAppBridge.EVENT_DATA_SEND)
+            return false
+        }
+        binding.ipc.sendWebAppData(
+            botUserId = binding.launch.botUserId,
+            buttonText = binding.launch.buttonText,
+            data = data,
+        ) { ok, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (ok) {
+                    sendCloseWebAppOnce()
+                    onClose()
+                } else {
+                    StatusMessageDispatcher.showStatus(
+                        activity,
+                        error ?: "Could not send data to bot",
+                        isError = true,
+                    )
+                }
             }
         }
         return true
+    }
+
+    private fun handleOpenTgLink(url: String) {
+        val binding = ipcSession
+        if (binding != null) {
+            binding.ipc.openTelegramLink(url)
+        } else {
+            onOpenLink(url)
+        }
+    }
+
+    private fun handleOpenInvoice(slug: String) {
+        val binding = ipcSession
+        if (binding == null) {
+            dispatchInvoiceClosed(slug, MiniAppBridge.INVOICE_STATUS_FAILED)
+            return
+        }
+        binding.ipc.openInvoice(slug) { closedSlug, status ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                dispatchInvoiceClosed(closedSlug, status)
+            }
+        }
+    }
+
+    private fun dispatchInvoiceClosed(
+        slug: String,
+        status: String,
+    ) {
+        dispatchEvent(
+            MiniAppBridge.NATIVE_INVOICE_CLOSED,
+            MiniAppBridge.buildInvoiceClosedPayload(slug, status),
+        )
+    }
+
+    private fun sendCloseWebAppOnce() {
+        if (closeWebAppSent) return
+        val binding = ipcSession ?: return
+        val launchId = binding.launch.launchId
+        if (launchId == 0L) return
+        closeWebAppSent = true
+        binding.ipc.closeWebApp(launchId)
+    }
+
+    private fun triggerHaptic(event: MiniAppEvent.TriggerHapticFeedback) {
+        val constant =
+            when (event.type) {
+                "selection_change" -> HapticFeedbackConstants.CLOCK_TICK
+                "impact" ->
+                    when (event.style) {
+                        "heavy", "rigid" -> HapticFeedbackConstants.LONG_PRESS
+                        else -> HapticFeedbackConstants.KEYBOARD_TAP
+                    }
+                else -> HapticFeedbackConstants.KEYBOARD_TAP
+            }
+        webView.performHapticFeedback(constant)
     }
 
     /** Returns the Center softkey label and action when MainButton is visible. */
