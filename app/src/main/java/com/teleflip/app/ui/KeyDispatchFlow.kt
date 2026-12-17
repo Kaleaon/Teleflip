@@ -223,34 +223,8 @@ class KeyDispatchFlow(
         }
 
         // In Login: Route keypad keys to login input engine
-        if (state.currentScreen() == Screen.LOGIN) {
-            val isInputKey =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL ||
-                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-            if (isInputKey && views.etRegisterFirstName()?.isShown == true) {
-                val handled =
-                    if (views.etRegisterLastName()?.hasFocus() == true) {
-                        state.registerLastNameEngine()?.handleKeyEvent(keyCode, event) == true
-                    } else {
-                        if (views.etRegisterFirstName()?.hasFocus() != true) {
-                            views.etRegisterFirstName()?.requestFocus()
-                        }
-                        state.registerFirstNameEngine()?.handleKeyEvent(keyCode, event) == true
-                    }
-                if (handled) {
-                    return true
-                }
-            } else if (isInputKey && views.etLoginInput()?.isShown == true) {
-                if (views.etLoginInput()?.hasFocus() != true) {
-                    views.etLoginInput()?.requestFocus()
-                }
-                if (state.loginInputEngine()?.handleKeyEvent(keyCode, event) == true) {
-                    return true
-                }
-            }
+        if (state.currentScreen() == Screen.LOGIN && handleLoginKeypadEvent(keyCode, event)) {
+            return true
         }
 
         // In Settings: Route keypad keys to settings input engine matching focused field
@@ -358,6 +332,62 @@ class KeyDispatchFlow(
         }
 
         return actions.superDispatch(event)
+    }
+
+    private fun isLoginTypingKey(keyCode: Int): Boolean =
+        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+            keyCode == KeyEvent.KEYCODE_STAR ||
+            keyCode == KeyEvent.KEYCODE_POUND
+
+    private fun isLoginEditKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DEL ||
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+
+    private fun handleLoginKeypadEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        val isTypingKey = isLoginTypingKey(keyCode)
+        val isEditKey = isLoginEditKey(keyCode)
+        if (!isTypingKey && !isEditKey) return false
+
+        val etFirstName = views.etRegisterFirstName()
+        if (etFirstName?.isShown == true) {
+            return handleRegistrationKeypadEvent(etFirstName, keyCode, event, isTypingKey)
+        }
+
+        val etLoginInput = views.etLoginInput()
+        if (etLoginInput?.isShown == true) {
+            return handleFieldKeypadEvent(etLoginInput, state.loginInputEngine(), keyCode, event, isTypingKey)
+        }
+
+        return false
+    }
+
+    private fun handleRegistrationKeypadEvent(
+        etFirstName: EditText,
+        keyCode: Int,
+        event: KeyEvent,
+        isTypingKey: Boolean,
+    ): Boolean =
+        if (views.etRegisterLastName()?.hasFocus() == true) {
+            state.registerLastNameEngine()?.handleKeyEvent(keyCode, event) == true
+        } else {
+            handleFieldKeypadEvent(etFirstName, state.registerFirstNameEngine(), keyCode, event, isTypingKey)
+        }
+
+    private fun handleFieldKeypadEvent(
+        field: EditText,
+        engine: KeypadInputEngine?,
+        keyCode: Int,
+        event: KeyEvent,
+        isTypingKey: Boolean,
+    ): Boolean {
+        if (!isTypingKey && !field.hasFocus()) return false
+        if (isTypingKey && event.action != KeyEvent.ACTION_UP && !field.hasFocus()) {
+            field.requestFocus()
+        }
+        return engine?.handleKeyEvent(keyCode, event) == true
     }
 
     private fun isDpadDirectionKey(keyCode: Int): Boolean =
