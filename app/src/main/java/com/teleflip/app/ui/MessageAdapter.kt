@@ -39,6 +39,7 @@ import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.DownloadProgress
 import com.teleflip.app.telegram.DownloadProgressFormatter
+import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
 import java.util.Locale
@@ -1036,7 +1037,7 @@ class MessageAdapter(
                     reactionDisposables = reactionDisposables,
                 )
             } else {
-                ssb.append(key)
+                ssb.append(ReactionMapper.displaySymbol(key) ?: key)
             }
             ssb.append(" ")
             ssb.append(com.teleflip.app.model.ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))

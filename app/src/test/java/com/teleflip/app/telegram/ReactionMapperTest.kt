@@ -10,7 +10,7 @@ import org.junit.Test
 
 class ReactionMapperTest {
     @Test
-    fun fromInteractionInfoMapsStandardCustomAndSkipsPaid() {
+    fun fromInteractionInfoMapsStandardCustomAndPaid() {
         val standard =
             TdApi.MessageReaction(
                 TdApi.ReactionTypeEmoji("👍"),
@@ -45,7 +45,7 @@ class ReactionMapperTest {
 
         val (reactions, canGetAdded) = ReactionMapper.fromInteractionInfo(info)
         assertTrue(canGetAdded)
-        assertEquals(2, reactions.size)
+        assertEquals(3, reactions.size)
         assertEquals(
             MessageReactionSummary("👍", totalCount = 5, isChosen = true, recentSenderIds = listOf(101L, -200L)),
             reactions[0],
@@ -53,6 +53,10 @@ class ReactionMapperTest {
         assertEquals(
             MessageReactionSummary("custom_emoji_777888", totalCount = 2, isChosen = false, recentSenderIds = listOf(303L)),
             reactions[1],
+        )
+        assertEquals(
+            MessageReactionSummary(ReactionMapper.PAID_KEY, totalCount = 10, isChosen = false),
+            reactions[2],
         )
     }
 
@@ -154,6 +158,11 @@ class ReactionMapperTest {
 
         assertNull(ReactionMapper.toTdReactionType(""))
         assertNull(ReactionMapper.toTdReactionType("custom_emoji_notanumber"))
-        assertNull(ReactionMapper.reactionKey(TdApi.ReactionTypePaid()))
+        // Paid is display-only: mapped for rendering, never sendable.
+        assertEquals(ReactionMapper.PAID_KEY, ReactionMapper.reactionKey(TdApi.ReactionTypePaid()))
+        assertNull(ReactionMapper.toTdReactionType(ReactionMapper.PAID_KEY))
+        assertEquals(ReactionMapper.PAID_SYMBOL, ReactionMapper.displaySymbol(ReactionMapper.PAID_KEY))
+        assertNull(ReactionMapper.displaySymbol("👍"))
+        assertEquals("⭐ Star", ReactionMapper.labelForReactionKey(ReactionMapper.PAID_KEY))
     }
 }

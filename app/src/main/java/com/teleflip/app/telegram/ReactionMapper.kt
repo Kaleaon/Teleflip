@@ -32,6 +32,13 @@ data class AddedReactionsPage(
 
 object ReactionMapper {
     const val CUSTOM_EMOJI_PREFIX = "custom_emoji_"
+
+    // Paid (Star) reactions are display-only: the sentinel key
+    // renders as a star with its count, is never offered in the
+    // picker, and never converts back to a sendable type, so no
+    // keypad path can spend Stars by toggling it.
+    const val PAID_KEY = "paid_star"
+    const val PAID_SYMBOL = "⭐"
     const val MAX_AVAILABLE_REACTIONS = 27
     const val ADDED_REACTIONS_PAGE_LIMIT = 27
     const val AVAILABLE_REACTIONS_ROW_SIZE = 9
@@ -55,13 +62,15 @@ object ReactionMapper {
             is TdApi.ReactionTypeEmoji -> type.emoji?.takeIf { it.isNotBlank() }
             is TdApi.ReactionTypeCustomEmoji ->
                 if (type.customEmojiId != 0L) "$CUSTOM_EMOJI_PREFIX${type.customEmojiId}" else null
-            // Paid star reactions are out of scope.
-            is TdApi.ReactionTypePaid -> null
+            is TdApi.ReactionTypePaid -> PAID_KEY
             else -> null
         }
 
+    /** Display symbol for a sentinel key, or null when the key renders as itself. */
+    fun displaySymbol(key: String): String? = if (key == PAID_KEY) PAID_SYMBOL else null
+
     fun toTdReactionType(key: String): TdApi.ReactionType? {
-        if (key.isBlank()) return null
+        if (key.isBlank() || key == PAID_KEY) return null
         if (key.startsWith(CUSTOM_EMOJI_PREFIX)) {
             val customEmojiId = key.removePrefix(CUSTOM_EMOJI_PREFIX).toLongOrNull() ?: return null
             if (customEmojiId == 0L) return null
@@ -148,6 +157,7 @@ object ReactionMapper {
             for (item in source) {
                 if (options.size >= maxCount) break
                 val key = reactionKey(item.type) ?: continue
+                if (key == PAID_KEY) continue
                 if (!seen.add(key)) continue
                 val isCustom = key.startsWith(CUSTOM_EMOJI_PREFIX)
                 val label =
@@ -185,7 +195,7 @@ object ReactionMapper {
             fromFallback = true,
         )
 
-    fun labelForReactionKey(key: String): String = defaultLabelByKey[key] ?: key
+    fun labelForReactionKey(key: String): String = if (key == PAID_KEY) "$PAID_SYMBOL Star" else defaultLabelByKey[key] ?: key
 
     private fun unavailabilityMessage(
         reason: TdApi.ReactionUnavailabilityReason?,

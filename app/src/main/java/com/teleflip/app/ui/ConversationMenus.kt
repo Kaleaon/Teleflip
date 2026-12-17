@@ -430,7 +430,7 @@ class ConversationMenus(
                     if (item.reactionKey.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
                         TelegramManager.getCustomEmojiSticker(item.reactionKey)?.emoji?.ifBlank { "✨" } ?: "✨"
                     } else {
-                        item.reactionKey
+                        ReactionMapper.displaySymbol(item.reactionKey) ?: item.reactionKey
                     }
                 val suffix = if (item.isOutgoing) " (You)" else ""
                 val label = "$symbol ${item.senderName}$suffix"

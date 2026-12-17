@@ -110,7 +110,7 @@ object StickerEffectDecorator {
                     ssb.append(fallbackSymbol)
                 }
             } else {
-                ssb.append(key)
+                ssb.append(ReactionMapper.displaySymbol(key) ?: key)
             }
             ssb.append(" ")
             ssb.append(ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
@@ -153,7 +153,7 @@ object StickerEffectDecorator {
                                 ?: TelegramManager.getCustomEmojiSticker(reaction.key)
                         sticker?.emoji?.ifBlank { "custom emoji" } ?: "custom emoji"
                     } else {
-                        reaction.key
+                        ReactionMapper.displaySymbol(reaction.key) ?: reaction.key
                     }
                 val countLabel = ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1))
                 val chosenSuffix = if (reaction.isChosen) " (chosen)" else ""
