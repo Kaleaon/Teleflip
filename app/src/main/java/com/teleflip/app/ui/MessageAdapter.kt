@@ -454,70 +454,12 @@ class MessageAdapter(
             message: MessageModel,
             progress: DownloadProgress?,
         ) {
-            val row = layoutDownloadProgress ?: return
-            if (progress == null || message.mediaFileId <= 0 || message.mediaFilePath != null) {
-                row.visibility = View.GONE
-                return
-            }
-            if (!progress.isActive && !progress.isFailed) {
-                row.visibility = View.GONE
-                return
-            }
-            row.visibility = View.VISIBLE
-            val context = itemView.context
-            if (progress.isFailed) {
-                pbDownload?.visibility = View.GONE
-                val reason = progress.errorMessage?.trim().orEmpty()
-                tvDownloadProgress?.text =
-                    if (reason.isNotEmpty()) {
-                        context.getString(R.string.download_failed_with_reason, reason)
-                    } else {
-                        context.getString(R.string.download_failed_label)
-                    }
-                row.contentDescription =
-                    if (reason.isNotEmpty()) {
-                        context.getString(R.string.download_failed_description_with_reason, reason)
-                    } else {
-                        context.getString(R.string.download_failed_description)
-                    }
-                return
-            }
-            pbDownload?.visibility = View.VISIBLE
-            val downloaded = DownloadProgressFormatter.formatBytes(progress.downloadedBytes)
-            if (progress.totalBytes > 0) {
-                val percent = DownloadProgressFormatter.percentOf(progress.downloadedBytes, progress.totalBytes)
-                val total = DownloadProgressFormatter.formatBytes(progress.totalBytes)
-                pbDownload?.isIndeterminate = false
-                pbDownload?.max = 100
-                pbDownload?.progress = percent
-                tvDownloadProgress?.text = context.getString(R.string.download_progress_label, downloaded, total, percent)
-                row.contentDescription = context.getString(R.string.download_progress_description, percent, downloaded, total)
-            } else {
-                pbDownload?.isIndeterminate = true
-                tvDownloadProgress?.text = context.getString(R.string.download_progress_unknown_total, downloaded)
-                row.contentDescription = context.getString(R.string.download_progress_unknown_description, downloaded)
-            }
+            bindDownloadProgressRow(message, progress, layoutDownloadProgress, pbDownload, tvDownloadProgress)
         }
 
         fun clearDownloadProgress() {
             layoutDownloadProgress?.visibility = View.GONE
         }
-
-        /**
-         * Media-row text with a formatted caption: plain prefix + the caption
-         * with its entities applied (links underlined) + plain suffix. Only
-         * call when the caption is non-blank; the plain-text branches stay
-         * byte-identical to before.
-         */
-        private fun mediaTextWithCaption(
-            prefix: String,
-            message: MessageModel,
-            suffix: String = "",
-        ): CharSequence =
-            SpannableStringBuilder()
-                .append(prefix)
-                .append(MessageTextFormatter.formatCaption(message))
-                .append(suffix)
 
         fun bind(message: MessageModel) {
             clearReactionDisposables()
@@ -1246,3 +1188,71 @@ private fun spoilerMediaContentDescription(mediaType: MediaType): String =
         MediaType.ANIMATION -> "Spoiler GIF, press OK to reveal"
         else -> "Spoiler media, press OK to reveal"
     }
+
+private fun bindDownloadProgressRow(
+    message: MessageModel,
+    progress: DownloadProgress?,
+    layoutDownloadProgress: LinearLayout?,
+    pbDownload: ProgressBar?,
+    tvDownloadProgress: TextView?,
+) {
+    val row = layoutDownloadProgress ?: return
+    if (progress == null || message.mediaFileId <= 0 || message.mediaFilePath != null) {
+        row.visibility = View.GONE
+        return
+    }
+    if (!progress.isActive && !progress.isFailed) {
+        row.visibility = View.GONE
+        return
+    }
+    row.visibility = View.VISIBLE
+    val context = row.context
+    if (progress.isFailed) {
+        pbDownload?.visibility = View.GONE
+        val reason = progress.errorMessage?.trim().orEmpty()
+        tvDownloadProgress?.text =
+            if (reason.isNotEmpty()) {
+                context.getString(R.string.download_failed_with_reason, reason)
+            } else {
+                context.getString(R.string.download_failed_label)
+            }
+        row.contentDescription =
+            if (reason.isNotEmpty()) {
+                context.getString(R.string.download_failed_description_with_reason, reason)
+            } else {
+                context.getString(R.string.download_failed_description)
+            }
+        return
+    }
+    pbDownload?.visibility = View.VISIBLE
+    val downloaded = DownloadProgressFormatter.formatBytes(progress.downloadedBytes)
+    if (progress.totalBytes > 0) {
+        val percent = DownloadProgressFormatter.percentOf(progress.downloadedBytes, progress.totalBytes)
+        val total = DownloadProgressFormatter.formatBytes(progress.totalBytes)
+        pbDownload?.isIndeterminate = false
+        pbDownload?.max = 100
+        pbDownload?.progress = percent
+        tvDownloadProgress?.text = context.getString(R.string.download_progress_label, downloaded, total, percent)
+        row.contentDescription = context.getString(R.string.download_progress_description, percent, downloaded, total)
+    } else {
+        pbDownload?.isIndeterminate = true
+        tvDownloadProgress?.text = context.getString(R.string.download_progress_unknown_total, downloaded)
+        row.contentDescription = context.getString(R.string.download_progress_unknown_description, downloaded)
+    }
+}
+
+/**
+ * Media-row text with a formatted caption: plain prefix + the caption
+ * with its entities applied (links underlined) + plain suffix. Only
+ * call when the caption is non-blank; the plain-text branches stay
+ * byte-identical to before.
+ */
+private fun mediaTextWithCaption(
+    prefix: String,
+    message: MessageModel,
+    suffix: String = "",
+): CharSequence =
+    SpannableStringBuilder()
+        .append(prefix)
+        .append(MessageTextFormatter.formatCaption(message))
+        .append(suffix)
