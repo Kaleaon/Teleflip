@@ -231,4 +231,99 @@ class AddContactDialogTest {
         assertEquals("", savedLast)
         assertEquals("+15559876543", savedPhone)
     }
+
+    @Test
+    fun testAddFromProfilePrefillsAndAllowsBlankPhone() {
+        var savedFirst = ""
+        var savedLast = ""
+        var savedPhone = "unset"
+        val dialog =
+            AddContactDialog(
+                context = context,
+                mode = ContactDialogMode.ADD_FROM_PROFILE,
+                initialFirstName = "Alice",
+                initialLastName = "Wonder",
+                initialPhoneNumber = "",
+            ) { first, last, phone ->
+                savedFirst = first
+                savedLast = last
+                savedPhone = phone
+            }
+        dialog.show()
+
+        val tvTitle = dialog.findViewById<TextView>(R.id.tv_add_contact_title)
+        val livFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name)
+        val livLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name)
+        val livPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+
+        assertEquals(ContactDialogMode.ADD_FROM_PROFILE.title, tvTitle.text.toString())
+        assertEquals(ContactDialogMode.ADD_FROM_PROFILE.saveLabel, btnSave.text.toString())
+        assertEquals(ContactDialogMode.ADD_FROM_PROFILE.phoneLabel, livPhone.labelText.toString())
+        assertEquals("Alice", livFirst.text)
+        assertEquals("Wonder", livLast.text)
+        assertEquals("", livPhone.text)
+
+        btnSave.performClick()
+
+        assertFalse(dialog.isShowing)
+        assertEquals("Alice", savedFirst)
+        assertEquals("Wonder", savedLast)
+        assertEquals("", savedPhone)
+    }
+
+    @Test
+    fun testEditContactModeRejectsBlankFirstNameAndAllowsBlankPhone() {
+        var savedFirst = ""
+        var savedLast = ""
+        var savedPhone = "unset"
+        val dialog =
+            AddContactDialog(
+                context = context,
+                mode = ContactDialogMode.EDIT_CONTACT,
+                initialFirstName = "Jane",
+                initialLastName = "Doe",
+                initialPhoneNumber = "",
+            ) { first, last, phone ->
+                savedFirst = first
+                savedLast = last
+                savedPhone = phone
+            }
+        dialog.show()
+
+        val tvTitle = dialog.findViewById<TextView>(R.id.tv_add_contact_title)
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+        val tvError = dialog.findViewById<TextView>(R.id.tv_add_contact_error)
+
+        assertEquals(ContactDialogMode.EDIT_CONTACT.title, tvTitle.text.toString())
+        assertEquals(ContactDialogMode.EDIT_CONTACT.saveLabel, btnSave.text.toString())
+
+        // Blank first name is rejected even when phone is optional
+        etFirst.setText("   ")
+        btnSave.performClick()
+        assertEquals(View.VISIBLE, tvError.visibility)
+        assertEquals("First name is required", tvError.text.toString())
+        assertTrue(dialog.isShowing)
+
+        // Setting first name with blank phone succeeds
+        etFirst.setText("Janet")
+        btnSave.performClick()
+        assertFalse(dialog.isShowing)
+        assertEquals("Janet", savedFirst)
+        assertEquals("Doe", savedLast)
+        assertEquals("", savedPhone)
+    }
+
+    @Test
+    fun testValidateContactInputRules() {
+        assertEquals("First name and phone number required", AddContactDialog.validateContactInput("", "", requirePhone = true))
+        assertEquals("First name is required", AddContactDialog.validateContactInput("", "+15551234567", requirePhone = true))
+        assertEquals("Phone number is required", AddContactDialog.validateContactInput("Alice", "", requirePhone = true))
+        assertEquals(null, AddContactDialog.validateContactInput("Alice", "+15551234567", requirePhone = true))
+
+        assertEquals("First name is required", AddContactDialog.validateContactInput("", "", requirePhone = false))
+        assertEquals(null, AddContactDialog.validateContactInput("Alice", "", requirePhone = false))
+        assertEquals(null, AddContactDialog.validateContactInput("Alice", "+15551234567", requirePhone = false))
+    }
 }

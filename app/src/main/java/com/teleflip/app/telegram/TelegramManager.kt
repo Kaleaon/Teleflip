@@ -2334,6 +2334,20 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = contactManagementFlow.addContact(phoneNumber, firstName, lastName, onResult)
 
+    fun saveContact(
+        userId: Long,
+        firstName: String,
+        lastName: String,
+        phoneNumber: String = "",
+        sharePhoneNumber: Boolean = false,
+        onResult: (Boolean, String?) -> Unit,
+    ) = contactManagementFlow.saveContact(userId, firstName, lastName, phoneNumber, sharePhoneNumber, onResult)
+
+    fun removeContact(
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = contactManagementFlow.removeContact(userId, onResult)
+
     // =========================================================================
     // User Profile Management (View & Edit Profile)
     // =========================================================================

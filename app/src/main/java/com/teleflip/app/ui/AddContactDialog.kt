@@ -11,13 +11,47 @@ import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 
+enum class ContactDialogMode(
+    val title: String,
+    val saveLabel: String,
+    val phoneLabel: String,
+    val phoneHint: String,
+    val requirePhone: Boolean,
+) {
+    ADD_BY_PHONE(
+        title = "➕ Add New Contact",
+        saveLabel = "Save Contact",
+        phoneLabel = "Phone Number:",
+        phoneHint = "Phone Number (+15551234567)",
+        requirePhone = true,
+    ),
+    ADD_FROM_PROFILE(
+        title = "➕ Add to Contacts",
+        saveLabel = "Add Contact",
+        phoneLabel = "Phone Number (Optional):",
+        phoneHint = "Phone Number (Optional)",
+        requirePhone = false,
+    ),
+    EDIT_CONTACT(
+        title = "✏️ Edit Contact",
+        saveLabel = "Save Changes",
+        phoneLabel = "Phone Number (Optional):",
+        phoneHint = "Phone Number (Optional)",
+        requirePhone = false,
+    ),
+}
+
 /**
- * Dialog for adding a new Telegram contact with 12-key multi-tap input
+ * Dialog for adding or editing a Telegram contact with 12-key multi-tap input
  * ([KeypadInputEngine]) and standard softkey bar controls ([SoftkeyManager]).
  */
 class AddContactDialog(
     context: Context,
     private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
+    private val mode: ContactDialogMode = ContactDialogMode.ADD_BY_PHONE,
+    private val initialFirstName: String = "",
+    private val initialLastName: String = "",
+    private val initialPhoneNumber: String = "",
     private val onSave: (firstName: String, lastName: String, phone: String) -> Unit,
 ) : BaseDialog(context) {
     private val engines = mutableMapOf<Int, KeypadInputEngine>()
@@ -36,6 +70,7 @@ class AddContactDialog(
         setupDismissKeys { dismiss() }
 
         tvError = findViewById(R.id.tv_add_contact_error)
+        val tvTitle = findViewById<TextView>(R.id.tv_add_contact_title)
         val tvMode = findViewById<TextView>(R.id.tv_add_contact_input_mode)
         val livFirstName = findViewById<LabeledInputView>(R.id.liv_contact_first_name)
         val livLastName = findViewById<LabeledInputView>(R.id.liv_contact_last_name)
@@ -46,6 +81,24 @@ class AddContactDialog(
         etPhone = livPhone?.editText
         btnSave = findViewById(R.id.btn_contact_save)
         btnCancel = findViewById(R.id.btn_contact_cancel)
+
+        tvTitle?.text = mode.title
+        btnSave?.text = mode.saveLabel
+        livPhone?.labelText = mode.phoneLabel
+        etPhone?.hint = mode.phoneHint
+
+        if (initialFirstName.isNotEmpty()) {
+            etFirstName?.setText(initialFirstName)
+            etFirstName?.setSelection(initialFirstName.length)
+        }
+        if (initialLastName.isNotEmpty()) {
+            etLastName?.setText(initialLastName)
+            etLastName?.setSelection(initialLastName.length)
+        }
+        if (initialPhoneNumber.isNotEmpty()) {
+            etPhone?.setText(initialPhoneNumber)
+            etPhone?.setSelection(initialPhoneNumber.length)
+        }
 
         val focusChangeListener =
             View.OnFocusChangeListener { _, _ ->
@@ -114,22 +167,30 @@ class AddContactDialog(
         val last = etLastName?.text?.toString()?.trim().orEmpty()
         val phone = etPhone?.text?.toString()?.trim().orEmpty()
 
-        when {
-            first.isBlank() && phone.isBlank() -> {
-                showDialogError("First name and phone number required", etFirstName)
-            }
-            first.isBlank() -> {
-                showDialogError("First name is required", etFirstName)
-            }
-            phone.isBlank() -> {
-                showDialogError("Phone number is required", etPhone)
-            }
-            else -> {
-                clearDialogError()
-                dismiss()
-                onSave(first, last, phone)
-            }
+        val error = validateContactInput(first, phone, mode.requirePhone)
+        if (error != null) {
+            val focusTarget = if (first.isBlank()) etFirstName else etPhone
+            showDialogError(error, focusTarget)
+            return
         }
+
+        clearDialogError()
+        dismiss()
+        onSave(first, last, phone)
+    }
+
+    internal companion object {
+        fun validateContactInput(
+            firstName: String,
+            phone: String,
+            requirePhone: Boolean,
+        ): String? =
+            when {
+                requirePhone && firstName.isBlank() && phone.isBlank() -> "First name and phone number required"
+                firstName.isBlank() -> "First name is required"
+                requirePhone && phone.isBlank() -> "Phone number is required"
+                else -> null
+            }
     }
 
     internal fun hasPendingKeypadInput(): Boolean = engines.values.any { it.hasPendingInput }

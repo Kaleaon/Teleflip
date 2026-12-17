@@ -104,6 +104,9 @@ class ProfileScreenFlow(
         val btnForumTopics = view.findViewById<Button>(R.id.btn_profile_forum_topics)
         val btnSendMsg = view.findViewById<Button>(R.id.btn_profile_send_msg)
         val btnToggleMute = view.findViewById<Button>(R.id.btn_profile_toggle_mute)
+        val btnAddContact = view.findViewById<Button>(R.id.btn_profile_add_contact)
+        val btnEditContact = view.findViewById<Button>(R.id.btn_profile_edit_contact)
+        val btnDeleteContact = view.findViewById<Button>(R.id.btn_profile_delete_contact)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
         val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
         val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
@@ -172,6 +175,9 @@ class ProfileScreenFlow(
                 btnForumTopics,
                 btnSendMsg,
                 btnToggleMute,
+                btnAddContact,
+                btnEditContact,
+                btnDeleteContact,
                 btnBlock,
                 btnMediaPhotosVideos,
                 btnMediaFiles,
@@ -237,6 +243,9 @@ class ProfileScreenFlow(
                         val label = if (isMuted) "Unmute" else "Mute"
                         ProfileSoftkeyAction(label, label, { btnToggleMute.performClick() })
                     }
+                    R.id.btn_profile_add_contact -> ProfileSoftkeyAction("Add", "Add", { btnAddContact.performClick() })
+                    R.id.btn_profile_edit_contact -> ProfileSoftkeyAction("Edit", "Edit", { btnEditContact.performClick() })
+                    R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
                     R.id.btn_profile_media_photos_videos,
                     R.id.btn_profile_media_files,
@@ -274,6 +283,10 @@ class ProfileScreenFlow(
         btnExportHistory?.setOnClickListener {
             dialogs.chatListOptionsDialogs().showChatExportFormatDialog(chat.id, chat.title)
         }
+
+        btnAddContact?.visibility = View.GONE
+        btnEditContact?.visibility = View.GONE
+        btnDeleteContact?.visibility = View.GONE
 
         if (chat.chatType == ChatType.DIRECT) {
             btnSecretChat?.visibility = if (chat.isSecretChat) View.GONE else View.VISIBLE
@@ -413,6 +426,62 @@ class ProfileScreenFlow(
                 }
             }
 
+            val syncContactButtons: (ChatProfile) -> Unit = { activeProfile ->
+                updateContactButtonsVisibility(
+                    profile = activeProfile,
+                    btnAddContact = btnAddContact,
+                    btnEditContact = btnEditContact,
+                    btnDeleteContact = btnDeleteContact,
+                )
+            }
+            syncContactButtons(profile)
+
+            val applySavedContact: (ChatProfile, String, String, String) -> Unit = { active, first, last, phone ->
+                val updatedTitle = "$first $last".trim().ifBlank { active.title }
+                val updatedPhone = phone.ifBlank { active.phoneNumber }
+                val updatedProfile =
+                    active.copy(
+                        title = updatedTitle,
+                        firstName = first,
+                        lastName = last,
+                        phoneNumber = updatedPhone,
+                        isContact = true,
+                    )
+                currentProfile = updatedProfile
+                tvTitle.text = updatedTitle
+                if (updatedPhone.isNotBlank()) {
+                    rowPhone.visibility = View.VISIBLE
+                    btnCellCall.visibility = View.VISIBLE
+                    tvPhone.text = updatedPhone
+                }
+                syncContactButtons(updatedProfile)
+                updateProfileFocusChaining()
+                restoreVisibleProfileFocus(btnEditContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
+            }
+
+            btnAddContact?.setOnClickListener {
+                val active = currentProfile ?: profile
+                showProfileContactDialog(active, ContactDialogMode.ADD_FROM_PROFILE) { first, last, phone ->
+                    applySavedContact(active, first, last, phone)
+                }
+            }
+            btnEditContact?.setOnClickListener {
+                val active = currentProfile ?: profile
+                showProfileContactDialog(active, ContactDialogMode.EDIT_CONTACT) { first, last, phone ->
+                    applySavedContact(active, first, last, phone)
+                }
+            }
+            btnDeleteContact?.setOnClickListener {
+                val active = currentProfile ?: profile
+                confirmProfileDeleteContact(active) {
+                    val updatedProfile = active.copy(isContact = false)
+                    currentProfile = updatedProfile
+                    syncContactButtons(updatedProfile)
+                    updateProfileFocusChaining()
+                    restoreVisibleProfileFocus(btnAddContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
+                }
+            }
+
             if (chat.chatType == ChatType.DIRECT) {
                 btnBlock?.visibility = View.VISIBLE
                 btnBlock?.setOnClickListener {
@@ -453,6 +522,108 @@ class ProfileScreenFlow(
                     it.requestFocus()
                 }
             }
+        }
+    }
+
+    private fun updateContactButtonsVisibility(
+        profile: ChatProfile,
+        btnAddContact: Button?,
+        btnEditContact: Button?,
+        btnDeleteContact: Button?,
+    ) {
+        val isDirectUser = profile.chatType == ChatType.DIRECT && profile.userId > 0L
+        if (!isDirectUser) {
+            btnAddContact?.visibility = View.GONE
+            btnEditContact?.visibility = View.GONE
+            btnDeleteContact?.visibility = View.GONE
+            return
+        }
+        btnAddContact?.visibility = if (profile.isContact) View.GONE else View.VISIBLE
+        btnEditContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
+        btnDeleteContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
+    }
+
+    private fun showProfileContactDialog(
+        profile: ChatProfile,
+        mode: ContactDialogMode,
+        onSaved: (first: String, last: String, phone: String) -> Unit,
+    ) {
+        actions.commitActiveInputEngines()
+        val initialFirst = profile.firstName.ifBlank { profile.title }
+        AddContactDialog(
+            context = activity,
+            timeoutMs = state.telegramManager().keypadTimeoutMs,
+            mode = mode,
+            initialFirstName = initialFirst,
+            initialLastName = profile.lastName,
+            initialPhoneNumber = profile.phoneNumber,
+        ) { first, last, phone ->
+            state.telegramManager().saveContact(
+                userId = profile.userId,
+                firstName = first,
+                lastName = last,
+                phoneNumber = phone,
+            ) { success, err ->
+                if (success) {
+                    val displayName = "$first $last".trim()
+                    val msg =
+                        if (mode == ContactDialogMode.EDIT_CONTACT) {
+                            "Contact updated: $displayName"
+                        } else {
+                            "Contact added: $displayName"
+                        }
+                    actions.notify(msg, false)
+                    onSaved(first, last, phone)
+                } else {
+                    actions.notify("Error saving contact: ${err ?: "Unknown"}", true)
+                }
+            }
+        }.show()
+    }
+
+    private fun confirmProfileDeleteContact(
+        profile: ChatProfile,
+        onDeleted: () -> Unit,
+    ) {
+        actions.commitActiveInputEngines()
+        val displayName = "${profile.firstName} ${profile.lastName}".trim().ifBlank { profile.title }
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Contact?",
+                message = "Remove $displayName from your Telegram contacts?",
+                positive =
+                    PromptAction("Delete") {
+                        state.telegramManager().removeContact(profile.userId) { success, err ->
+                            if (success) {
+                                actions.notify("Contact deleted: $displayName", false)
+                                onDeleted()
+                            } else {
+                                actions.notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+            ),
+        ).show()
+    }
+
+    private fun restoreVisibleProfileFocus(
+        preferred: View?,
+        fallback: View?,
+        focusableControls: List<View>,
+        updateSoftkeys: (View?) -> Unit,
+    ) {
+        val target =
+            when {
+                preferred != null && preferred.visibility == View.VISIBLE -> preferred
+                fallback != null && fallback.visibility == View.VISIBLE -> fallback
+                else -> focusableControls.firstOrNull { it.visibility == View.VISIBLE }
+            }
+        target?.let {
+            updateSoftkeys(it)
+            it.requestFocus()
         }
     }
 }

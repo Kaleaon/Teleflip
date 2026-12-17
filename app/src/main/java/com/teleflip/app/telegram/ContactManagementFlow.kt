@@ -286,7 +286,7 @@ class ContactManagementFlow(
         client.send(req) { obj ->
             scope.launch(Dispatchers.Main) {
                 if (obj is TdApi.ImportedContacts) {
-                    onResult(true, null)
+                    loadContacts { onResult(true, null) }
                 } else if (obj is TdApi.Error) {
                     onResult(false, obj.message)
                 } else {
@@ -294,5 +294,69 @@ class ContactManagementFlow(
                 }
             }
         }
+    }
+
+    fun saveContact(
+        userId: Long,
+        firstName: String,
+        lastName: String,
+        phoneNumber: String = "",
+        sharePhoneNumber: Boolean = false,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Client not connected")
+            return
+        }
+        val normalizedPhone = normalizeOptionalPhone(phoneNumber)
+        val contact =
+            TdApi.ImportedContact().apply {
+                this.phoneNumber = normalizedPhone
+                this.firstName = firstName
+                this.lastName = lastName
+            }
+        val req = TdApi.AddContact(userId, contact, sharePhoneNumber)
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    loadContacts { onResult(true, null) }
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Failed to save contact")
+                }
+            }
+        }
+    }
+
+    fun removeContact(
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Client not connected")
+            return
+        }
+        val req = TdApi.RemoveContacts(longArrayOf(userId))
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    loadContacts { onResult(true, null) }
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Failed to delete contact")
+                }
+            }
+        }
+    }
+
+    private fun normalizeOptionalPhone(phoneNumber: String): String {
+        if (phoneNumber.isBlank()) return ""
+        val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phoneNumber, true) ?: phoneNumber
+        if (cleanPhone.isBlank()) return ""
+        return if (!cleanPhone.startsWith("+")) "+$cleanPhone" else cleanPhone
     }
 }
