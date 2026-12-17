@@ -44,6 +44,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
+import com.teleflip.app.model.PaidSuggestedPostLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SenderBoostLabel
@@ -1308,6 +1309,10 @@ private fun metaLineSuffixes(message: MessageModel): String =
         ProtectedContentLabel.metaSuffix(message.canBeSaved),
         MediaAlbumLabel.metaSuffix(message.mediaAlbumId),
         GuestBotLabel.metaSuffix(message.hasGuestBotCaller),
+        PaidSuggestedPostLabel.metaSuffix(
+            message.isPaidStarSuggestedPost,
+            message.isPaidGramSuggestedPost,
+        ),
     ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1381,5 +1386,9 @@ private fun metaContentDescription(message: MessageModel): String? =
         ),
         GuestBotLabel.contentDescription(
             message.hasGuestBotCaller,
+        ),
+        PaidSuggestedPostLabel.contentDescription(
+            message.isPaidStarSuggestedPost,
+            message.isPaidGramSuggestedPost,
         ),
     ).joinToString(", ").ifEmpty { null }

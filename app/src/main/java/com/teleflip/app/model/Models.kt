@@ -320,6 +320,12 @@ data class MessageModel(
     // True when a guest bot sent this message for someone
     // (TDLib guestBotCallerId present); display only.
     val hasGuestBotCaller: Boolean = false,
+    // True when this is a suggested channel post paid for
+    // in Telegram Stars / TON Grams (TDLib
+    // isPaidStarSuggestedPost / isPaidGramSuggestedPost);
+    // display only.
+    val isPaidStarSuggestedPost: Boolean = false,
+    val isPaidGramSuggestedPost: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
