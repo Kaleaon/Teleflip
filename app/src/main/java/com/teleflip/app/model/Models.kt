@@ -309,6 +309,10 @@ data class MessageModel(
     // sender was offline, e.g. an away/greeting message
     // (TDLib isFromOffline); display only.
     val isFromOffline: Boolean = false,
+    // False when the content is protected and cannot be
+    // saved locally or copied (TDLib canBeSaved); display
+    // only. Defaults true so existing callers stay savable.
+    val canBeSaved: Boolean = true,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
