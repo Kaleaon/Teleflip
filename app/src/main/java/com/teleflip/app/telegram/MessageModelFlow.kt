@@ -326,12 +326,7 @@ class MessageModelFlow(
                 mediaFilePath = mediaInfo.second,
                 mediaFileId = mediaInfo.first,
                 mediaMimeType = messageExtractFlow.extractMediaMimeType(msg.content),
-                stickerFormat =
-                    when ((msg.content as? TdApi.MessageSticker)?.sticker?.format) {
-                        is TdApi.StickerFormatTgs -> "tgs"
-                        is TdApi.StickerFormatWebm -> "webm"
-                        else -> "webp"
-                    },
+                stickerFormat = stickerFormatName(msg),
                 stickerEmoji = stickerInfo.first,
                 isPremiumSticker = stickerInfo.second,
                 starCount = messageExtractFlow.extractStarCount(msg.content),
@@ -340,16 +335,7 @@ class MessageModelFlow(
                 paidMediaItems = paidMediaItems,
                 hasSpoiler = messageExtractFlow.extractHasSpoiler(msg.content),
                 transcript = messageExtractFlow.extractVoiceTranscript(msg.content),
-                durationSeconds =
-                    when (val content = msg.content) {
-                        is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
-                        is TdApi.MessageAudio -> content.audio?.duration ?: 0
-                        is TdApi.MessageVideo -> content.video?.duration ?: 0
-                        is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
-                        is TdApi.MessageAnimation -> content.animation?.duration ?: 0
-                        is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
-                        else -> 0
-                    },
+                durationSeconds = extractDurationSeconds(msg, paidMediaItems),
                 latitude = messageExtractFlow.extractLatitude(msg.content),
                 longitude = messageExtractFlow.extractLongitude(msg.content),
                 livePeriodSeconds = (msg.content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
@@ -397,6 +383,27 @@ class MessageModelFlow(
         fileReferenceIndex.indexMessage(msg.chatId, model)
         return messageExtractFlow.applyInvoiceFields(model, msg.content)
     }
+
+    private fun stickerFormatName(msg: TdApi.Message): String =
+        when ((msg.content as? TdApi.MessageSticker)?.sticker?.format) {
+            is TdApi.StickerFormatTgs -> "tgs"
+            is TdApi.StickerFormatWebm -> "webm"
+            else -> "webp"
+        }
+
+    private fun extractDurationSeconds(
+        msg: TdApi.Message,
+        paidMediaItems: List<PaidMediaItem>,
+    ): Int =
+        when (val content = msg.content) {
+            is TdApi.MessageVoiceNote -> content.voiceNote?.duration ?: 0
+            is TdApi.MessageAudio -> content.audio?.duration ?: 0
+            is TdApi.MessageVideo -> content.video?.duration ?: 0
+            is TdApi.MessageVideoNote -> content.videoNote?.duration ?: 0
+            is TdApi.MessageAnimation -> content.animation?.duration ?: 0
+            is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
+            else -> 0
+        }
 
     /**
      * Resolve a message effect's emoji/Premium flag (B13) and patch
