@@ -9,9 +9,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.storage.BrowserStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,12 @@ import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class BrowserWebViewLifecycleTest {
@@ -29,6 +37,7 @@ class BrowserWebViewLifecycleTest {
     @After
     fun tearDown() {
         BrowserProcessTerminator.resetForTest()
+        BrowserStorage.clearCache()
     }
 
     @Test
@@ -103,6 +112,8 @@ class BrowserWebViewLifecycleTest {
         var flushCount = 0
         var terminateCount = 0
         BrowserProcessTerminator.isBrowserProcessProvider = { true }
+        BrowserProcessTerminator.hasPendingWrites = { true }
+        BrowserProcessTerminator.flushExecutor = Executor { it.run() }
         BrowserProcessTerminator.flushStorage = { flushCount++ }
         BrowserProcessTerminator.scheduleOnMain = { it() }
         BrowserProcessTerminator.terminateProcess = { terminateCount++ }
@@ -119,6 +130,8 @@ class BrowserWebViewLifecycleTest {
         var flushCount = 0
         var terminateCount = 0
         BrowserProcessTerminator.isBrowserProcessProvider = { true }
+        BrowserProcessTerminator.hasPendingWrites = { true }
+        BrowserProcessTerminator.flushExecutor = Executor { it.run() }
         BrowserProcessTerminator.flushStorage = { flushCount++ }
         BrowserProcessTerminator.scheduleOnMain = { it() }
         BrowserProcessTerminator.terminateProcess = { terminateCount++ }
@@ -138,6 +151,8 @@ class BrowserWebViewLifecycleTest {
         var flushCount = 0
         var terminateCount = 0
         BrowserProcessTerminator.isBrowserProcessProvider = { false }
+        BrowserProcessTerminator.hasPendingWrites = { true }
+        BrowserProcessTerminator.flushExecutor = Executor { it.run() }
         BrowserProcessTerminator.flushStorage = { flushCount++ }
         BrowserProcessTerminator.scheduleOnMain = { it() }
         BrowserProcessTerminator.terminateProcess = { terminateCount++ }
@@ -149,5 +164,120 @@ class BrowserWebViewLifecycleTest {
         assertEquals(0, terminateCount)
         assertFalse(BrowserWebViewLifecycle.shouldClearCacheOnTrim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
         assertTrue(BrowserWebViewLifecycle.shouldClearCacheOnTrim(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+    }
+
+    @Test
+    fun testProcessTerminatorSkipsFlushOnCleanSession() {
+        var flushCount = 0
+        var executorCount = 0
+        var terminateCount = 0
+        BrowserStorage.clearCache()
+        BrowserProcessTerminator.isBrowserProcessProvider = { true }
+        BrowserProcessTerminator.flushExecutor =
+            Executor { task ->
+                executorCount++
+                task.run()
+            }
+        BrowserProcessTerminator.flushStorage = { flushCount++ }
+        BrowserProcessTerminator.scheduleOnMain = { it() }
+        BrowserProcessTerminator.terminateProcess = { terminateCount++ }
+
+        BrowserProcessTerminator.onActivityCreated()
+        BrowserProcessTerminator.onActivityDestroyed(context, hasActiveDownload = false)
+
+        assertEquals(0, executorCount)
+        assertEquals(0, flushCount)
+        assertEquals(1, terminateCount)
+    }
+
+    @Test
+    fun testProcessTerminatorFlushesOffMainThreadBeforeTerminatingOnDirtySession() {
+        val callingThread = Thread.currentThread().name
+        val bgExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-terminator-flush") }
+        val flushStarted = CountDownLatch(1)
+        val allowFlushFinish = CountDownLatch(1)
+        val terminateCompleted = CountDownLatch(1)
+        val flushThread = AtomicReference<String?>()
+        val events = mutableListOf<String>()
+        val terminateCount = AtomicInteger(0)
+
+        BrowserStorage.setJavaScriptEnabled(context, false)
+        BrowserProcessTerminator.isBrowserProcessProvider = { true }
+        BrowserProcessTerminator.flushExecutor = bgExecutor
+        BrowserProcessTerminator.flushStorage = { ctx ->
+            flushThread.set(Thread.currentThread().name)
+            synchronized(events) { events.add("flush_start") }
+            flushStarted.countDown()
+            assertTrue(allowFlushFinish.await(5, TimeUnit.SECONDS))
+            BrowserStorage.flush(ctx)
+            synchronized(events) { events.add("flush_end") }
+        }
+        BrowserProcessTerminator.scheduleOnMain = { task ->
+            synchronized(events) { events.add("schedule_main") }
+            task()
+        }
+        BrowserProcessTerminator.terminateProcess = {
+            synchronized(events) { events.add("terminate") }
+            terminateCount.incrementAndGet()
+            terminateCompleted.countDown()
+        }
+
+        try {
+            BrowserProcessTerminator.onActivityCreated()
+            BrowserProcessTerminator.onActivityDestroyed(context, hasActiveDownload = false)
+
+            assertTrue("Flush should start on background executor", flushStarted.await(5, TimeUnit.SECONDS))
+            assertNotEquals("Flush must not run on main/calling thread", callingThread, flushThread.get())
+            assertEquals("Process must not terminate while flush is in flight", 0, terminateCount.get())
+
+            allowFlushFinish.countDown()
+            assertTrue("Termination should run after flush completes", terminateCompleted.await(5, TimeUnit.SECONDS))
+            assertEquals(1, terminateCount.get())
+            assertEquals(listOf("flush_start", "flush_end", "schedule_main", "terminate"), events)
+            assertFalse("Dirty flag should be cleared after flush", BrowserStorage.hasPendingWrites())
+        } finally {
+            bgExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun testProcessTerminatorCancelsTerminationIfActivityStartsDuringAsyncFlush() {
+        val bgExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-terminator-race") }
+        val flushStarted = CountDownLatch(1)
+        val allowFlushFinish = CountDownLatch(1)
+        val mainScheduled = CountDownLatch(1)
+        val terminateCount = AtomicInteger(0)
+
+        BrowserProcessTerminator.isBrowserProcessProvider = { true }
+        BrowserProcessTerminator.hasPendingWrites = { true }
+        BrowserProcessTerminator.flushExecutor = bgExecutor
+        BrowserProcessTerminator.flushStorage = {
+            flushStarted.countDown()
+            assertTrue(allowFlushFinish.await(5, TimeUnit.SECONDS))
+        }
+        BrowserProcessTerminator.scheduleOnMain = { task ->
+            task()
+            mainScheduled.countDown()
+        }
+        BrowserProcessTerminator.terminateProcess = { terminateCount.incrementAndGet() }
+
+        try {
+            BrowserProcessTerminator.onActivityCreated()
+            BrowserProcessTerminator.onActivityDestroyed(context, hasActiveDownload = false)
+
+            assertTrue(flushStarted.await(5, TimeUnit.SECONDS))
+            // A new BrowserActivity starts while the background flush is still running.
+            BrowserProcessTerminator.onActivityCreated()
+            allowFlushFinish.countDown()
+
+            assertTrue(mainScheduled.await(5, TimeUnit.SECONDS))
+            assertEquals(
+                "Must not terminate :browser if a new activity started during async flush",
+                0,
+                terminateCount.get(),
+            )
+        } finally {
+            bgExecutor.shutdownNow()
+        }
     }
 }

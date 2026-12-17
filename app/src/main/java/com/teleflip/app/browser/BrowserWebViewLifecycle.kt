@@ -12,6 +12,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.teleflip.app.AppProcess
 import com.teleflip.app.storage.BrowserStorage
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -91,15 +93,23 @@ object BrowserWebViewLifecycle {
  * Coordinates clean `:browser` process shutdown once all [BrowserActivity]
  * instances are destroyed and no download is active.
  *
- * Flushes pending [BrowserStorage] edits synchronously before scheduling
- * process termination on the main looper so `super.onDestroy()` finishes
- * cleanly. Never terminates outside the `:browser` process.
+ * When [BrowserStorage] has pending writes, dispatches the flush to a
+ * single-thread background I/O executor and schedules process termination
+ * on the main looper only after the flush finishes. Clean sessions skip
+ * disk I/O completely. Never terminates outside the `:browser` process.
  */
 object BrowserProcessTerminator {
     private val activeActivities = AtomicInteger(0)
 
+    private val defaultFlushExecutor: Executor =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "browser-storage-flush").apply { isDaemon = true }
+        }
+
     internal var isBrowserProcessProvider: () -> Boolean = { AppProcess.isBrowserProcess() }
+    internal var hasPendingWrites: () -> Boolean = { BrowserStorage.hasPendingWrites() }
     internal var flushStorage: (Context) -> Unit = { context -> BrowserStorage.flush(context) }
+    internal var flushExecutor: Executor = defaultFlushExecutor
     internal var scheduleOnMain: (() -> Unit) -> Unit = { task ->
         Handler(Looper.getMainLooper()).post(task)
     }
@@ -129,7 +139,20 @@ object BrowserProcessTerminator {
     }
 
     private fun flushAndTerminateIfIdle(appContext: Context) {
-        flushStorage(appContext)
+        if (!hasPendingWrites()) {
+            scheduleTerminationIfIdle()
+            return
+        }
+        flushExecutor.execute {
+            try {
+                flushStorage(appContext)
+            } finally {
+                scheduleTerminationIfIdle()
+            }
+        }
+    }
+
+    private fun scheduleTerminationIfIdle() {
         if (!isBrowserProcessProvider()) return
         scheduleOnMain {
             if (activeActivities.get() == 0 && isBrowserProcessProvider()) {
@@ -141,7 +164,9 @@ object BrowserProcessTerminator {
     internal fun resetForTest() {
         activeActivities.set(0)
         isBrowserProcessProvider = { AppProcess.isBrowserProcess() }
+        hasPendingWrites = { BrowserStorage.hasPendingWrites() }
         flushStorage = { context -> BrowserStorage.flush(context) }
+        flushExecutor = defaultFlushExecutor
         scheduleOnMain = { task -> Handler(Looper.getMainLooper()).post(task) }
         terminateProcess = { Process.killProcess(Process.myPid()) }
     }
