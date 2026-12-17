@@ -132,6 +132,14 @@ data class ChatModel(
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
     val activeChatAction: String = "",
+    // Chat-level unread counts from TDLib (TdApi.Chat
+    // unreadMentionCount / unreadReactionCount /
+    // unreadPollVoteCount), kept live by their UpdateChatUnread*
+    // updates. Display only; 0 when none. Rendering them never
+    // marks anything read.
+    val unreadMentionCount: Int = 0,
+    val unreadReactionCount: Int = 0,
+    val unreadPollVoteCount: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

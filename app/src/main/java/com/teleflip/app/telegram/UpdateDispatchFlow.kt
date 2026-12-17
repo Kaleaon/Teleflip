@@ -147,6 +147,19 @@ class UpdateDispatchFlow(
                     }
                 }
             }
+            // Chat-level unread mention/reaction/poll-vote counts
+            // moved: sync them live instead of leaving the stale
+            // counts until the next chat-list reload. Reflects
+            // TDLib state only; never marks anything read itself.
+            TdApi.UpdateChatUnreadMentionCount.CONSTRUCTOR -> {
+                applyUnreadMentionCount(mutateChat, obj as TdApi.UpdateChatUnreadMentionCount)
+            }
+            TdApi.UpdateChatUnreadReactionCount.CONSTRUCTOR -> {
+                applyUnreadReactionCount(mutateChat, obj as TdApi.UpdateChatUnreadReactionCount)
+            }
+            TdApi.UpdateChatUnreadPollVoteCount.CONSTRUCTOR -> {
+                applyUnreadPollVoteCount(mutateChat, obj as TdApi.UpdateChatUnreadPollVoteCount)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -609,6 +622,45 @@ class UpdateDispatchFlow(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun applyUnreadMentionCount(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatUnreadMentionCount,
+) {
+    mutateChat(update.chatId) {
+        if (it.unreadMentionCount != update.unreadMentionCount) {
+            it.copy(unreadMentionCount = update.unreadMentionCount)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyUnreadReactionCount(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatUnreadReactionCount,
+) {
+    mutateChat(update.chatId) {
+        if (it.unreadReactionCount != update.unreadReactionCount) {
+            it.copy(unreadReactionCount = update.unreadReactionCount)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyUnreadPollVoteCount(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatUnreadPollVoteCount,
+) {
+    mutateChat(update.chatId) {
+        if (it.unreadPollVoteCount != update.unreadPollVoteCount) {
+            it.copy(unreadPollVoteCount = update.unreadPollVoteCount)
+        } else {
+            it
         }
     }
 }

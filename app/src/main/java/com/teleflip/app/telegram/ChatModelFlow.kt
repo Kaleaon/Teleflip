@@ -202,6 +202,9 @@ class ChatModelFlow(
                 canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
                 canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,
                 activeChatAction = chatActions.value[chat.id] ?: existingModel?.activeChatAction ?: "",
+                unreadMentionCount = chat.unreadMentionCount,
+                unreadReactionCount = chat.unreadReactionCount,
+                unreadPollVoteCount = chat.unreadPollVoteCount,
             )
 
         synchronized(pendingChats) {

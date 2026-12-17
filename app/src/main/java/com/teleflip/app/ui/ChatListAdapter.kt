@@ -11,6 +11,7 @@ import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatUnreadCountsLabel
 
 class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
@@ -167,7 +168,18 @@ class ChatListAdapter(
                     else -> ""
                 }
 
-            tvTime.text = chat.time
+            val unreadSuffix =
+                ChatUnreadCountsLabel.metaSuffix(
+                    chat.unreadMentionCount,
+                    chat.unreadReactionCount,
+                    chat.unreadPollVoteCount,
+                )
+            tvTime.text =
+                if (chat.time.isBlank()) {
+                    unreadSuffix?.removePrefix(" · ").orEmpty()
+                } else {
+                    chat.time + unreadSuffix.orEmpty()
+                }
 
             when {
                 chat.activeChatAction.isNotBlank() -> {
@@ -184,12 +196,26 @@ class ChatListAdapter(
                 }
             }
 
-            if (chat.unreadCount > 0 || chat.isMarkedUnread) {
+            val hasUnreadBadge =
+                chat.unreadCount > 0 ||
+                    chat.isMarkedUnread ||
+                    ChatUnreadCountsLabel.hasAny(
+                        chat.unreadMentionCount,
+                        chat.unreadReactionCount,
+                        chat.unreadPollVoteCount,
+                    )
+            if (hasUnreadBadge) {
                 tvUnread.visibility = View.VISIBLE
                 tvUnread.text = if (chat.unreadCount > 0) chat.unreadCount.toString() else "•"
             } else {
                 tvUnread.visibility = View.GONE
             }
+            tvUnread.contentDescription =
+                ChatUnreadCountsLabel.contentDescription(
+                    chat.unreadMentionCount,
+                    chat.unreadReactionCount,
+                    chat.unreadPollVoteCount,
+                )
 
             itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
