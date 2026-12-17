@@ -333,8 +333,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val nativeTextInputActive = ::webView.isInitialized && webView.isNativeTextInputActive
-        if (isBrowserOwnedKey(keyCode, controller.mode, nativeTextInputActive) && isDownOrUp) {
-            modeControllers.dispatchBrowserKey(isInitialDown) { handleBrowserKey(keyCode) }
+        if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -950,10 +949,9 @@ class BrowserActivity : AppCompatActivity() {
 
     internal fun updateSoftkeys() {
         if (!::softkeyManager.isInitialized) return
-        // Fullscreen video: Back is the only softkey, so the
-        // menu cannot act on the hidden page behind the video.
+        // Fullscreen video: Restart / Play-or-Pause / Back match MediaViewerDialog.
         if (::modeControllers.isInitialized && modeControllers.isFullscreen) {
-            softkeyManager.update(left = "", center = "", right = "Back", onLeft = {}, onCenter = null, onRight = { handleBack() })
+            modeControllers.bindFullscreenSoftkeys(softkeyManager, ::handleBack)
             return
         }
         if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
@@ -1156,20 +1154,40 @@ private fun handleAddressBarShortcut(
     }
 }
 
+private fun dispatchPageKey(
+    event: KeyEvent,
+    mode: BrowserMode,
+    nativeTextInputActive: Boolean,
+    hasModeControllers: Boolean,
+    modeControllers: () -> BrowserModeControllers,
+    handleBrowserKey: (Int) -> Boolean,
+): Boolean {
+    val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
+    val isFullscreen = hasModeControllers && modeControllers().isFullscreen
+    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen)) return false
+    if (hasModeControllers) {
+        modeControllers().dispatchBrowserKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount) {
+            handleBrowserKey(event.keyCode)
+        }
+    }
+    return true
+}
+
 private fun isBrowserOwnedKey(
     keyCode: Int,
     mode: BrowserMode,
     nativeTextInputActive: Boolean = false,
+    isFullscreen: Boolean = false,
 ): Boolean =
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-        -> mode != BrowserMode.NATIVE_FOCUS
+        -> isFullscreen || mode != BrowserMode.NATIVE_FOCUS
         KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-        -> !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        -> isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
         else -> false
     }
 
