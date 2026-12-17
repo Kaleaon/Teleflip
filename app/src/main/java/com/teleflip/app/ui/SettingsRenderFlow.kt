@@ -157,6 +157,7 @@ class SettingsRenderFlow(
         val btnKeepMedia = view.findViewById<Button>(R.id.btn_keep_media)
         val btnChatCacheSize = view.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = view.findViewById<Button>(R.id.btn_save_to_gallery)
+        val btnStorageUsage = view.findViewById<Button>(R.id.btn_storage_usage)
         val btnClearCache = view.findViewById<Button>(R.id.btn_clear_cache)
         val btnBackupSession = view.findViewById<Button>(R.id.btn_backup_session)
         val btnRestoreSession = view.findViewById<Button>(R.id.btn_restore_session)
@@ -398,10 +399,12 @@ class SettingsRenderFlow(
                 actionsA.showToast("Automatic save to downloads disabled", false)
             }
         }
+        btnStorageUsage?.setOnClickListener {
+            dialogsA.storageSettingsDialogs().showStorageUsageDialog { updateStorageLabels() }
+        }
         btnClearCache?.setOnClickListener {
             stateA.telegramManager().clearMediaCache { _, freed ->
-                val mb = freed / stateB.bytesPerMb
-                actionsA.showToast("Cleared media cache ($mb MB freed)", false)
+                actionsA.showToast("Cleared media cache (${ChatCacheSizeOptions.formatBytes(freed)} freed)", false)
             }
         }
 
@@ -621,6 +624,7 @@ class SettingsRenderFlow(
                 btnKeepMedia,
                 btnChatCacheSize,
                 btnSaveToGallery,
+                btnStorageUsage,
                 btnClearCache,
                 btnBackupSession,
                 btnRestoreSession,

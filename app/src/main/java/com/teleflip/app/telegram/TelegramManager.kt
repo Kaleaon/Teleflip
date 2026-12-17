@@ -2396,6 +2396,17 @@ class TelegramManager(
         onResult: (Boolean, Long) -> Unit,
     ) = chatOpsFlow.clearMediaCache(ttlDays, onResult)
 
+    fun getStorageStatistics(
+        chatLimit: Int = ChatOpsFlow.DEFAULT_STORAGE_CHAT_LIMIT,
+        onResult: (com.teleflip.app.storage.StorageUsageSummary?, String?) -> Unit,
+    ) = chatOpsFlow.getStorageStatistics(chatLimit, onResult)
+
+    fun optimizeStorageCache(
+        chatIds: LongArray = longArrayOf(),
+        mediaCategories: List<com.teleflip.app.storage.StorageMediaCategory> = emptyList(),
+        onResult: (Boolean, Long, String?) -> Unit,
+    ) = chatOpsFlow.optimizeStorageCache(chatIds, mediaCategories, onResult)
+
     // Storage-location switch lives in StorageSwitchFlow (CODE-01
     // slice 111); this stub keeps the original signature.
     fun switchStorageLocation(

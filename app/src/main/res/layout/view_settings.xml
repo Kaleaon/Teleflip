@@ -498,6 +498,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_chat_cache_size"
+            android:nextFocusDown="@id/btn_storage_usage"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Storage Usage Breakdown & Selective Cleanup -->
+        <Button
+            android:id="@+id/btn_storage_usage"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="📊 Storage Usage"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_save_to_gallery"
             android:nextFocusDown="@id/btn_clear_cache"
             android:layout_marginBottom="12dp" />
 
@@ -511,7 +525,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_save_to_gallery"
+            android:nextFocusUp="@id/btn_storage_usage"
             android:nextFocusDown="@id/btn_backup_session"
             android:layout_marginBottom="14dp" />
 

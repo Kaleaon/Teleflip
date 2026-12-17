@@ -19,7 +19,7 @@ data class MenuOption(
 
 class OptionsMenuDialog(
     context: Context,
-    private val title: String,
+    private var title: String,
     options: List<MenuOption>,
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
@@ -33,7 +33,13 @@ class OptionsMenuDialog(
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
 
-    fun updateOptions(newOptions: List<MenuOption>) {
+    fun updateOptions(
+        newOptions: List<MenuOption>,
+        newTitle: String? = null,
+    ) {
+        if (newTitle != null) {
+            title = newTitle
+        }
         options = newOptions
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
