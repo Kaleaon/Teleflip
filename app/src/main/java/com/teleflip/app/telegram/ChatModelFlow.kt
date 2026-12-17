@@ -208,6 +208,7 @@ class ChatModelFlow(
                 hasScheduledMessages = chat.hasScheduledMessages,
                 hasProtectedContent = chat.hasProtectedContent,
                 viewAsTopics = chat.viewAsTopics,
+                isTranslatable = chat.isTranslatable,
             )
 
         synchronized(pendingChats) {

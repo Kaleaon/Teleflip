@@ -152,6 +152,10 @@ data class ChatModel(
     // UpdateChatViewAsTopics. Display only: this forum chat
     // opens as a topic list, not a single message stream.
     val viewAsTopics: Boolean = false,
+    // TdApi.Chat.isTranslatable, kept live by
+    // UpdateChatIsTranslatable. Display only: Telegram
+    // offers translation for this chat's messages.
+    val isTranslatable: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

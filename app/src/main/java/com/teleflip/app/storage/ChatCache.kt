@@ -118,6 +118,10 @@ data class CachedChat(
     // same cold-start reason. Default false keeps older cache
     // lines decoding as a plain message stream.
     val viewAsTopics: Boolean = false,
+    // Slice 279 translatable marker, persisted for the
+    // same cold-start reason. Default false keeps older
+    // cache lines decoding as not translatable.
+    val isTranslatable: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -147,6 +151,7 @@ data class CachedChat(
             hasScheduledMessages = hasScheduledMessages,
             hasProtectedContent = hasProtectedContent,
             viewAsTopics = viewAsTopics,
+            isTranslatable = isTranslatable,
         )
 
     companion object {
@@ -178,6 +183,7 @@ data class CachedChat(
                 hasScheduledMessages = model.hasScheduledMessages,
                 hasProtectedContent = model.hasProtectedContent,
                 viewAsTopics = model.viewAsTopics,
+                isTranslatable = model.isTranslatable,
             )
     }
 }
@@ -789,6 +795,7 @@ object ChatCacheCodec {
         w.booleanField("hasScheduledMessages", chat.hasScheduledMessages)
         w.booleanField("hasProtectedContent", chat.hasProtectedContent)
         w.booleanField("viewAsTopics", chat.viewAsTopics)
+        w.booleanField("isTranslatable", chat.isTranslatable)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -831,6 +838,7 @@ object ChatCacheCodec {
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
+            isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

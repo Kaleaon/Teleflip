@@ -169,6 +169,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatViewAsTopics.CONSTRUCTOR -> {
                 applyViewAsTopics(mutateChat, obj as TdApi.UpdateChatViewAsTopics)
             }
+            TdApi.UpdateChatIsTranslatable.CONSTRUCTOR -> {
+                applyIsTranslatable(mutateChat, obj as TdApi.UpdateChatIsTranslatable)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -707,6 +710,19 @@ private fun applyViewAsTopics(
     mutateChat(update.chatId) {
         if (it.viewAsTopics != update.viewAsTopics) {
             it.copy(viewAsTopics = update.viewAsTopics)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyIsTranslatable(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatIsTranslatable,
+) {
+    mutateChat(update.chatId) {
+        if (it.isTranslatable != update.isTranslatable) {
+            it.copy(isTranslatable = update.isTranslatable)
         } else {
             it
         }
