@@ -251,12 +251,23 @@ class MainThreadIoOffloadTest {
         val fakeSdDir = Files.createTempDirectory("export-dialog-sd").toFile()
         val originalDetector = StorageManager.sdCardDetector
         val detectorThread = AtomicReference<String?>()
+        val detectorLatch = CountDownLatch(1)
         val mainThread = Thread.currentThread().name
 
         StorageManager.sdCardDetector = {
             detectorThread.set(Thread.currentThread().name)
+            detectorLatch.countDown()
             fakeSdDir
         }
+        // A background SD refresh from an earlier test can cache a
+        // null result after setUp's invalidate but before the fake
+        // detector above is installed; the dialog would then read
+        // that stale cache and never invoke the fake. Invalidating
+        // after installing it closes the race: refresh and
+        // invalidate share StorageManager's monitor, so any refresh
+        // already running finishes (and is cleared) first, and any
+        // later refresh uses the fake detector.
+        StorageManager.invalidateCache()
 
         try {
             val dialog = ChatExportDialog(context, chatId = 1L, chatTitle = "Async Export", onStartExport = {})
@@ -265,7 +276,16 @@ class MainThreadIoOffloadTest {
             val btnStorage = dialog.findViewById<Button>(R.id.btn_toggle_storage)
             assertNotNull(btnStorage)
 
-            val deadline = System.currentTimeMillis() + 3_000L
+            // Pump the paused main looper while waiting: the dialog
+            // coroutine starts on Dispatchers.Main, so blocking here
+            // without idling would starve it.
+            val detectorDeadline = System.currentTimeMillis() + 10_000L
+            while (!detectorLatch.await(10, TimeUnit.MILLISECONDS) && System.currentTimeMillis() < detectorDeadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertTrue("Expected SD detector to run", detectorLatch.count == 0L)
+
+            val deadline = System.currentTimeMillis() + 10_000L
             while (!btnStorage.text.toString().contains("MicroSD Card") && System.currentTimeMillis() < deadline) {
                 shadowOf(Looper.getMainLooper()).idle()
                 Thread.sleep(10)
@@ -277,6 +297,7 @@ class MainThreadIoOffloadTest {
             dialog.dismiss()
         } finally {
             StorageManager.sdCardDetector = originalDetector
+            StorageManager.invalidateCache()
             fakeSdDir.deleteRecursively()
         }
     }
