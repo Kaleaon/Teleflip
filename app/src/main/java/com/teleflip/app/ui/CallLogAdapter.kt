@@ -36,7 +36,7 @@ class CallLogAdapter(
     val currentList: List<CallLogEntry>
         get() = differ.currentList
 
-    private var attachedRecyclerView: RecyclerView? = null
+    private val focusRestorer = RecyclerViewFocusRestorer()
 
     override fun getItemCount(): Int = currentList.size
 
@@ -46,21 +46,19 @@ class CallLogAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        attachedRecyclerView = recyclerView
+        focusRestorer.onAttachedToRecyclerView(recyclerView)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
-        if (attachedRecyclerView == recyclerView) {
-            attachedRecyclerView = null
-        }
+        focusRestorer.onDetachedFromRecyclerView(recyclerView)
     }
 
     fun submitList(
         newItems: List<CallLogEntry>?,
         commitCallback: Runnable? = null,
     ) {
-        val rv = attachedRecyclerView
+        val rv = focusRestorer.attachedRecyclerView
         var focusedMsgId: Long? = null
         var oldPos = -1
 
@@ -84,44 +82,12 @@ class CallLogAdapter(
                         targetPos = oldPos.coerceIn(0, list.size - 1)
                     }
                     if (targetPos != -1 && list.isNotEmpty()) {
-                        restoreFocusTo(rv, targetPos)
+                        focusRestorer.restoreFocusTo(rv, targetPos)
                     }
                 }
                 commitCallback?.run()
             },
         )
-    }
-
-    private fun restoreFocusTo(
-        rv: RecyclerView,
-        targetPos: Int,
-    ) {
-        rv.post {
-            val focusedChild = rv.focusedChild
-            if (focusedChild != null && rv.getChildAdapterPosition(focusedChild) == targetPos) {
-                return@post
-            }
-            rv.scrollToPosition(targetPos)
-            val vh = rv.findViewHolderForAdapterPosition(targetPos)
-            if (vh != null) {
-                vh.itemView.requestFocus()
-            } else {
-                val listener =
-                    object : RecyclerView.OnChildAttachStateChangeListener {
-                        override fun onChildViewAttachedToWindow(view: View) {
-                            if (rv.getChildAdapterPosition(view) == targetPos) {
-                                view.requestFocus()
-                                rv.removeOnChildAttachStateChangeListener(this)
-                            }
-                        }
-
-                        override fun onChildViewDetachedFromWindow(view: View) {
-                            // no-op
-                        }
-                    }
-                rv.addOnChildAttachStateChangeListener(listener)
-            }
-        }
     }
 
     override fun onCreateViewHolder(
