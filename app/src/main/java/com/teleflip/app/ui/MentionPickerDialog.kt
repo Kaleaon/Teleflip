@@ -26,7 +26,7 @@ import com.teleflip.app.model.GroupMember
 class MentionPickerDialog(
     context: Context,
     private val initialQuery: String = "",
-    private val keypadTimeoutMs: Long = 500L,
+    private val keypadTimeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val searchMembers: (String, (List<GroupMember>, String?) -> Unit) -> Unit,
     private val onMemberSelected: (GroupMember) -> Unit,
     private val onCancel: (() -> Unit)? = null,

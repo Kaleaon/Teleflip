@@ -21,10 +21,10 @@ import com.teleflip.app.telegram.TelegramManager
 class EditProfileDialog(
     context: Context,
     private val telegramManager: TelegramManager,
-    private val timeoutMs: Long = DEFAULT_KEYPAD_TIMEOUT_MS,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onProfileUpdated: (() -> Unit)? = null,
 ) : BaseDialog(context) {
-    private val engines = mutableMapOf<Int, KeypadInputEngine>()
+    internal val engines = mutableMapOf<Int, KeypadInputEngine>()
     private var tvError: TextView? = null
     private var etFirstName: EditText? = null
     private var etLastName: EditText? = null
@@ -212,9 +212,5 @@ class EditProfileDialog(
         }
 
         return super.onKeyDown(keyCode, event)
-    }
-
-    companion object {
-        private const val DEFAULT_KEYPAD_TIMEOUT_MS = 500L
     }
 }

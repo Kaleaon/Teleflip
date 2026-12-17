@@ -15,7 +15,7 @@ import com.teleflip.app.input.KeypadInputEngine
 
 class PollDialog(
     context: Context,
-    private val timeoutMs: Long = 500L,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     // C10 request-poll buttons: true forces a quiz, false forces
     // a regular poll, null lets the user toggle as before.
     private val forcedQuiz: Boolean? = null,
@@ -31,7 +31,7 @@ class PollDialog(
 ) : BaseDialog(context) {
     constructor(
         context: Context,
-        timeoutMs: Long = 500L,
+        timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
         onCreatePoll: (question: String, options: List<String>, isAnonymous: Boolean) -> Unit,
     ) : this(
         context = context,

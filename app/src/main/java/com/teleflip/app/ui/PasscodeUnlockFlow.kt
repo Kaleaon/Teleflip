@@ -69,6 +69,7 @@ class PasscodeUnlockFlow(
             ProxySettingsDialog(
                 context = activity,
                 telegramManager = state.telegramManager(),
+                timeoutMs = state.telegramManager().keypadTimeoutMs,
                 initialProxyItem = proxyItem,
                 onProxyChanged = {
                     if (state.currentScreen() == Screen.LOGIN) {
