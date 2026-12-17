@@ -296,6 +296,18 @@ class MessageModelFlow(
         }
     }
 
+    private fun extractViaBotUsername(viaBotUserId: Long): String {
+        if (viaBotUserId == 0L) return ""
+        val user = userCache[viaBotUserId]
+        if (user == null) {
+            tdClient()?.send(TdApi.GetUser(viaBotUserId), resultHandler)
+            return ""
+        }
+        return user.usernames?.editableUsername?.takeIf { it.isNotBlank() }
+            ?: user.usernames?.activeUsernames?.firstOrNull { it.isNotBlank() }
+            ?: user.firstName.orEmpty()
+    }
+
     fun toMessageModel(msg: TdApi.Message): MessageModel {
         (msg.content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
         val mediaType = messageExtractFlow.extractMediaType(msg.content)
@@ -378,6 +390,7 @@ class MessageModelFlow(
                 senderBoostCount = msg.senderBoostCount,
                 factCheckText = msg.factCheck?.text?.text.orEmpty(),
                 factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
+                viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,

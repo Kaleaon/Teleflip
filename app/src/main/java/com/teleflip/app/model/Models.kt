@@ -267,6 +267,10 @@ data class MessageModel(
     // to; both blank when there is no fact check.
     val factCheckText: String = "",
     val factCheckCountryCode: String = "",
+    // Inline bot that produced this message (TDLib
+    // viaBotUserId, resolved to a username at extraction);
+    // blank for ordinary messages or until resolved.
+    val viaBotUsername: String = "",
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

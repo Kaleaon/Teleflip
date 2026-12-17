@@ -41,6 +41,7 @@ import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.VenuePolicy
+import com.teleflip.app.model.ViaBotLabel
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.DownloadProgress
 import com.teleflip.app.telegram.DownloadProgressFormatter
@@ -915,8 +916,10 @@ class MessageAdapter(
                 PaidMessageLabel.metaSuffix(message.paidMessageStarCount) ?: ""
             val boostSuffix =
                 SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
+            val viaBotSuffix =
+                ViaBotLabel.metaSuffix(message.viaBotUsername) ?: ""
             tvTime.text =
-                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix"
+                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
                     MessageEffectLabel.contentDescription(
@@ -946,6 +949,9 @@ class MessageAdapter(
                     FactCheckLabel.contentDescription(
                         message.factCheckText,
                         message.factCheckCountryCode,
+                    ),
+                    ViaBotLabel.contentDescription(
+                        message.viaBotUsername,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 
