@@ -25,15 +25,71 @@ import com.teleflip.app.browser.BrowserUserAgent
 import com.teleflip.app.browser.BrowserZoomHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Bookmarks and history for the in-app browser (Phase 2b).
+ * Immutable snapshot of all 44 scalar browser preferences backed by
+ * `teleflip_browser_prefs`, sanitized to their domain types and defaults.
+ */
+@Suppress("LongParameterList")
+data class BrowserSettingsSnapshot(
+    val textZoom: Int,
+    val javaScriptEnabled: Boolean,
+    val searchEngine: BrowserSearchEngine,
+    val desktopModeEnabled: Boolean,
+    val userAgentChoice: BrowserUserAgent,
+    val imagesEnabled: Boolean,
+    val adBlockEnabled: Boolean,
+    val nightModeEnabled: Boolean,
+    val keepScreenOnEnabled: Boolean,
+    val cookiesEnabled: Boolean,
+    val thirdPartyCookiesEnabled: Boolean,
+    val domStorageEnabled: Boolean,
+    val mediaAutoplayEnabled: Boolean,
+    val safeBrowsingEnabled: Boolean,
+    val mixedContentEnabled: Boolean,
+    val offlineModeEnabled: Boolean,
+    val popupsEnabled: Boolean,
+    val contentAccessEnabled: Boolean,
+    val textEncoding: BrowserTextEncoding,
+    val minFontSize: Int,
+    val defaultFontSize: Int,
+    val fixedFontSize: Int,
+    val minLogicalFontSize: Int,
+    val standardFontFamily: String,
+    val fixedFontFamily: String,
+    val serifFontFamily: String,
+    val sansSerifFontFamily: String,
+    val cursiveFontFamily: String,
+    val fantasyFontFamily: String,
+    val layoutAlgorithm: String,
+    val offscreenPreRasterEnabled: Boolean,
+    val scrollBarsEnabled: Boolean,
+    val edgeGlowEnabled: Boolean,
+    val scrollBarStyle: String,
+    val scrollBarSide: String,
+    val scrollBarFadingEnabled: Boolean,
+    val scrollBarFadeDelayMs: Int,
+    val scrollBarFadeDurationMs: Int,
+    val scrollBarSizeDp: Int,
+    val cacheMode: Int,
+    val fitPageWidthEnabled: Boolean,
+    val softwareRenderingEnabled: Boolean,
+    val pageBackgroundColour: Int,
+    val homepage: String?,
+)
+
+/**
+ * Bookmarks, history, and scalar settings for the in-app browser (Phase 2b).
  *
  * Modelled on [ProxyStorage]: one small JSON list per key in its own
- * SharedPreferences file, `@Synchronized` accessors, `@Volatile` cached
- * lists, [clearCache] for tests. Unlike [ProxyStorage] the JSON is stored
- * PLAIN — URLs and page titles are not secrets, so there is nothing to
- * encrypt; do not "fix" that.
+ * SharedPreferences file, `@Volatile` immutable caches ([BrowserSettingsSnapshot],
+ * bookmarks, history) for lock-free reads, `@Synchronized` mutators with
+ * dirty-flag tracking for [flush], and [clearCache] for tests. Unlike
+ * [ProxyStorage] the JSON is stored PLAIN — URLs and page titles are not
+ * secrets, so there is nothing to encrypt; do not "fix" that.
  *
  * Pure list logic lives in [BrowserEntries]; this object is only the
  * prefs read/write + cache layer.
@@ -43,10 +99,17 @@ import org.json.JSONObject
  * functions, over the detekt object threshold. Splitting the facade
  * would scatter one prefs file.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 object BrowserStorage {
     const val MAX_BOOKMARKS = 30
     const val MAX_HISTORY = 50
+
+    private val defaultWarmExecutor: Executor =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "browser-storage-warm").apply { isDaemon = true }
+        }
+
+    internal var warmExecutor: Executor = defaultWarmExecutor
 
     @Volatile
     private var cachedBookmarks: List<BrowserEntry>? = null
@@ -55,40 +118,72 @@ object BrowserStorage {
     private var cachedHistory: List<BrowserEntry>? = null
 
     @Volatile
-    private var cachedAdBlockEnabled: Boolean? = null
+    private var cachedSettings: BrowserSettingsSnapshot? = null
+
+    private val dirty = AtomicBoolean(false)
 
     @Synchronized
     fun clearCache() {
         cachedBookmarks = null
         cachedHistory = null
-        cachedAdBlockEnabled = null
+        cachedSettings = null
+        dirty.set(false)
     }
 
-    @Synchronized
-    fun getBookmarks(context: Context): List<BrowserEntry> {
-        cachedBookmarks?.let { return it }
-        val list = readEntries(getPrefs(context), PREF_BOOKMARKS)
-        cachedBookmarks = list
-        return list
+    internal fun resetWarmExecutorForTest() {
+        warmExecutor = defaultWarmExecutor
     }
 
-    @Synchronized
-    fun getHistory(context: Context): List<BrowserEntry> {
-        cachedHistory?.let { return it }
-        val list = readEntries(getPrefs(context), PREF_HISTORY)
-        cachedHistory = list
-        return list
+    /** Returns `true` if any preference, bookmark, or history write has not yet been flushed. */
+    fun hasPendingWrites(): Boolean = dirty.get()
+
+    /**
+     * Pre-loads `teleflip_browser_prefs.xml` into the in-memory caches on a
+     * background thread so subsequent main-thread reads hit `@Volatile` caches
+     * without lock contention or disk I/O.
+     */
+    fun warmCacheAsync(context: Context) {
+        if (cachedSettings != null && cachedBookmarks != null && cachedHistory != null) return
+        val appContext = context.applicationContext ?: context
+        warmExecutor.execute {
+            runCatching {
+                getOrLoadSettings(appContext)
+                getBookmarks(appContext)
+                getHistory(appContext)
+            }
+        }
     }
+
+    private fun getOrLoadSettings(context: Context): BrowserSettingsSnapshot =
+        cachedSettings ?: synchronized(this) {
+            cachedSettings ?: loadSettingsSnapshot(getPrefs(context)).also {
+                cachedSettings = it
+            }
+        }
+
+    private inline fun updateSnapshotIfLoaded(transform: (BrowserSettingsSnapshot) -> BrowserSettingsSnapshot) {
+        cachedSettings?.let { cachedSettings = transform(it) }
+    }
+
+    fun getBookmarks(context: Context): List<BrowserEntry> =
+        cachedBookmarks ?: synchronized(this) {
+            cachedBookmarks ?: readEntries(getPrefs(context), PREF_BOOKMARKS).also {
+                cachedBookmarks = it
+            }
+        }
+
+    fun getHistory(context: Context): List<BrowserEntry> =
+        cachedHistory ?: synchronized(this) {
+            cachedHistory ?: readEntries(getPrefs(context), PREF_HISTORY).also {
+                cachedHistory = it
+            }
+        }
 
     /**
      * Persisted browser text zoom (percent). Sanitized on read, so a
      * stale or hand-edited value can never produce a weird zoom.
      */
-    @Synchronized
-    fun getTextZoom(context: Context): Int {
-        val stored = getPrefs(context).getInt(PREF_TEXT_ZOOM, BrowserZoomHelper.DEFAULT_ZOOM)
-        return BrowserZoomHelper.sanitize(stored)
-    }
+    fun getTextZoom(context: Context): Int = getOrLoadSettings(context).textZoom
 
     @Synchronized
     fun setTextZoom(
@@ -96,14 +191,15 @@ object BrowserStorage {
         zoom: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(textZoom = BrowserZoomHelper.sanitize(zoom)) }
     }
 
     /**
      * Persisted JavaScript setting (phase107 JS-off light mode).
      * Default on — current behavior preserved until Joe toggles it.
      */
-    @Synchronized
-    fun isJavaScriptEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_JAVASCRIPT_ENABLED, true)
+    fun isJavaScriptEnabled(context: Context): Boolean = getOrLoadSettings(context).javaScriptEnabled
 
     @Synchronized
     fun setJavaScriptEnabled(
@@ -111,6 +207,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_JAVASCRIPT_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(javaScriptEnabled = enabled) }
     }
 
     /**
@@ -118,8 +216,7 @@ object BrowserStorage {
      * Sanitized on read via [BrowserSearchEngine.fromId], so a
      * stale or hand-edited value falls back to DuckDuckGo.
      */
-    @Synchronized
-    fun getSearchEngine(context: Context): BrowserSearchEngine = BrowserSearchEngine.fromId(getPrefs(context).getString(PREF_SEARCH_ENGINE, null))
+    fun getSearchEngine(context: Context): BrowserSearchEngine = getOrLoadSettings(context).searchEngine
 
     @Synchronized
     fun setSearchEngine(
@@ -127,21 +224,30 @@ object BrowserStorage {
         engine: BrowserSearchEngine,
     ) {
         getPrefs(context).edit().putString(PREF_SEARCH_ENGINE, engine.id).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(searchEngine = engine) }
     }
 
     /**
      * Persisted desktop-mode setting (Via parity). Default off —
      * sites serve the mobile layout until Joe toggles it.
      */
-    @Synchronized
-    fun isDesktopModeEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_DESKTOP_MODE_ENABLED, false)
+    fun isDesktopModeEnabled(context: Context): Boolean = getOrLoadSettings(context).desktopModeEnabled
 
     @Synchronized
     fun setDesktopModeEnabled(
         context: Context,
         enabled: Boolean,
     ) {
-        getPrefs(context).edit().putBoolean(PREF_DESKTOP_MODE_ENABLED, enabled).apply()
+        val prefs = getPrefs(context)
+        prefs.edit().putBoolean(PREF_DESKTOP_MODE_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded {
+            it.copy(
+                desktopModeEnabled = enabled,
+                userAgentChoice = BrowserUserAgent.fromId(prefs.getString(PREF_USER_AGENT, null), enabled),
+            )
+        }
     }
 
     /**
@@ -151,28 +257,33 @@ object BrowserStorage {
      * presets existed. Writing a preset also syncs that
      * boolean, so readers of the old setting stay consistent.
      */
-    @Synchronized
-    fun getUserAgentChoice(context: Context): BrowserUserAgent {
-        return BrowserUserAgent.fromId(getPrefs(context).getString(PREF_USER_AGENT, null), isDesktopModeEnabled(context))
-    }
+    fun getUserAgentChoice(context: Context): BrowserUserAgent = getOrLoadSettings(context).userAgentChoice
 
     @Synchronized
     fun setUserAgentChoice(
         context: Context,
         choice: BrowserUserAgent,
     ) {
-        getPrefs(context).edit()
+        val isDesktop = choice == BrowserUserAgent.DESKTOP
+        getPrefs(context)
+            .edit()
             .putString(PREF_USER_AGENT, choice.id)
-            .putBoolean(PREF_DESKTOP_MODE_ENABLED, choice == BrowserUserAgent.DESKTOP)
+            .putBoolean(PREF_DESKTOP_MODE_ENABLED, isDesktop)
             .apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded {
+            it.copy(
+                userAgentChoice = choice,
+                desktopModeEnabled = isDesktop,
+            )
+        }
     }
 
     /**
      * Persisted images setting (Via parity). Default on —
      * pages load images until Joe turns them off to save data.
      */
-    @Synchronized
-    fun isImagesEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_IMAGES_ENABLED, true)
+    fun isImagesEnabled(context: Context): Boolean = getOrLoadSettings(context).imagesEnabled
 
     @Synchronized
     fun setImagesEnabled(
@@ -180,6 +291,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_IMAGES_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(imagesEnabled = enabled) }
     }
 
     /**
@@ -187,24 +300,20 @@ object BrowserStorage {
      * known ad/tracker hosts are answered empty until Joe
      * turns it off for a page that needs them.
      *
-     * Fast path reads a `@Volatile` cache without acquiring the
+     * Fast path reads the `@Volatile` snapshot without acquiring the
      * [BrowserStorage] lock so WebView's IO thread never contends
      * with UI-thread history writes.
      */
-    fun isAdBlockEnabled(context: Context): Boolean =
-        cachedAdBlockEnabled ?: synchronized(this) {
-            cachedAdBlockEnabled ?: getPrefs(context).getBoolean(PREF_AD_BLOCK_ENABLED, true).also {
-                cachedAdBlockEnabled = it
-            }
-        }
+    fun isAdBlockEnabled(context: Context): Boolean = getOrLoadSettings(context).adBlockEnabled
 
     @Synchronized
     fun setAdBlockEnabled(
         context: Context,
         enabled: Boolean,
     ) {
-        cachedAdBlockEnabled = enabled
         getPrefs(context).edit().putBoolean(PREF_AD_BLOCK_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(adBlockEnabled = enabled) }
     }
 
     /**
@@ -212,8 +321,7 @@ object BrowserStorage {
      * off — pages keep their own colors until Joe turns
      * night mode on.
      */
-    @Synchronized
-    fun isNightModeEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_NIGHT_MODE_ENABLED, false)
+    fun isNightModeEnabled(context: Context): Boolean = getOrLoadSettings(context).nightModeEnabled
 
     @Synchronized
     fun setNightModeEnabled(
@@ -221,6 +329,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_NIGHT_MODE_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(nightModeEnabled = enabled) }
     }
 
     /**
@@ -228,8 +338,7 @@ object BrowserStorage {
      * Default off — the phone's screen timeout applies
      * until Joe turns it on for long reads.
      */
-    @Synchronized
-    fun isKeepScreenOnEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_KEEP_SCREEN_ON_ENABLED, false)
+    fun isKeepScreenOnEnabled(context: Context): Boolean = getOrLoadSettings(context).keepScreenOnEnabled
 
     @Synchronized
     fun setKeepScreenOnEnabled(
@@ -237,6 +346,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_KEEP_SCREEN_ON_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(keepScreenOnEnabled = enabled) }
     }
 
     /**
@@ -244,8 +355,7 @@ object BrowserStorage {
      * Default on — cookies keep Joe signed in to sites
      * until he turns them off for private browsing.
      */
-    @Synchronized
-    fun isCookiesEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_COOKIES_ENABLED, true)
+    fun isCookiesEnabled(context: Context): Boolean = getOrLoadSettings(context).cookiesEnabled
 
     @Synchronized
     fun setCookiesEnabled(
@@ -253,6 +363,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_COOKIES_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(cookiesEnabled = enabled) }
     }
 
     /**
@@ -260,8 +372,7 @@ object BrowserStorage {
      * Default off — the platform default; embedded content
      * only gets its own cookies when Joe turns this on.
      */
-    @Synchronized
-    fun isThirdPartyCookiesEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_THIRD_PARTY_COOKIES_ENABLED, false)
+    fun isThirdPartyCookiesEnabled(context: Context): Boolean = getOrLoadSettings(context).thirdPartyCookiesEnabled
 
     @Synchronized
     fun setThirdPartyCookiesEnabled(
@@ -269,6 +380,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_THIRD_PARTY_COOKIES_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(thirdPartyCookiesEnabled = enabled) }
     }
 
     /**
@@ -277,8 +390,7 @@ object BrowserStorage {
      * state there; Joe turns it off only for browsing
      * that should leave no site data behind.
      */
-    @Synchronized
-    fun isDomStorageEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_DOM_STORAGE_ENABLED, true)
+    fun isDomStorageEnabled(context: Context): Boolean = getOrLoadSettings(context).domStorageEnabled
 
     @Synchronized
     fun setDomStorageEnabled(
@@ -286,6 +398,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_DOM_STORAGE_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(domStorageEnabled = enabled) }
     }
 
     /**
@@ -294,8 +408,7 @@ object BrowserStorage {
      * video wait for a key press unless Joe turns
      * autoplay on.
      */
-    @Synchronized
-    fun isMediaAutoplayEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_MEDIA_AUTOPLAY_ENABLED, false)
+    fun isMediaAutoplayEnabled(context: Context): Boolean = getOrLoadSettings(context).mediaAutoplayEnabled
 
     @Synchronized
     fun setMediaAutoplayEnabled(
@@ -303,6 +416,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_MEDIA_AUTOPLAY_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(mediaAutoplayEnabled = enabled) }
     }
 
     /**
@@ -311,8 +426,7 @@ object BrowserStorage {
      * dangerous sites stay blocked unless Joe turns
      * the checks off.
      */
-    @Synchronized
-    fun isSafeBrowsingEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SAFE_BROWSING_ENABLED, true)
+    fun isSafeBrowsingEnabled(context: Context): Boolean = getOrLoadSettings(context).safeBrowsingEnabled
 
     @Synchronized
     fun setSafeBrowsingEnabled(
@@ -320,6 +434,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_SAFE_BROWSING_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(safeBrowsingEnabled = enabled) }
     }
 
     /**
@@ -328,8 +444,7 @@ object BrowserStorage {
      * parts of secure pages stay blocked unless Joe
      * turns mixed content on.
      */
-    @Synchronized
-    fun isMixedContentEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_MIXED_CONTENT_ENABLED, false)
+    fun isMixedContentEnabled(context: Context): Boolean = getOrLoadSettings(context).mixedContentEnabled
 
     @Synchronized
     fun setMixedContentEnabled(
@@ -337,6 +452,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_MIXED_CONTENT_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(mixedContentEnabled = enabled) }
     }
 
     /**
@@ -344,8 +461,7 @@ object BrowserStorage {
      * Default off — pages load from the network unless
      * Joe turns offline mode on to read from cache only.
      */
-    @Synchronized
-    fun isOfflineModeEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_OFFLINE_MODE_ENABLED, false)
+    fun isOfflineModeEnabled(context: Context): Boolean = getOrLoadSettings(context).offlineModeEnabled
 
     @Synchronized
     fun setOfflineModeEnabled(
@@ -353,6 +469,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_OFFLINE_MODE_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(offlineModeEnabled = enabled) }
     }
 
     /**
@@ -360,8 +478,7 @@ object BrowserStorage {
      * Default off — page scripts cannot open windows by
      * themselves unless Joe turns pop-ups on.
      */
-    @Synchronized
-    fun isPopupsEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_POPUPS_ENABLED, false)
+    fun isPopupsEnabled(context: Context): Boolean = getOrLoadSettings(context).popupsEnabled
 
     @Synchronized
     fun setPopupsEnabled(
@@ -369,6 +486,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_POPUPS_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(popupsEnabled = enabled) }
     }
 
     /**
@@ -377,8 +496,7 @@ object BrowserStorage {
      * always shipped; turning it off stops pages loading
      * data other apps publish.
      */
-    @Synchronized
-    fun isContentAccessEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_CONTENT_ACCESS_ENABLED, true)
+    fun isContentAccessEnabled(context: Context): Boolean = getOrLoadSettings(context).contentAccessEnabled
 
     @Synchronized
     fun setContentAccessEnabled(
@@ -386,6 +504,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_CONTENT_ACCESS_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(contentAccessEnabled = enabled) }
     }
 
     /**
@@ -393,8 +513,7 @@ object BrowserStorage {
      * read via [BrowserTextEncoding.fromId], so a stale or
      * hand-edited value falls back to UTF-8.
      */
-    @Synchronized
-    fun getTextEncoding(context: Context): BrowserTextEncoding = BrowserTextEncoding.fromId(getPrefs(context).getString(PREF_TEXT_ENCODING, null))
+    fun getTextEncoding(context: Context): BrowserTextEncoding = getOrLoadSettings(context).textEncoding
 
     @Synchronized
     fun setTextEncoding(
@@ -402,6 +521,8 @@ object BrowserStorage {
         choice: BrowserTextEncoding,
     ) {
         getPrefs(context).edit().putString(PREF_TEXT_ENCODING, choice.id).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(textEncoding = choice) }
     }
 
     /**
@@ -409,11 +530,7 @@ object BrowserStorage {
      * on read via [BrowserMinFontSize.sanitize], so a stale
      * or hand-edited value falls back to a ladder step.
      */
-    @Synchronized
-    fun getMinFontSize(context: Context): Int {
-        val stored = getPrefs(context).getInt(PREF_MIN_FONT_SIZE, BrowserMinFontSize.DEFAULT_SIZE)
-        return BrowserMinFontSize.sanitize(stored)
-    }
+    fun getMinFontSize(context: Context): Int = getOrLoadSettings(context).minFontSize
 
     @Synchronized
     fun setMinFontSize(
@@ -421,6 +538,8 @@ object BrowserStorage {
         size: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_MIN_FONT_SIZE, size).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(minFontSize = BrowserMinFontSize.sanitize(size)) }
     }
 
     /**
@@ -429,11 +548,7 @@ object BrowserStorage {
      * stale or hand-edited value falls back to a ladder
      * step.
      */
-    @Synchronized
-    fun getDefaultFontSize(context: Context): Int {
-        val stored = getPrefs(context).getInt(PREF_DEFAULT_FONT_SIZE, BrowserDefaultFontSize.DEFAULT_SIZE)
-        return BrowserDefaultFontSize.sanitize(stored)
-    }
+    fun getDefaultFontSize(context: Context): Int = getOrLoadSettings(context).defaultFontSize
 
     @Synchronized
     fun setDefaultFontSize(
@@ -441,6 +556,8 @@ object BrowserStorage {
         size: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_DEFAULT_FONT_SIZE, size).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(defaultFontSize = BrowserDefaultFontSize.sanitize(size)) }
     }
 
     /**
@@ -449,11 +566,7 @@ object BrowserStorage {
      * stale or hand-edited value falls back to a ladder
      * step.
      */
-    @Synchronized
-    fun getFixedFontSize(context: Context): Int {
-        val stored = getPrefs(context).getInt(PREF_FIXED_FONT_SIZE, BrowserFixedFontSize.DEFAULT_SIZE)
-        return BrowserFixedFontSize.sanitize(stored)
-    }
+    fun getFixedFontSize(context: Context): Int = getOrLoadSettings(context).fixedFontSize
 
     @Synchronized
     fun setFixedFontSize(
@@ -461,6 +574,8 @@ object BrowserStorage {
         size: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_FIXED_FONT_SIZE, size).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(fixedFontSize = BrowserFixedFontSize.sanitize(size)) }
     }
 
     /**
@@ -469,11 +584,7 @@ object BrowserStorage {
      * [BrowserMinLogicalFontSize.sanitize], so a stale
      * or hand-edited value falls back to a ladder step.
      */
-    @Synchronized
-    fun getMinLogicalFontSize(context: Context): Int {
-        val stored = getPrefs(context).getInt(PREF_MIN_LOGICAL_FONT_SIZE, BrowserMinLogicalFontSize.DEFAULT_SIZE)
-        return BrowserMinLogicalFontSize.sanitize(stored)
-    }
+    fun getMinLogicalFontSize(context: Context): Int = getOrLoadSettings(context).minLogicalFontSize
 
     @Synchronized
     fun setMinLogicalFontSize(
@@ -481,6 +592,8 @@ object BrowserStorage {
         size: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_MIN_LOGICAL_FONT_SIZE, size).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(minLogicalFontSize = BrowserMinLogicalFontSize.sanitize(size)) }
     }
 
     /**
@@ -489,11 +602,7 @@ object BrowserStorage {
      * [BrowserStandardFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getStandardFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_STANDARD_FONT_FAMILY, BrowserStandardFontFamily.DEFAULT_FAMILY)
-        return BrowserStandardFontFamily.sanitize(stored)
-    }
+    fun getStandardFontFamily(context: Context): String = getOrLoadSettings(context).standardFontFamily
 
     @Synchronized
     fun setStandardFontFamily(
@@ -501,6 +610,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_STANDARD_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(standardFontFamily = BrowserStandardFontFamily.sanitize(family)) }
     }
 
     /**
@@ -509,11 +620,7 @@ object BrowserStorage {
      * [BrowserFixedFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getFixedFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_FIXED_FONT_FAMILY, BrowserFixedFontFamily.DEFAULT_FAMILY)
-        return BrowserFixedFontFamily.sanitize(stored)
-    }
+    fun getFixedFontFamily(context: Context): String = getOrLoadSettings(context).fixedFontFamily
 
     @Synchronized
     fun setFixedFontFamily(
@@ -521,6 +628,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_FIXED_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(fixedFontFamily = BrowserFixedFontFamily.sanitize(family)) }
     }
 
     /**
@@ -529,11 +638,7 @@ object BrowserStorage {
      * [BrowserSerifFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getSerifFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_SERIF_FONT_FAMILY, BrowserSerifFontFamily.DEFAULT_FAMILY)
-        return BrowserSerifFontFamily.sanitize(stored)
-    }
+    fun getSerifFontFamily(context: Context): String = getOrLoadSettings(context).serifFontFamily
 
     @Synchronized
     fun setSerifFontFamily(
@@ -541,6 +646,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_SERIF_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(serifFontFamily = BrowserSerifFontFamily.sanitize(family)) }
     }
 
     /**
@@ -549,11 +656,7 @@ object BrowserStorage {
      * [BrowserSansSerifFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getSansSerifFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_SANS_SERIF_FONT_FAMILY, BrowserSansSerifFontFamily.DEFAULT_FAMILY)
-        return BrowserSansSerifFontFamily.sanitize(stored)
-    }
+    fun getSansSerifFontFamily(context: Context): String = getOrLoadSettings(context).sansSerifFontFamily
 
     @Synchronized
     fun setSansSerifFontFamily(
@@ -561,6 +664,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_SANS_SERIF_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(sansSerifFontFamily = BrowserSansSerifFontFamily.sanitize(family)) }
     }
 
     /**
@@ -569,11 +674,7 @@ object BrowserStorage {
      * [BrowserCursiveFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getCursiveFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_CURSIVE_FONT_FAMILY, BrowserCursiveFontFamily.DEFAULT_FAMILY)
-        return BrowserCursiveFontFamily.sanitize(stored)
-    }
+    fun getCursiveFontFamily(context: Context): String = getOrLoadSettings(context).cursiveFontFamily
 
     @Synchronized
     fun setCursiveFontFamily(
@@ -581,6 +682,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_CURSIVE_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(cursiveFontFamily = BrowserCursiveFontFamily.sanitize(family)) }
     }
 
     /**
@@ -589,11 +692,7 @@ object BrowserStorage {
      * [BrowserFantasyFontFamily.sanitize], so a stale
      * or hand-edited value falls back to the default.
      */
-    @Synchronized
-    fun getFantasyFontFamily(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_FANTASY_FONT_FAMILY, BrowserFantasyFontFamily.DEFAULT_FAMILY)
-        return BrowserFantasyFontFamily.sanitize(stored)
-    }
+    fun getFantasyFontFamily(context: Context): String = getOrLoadSettings(context).fantasyFontFamily
 
     @Synchronized
     fun setFantasyFontFamily(
@@ -601,6 +700,8 @@ object BrowserStorage {
         family: String,
     ) {
         getPrefs(context).edit().putString(PREF_FANTASY_FONT_FAMILY, family).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(fantasyFontFamily = BrowserFantasyFontFamily.sanitize(family)) }
     }
 
     /**
@@ -609,11 +710,7 @@ object BrowserStorage {
      * so a stale or hand-edited value falls back to
      * the default.
      */
-    @Synchronized
-    fun getLayoutAlgorithm(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_LAYOUT_ALGORITHM, BrowserLayoutAlgorithm.DEFAULT_LAYOUT)
-        return BrowserLayoutAlgorithm.sanitize(stored)
-    }
+    fun getLayoutAlgorithm(context: Context): String = getOrLoadSettings(context).layoutAlgorithm
 
     @Synchronized
     fun setLayoutAlgorithm(
@@ -621,6 +718,8 @@ object BrowserStorage {
         layout: String,
     ) {
         getPrefs(context).edit().putString(PREF_LAYOUT_ALGORITHM, layout).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(layoutAlgorithm = BrowserLayoutAlgorithm.sanitize(layout)) }
     }
 
     /**
@@ -630,8 +729,7 @@ object BrowserStorage {
      * pre-rendering on for smoother scrolling at
      * the cost of more memory.
      */
-    @Synchronized
-    fun isOffscreenPreRasterEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, false)
+    fun isOffscreenPreRasterEnabled(context: Context): Boolean = getOrLoadSettings(context).offscreenPreRasterEnabled
 
     @Synchronized
     fun setOffscreenPreRasterEnabled(
@@ -639,6 +737,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(offscreenPreRasterEnabled = enabled) }
     }
 
     /**
@@ -648,8 +748,7 @@ object BrowserStorage {
      * unless he turns them off for the full
      * screen width.
      */
-    @Synchronized
-    fun isScrollBarsEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SCROLL_BARS_ENABLED, true)
+    fun isScrollBarsEnabled(context: Context): Boolean = getOrLoadSettings(context).scrollBarsEnabled
 
     @Synchronized
     fun setScrollBarsEnabled(
@@ -657,6 +756,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_SCROLL_BARS_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarsEnabled = enabled) }
     }
 
     /**
@@ -665,8 +766,7 @@ object BrowserStorage {
      * ends glow when scrolled past unless Joe
      * turns the effect off.
      */
-    @Synchronized
-    fun isEdgeGlowEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_EDGE_GLOW_ENABLED, true)
+    fun isEdgeGlowEnabled(context: Context): Boolean = getOrLoadSettings(context).edgeGlowEnabled
 
     @Synchronized
     fun setEdgeGlowEnabled(
@@ -674,6 +774,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_EDGE_GLOW_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(edgeGlowEnabled = enabled) }
     }
 
     /**
@@ -682,11 +784,7 @@ object BrowserStorage {
      * sanitized on read via [BrowserScrollBarStyle],
      * so a stale value reads as the default.
      */
-    @Synchronized
-    fun getScrollBarStyle(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_SCROLL_BAR_STYLE, BrowserScrollBarStyle.DEFAULT_STYLE)
-        return BrowserScrollBarStyle.sanitize(stored)
-    }
+    fun getScrollBarStyle(context: Context): String = getOrLoadSettings(context).scrollBarStyle
 
     @Synchronized
     fun setScrollBarStyle(
@@ -694,6 +792,8 @@ object BrowserStorage {
         style: String,
     ) {
         getPrefs(context).edit().putString(PREF_SCROLL_BAR_STYLE, style).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarStyle = BrowserScrollBarStyle.sanitize(style)) }
     }
 
     /**
@@ -702,11 +802,7 @@ object BrowserStorage {
      * [BrowserScrollBarSide], so a stale value
      * reads as the default.
      */
-    @Synchronized
-    fun getScrollBarSide(context: Context): String {
-        val stored = getPrefs(context).getString(PREF_SCROLL_BAR_SIDE, BrowserScrollBarSide.DEFAULT_SIDE)
-        return BrowserScrollBarSide.sanitize(stored)
-    }
+    fun getScrollBarSide(context: Context): String = getOrLoadSettings(context).scrollBarSide
 
     @Synchronized
     fun setScrollBarSide(
@@ -714,6 +810,8 @@ object BrowserStorage {
         side: String,
     ) {
         getPrefs(context).edit().putString(PREF_SCROLL_BAR_SIDE, side).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarSide = BrowserScrollBarSide.sanitize(side)) }
     }
 
     /**
@@ -722,8 +820,7 @@ object BrowserStorage {
      * fade when not scrolling unless Joe turns
      * fading off to keep them always visible.
      */
-    @Synchronized
-    fun isScrollBarFadingEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SCROLL_BAR_FADING_ENABLED, true)
+    fun isScrollBarFadingEnabled(context: Context): Boolean = getOrLoadSettings(context).scrollBarFadingEnabled
 
     @Synchronized
     fun setScrollBarFadingEnabled(
@@ -731,6 +828,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_SCROLL_BAR_FADING_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarFadingEnabled = enabled) }
     }
 
     /**
@@ -740,8 +839,7 @@ object BrowserStorage {
      * after scrolling so the reading position
      * stays glanceable.
      */
-    @Synchronized
-    fun scrollBarFadeDelayMs(context: Context): Int = getPrefs(context).getInt(PREF_SCROLL_BAR_FADE_DELAY_MS, 300)
+    fun scrollBarFadeDelayMs(context: Context): Int = getOrLoadSettings(context).scrollBarFadeDelayMs
 
     @Synchronized
     fun setScrollBarFadeDelayMs(
@@ -749,6 +847,8 @@ object BrowserStorage {
         delayMs: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_SCROLL_BAR_FADE_DELAY_MS, delayMs).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarFadeDelayMs = delayMs) }
     }
 
     /**
@@ -758,8 +858,7 @@ object BrowserStorage {
      * slowly enough that the reading position is
      * still catchable as they leave.
      */
-    @Synchronized
-    fun scrollBarFadeDurationMs(context: Context): Int = getPrefs(context).getInt(PREF_SCROLL_BAR_FADE_DURATION_MS, 250)
+    fun scrollBarFadeDurationMs(context: Context): Int = getOrLoadSettings(context).scrollBarFadeDurationMs
 
     @Synchronized
     fun setScrollBarFadeDurationMs(
@@ -767,6 +866,8 @@ object BrowserStorage {
         durationMs: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_SCROLL_BAR_FADE_DURATION_MS, durationMs).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarFadeDurationMs = durationMs) }
     }
 
     /**
@@ -776,8 +877,7 @@ object BrowserStorage {
      * wider steps make the thumb easier to spot on
      * a narrow flip-phone screen.
      */
-    @Synchronized
-    fun scrollBarSizeDp(context: Context): Int = getPrefs(context).getInt(PREF_SCROLL_BAR_SIZE_DP, 0)
+    fun scrollBarSizeDp(context: Context): Int = getOrLoadSettings(context).scrollBarSizeDp
 
     @Synchronized
     fun setScrollBarSizeDp(
@@ -785,6 +885,8 @@ object BrowserStorage {
         sizeDp: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_SCROLL_BAR_SIZE_DP, sizeDp).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(scrollBarSizeDp = sizeDp) }
     }
 
     /**
@@ -794,8 +896,7 @@ object BrowserStorage {
      * prefer-saved step keeps pages readable on a
      * slow or flaky signal.
      */
-    @Synchronized
-    fun cacheMode(context: Context): Int = getPrefs(context).getInt(PREF_CACHE_MODE, -1)
+    fun cacheMode(context: Context): Int = getOrLoadSettings(context).cacheMode
 
     @Synchronized
     fun setCacheMode(
@@ -803,6 +904,8 @@ object BrowserStorage {
         mode: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_CACHE_MODE, mode).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(cacheMode = mode) }
     }
 
     /**
@@ -812,8 +915,7 @@ object BrowserStorage {
      * flip-phone screen instead of cutting off
      * their right-hand side.
      */
-    @Synchronized
-    fun isFitPageWidthEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_FIT_PAGE_WIDTH_ENABLED, false)
+    fun isFitPageWidthEnabled(context: Context): Boolean = getOrLoadSettings(context).fitPageWidthEnabled
 
     @Synchronized
     fun setFitPageWidthEnabled(
@@ -821,6 +923,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_FIT_PAGE_WIDTH_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(fitPageWidthEnabled = enabled) }
     }
 
     /**
@@ -830,8 +934,7 @@ object BrowserStorage {
      * with the graphics hardware, the escape hatch
      * for pages that draw blank or garbled.
      */
-    @Synchronized
-    fun isSoftwareRenderingEnabled(context: Context): Boolean = getPrefs(context).getBoolean(PREF_SOFTWARE_RENDERING_ENABLED, false)
+    fun isSoftwareRenderingEnabled(context: Context): Boolean = getOrLoadSettings(context).softwareRenderingEnabled
 
     @Synchronized
     fun setSoftwareRenderingEnabled(
@@ -839,6 +942,8 @@ object BrowserStorage {
         enabled: Boolean,
     ) {
         getPrefs(context).edit().putBoolean(PREF_SOFTWARE_RENDERING_ENABLED, enabled).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(softwareRenderingEnabled = enabled) }
     }
 
     /**
@@ -849,8 +954,7 @@ object BrowserStorage {
      * and sit behind pages that paint no background
      * of their own.
      */
-    @Synchronized
-    fun pageBackgroundColour(context: Context): Int = getPrefs(context).getInt(PREF_PAGE_BACKGROUND_COLOUR, -1)
+    fun pageBackgroundColour(context: Context): Int = getOrLoadSettings(context).pageBackgroundColour
 
     @Synchronized
     fun setPageBackgroundColour(
@@ -858,6 +962,8 @@ object BrowserStorage {
         colour: Int,
     ) {
         getPrefs(context).edit().putInt(PREF_PAGE_BACKGROUND_COLOUR, colour).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(pageBackgroundColour = colour) }
     }
 
     /**
@@ -865,8 +971,7 @@ object BrowserStorage {
      * [BrowserHomepage], so a stale or hand-edited value reads
      * as no homepage instead of loading something unexpected.
      */
-    @Synchronized
-    fun getHomepage(context: Context): String? = BrowserHomepage.sanitize(getPrefs(context).getString(PREF_HOMEPAGE, null))
+    fun getHomepage(context: Context): String? = getOrLoadSettings(context).homepage
 
     @Synchronized
     fun setHomepage(
@@ -874,6 +979,8 @@ object BrowserStorage {
         url: String,
     ) {
         getPrefs(context).edit().putString(PREF_HOMEPAGE, url).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(homepage = BrowserHomepage.sanitize(url)) }
     }
 
     @Synchronized
@@ -892,7 +999,6 @@ object BrowserStorage {
         save(context, PREF_BOOKMARKS, BrowserEntries.remove(getBookmarks(context), url)) { cachedBookmarks = it }
     }
 
-    @Synchronized
     fun isBookmarked(
         context: Context,
         url: String,
@@ -931,9 +1037,19 @@ object BrowserStorage {
         save(context, PREF_HISTORY, emptyList()) { cachedHistory = it }
     }
 
-    /** Synchronously flushes any pending asynchronous SharedPreferences edits to disk. */
+    /**
+     * Synchronously flushes any pending asynchronous SharedPreferences edits to disk.
+     * Returns `true` immediately without disk I/O when no writes are pending.
+     */
     @Synchronized
-    fun flush(context: Context): Boolean = getPrefs(context).edit().commit()
+    fun flush(context: Context): Boolean {
+        if (!dirty.get()) return true
+        val committed = getPrefs(context).edit().commit()
+        if (committed) {
+            dirty.set(false)
+        }
+        return committed
+    }
 
     /**
      * The one save path for both lists: snapshot the entries, refresh the
@@ -948,6 +1064,7 @@ object BrowserStorage {
         val snapshot = entries.toList()
         cache(snapshot)
         writeEntries(getPrefs(context), key, snapshot)
+        dirty.set(true)
     }
 }
 
@@ -1000,6 +1117,86 @@ private const val PREF_SOFTWARE_RENDERING_ENABLED = "pref_browser_software_rende
 private const val PREF_PAGE_BACKGROUND_COLOUR = "pref_browser_page_background_colour"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+private fun loadSettingsSnapshot(prefs: SharedPreferences): BrowserSettingsSnapshot {
+    val desktopModeEnabled = prefs.getBoolean(PREF_DESKTOP_MODE_ENABLED, false)
+    return BrowserSettingsSnapshot(
+        textZoom = BrowserZoomHelper.sanitize(prefs.getInt(PREF_TEXT_ZOOM, BrowserZoomHelper.DEFAULT_ZOOM)),
+        javaScriptEnabled = prefs.getBoolean(PREF_JAVASCRIPT_ENABLED, true),
+        searchEngine = BrowserSearchEngine.fromId(prefs.getString(PREF_SEARCH_ENGINE, null)),
+        desktopModeEnabled = desktopModeEnabled,
+        userAgentChoice = BrowserUserAgent.fromId(prefs.getString(PREF_USER_AGENT, null), desktopModeEnabled),
+        imagesEnabled = prefs.getBoolean(PREF_IMAGES_ENABLED, true),
+        adBlockEnabled = prefs.getBoolean(PREF_AD_BLOCK_ENABLED, true),
+        nightModeEnabled = prefs.getBoolean(PREF_NIGHT_MODE_ENABLED, false),
+        keepScreenOnEnabled = prefs.getBoolean(PREF_KEEP_SCREEN_ON_ENABLED, false),
+        cookiesEnabled = prefs.getBoolean(PREF_COOKIES_ENABLED, true),
+        thirdPartyCookiesEnabled = prefs.getBoolean(PREF_THIRD_PARTY_COOKIES_ENABLED, false),
+        domStorageEnabled = prefs.getBoolean(PREF_DOM_STORAGE_ENABLED, true),
+        mediaAutoplayEnabled = prefs.getBoolean(PREF_MEDIA_AUTOPLAY_ENABLED, false),
+        safeBrowsingEnabled = prefs.getBoolean(PREF_SAFE_BROWSING_ENABLED, true),
+        mixedContentEnabled = prefs.getBoolean(PREF_MIXED_CONTENT_ENABLED, false),
+        offlineModeEnabled = prefs.getBoolean(PREF_OFFLINE_MODE_ENABLED, false),
+        popupsEnabled = prefs.getBoolean(PREF_POPUPS_ENABLED, false),
+        contentAccessEnabled = prefs.getBoolean(PREF_CONTENT_ACCESS_ENABLED, true),
+        textEncoding = BrowserTextEncoding.fromId(prefs.getString(PREF_TEXT_ENCODING, null)),
+        minFontSize = BrowserMinFontSize.sanitize(prefs.getInt(PREF_MIN_FONT_SIZE, BrowserMinFontSize.DEFAULT_SIZE)),
+        defaultFontSize = BrowserDefaultFontSize.sanitize(prefs.getInt(PREF_DEFAULT_FONT_SIZE, BrowserDefaultFontSize.DEFAULT_SIZE)),
+        fixedFontSize = BrowserFixedFontSize.sanitize(prefs.getInt(PREF_FIXED_FONT_SIZE, BrowserFixedFontSize.DEFAULT_SIZE)),
+        minLogicalFontSize =
+            BrowserMinLogicalFontSize.sanitize(
+                prefs.getInt(PREF_MIN_LOGICAL_FONT_SIZE, BrowserMinLogicalFontSize.DEFAULT_SIZE),
+            ),
+        standardFontFamily =
+            BrowserStandardFontFamily.sanitize(
+                prefs.getString(PREF_STANDARD_FONT_FAMILY, BrowserStandardFontFamily.DEFAULT_FAMILY),
+            ),
+        fixedFontFamily =
+            BrowserFixedFontFamily.sanitize(
+                prefs.getString(PREF_FIXED_FONT_FAMILY, BrowserFixedFontFamily.DEFAULT_FAMILY),
+            ),
+        serifFontFamily =
+            BrowserSerifFontFamily.sanitize(
+                prefs.getString(PREF_SERIF_FONT_FAMILY, BrowserSerifFontFamily.DEFAULT_FAMILY),
+            ),
+        sansSerifFontFamily =
+            BrowserSansSerifFontFamily.sanitize(
+                prefs.getString(PREF_SANS_SERIF_FONT_FAMILY, BrowserSansSerifFontFamily.DEFAULT_FAMILY),
+            ),
+        cursiveFontFamily =
+            BrowserCursiveFontFamily.sanitize(
+                prefs.getString(PREF_CURSIVE_FONT_FAMILY, BrowserCursiveFontFamily.DEFAULT_FAMILY),
+            ),
+        fantasyFontFamily =
+            BrowserFantasyFontFamily.sanitize(
+                prefs.getString(PREF_FANTASY_FONT_FAMILY, BrowserFantasyFontFamily.DEFAULT_FAMILY),
+            ),
+        layoutAlgorithm =
+            BrowserLayoutAlgorithm.sanitize(
+                prefs.getString(PREF_LAYOUT_ALGORITHM, BrowserLayoutAlgorithm.DEFAULT_LAYOUT),
+            ),
+        offscreenPreRasterEnabled = prefs.getBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, false),
+        scrollBarsEnabled = prefs.getBoolean(PREF_SCROLL_BARS_ENABLED, true),
+        edgeGlowEnabled = prefs.getBoolean(PREF_EDGE_GLOW_ENABLED, true),
+        scrollBarStyle =
+            BrowserScrollBarStyle.sanitize(
+                prefs.getString(PREF_SCROLL_BAR_STYLE, BrowserScrollBarStyle.DEFAULT_STYLE),
+            ),
+        scrollBarSide =
+            BrowserScrollBarSide.sanitize(
+                prefs.getString(PREF_SCROLL_BAR_SIDE, BrowserScrollBarSide.DEFAULT_SIDE),
+            ),
+        scrollBarFadingEnabled = prefs.getBoolean(PREF_SCROLL_BAR_FADING_ENABLED, true),
+        scrollBarFadeDelayMs = prefs.getInt(PREF_SCROLL_BAR_FADE_DELAY_MS, 300),
+        scrollBarFadeDurationMs = prefs.getInt(PREF_SCROLL_BAR_FADE_DURATION_MS, 250),
+        scrollBarSizeDp = prefs.getInt(PREF_SCROLL_BAR_SIZE_DP, 0),
+        cacheMode = prefs.getInt(PREF_CACHE_MODE, -1),
+        fitPageWidthEnabled = prefs.getBoolean(PREF_FIT_PAGE_WIDTH_ENABLED, false),
+        softwareRenderingEnabled = prefs.getBoolean(PREF_SOFTWARE_RENDERING_ENABLED, false),
+        pageBackgroundColour = prefs.getInt(PREF_PAGE_BACKGROUND_COLOUR, -1),
+        homepage = BrowserHomepage.sanitize(prefs.getString(PREF_HOMEPAGE, null)),
+    )
+}
 
 private fun readEntries(
     prefs: SharedPreferences,

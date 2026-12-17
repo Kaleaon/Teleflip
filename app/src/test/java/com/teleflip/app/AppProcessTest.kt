@@ -105,4 +105,22 @@ class AppProcessTest {
         val snippet = manifest.substring(activityIdx, (activityIdx + 250).coerceAtMost(manifest.length))
         assertTrue("BrowserActivity must declare android:process=\":browser\"", snippet.contains("android:process=\":browser\""))
     }
+
+    @Test
+    fun testTeleFlipAppBrowserProcessWarmsBrowserStorageAsync() {
+        val appSource =
+            listOf(
+                File("app/src/main/java/com/teleflip/app/TeleFlipApp.kt"),
+                File("../app/src/main/java/com/teleflip/app/TeleFlipApp.kt"),
+            ).first { it.exists() }.readText()
+        val branchIdx = appSource.indexOf("if (browserProcess)")
+        assertTrue("TeleFlipApp must branch on browserProcess", branchIdx >= 0)
+        val returnIdx = appSource.indexOf("return", branchIdx)
+        assertTrue("browserProcess branch must return early", returnIdx > branchIdx)
+        val branchBody = appSource.substring(branchIdx, returnIdx)
+        assertTrue(
+            "browserProcess startup must warm BrowserStorage asynchronously",
+            branchBody.contains("BrowserStorage.warmCacheAsync(this)"),
+        )
+    }
 }
