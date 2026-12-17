@@ -122,6 +122,10 @@ data class CachedChat(
     // same cold-start reason. Default false keeps older
     // cache lines decoding as not translatable.
     val isTranslatable: Boolean = false,
+    // Slice 280 welcome-messages marker, persisted for
+    // the same cold-start reason. Default false keeps
+    // older cache lines decoding as no welcome messages.
+    val hasWelcomeMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -152,6 +156,7 @@ data class CachedChat(
             hasProtectedContent = hasProtectedContent,
             viewAsTopics = viewAsTopics,
             isTranslatable = isTranslatable,
+            hasWelcomeMessages = hasWelcomeMessages,
         )
 
     companion object {
@@ -184,6 +189,7 @@ data class CachedChat(
                 hasProtectedContent = model.hasProtectedContent,
                 viewAsTopics = model.viewAsTopics,
                 isTranslatable = model.isTranslatable,
+                hasWelcomeMessages = model.hasWelcomeMessages,
             )
     }
 }
@@ -796,6 +802,7 @@ object ChatCacheCodec {
         w.booleanField("hasProtectedContent", chat.hasProtectedContent)
         w.booleanField("viewAsTopics", chat.viewAsTopics)
         w.booleanField("isTranslatable", chat.isTranslatable)
+        w.booleanField("hasWelcomeMessages", chat.hasWelcomeMessages)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -839,6 +846,7 @@ object ChatCacheCodec {
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
+            hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

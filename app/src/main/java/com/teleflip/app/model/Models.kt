@@ -156,6 +156,10 @@ data class ChatModel(
     // UpdateChatIsTranslatable. Display only: Telegram
     // offers translation for this chat's messages.
     val isTranslatable: Boolean = false,
+    // TdApi.Chat.hasWelcomeMessages, kept live by
+    // UpdateChatHasWelcomeMessages. Display only: this
+    // chat carries welcome messages for new members.
+    val hasWelcomeMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

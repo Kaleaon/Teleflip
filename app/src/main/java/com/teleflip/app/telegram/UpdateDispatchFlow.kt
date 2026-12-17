@@ -172,6 +172,12 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatIsTranslatable.CONSTRUCTOR -> {
                 applyIsTranslatable(mutateChat, obj as TdApi.UpdateChatIsTranslatable)
             }
+            TdApi.UpdateChatHasWelcomeMessages.CONSTRUCTOR -> {
+                applyHasWelcomeMessages(
+                    mutateChat,
+                    obj as TdApi.UpdateChatHasWelcomeMessages,
+                )
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -723,6 +729,19 @@ private fun applyIsTranslatable(
     mutateChat(update.chatId) {
         if (it.isTranslatable != update.isTranslatable) {
             it.copy(isTranslatable = update.isTranslatable)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyHasWelcomeMessages(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatHasWelcomeMessages,
+) {
+    mutateChat(update.chatId) {
+        if (it.hasWelcomeMessages != update.hasWelcomeMessages) {
+            it.copy(hasWelcomeMessages = update.hasWelcomeMessages)
         } else {
             it
         }
