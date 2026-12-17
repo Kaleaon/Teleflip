@@ -1273,68 +1273,36 @@ private fun playbackStateText(
  * assembled at file level so MessageViewHolder stays
  * under detekt's LargeClass limit.
  */
-private fun metaLineSuffixes(message: MessageModel): String {
-    val viewSuffix =
+private fun metaLineSuffixes(message: MessageModel): String =
+    listOfNotNull(
         ViewCountLabel.metaSuffix(
             message.viewCount,
             message.forwardCount,
             message.replyCount,
-        ) ?: ""
-    val signatureSuffix =
+        ),
         AuthorSignatureLabel.metaSuffix(
             message.authorSignature,
             message.senderName,
-        ) ?: ""
-    val paidSuffix =
-        PaidMessageLabel.metaSuffix(message.paidMessageStarCount) ?: ""
-    val boostSuffix =
-        SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
-    val viaBotSuffix =
-        ViaBotLabel.metaSuffix(message.viaBotUsername) ?: ""
-    val mentionSuffix =
-        UnreadMentionLabel.metaSuffix(
-            message.containsUnreadMention,
-        ) ?: ""
-    val pollVotesSuffix =
-        UnreadPollVotesLabel.metaSuffix(
-            message.containsUnreadPollVotes,
-        ) ?: ""
-    val restrictionSuffix =
+        ),
+        PaidMessageLabel.metaSuffix(message.paidMessageStarCount),
+        SenderBoostLabel.metaSuffix(message.senderBoostCount),
+        ViaBotLabel.metaSuffix(message.viaBotUsername),
+        UnreadMentionLabel.metaSuffix(message.containsUnreadMention),
+        UnreadPollVotesLabel.metaSuffix(message.containsUnreadPollVotes),
         RestrictionLabel.metaSuffix(
             message.hasSensitiveContent,
             message.restrictionReason,
-        ) ?: ""
-    val importedSuffix =
+        ),
         ImportedMessageLabel.metaSuffix(
             message.importedSenderName,
             message.importedDateSeconds,
-        ) ?: ""
-    val timestampedSuffix =
-        TimestampedMediaLabel.metaSuffix(
-            message.hasTimestampedMedia,
-        ) ?: ""
-    val unreadReactionsSuffix =
-        UnreadReactionsLabel.metaSuffix(
-            message.unreadReactionCount,
-        ) ?: ""
-    val autoDeleteSuffix =
-        AutoDeleteLabel.metaSuffix(
-            message.autoDeleteInSeconds,
-        ) ?: ""
-    val businessBotSuffix =
-        BusinessBotLabel.metaSuffix(
-            message.senderBusinessBotUserId,
-        ) ?: ""
-    val offlineSuffix =
-        OfflineMessageLabel.metaSuffix(
-            message.isFromOffline,
-        ) ?: ""
-    return "$viewSuffix$signatureSuffix$paidSuffix" +
-        "$boostSuffix$viaBotSuffix$mentionSuffix" +
-        "$pollVotesSuffix$restrictionSuffix$importedSuffix" +
-        "$timestampedSuffix$unreadReactionsSuffix$autoDeleteSuffix" +
-        "$businessBotSuffix$offlineSuffix"
-}
+        ),
+        TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia),
+        UnreadReactionsLabel.metaSuffix(message.unreadReactionCount),
+        AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds),
+        BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId),
+        OfflineMessageLabel.metaSuffix(message.isFromOffline),
+    ).joinToString("")
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
 private fun metaContentDescription(message: MessageModel): String? =
