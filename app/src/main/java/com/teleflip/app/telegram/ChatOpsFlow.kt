@@ -35,6 +35,7 @@ class ChatOpsFlow(
     private val tag: String,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    private val chatTitlesSnapshot: () -> Map<Long, String> = { emptyMap() },
 ) {
     fun addChatMember(
         chatId: Long,
@@ -144,10 +145,7 @@ class ChatOpsFlow(
             val summaryAndError: Pair<StorageUsageSummary?, String?> =
                 when (obj) {
                     is TdApi.StorageStatistics -> {
-                        val titleSnapshot =
-                            synchronized(chatMap) {
-                                chatMap.mapValues { (_, chat) -> chat.title }
-                            }
+                        val titleSnapshot = chatTitlesSnapshot()
                         StorageFileTypeMapper.toSummary(obj) { chatId -> titleSnapshot[chatId] } to null
                     }
                     is TdApi.Error -> null to obj.message

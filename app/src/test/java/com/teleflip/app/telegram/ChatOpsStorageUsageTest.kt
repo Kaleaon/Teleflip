@@ -64,8 +64,12 @@ class ChatOpsStorageUsageTest {
             resultHandler = Client.ResultHandler {},
             tag = "TestTag",
             messages = MutableStateFlow(emptyMap<Long, List<MessageModel>>()),
-            chats = MutableStateFlow(emptyList()),
-            chatMap = chatMap,
+            mutateChat = { _, _ -> false },
+            chatTitlesSnapshot = {
+                synchronized(chatMap) {
+                    chatMap.mapValues { (_, chat) -> chat.title }
+                }
+            },
         )
 
     @Test

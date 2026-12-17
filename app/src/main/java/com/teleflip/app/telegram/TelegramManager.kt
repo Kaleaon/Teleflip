@@ -3823,6 +3823,11 @@ class TelegramManager(
             mutateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
+            chatTitlesSnapshot = {
+                synchronized(chatMap) {
+                    chatMap.mapValues { (_, chat) -> chat.title }
+                }
+            },
         )
     }
 
