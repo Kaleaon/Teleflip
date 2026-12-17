@@ -35,6 +35,7 @@ class ChatOpsFlow(
     private val tag: String,
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    private val chatMap: MutableMap<Long, ChatModel> = mutableMapOf(),
 ) {
     fun addChatMember(
         chatId: Long,
