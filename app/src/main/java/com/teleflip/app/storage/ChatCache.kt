@@ -114,6 +114,10 @@ data class CachedChat(
     // same cold-start reason. Default false keeps older cache
     // lines decoding as unprotected.
     val hasProtectedContent: Boolean = false,
+    // Slice 278 view-as-topics marker, persisted for the
+    // same cold-start reason. Default false keeps older cache
+    // lines decoding as a plain message stream.
+    val viewAsTopics: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -142,6 +146,7 @@ data class CachedChat(
             unreadPollVoteCount = unreadPollVoteCount,
             hasScheduledMessages = hasScheduledMessages,
             hasProtectedContent = hasProtectedContent,
+            viewAsTopics = viewAsTopics,
         )
 
     companion object {
@@ -172,6 +177,7 @@ data class CachedChat(
                 unreadPollVoteCount = model.unreadPollVoteCount,
                 hasScheduledMessages = model.hasScheduledMessages,
                 hasProtectedContent = model.hasProtectedContent,
+                viewAsTopics = model.viewAsTopics,
             )
     }
 }
@@ -782,6 +788,7 @@ object ChatCacheCodec {
         w.intField("unreadPollVoteCount", chat.unreadPollVoteCount)
         w.booleanField("hasScheduledMessages", chat.hasScheduledMessages)
         w.booleanField("hasProtectedContent", chat.hasProtectedContent)
+        w.booleanField("viewAsTopics", chat.viewAsTopics)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -823,6 +830,7 @@ object ChatCacheCodec {
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
+            viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

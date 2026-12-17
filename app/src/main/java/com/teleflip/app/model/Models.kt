@@ -148,6 +148,10 @@ data class ChatModel(
     // UpdateChatHasProtectedContent. Display only: content in
     // this chat cannot be saved, copied, or forwarded.
     val hasProtectedContent: Boolean = false,
+    // TdApi.Chat.viewAsTopics, kept live by
+    // UpdateChatViewAsTopics. Display only: this forum chat
+    // opens as a topic list, not a single message stream.
+    val viewAsTopics: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

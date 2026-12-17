@@ -14,6 +14,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
+import com.teleflip.app.model.ViewAsTopicsLabel
 
 class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
@@ -181,8 +182,10 @@ class ChatListAdapter(
             // label: hasProtectedContent means content cannot be saved.
             val protectedSuffix =
                 ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
+            val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
             val metaSuffix =
-                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty()
+                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
+                    protectedSuffix.orEmpty() + topicsSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -195,6 +198,7 @@ class ChatListAdapter(
                     ProtectedContentLabel.contentDescription(
                         canBeSaved = !chat.hasProtectedContent,
                     ),
+                    ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
                 ).joinToString(", ").ifEmpty { null }
 
             when {

@@ -166,6 +166,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatHasProtectedContent.CONSTRUCTOR -> {
                 applyHasProtectedContent(mutateChat, obj as TdApi.UpdateChatHasProtectedContent)
             }
+            TdApi.UpdateChatViewAsTopics.CONSTRUCTOR -> {
+                applyViewAsTopics(mutateChat, obj as TdApi.UpdateChatViewAsTopics)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -691,6 +694,19 @@ private fun applyHasProtectedContent(
     mutateChat(update.chatId) {
         if (it.hasProtectedContent != update.hasProtectedContent) {
             it.copy(hasProtectedContent = update.hasProtectedContent)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyViewAsTopics(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatViewAsTopics,
+) {
+    mutateChat(update.chatId) {
+        if (it.viewAsTopics != update.viewAsTopics) {
+            it.copy(viewAsTopics = update.viewAsTopics)
         } else {
             it
         }
