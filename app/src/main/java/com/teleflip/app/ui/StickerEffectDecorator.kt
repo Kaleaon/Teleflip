@@ -76,32 +76,8 @@ object StickerEffectDecorator {
             val key = reaction.key
 
             if (key.startsWith(ReactionMapper.CUSTOM_EMOJI_PREFIX)) {
-                val filePath =
-                    customEmojiResolver?.invoke(key)
-                        ?: TelegramManager.getCustomEmojiFilePath(key)
-                var drawableAdded = false
-                if (!filePath.isNullOrBlank()) {
-                    try {
-                        val file = File(filePath)
-                        if (file.exists()) {
-                            val bitmap = BitmapFactory.decodeFile(filePath)
-                            if (bitmap != null) {
-                                val drawable = BitmapDrawable(context.resources, bitmap)
-                                drawable.setBounds(0, 0, targetSize, targetSize)
-                                val startPos = ssb.length
-                                ssb.append(" ")
-                                ssb.setSpan(
-                                    ImageSpan(drawable, ImageSpan.ALIGN_BOTTOM),
-                                    startPos,
-                                    startPos + 1,
-                                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-                                )
-                                drawableAdded = true
-                            }
-                        }
-                    } catch (_: Throwable) {
-                    }
-                }
+                val drawableAdded =
+                    appendCustomEmojiDrawable(ssb, context, key, targetSize, customEmojiResolver)
                 if (!drawableAdded) {
                     val sticker =
                         customEmojiStickerResolver?.invoke(key)
@@ -124,6 +100,40 @@ object StickerEffectDecorator {
             }
         }
         return ssb
+    }
+
+    private fun appendCustomEmojiDrawable(
+        ssb: SpannableStringBuilder,
+        context: Context,
+        key: String,
+        targetSize: Int,
+        customEmojiResolver: ((String) -> String?)?,
+    ): Boolean {
+        val filePath =
+            customEmojiResolver?.invoke(key)
+                ?: TelegramManager.getCustomEmojiFilePath(key)
+        if (filePath.isNullOrBlank()) return false
+        return try {
+            val file = File(filePath)
+            val bitmap = if (file.exists()) BitmapFactory.decodeFile(filePath) else null
+            if (bitmap == null) {
+                false
+            } else {
+                val drawable = BitmapDrawable(context.resources, bitmap)
+                drawable.setBounds(0, 0, targetSize, targetSize)
+                val startPos = ssb.length
+                ssb.append(" ")
+                ssb.setSpan(
+                    ImageSpan(drawable, ImageSpan.ALIGN_BOTTOM),
+                    startPos,
+                    startPos + 1,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun formatReactions(

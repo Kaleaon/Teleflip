@@ -159,20 +159,12 @@ object ReactionMapper {
                 val key = reactionKey(item.type) ?: continue
                 if (key == PAID_KEY) continue
                 if (!seen.add(key)) continue
-                val isCustom = key.startsWith(CUSTOM_EMOJI_PREFIX)
-                val label =
-                    if (isCustom) {
-                        val symbol = customEmojiLabelResolver(key)?.ifBlank { "✨" } ?: "✨"
-                        "$symbol Custom Emoji"
-                    } else {
-                        labelForReactionKey(key)
-                    }
                 options.add(
                     AvailableReactionOption(
                         key = key,
-                        label = label,
+                        label = availableLabel(key, customEmojiLabelResolver),
                         needsPremium = item.needsPremium,
-                        isCustomEmoji = isCustom,
+                        isCustomEmoji = key.startsWith(CUSTOM_EMOJI_PREFIX),
                     ),
                 )
             }
@@ -186,6 +178,17 @@ object ReactionMapper {
             fromFallback = false,
         )
     }
+
+    private fun availableLabel(
+        key: String,
+        customEmojiLabelResolver: (String) -> String?,
+    ): String =
+        if (key.startsWith(CUSTOM_EMOJI_PREFIX)) {
+            val symbol = customEmojiLabelResolver(key)?.ifBlank { "✨" } ?: "✨"
+            "$symbol Custom Emoji"
+        } else {
+            labelForReactionKey(key)
+        }
 
     fun fallbackAvailableReactions(): AvailableReactionsResult =
         AvailableReactionsResult(
