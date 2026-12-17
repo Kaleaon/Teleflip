@@ -54,7 +54,7 @@ class BrowserModeControllers(
     webView: WebView,
     activity: Activity,
     announce: (String) -> Unit,
-    allowModes: Boolean = true,
+    val allowModes: Boolean = true,
     container: FrameLayout,
     onFullscreenChanged: () -> Unit,
     titleView: TextView,
@@ -287,59 +287,75 @@ class BrowserModeControllers(
     /** Binds fullscreen video softkeys (Restart / Pause-or-Play / Back). A property, like the title delegate above. */
     val bindFullscreenSoftkeys: (com.teleflip.app.ui.SoftkeyManager, () -> Unit) -> Unit = fullscreenController::bindSoftkeys
 
-    /** All mode entries for the LSK menu, in toggle order. */
-    fun addMenuEntries(options: MutableList<MenuOption>) {
-        stopLoadingController.addMenuEntry(options)
-        desktopModeController.addMenuEntry(options)
-        imagesModeController.addMenuEntry(options)
-        homepageController.addMenuEntries(options)
-        savePageController.addMenuEntry(options)
-        printPageController.addMenuEntry(options)
-        screenshotController.addMenuEntry(options)
-        privateModeController.addMenuEntry(options)
-        adBlockController.addMenuEntry(options)
-        translateController.addMenuEntry(options)
-        sharePageController.addMenuEntries(options)
-        clearDataController.addMenuEntry(options)
-        viewSourceController.addMenuEntry(options)
-        nightModeController.addMenuEntry(options)
-        openExternalController.addMenuEntry(options)
-        keepScreenOnController.addMenuEntry(options)
-        cookiesController.addMenuEntry(options)
-        thirdPartyCookiesController.addMenuEntry(options)
-        domStorageController.addMenuEntry(options)
-        mediaAutoplayController.addMenuEntry(options)
-        safeBrowsingController.addMenuEntry(options)
-        mixedContentController.addMenuEntry(options)
-        offlineModeController.addMenuEntry(options)
-        cacheModeController.addMenuEntry(options)
-        popupsController.addMenuEntry(options)
-        contentAccessController.addMenuEntry(options)
-        textEncodingController.addMenuEntry(options)
-        minFontSizeController.addMenuEntry(options)
-        defaultFontSizeController.addMenuEntry(options)
-        fixedFontSizeController.addMenuEntry(options)
-        minLogicalFontSizeController.addMenuEntry(options)
-        standardFontFamilyController.addMenuEntry(options)
-        fixedFontFamilyController.addMenuEntry(options)
-        serifFontFamilyController.addMenuEntry(options)
-        sansSerifFontFamilyController.addMenuEntry(options)
-        cursiveFontFamilyController.addMenuEntry(options)
-        fantasyFontFamilyController.addMenuEntry(options)
-        layoutAlgorithmController.addMenuEntry(options)
-        offscreenPreRasterController.addMenuEntry(options)
-        scrollBarsController.addMenuEntry(options)
-        edgeGlowController.addMenuEntry(options)
-        scrollBarStyleController.addMenuEntry(options)
-        scrollBarSideController.addMenuEntry(options)
-        scrollBarFadingController.addMenuEntry(options)
-        scrollBarFadeDelayController.addMenuEntry(options)
-        scrollBarFadeDurationController.addMenuEntry(options)
-        scrollBarSizeController.addMenuEntry(options)
-        fitPageWidthController.addMenuEntry(options)
-        softwareRenderingController.addMenuEntry(options)
-        pageBackgroundController.addMenuEntry(options)
-        pageErrorsController.addMenuEntry(options)
+    /** Grouped mode entries for the root LSK menu and its category submenus. */
+    fun addMenuEntries(
+        group: BrowserMenuGroup,
+        options: MutableList<MenuOption>,
+    ) {
+        when (group) {
+            BrowserMenuGroup.STOP_LOADING -> stopLoadingController.addMenuEntry(options)
+            BrowserMenuGroup.PAGE_ERRORS -> pageErrorsController.addMenuEntry(options)
+            BrowserMenuGroup.PAGE_AND_SHARE -> {
+                homepageController.addMenuEntries(options)
+                sharePageController.addMenuEntries(options)
+                savePageController.addMenuEntry(options)
+                printPageController.addMenuEntry(options)
+                screenshotController.addMenuEntry(options)
+                translateController.addMenuEntry(options)
+                viewSourceController.addMenuEntry(options)
+                openExternalController.addMenuEntry(options)
+                pageErrorsController.addMenuEntry(options)
+            }
+            BrowserMenuGroup.DISPLAY_AND_ZOOM -> {
+                desktopModeController.addMenuEntry(options)
+                imagesModeController.addMenuEntry(options)
+                nightModeController.addMenuEntry(options)
+                keepScreenOnController.addMenuEntry(options)
+                fitPageWidthController.addMenuEntry(options)
+                pageBackgroundController.addMenuEntry(options)
+            }
+            BrowserMenuGroup.PRIVACY_AND_DATA -> {
+                privateModeController.addMenuEntry(options)
+                adBlockController.addMenuEntry(options)
+                clearDataController.addMenuEntry(options)
+                cookiesController.addMenuEntry(options)
+                thirdPartyCookiesController.addMenuEntry(options)
+                domStorageController.addMenuEntry(options)
+                safeBrowsingController.addMenuEntry(options)
+                mixedContentController.addMenuEntry(options)
+                popupsController.addMenuEntry(options)
+                contentAccessController.addMenuEntry(options)
+                offlineModeController.addMenuEntry(options)
+                cacheModeController.addMenuEntry(options)
+                mediaAutoplayController.addMenuEntry(options)
+            }
+            BrowserMenuGroup.FONTS_AND_LAYOUT -> {
+                minFontSizeController.addMenuEntry(options)
+                defaultFontSizeController.addMenuEntry(options)
+                fixedFontSizeController.addMenuEntry(options)
+                minLogicalFontSizeController.addMenuEntry(options)
+                standardFontFamilyController.addMenuEntry(options)
+                fixedFontFamilyController.addMenuEntry(options)
+                serifFontFamilyController.addMenuEntry(options)
+                sansSerifFontFamilyController.addMenuEntry(options)
+                cursiveFontFamilyController.addMenuEntry(options)
+                fantasyFontFamilyController.addMenuEntry(options)
+                textEncodingController.addMenuEntry(options)
+                layoutAlgorithmController.addMenuEntry(options)
+                offscreenPreRasterController.addMenuEntry(options)
+                softwareRenderingController.addMenuEntry(options)
+            }
+            BrowserMenuGroup.SCROLLBARS -> {
+                scrollBarsController.addMenuEntry(options)
+                edgeGlowController.addMenuEntry(options)
+                scrollBarStyleController.addMenuEntry(options)
+                scrollBarSideController.addMenuEntry(options)
+                scrollBarFadingController.addMenuEntry(options)
+                scrollBarFadeDelayController.addMenuEntry(options)
+                scrollBarFadeDurationController.addMenuEntry(options)
+                scrollBarSizeController.addMenuEntry(options)
+            }
+        }
     }
 
     /** A page asked for Joe's location: prompt, or refuse at once. */
