@@ -76,6 +76,17 @@ class MessageExtractFlow {
                     is TdApi.TextEntityTypeSpoiler -> "spoiler"
                     is TdApi.TextEntityTypeUrl, is TdApi.TextEntityTypeTextUrl -> "url"
                     is TdApi.TextEntityTypeMention, is TdApi.TextEntityTypeMentionName -> "mention"
+                    is TdApi.TextEntityTypeBlockQuote, is TdApi.TextEntityTypeExpandableBlockQuote -> "blockquote"
+                    is TdApi.TextEntityTypeHashtag -> "hashtag"
+                    is TdApi.TextEntityTypeCashtag -> "cashtag"
+                    is TdApi.TextEntityTypeBotCommand -> "botcommand"
+                    is TdApi.TextEntityTypeEmailAddress -> "email"
+                    is TdApi.TextEntityTypePhoneNumber -> "phone"
+                    is TdApi.TextEntityTypeBankCardNumber -> "bankcard"
+                    is TdApi.TextEntityTypeTonAddress -> "ton"
+                    is TdApi.TextEntityTypeMediaTimestamp -> "timestamp"
+                    is TdApi.TextEntityTypeDateTime -> "datetime"
+                    is TdApi.TextEntityTypeCustomEmoji -> "customemoji"
                     else -> return@mapNotNull null
                 }
             val start = entity.offset.toLong()
