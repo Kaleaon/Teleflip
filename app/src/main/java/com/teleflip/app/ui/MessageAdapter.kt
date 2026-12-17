@@ -40,6 +40,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
+import com.teleflip.app.model.UnreadMentionLabel
 import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViaBotLabel
 import com.teleflip.app.model.ViewCountLabel
@@ -918,8 +919,12 @@ class MessageAdapter(
                 SenderBoostLabel.metaSuffix(message.senderBoostCount) ?: ""
             val viaBotSuffix =
                 ViaBotLabel.metaSuffix(message.viaBotUsername) ?: ""
+            val mentionSuffix =
+                UnreadMentionLabel.metaSuffix(
+                    message.containsUnreadMention,
+                ) ?: ""
             tvTime.text =
-                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix"
+                "$metaPrefix${message.time}$viewSuffix$signatureSuffix$paidSuffix$boostSuffix$viaBotSuffix$mentionSuffix"
             tvTime.contentDescription =
                 listOfNotNull(
                     MessageEffectLabel.contentDescription(
@@ -952,6 +957,9 @@ class MessageAdapter(
                     ),
                     ViaBotLabel.contentDescription(
                         message.viaBotUsername,
+                    ),
+                    UnreadMentionLabel.contentDescription(
+                        message.containsUnreadMention,
                     ),
                 ).joinToString(", ").ifEmpty { null }
 

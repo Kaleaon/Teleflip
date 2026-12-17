@@ -391,6 +391,7 @@ class MessageModelFlow(
                 factCheckText = msg.factCheck?.text?.text.orEmpty(),
                 factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
                 viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
+                containsUnreadMention = msg.containsUnreadMention,
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 storySenderChatId = (msg.content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
                 storyId = (msg.content as? TdApi.MessageStory)?.storyId ?: 0,

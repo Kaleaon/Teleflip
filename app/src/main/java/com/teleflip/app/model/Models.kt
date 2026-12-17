@@ -271,6 +271,10 @@ data class MessageModel(
     // viaBotUserId, resolved to a username at extraction);
     // blank for ordinary messages or until resolved.
     val viaBotUsername: String = "",
+    // True when this message @-mentions the signed-in user and
+    // that mention is still unread (TDLib
+    // containsUnreadMention); display only, never marks read.
+    val containsUnreadMention: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
