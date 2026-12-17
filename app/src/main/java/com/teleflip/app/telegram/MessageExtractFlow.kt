@@ -24,6 +24,8 @@ import org.drinkless.tdlib.TdApi
  * signatures and visibility.
  */
 class MessageExtractFlow {
+    private val remainingContent = RemainingContentFlow()
+
     fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> {
         if (content == null) return Pair("", false)
         if (content.constructor == TdApi.MessageSticker.CONSTRUCTOR) {
@@ -493,6 +495,7 @@ class MessageExtractFlow {
         invoiceOrReceiptText(content)?.let { return it }
         serviceMessageText(content)?.let { return it }
         contentMessageText(content)?.let { return it }
+        remainingContent.text(content)?.let { return it }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
