@@ -289,6 +289,11 @@ data class MessageModel(
     // history imported from another app; blank/0 otherwise.
     val importedSenderName: String = "",
     val importedDateSeconds: Int = 0,
+    // True when media-timestamp entities (e.g. "1:23" in a
+    // caption) refer to this message's own media rather
+    // than the replied-to message's (TDLib
+    // hasTimestampedMedia); display only.
+    val hasTimestampedMedia: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.

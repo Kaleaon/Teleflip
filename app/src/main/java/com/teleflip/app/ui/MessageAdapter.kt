@@ -42,6 +42,7 @@ import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
+import com.teleflip.app.model.TimestampedMediaLabel
 import com.teleflip.app.model.UnreadMentionLabel
 import com.teleflip.app.model.UnreadPollVotesLabel
 import com.teleflip.app.model.VenuePolicy
@@ -1304,9 +1305,14 @@ private fun metaLineSuffixes(message: MessageModel): String {
             message.importedSenderName,
             message.importedDateSeconds,
         ) ?: ""
+    val timestampedSuffix =
+        TimestampedMediaLabel.metaSuffix(
+            message.hasTimestampedMedia,
+        ) ?: ""
     return "$viewSuffix$signatureSuffix$paidSuffix" +
         "$boostSuffix$viaBotSuffix$mentionSuffix" +
-        "$pollVotesSuffix$restrictionSuffix$importedSuffix"
+        "$pollVotesSuffix$restrictionSuffix$importedSuffix" +
+        timestampedSuffix
 }
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
@@ -1356,5 +1362,8 @@ private fun metaContentDescription(message: MessageModel): String? =
         ImportedMessageLabel.contentDescription(
             message.importedSenderName,
             message.importedDateSeconds,
+        ),
+        TimestampedMediaLabel.contentDescription(
+            message.hasTimestampedMedia,
         ),
     ).joinToString(", ").ifEmpty { null }
