@@ -45,6 +45,67 @@ class ChatListFlushFlow(
      * dirty; one flush per 120 ms window sorts (only when
      * ordering keys may have changed) and emits once.
      */
+    fun mutateChat(
+        chatId: Long,
+        needsSort: Boolean = false,
+        transform: (ChatModel) -> ChatModel,
+    ): Boolean {
+        var changed = false
+        synchronized(pendingChats) {
+            pendingChats[chatId]?.let { existing ->
+                val updated = transform(existing)
+                if (updated != existing) {
+                    pendingChats[chatId] = updated
+                    changed = true
+                }
+            }
+        }
+        synchronized(chatMap) {
+            chatMap[chatId]?.let { existing ->
+                val updated = transform(existing)
+                if (updated != existing) {
+                    chatMap[chatId] = updated
+                    changed = true
+                }
+            }
+        }
+        if (changed) {
+            scheduleChatListFlush(needsSort = needsSort)
+        }
+        return changed
+    }
+
+    fun mutateAllChats(
+        needsSort: Boolean = false,
+        transform: (ChatModel) -> ChatModel,
+    ): Boolean {
+        var changed = false
+        synchronized(pendingChats) {
+            for (entry in pendingChats.entries) {
+                val existing = entry.value
+                val updated = transform(existing)
+                if (updated != existing) {
+                    entry.setValue(updated)
+                    changed = true
+                }
+            }
+        }
+        synchronized(chatMap) {
+            for (entry in chatMap.entries) {
+                val existing = entry.value
+                val updated = transform(existing)
+                if (updated != existing) {
+                    entry.setValue(updated)
+                    changed = true
+                }
+            }
+        }
+        if (changed) {
+            scheduleChatListFlush(needsSort = needsSort)
+        }
+        return changed
+    }
+
     fun scheduleChatListFlush(needsSort: Boolean = true) {
         synchronized(chatListFlushLock) {
             chatListFlushRequested = true

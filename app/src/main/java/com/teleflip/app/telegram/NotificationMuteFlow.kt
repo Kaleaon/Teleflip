@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
  * with the cluster; TelegramManager exposes the flags as
  * delegating properties.
  */
+@Suppress("LongParameterList")
 class NotificationMuteFlow(
     private val context: Context,
     private val prefs: SharedPreferences,
@@ -31,7 +32,8 @@ class NotificationMuteFlow(
     private val tdClient: () -> Client?,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
-    private val publishChats: () -> Unit,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    private val mutateAllChats: ((ChatModel) -> ChatModel) -> Boolean,
     private val reportOperationError: (String) -> Unit,
 ) {
     var scopePrivateChatsMuted = false
@@ -286,13 +288,7 @@ class NotificationMuteFlow(
         if (isMuted) {
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) {
-                chatMap[chatId] = existing.copy(isMuted = isMuted)
-            }
-        }
-        publishChats()
+        mutateChat(chatId) { it.copy(isMuted = isMuted) }
     }
 
     private fun applyScopeNotificationSettings(
@@ -322,22 +318,23 @@ class NotificationMuteFlow(
             }
         }
         persistScopeFlags(scopeType, isScopeMuted, showPreview)
-        synchronized(chatMap) {
-            for ((key, chat) in chatMap) {
-                val cached = chatNotificationSettingsCache[chat.id]
-                if (cached != null && cached.useDefaultMuteFor) {
-                    val newMuted = isNotificationSettingsMuted(cached, chat.chatType)
-                    persistChatMuted(chat.id, newMuted)
-                    if (newMuted) {
-                        NotificationHelper.cancelMessageNotification(context, chat.id)
-                    }
-                    if (chat.isMuted != newMuted) {
-                        chatMap[key] = chat.copy(isMuted = newMuted)
-                    }
+        mutateAllChats { chat ->
+            val cached = chatNotificationSettingsCache[chat.id]
+            if (cached != null && cached.useDefaultMuteFor) {
+                val newMuted = isNotificationSettingsMuted(cached, chat.chatType)
+                persistChatMuted(chat.id, newMuted)
+                if (newMuted) {
+                    NotificationHelper.cancelMessageNotification(context, chat.id)
                 }
+                if (chat.isMuted != newMuted) {
+                    chat.copy(isMuted = newMuted)
+                } else {
+                    chat
+                }
+            } else {
+                chat
             }
         }
-        publishChats()
     }
 
     fun handleScopeNotificationSettingsUpdated(
@@ -473,11 +470,7 @@ class NotificationMuteFlow(
         if (isMuted) {
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
-        synchronized(chatMap) {
-            val existing = chatMap[chatId]
-            if (existing != null) chatMap[chatId] = existing.copy(isMuted = isMuted)
-        }
-        publishChats()
+        mutateChat(chatId) { it.copy(isMuted = isMuted) }
         val currentSettings = chatNotificationSettingsCache[chatId]
         val settings =
             TdApi.ChatNotificationSettings().apply {
@@ -516,13 +509,7 @@ class NotificationMuteFlow(
                 val revertedMuted = previousMuted
                 persistChatMuted(chatId, revertedMuted)
                 scope.launch(Dispatchers.Main) {
-                    synchronized(chatMap) {
-                        val existing = chatMap[chatId]
-                        if (existing != null) {
-                            chatMap[chatId] = existing.copy(isMuted = revertedMuted)
-                        }
-                    }
-                    publishChats()
+                    mutateChat(chatId) { it.copy(isMuted = revertedMuted) }
                     onResult?.invoke(revertedMuted)
                 }
             } else {

@@ -4,7 +4,6 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicNavPolicy
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -25,7 +24,7 @@ class MessageLoadFlow(
     private val tdClient: () -> Client?,
     private val resultHandler: Client.ResultHandler,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val pinnedSeedCacheLimit: Int,
@@ -109,19 +108,17 @@ class MessageLoadFlow(
         chatId: Long,
         seedIds: List<Long>,
     ) {
-        val existing = synchronized(chatMap) { chatMap[chatId] } ?: chats.value.find { it.id == chatId } ?: return
-        val merged = mergePinnedSeed(existing.getEffectivePinnedMessageIds(), seedIds)
-        if (merged == existing.getEffectivePinnedMessageIds()) return
-        synchronized(chatMap) {
-            val current = chatMap[chatId] ?: return
+        mutateChat(chatId) { current ->
             val fresh = mergePinnedSeed(current.getEffectivePinnedMessageIds(), seedIds)
-            chatMap[chatId] =
+            if (fresh != current.getEffectivePinnedMessageIds()) {
                 current.copy(
                     pinnedMessageIds = fresh,
                     pinnedMessageId = fresh.lastOrNull() ?: 0L,
                 )
+            } else {
+                current
+            }
         }
-        chats.value = synchronized(chatMap) { chatMap.values.toList() }
     }
 
     suspend fun getChatHistoryBatch(

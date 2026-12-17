@@ -307,6 +307,7 @@ class TelegramManagerFolderSyncTest {
         m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, order = 500L)))
 
         m.toggleChatPin(chatId = 42L, currentPinned = false, chatList = ChatListTarget.Folder(7))
+        m.flushChatListNowForTesting()
 
         val pinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
         assertTrue(pinReq.chatList is TdApi.ChatListFolder)
@@ -324,6 +325,7 @@ class TelegramManagerFolderSyncTest {
         assertTrue(ChatFolderPolicy.isChatInFolder(pinnedChat, updatedFolder))
 
         m.toggleChatPin(chatId = 42L, currentPinned = true, chatList = ChatListTarget.Folder(7))
+        m.flushChatListNowForTesting()
 
         val unpinReq = sentQueries.filterIsInstance<TdApi.ToggleChatIsPinned>().last()
         assertTrue(unpinReq.chatList is TdApi.ChatListFolder)
@@ -357,6 +359,7 @@ class TelegramManagerFolderSyncTest {
 
         // Pin with no prior folderPositions entry fails -> synthetic entry removed and pinnedChatIds restored
         m.toggleChatPin(chatId = 42L, currentPinned = false, chatList = ChatListTarget.Folder(7))
+        m.flushChatListNowForTesting()
 
         val rolledBack = m.chats.value.first { it.id == 42L }
         assertFalse(rolledBack.isPinned)
@@ -369,6 +372,7 @@ class TelegramManagerFolderSyncTest {
         m.setChatsForTesting(listOf(chatModel(42L).copy(isPinned = false, folderPositions = mapOf(7 to existingPos))))
 
         m.toggleChatPin(chatId = 42L, currentPinned = true, chatList = ChatListTarget.Folder(7))
+        m.flushChatListNowForTesting()
 
         val restored = m.chats.value.first { it.id == 42L }
         assertFalse(restored.isPinned)

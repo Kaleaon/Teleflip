@@ -261,7 +261,6 @@ class LiveMessageRetentionTest {
             context = mockContext,
             tdClient = { mockClient },
             messages = messagesFlow,
-            chats = MutableStateFlow(emptyList()),
             chatMap = mutableMapOf(),
             pendingChats = mutableMapOf(),
             replacedMessageIds = replacedIds,
@@ -273,7 +272,7 @@ class LiveMessageRetentionTest {
             requestFileDownload = requestDownload,
             downloadFileSuspending = { null },
             activeChatCacheStore = { ChatCacheStore(cacheDir) },
-            sortChatList = { it },
+            scheduleChatListFlush = {},
             reportOperationError = {},
             applyMessageRetention = { current, cid, updated ->
                 val trimmed = LiveMessageRetentionPolicy.trimMessages(updated, isActiveChat = isActiveChat())

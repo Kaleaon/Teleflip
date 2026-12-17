@@ -352,8 +352,9 @@ class TelegramManager(
             tdClient = { tdClient },
             chatMap = chatMap,
             features = { features },
-            pendingChats = { pendingChats },
-            chats = _chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             messages = _messages,
         )
     }
@@ -2729,13 +2730,13 @@ class TelegramManager(
             scope = scope,
             tag = tag,
             authState = _authState,
-            chats = _chats,
             messages = _messages,
             activeLiveShares = _activeLiveShares,
             emojiChatThemes = _emojiChatThemes,
             availableMessageEffectIds = _availableMessageEffectIds,
-            chatMap = chatMap,
-            pendingChats = pendingChats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             pollMessageIds = pollMessageIds,
             lastReadOutboxIds = lastReadOutboxIds,
             tdClient = { tdClient },
@@ -3270,14 +3271,7 @@ class TelegramManager(
             manageRightsCache = forumManageRightsCache,
             activeTopicId = { chatId -> chatMap[chatId]?.activeTopicId ?: 0L },
             updateChat = { chatId, transform ->
-                synchronized(pendingChats) {
-                    pendingChats[chatId]?.let { pendingChats[chatId] = transform(it) }
-                }
-                synchronized(chatMap) {
-                    chatMap[chatId]?.let { chatMap[chatId] = transform(it) }
-                }
-                _chats.value =
-                    _chats.value.map { if (it.id == chatId) transform(it) else it }
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
         )
     }
@@ -3362,8 +3356,10 @@ class TelegramManager(
     private val messageListFlow by lazy {
         MessageListFlow(
             messages = _messages,
-            chats = _chats,
-            chatMap = chatMap,
+            chats = chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             replacedMessageIds = replacedMessageIds,
             downloadedFilePaths = downloadedFilePaths,
             openChatId = { openChatId },
@@ -3407,7 +3403,7 @@ class TelegramManager(
             downloadedFilePaths = downloadedFilePaths,
             avatarDownloadsInFlight = avatarDownloadsInFlight,
             chatActions = chatActions,
-            chats = _chats,
+            chats = chats,
             tdClient = { tdClient },
             resultHandler = this,
             recordChatWallpaper = { chatId, background -> recordChatWallpaper(chatId, background) },
@@ -3620,7 +3616,9 @@ class TelegramManager(
             tdClient = { tdClient },
             resultHandler = this,
             sendQuery = { query -> sendQuery(query) },
-            chats = _chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             chatMap = chatMap,
             userCache = userCache,
             pinnedSeedCacheLimit = PINNED_SEED_CACHE_LIMIT,
@@ -3636,8 +3634,12 @@ class TelegramManager(
             chatFolders = _chatFolders,
             folderChatIds = _folderChatIds,
             folderUnreadCounts = _folderUnreadCounts,
-            chats = _chats,
-            chatMap = chatMap,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
+            mutateAllChats = { transform ->
+                chatListFlushFlow.mutateAllChats(needsSort = false, transform = transform)
+            },
             folderLoadsInFlight = folderLoadsInFlight,
             mainChatListPosition = { mainChatListPosition },
             setMainChatListPosition = { position -> mainChatListPosition = position },
@@ -3675,8 +3677,11 @@ class TelegramManager(
             tdClient = { tdClient },
             chatMap = chatMap,
             chatNotificationSettingsCache = chatNotificationSettingsCache,
-            publishChats = {
-                _chats.value = synchronized(chatMap) { chatMap.values.toList() }
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
+            mutateAllChats = { transform ->
+                chatListFlushFlow.mutateAllChats(needsSort = false, transform = transform)
             },
             reportOperationError = { message -> reportOperationError(message) },
         )
@@ -3762,8 +3767,9 @@ class TelegramManager(
             resultHandler = this,
             tag = tag,
             messages = _messages,
-            chats = _chats,
-            chatMap = chatMap,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
         )
     }
 
@@ -3772,7 +3778,9 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             messages = _messages,
-            chats = _chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             parseFormattedText = { text -> parseFormattedText(text) },
             handleMessageContentUpdated = { chatId, messageId, content ->
                 handleMessageContentUpdated(chatId, messageId, content)
@@ -3787,9 +3795,9 @@ class TelegramManager(
         ChatAdminFlow(
             scope = scope,
             tdClient = { tdClient },
-            chatMap = chatMap,
-            pendingChats = pendingChats,
-            chats = _chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             sendQuery = { query -> sendQuery(query) },
             addOrUpdateChat = { chat -> addOrUpdateChat(chat) },
             formatTime = { millis -> formatTime(millis) },
@@ -3800,10 +3808,9 @@ class TelegramManager(
     private val draftFlow by lazy {
         DraftFlow(
             chatDrafts = chatDrafts,
-            chatMap = chatMap,
-            chats = _chats,
-            scheduleChatListFlush = { scheduleChatListFlush() },
-            sortChatList = { chats -> sortChatList(chats) },
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             parseFormattedText = { text -> parseFormattedText(text) },
             tdClient = { tdClient },
             resultHandler = this,
@@ -3815,10 +3822,11 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             chatMap = chatMap,
-            chats = _chats,
             chatFolders = _chatFolders,
             messages = _messages,
-            sortChatList = { chats -> sortChatList(chats) },
+            mutateChat = { chatId, needsSort, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = needsSort, transform = transform)
+            },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
@@ -3841,9 +3849,10 @@ class TelegramManager(
         SecretChatFlow(
             scope = scope,
             tdClient = { tdClient },
-            chats = _chats,
-            pendingChats = pendingChats,
-            chatMap = chatMap,
+            chats = chats,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
             sendQuery = { query -> sendQuery(query) },
             cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
             reportOperationError = { message -> reportOperationError(message) },
@@ -3867,7 +3876,6 @@ class TelegramManager(
             context = context,
             tdClient = { tdClient },
             messages = _messages,
-            chats = _chats,
             chatMap = chatMap,
             pendingChats = pendingChats,
             replacedMessageIds = replacedMessageIds,
@@ -3879,7 +3887,7 @@ class TelegramManager(
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
             activeChatCacheStore = { activeChatCacheStore() },
-            sortChatList = { chats -> sortChatList(chats) },
+            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
             reportOperationError = { message -> reportOperationError(message) },
             applyMessageRetention = { current, chatId, updated ->
                 applyLiveMessageRetention(

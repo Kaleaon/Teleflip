@@ -82,6 +82,7 @@ class TelegramMutePersistenceTest {
 
         // Mute for 8 hours (28800s)
         manager.setChatNotificationMute(1001L, 28800)
+        manager.flushChatListNowForTesting()
 
         assertTrue(manager.isChatMuted(1001L))
         assertTrue(manager.chats.value.first().isMuted)
@@ -118,6 +119,7 @@ class TelegramMutePersistenceTest {
 
         // Unmute
         manager.setChatNotificationMute(2002L, 0)
+        manager.flushChatListNowForTesting()
 
         assertFalse(manager.isChatMuted(2002L))
         assertFalse(manager.chats.value.first().isMuted)
@@ -157,6 +159,7 @@ class TelegramMutePersistenceTest {
                 muteFor = 2147483647
             }
         manager.handleChatNotificationSettingsUpdated(3003L, mutedSettings)
+        manager.flushChatListNowForTesting()
 
         assertTrue("Chat should be muted after cloud update", manager.isChatMuted(3003L))
         assertTrue("Chat in list should reflect muted state", manager.chats.value.first().isMuted)
@@ -169,6 +172,7 @@ class TelegramMutePersistenceTest {
                 muteFor = 0
             }
         manager.handleChatNotificationSettingsUpdated(3003L, unmutedSettings)
+        manager.flushChatListNowForTesting()
 
         assertFalse("Chat should be unmuted after cloud update", manager.isChatMuted(3003L))
         assertFalse("Chat in list should reflect unmuted state", manager.chats.value.first().isMuted)
@@ -206,6 +210,7 @@ class TelegramMutePersistenceTest {
                 muteFor = 31536000
             }
         manager.handleScopeNotificationSettingsUpdated(TdApi.NotificationSettingsScopeChannelChats(), scopeMuted)
+        manager.flushChatListNowForTesting()
 
         assertTrue(manager.scopeChannelChatsMuted)
         assertTrue("Chat using default scope settings should become muted", manager.chats.value.first().isMuted)
