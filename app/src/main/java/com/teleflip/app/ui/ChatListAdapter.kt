@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
 
@@ -17,6 +18,16 @@ class ChatListAdapter(
     private val onChatSelected: (ChatModel) -> Unit = {},
 ) : RecyclerView.Adapter<ChatListAdapter.ChatViewHolder>() {
     private val differ = BoundedListDiffer(this, ChatDiffCallback())
+
+    private val chatAccessibilityActionListener =
+        AccessibilityActionListener<ChatModel> { actionId, item ->
+            if (actionId == R.id.action_chat_open) {
+                onChatSelected(item)
+                true
+            } else {
+                onChatAction?.invoke(actionId, item) ?: false
+            }
+        }
 
     val currentList: List<ChatModel>
         get() = differ.currentList
@@ -232,14 +243,7 @@ class ChatListAdapter(
                 onChatSelected(chat)
             }
 
-            AccessibilityActionManager.bindActions(itemView, chat) { actionId, item ->
-                if (actionId == R.id.action_chat_open) {
-                    onChatSelected(item)
-                    true
-                } else {
-                    onChatAction?.invoke(actionId, item) ?: false
-                }
-            }
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
         }
 
         fun clearImage() {
