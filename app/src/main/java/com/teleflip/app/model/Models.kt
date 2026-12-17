@@ -313,6 +313,10 @@ data class MessageModel(
     // saved locally or copied (TDLib canBeSaved); display
     // only. Defaults true so existing callers stay savable.
     val canBeSaved: Boolean = true,
+    // Non-zero when this message belongs to a media album
+    // (grouped photos/videos/audio/documents; TDLib
+    // mediaAlbumId, 0 = none); display only.
+    val mediaAlbumId: Long = 0L,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
