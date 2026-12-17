@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
@@ -265,5 +267,265 @@ class SupportAndFaqUiTest {
 
         assertEquals(btnSendBugReports, btnFaq.focusSearch(View.FOCUS_DOWN))
         assertEquals(btnFaq, btnSendBugReports.focusSearch(View.FOCUS_UP))
+    }
+
+    @Test
+    fun telegramFaqDialogDpadScrollBoundaryHandoffAndFocusAwareCenterKey() {
+        val activity = openSettingsActivity()
+        val dialog = TelegramFaqDialog(activity)
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.width)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.height)
+
+        val scrollFaq = dialog.findViewById<ScrollView>(R.id.scroll_faq)
+        val tvContent = dialog.findViewById<TextView>(R.id.tv_faq_content)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_close_faq)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(scrollFaq.isFocused)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollFaq.descendantFocusability)
+        assertEquals("Next", tvCenter.text.toString())
+
+        scrollFaq.layout(0, 0, 240, 140)
+        tvContent.layout(0, 0, 240, 560)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected scroll_faq to scroll down", scrollFaq.scrollY > 0)
+        assertTrue(scrollFaq.isFocused)
+
+        val scrolledDownY = scrollFaq.scrollY
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected scroll_faq to scroll up", scrollFaq.scrollY < scrolledDownY)
+
+        // Pressing Center while scroll_faq is focused advances to the next category.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals(1, dialog.currentCategoryIndex)
+        assertTrue(dialog.isShowing)
+        assertTrue(scrollFaq.isFocused)
+        assertEquals("Next", tvCenter.text.toString())
+
+        // Scroll to bottom and press D-pad Down to hand focus to btn_close_faq.
+        scrollFaq.layout(0, 0, 240, 140)
+        tvContent.layout(0, 0, 240, 560)
+        val maxScroll = tvContent.height - (scrollFaq.height - scrollFaq.paddingTop - scrollFaq.paddingBottom)
+        scrollFaq.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should focus btn_close_faq", btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+
+        // D-pad Up from btn_close_faq returns focus to scroll_faq and restores Next softkey.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from btn_close_faq should return focus to scroll_faq", scrollFaq.isFocused)
+        assertEquals("Next", tvCenter.text.toString())
+
+        // Hand focus back to btn_close_faq and press Center to dismiss cleanly.
+        scrollFaq.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertFalse("Pressing Center on focused btn_close_faq should dismiss dialog", dialog.isShowing)
+    }
+
+    @Test
+    fun telegramFaqDialogNonOverflowingHandoffAndCategorySwitchFromCloseButton() {
+        val activity = openSettingsActivity()
+        val dialog = TelegramFaqDialog(activity)
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        val scrollFaq = dialog.findViewById<ScrollView>(R.id.scroll_faq)
+        val tvContent = dialog.findViewById<TextView>(R.id.tv_faq_content)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_close_faq)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // Content fits without scrolling: D-pad Down should immediately focus btn_close_faq.
+        scrollFaq.layout(0, 0, 240, 200)
+        tvContent.layout(0, 0, 240, 80)
+        assertTrue(scrollFaq.isFocused)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("Non-overflowing scroll_faq should still hand focus to btn_close_faq", btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+
+        // Switching categories via LSK, *, #, and number key while btn_close_faq is focused
+        // must reset scroll position, return focus to scroll_faq, and restore Center="Next".
+        val switchKeys =
+            listOf(
+                KeyEvent.KEYCODE_SOFT_LEFT,
+                KeyEvent.KEYCODE_STAR,
+                KeyEvent.KEYCODE_POUND,
+                KeyEvent.KEYCODE_4,
+            )
+        for (keyCode in switchKeys) {
+            scrollFaq.scrollTo(0, 45)
+            btnClose.requestFocus()
+            assertTrue(btnClose.isFocused)
+            assertEquals("Close", tvCenter.text.toString())
+
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)))
+            assertEquals("Scroll position should reset on category switch ($keyCode)", 0, scrollFaq.scrollY)
+            assertTrue("Focus should return to scroll_faq on category switch ($keyCode)", scrollFaq.isFocused)
+            assertEquals("Next", tvCenter.text.toString())
+        }
+        assertEquals(3, dialog.currentCategoryIndex)
+
+        // RSK still dismisses cleanly.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun keypadReferenceDialogDpadScrollBoundaryHandoffAndFocusAwareCenterKey() {
+        val activity = openSettingsActivity()
+        val dialog = KeypadReferenceDialog(activity)
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.width)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.height)
+
+        val scrollRef = dialog.findViewById<ScrollView>(R.id.scroll_keypad_ref)
+        val tvRef = dialog.findViewById<TextView>(R.id.tv_keypad_ref)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_close_keypad)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(scrollRef.isFocused)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, scrollRef.descendantFocusability)
+        assertEquals("", tvCenter.text.toString())
+
+        // Pressing Center while scroll_keypad_ref is focused must not dismiss the dialog.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(dialog.isShowing)
+
+        scrollRef.layout(0, 0, 240, 140)
+        tvRef.layout(0, 0, 240, 560)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected scroll_keypad_ref to scroll down", scrollRef.scrollY > 0)
+        assertTrue(scrollRef.isFocused)
+
+        val scrolledDownY = scrollRef.scrollY
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Expected scroll_keypad_ref to scroll up", scrollRef.scrollY < scrolledDownY)
+
+        // Scroll to bottom and press D-pad Down to hand focus to btn_close_keypad.
+        val maxScroll = tvRef.height - (scrollRef.height - scrollRef.paddingTop - scrollRef.paddingBottom)
+        scrollRef.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("D-pad Down at bottom should focus btn_close_keypad", btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+
+        // D-pad Up from btn_close_keypad returns focus to scroll_keypad_ref and clears Center label.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("D-pad Up from btn_close_keypad should return focus to scroll_keypad_ref", scrollRef.isFocused)
+        assertEquals("", tvCenter.text.toString())
+
+        // Hand focus back to btn_close_keypad and press Center to dismiss cleanly.
+        scrollRef.scrollTo(0, maxScroll)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertFalse("Pressing Center on focused btn_close_keypad should dismiss dialog", dialog.isShowing)
+    }
+
+    @Test
+    fun keypadReferenceDialogNonOverflowingHandoffAndRskBackDismiss() {
+        val activity = openSettingsActivity()
+        val dialog = KeypadReferenceDialog(activity)
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        val scrollRef = dialog.findViewById<ScrollView>(R.id.scroll_keypad_ref)
+        val tvRef = dialog.findViewById<TextView>(R.id.tv_keypad_ref)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_close_keypad)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        scrollRef.layout(0, 0, 240, 200)
+        tvRef.layout(0, 0, 240, 80)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("Non-overflowing scroll_keypad_ref should still hand focus to btn_close_keypad", btnClose.isFocused)
+        assertEquals("Close", tvCenter.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+        assertFalse(dialog.isShowing)
+
+        val backDialog = KeypadReferenceDialog(activity)
+        backDialog.show()
+        ShadowLooper.idleMainLooper()
+        assertTrue(backDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+        assertFalse(backDialog.isShowing)
+    }
+
+    @Test
+    fun helpDialogsFit240x320And320x240ScreensWithoutClipping() {
+        val activity = openSettingsActivity()
+        val density = activity.resources.displayMetrics.density
+        val screenSizesDp = listOf(240 to 320, 320 to 240)
+
+        for ((widthDp, heightDp) in screenSizesDp) {
+            val widthPx = (widthDp * density).toInt()
+            val heightPx = (heightDp * density).toInt()
+
+            val faqDialog = TelegramFaqDialog(activity)
+            faqDialog.show()
+            ShadowLooper.idleMainLooper()
+            assertDialogFitsBounds(
+                root = faqDialog.findViewById<View>(R.id.scroll_faq).parent as View,
+                scrollView = faqDialog.findViewById(R.id.scroll_faq),
+                closeButton = faqDialog.findViewById(R.id.btn_close_faq),
+                softkeyBar = faqDialog.findViewById(R.id.softkey_bar),
+                widthPx = widthPx,
+                heightPx = heightPx,
+                label = "TelegramFaqDialog ${widthDp}x${heightDp}dp",
+            )
+            faqDialog.dismiss()
+
+            val keypadDialog = KeypadReferenceDialog(activity)
+            keypadDialog.show()
+            ShadowLooper.idleMainLooper()
+            assertDialogFitsBounds(
+                root = keypadDialog.findViewById<View>(R.id.scroll_keypad_ref).parent as View,
+                scrollView = keypadDialog.findViewById(R.id.scroll_keypad_ref),
+                closeButton = keypadDialog.findViewById(R.id.btn_close_keypad),
+                softkeyBar = keypadDialog.findViewById(R.id.softkey_bar),
+                widthPx = widthPx,
+                heightPx = heightPx,
+                label = "KeypadReferenceDialog ${widthDp}x${heightDp}dp",
+            )
+            keypadDialog.dismiss()
+        }
+    }
+
+    private fun assertDialogFitsBounds(
+        root: View,
+        scrollView: ScrollView,
+        closeButton: Button,
+        softkeyBar: View,
+        widthPx: Int,
+        heightPx: Int,
+        label: String,
+    ) {
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, widthPx, heightPx)
+
+        assertEquals("$label root height must match viewport", heightPx, root.height)
+        assertTrue("$label scrollView must have positive height", scrollView.height > 0)
+        assertTrue("$label close button must have positive height", closeButton.height > 0)
+        assertTrue("$label softkey bar must have positive height", softkeyBar.height > 0)
+        assertTrue("$label close button must not clip past bottom", closeButton.bottom <= heightPx)
+        assertTrue("$label softkey bar must not clip past bottom", softkeyBar.bottom <= heightPx)
+        assertTrue("$label scrollView must sit above close button", scrollView.bottom <= closeButton.top)
+        assertTrue("$label close button must sit above softkey bar", closeButton.bottom <= softkeyBar.top)
     }
 }

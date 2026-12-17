@@ -266,6 +266,40 @@ class KeypadReferenceTest {
     }
 
     @Test
+    fun dialogLayoutUsesAdaptiveWeightedScrollViewForSmallScreens() {
+        val file = repoFile("app/src/main/res/layout/dialog_keypad_reference.xml")
+        val doc = parseXml(file)
+        val root = doc.documentElement
+        assertEquals(
+            "dialog_keypad_reference.xml root must use match_parent height",
+            "match_parent",
+            root.getAttributeNS(androidNs, "layout_height"),
+        )
+        val scroll = findNodeById(doc, "@+id/scroll_keypad_ref")
+        assertNotNull("dialog_keypad_reference.xml must have the ScrollView", scroll)
+        assertEquals(
+            "scroll_keypad_ref must use 0dp height with weight for adaptive sizing",
+            "0dp",
+            scroll?.attributes?.getNamedItemNS(androidNs, "layout_height")?.nodeValue,
+        )
+        assertEquals(
+            "scroll_keypad_ref must have layout_weight=1",
+            "1",
+            scroll?.attributes?.getNamedItemNS(androidNs, "layout_weight")?.nodeValue,
+        )
+        assertEquals(
+            "scroll_keypad_ref must set fillViewport=true",
+            "true",
+            scroll?.attributes?.getNamedItemNS(androidNs, "fillViewport")?.nodeValue,
+        )
+        assertEquals(
+            "scroll_keypad_ref must set descendantFocusability=blocksDescendants",
+            "blocksDescendants",
+            scroll?.attributes?.getNamedItemNS(androidNs, "descendantFocusability")?.nodeValue,
+        )
+    }
+
+    @Test
     fun settingsRenderOpensReferenceFromSettings() {
         // CODE-01 slice 68 moved the settings render (and this wiring)
         // out of MainActivity into ui/SettingsRenderFlow.
