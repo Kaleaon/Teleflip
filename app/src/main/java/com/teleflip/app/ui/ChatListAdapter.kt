@@ -172,39 +172,7 @@ class ChatListAdapter(
                     else -> ""
                 }
 
-            val unreadSuffix =
-                ChatUnreadCountsLabel.metaSuffix(
-                    chat.unreadMentionCount,
-                    chat.unreadReactionCount,
-                    chat.unreadPollVoteCount,
-                )
-            val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
-            // Chat-level protected content reuses the message-level
-            // label: hasProtectedContent means content cannot be saved.
-            val protectedSuffix =
-                ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
-            val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
-            val translatableSuffix =
-                TranslatableChatLabel.metaSuffix(chat.isTranslatable)
-            val metaSuffix =
-                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
-                    protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                    translatableSuffix.orEmpty()
-            tvTime.text =
-                if (chat.time.isBlank()) {
-                    metaSuffix.removePrefix(" · ")
-                } else {
-                    chat.time + metaSuffix
-                }
-            tvTime.contentDescription =
-                listOfNotNull(
-                    ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
-                    ProtectedContentLabel.contentDescription(
-                        canBeSaved = !chat.hasProtectedContent,
-                    ),
-                    ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
-                    TranslatableChatLabel.contentDescription(chat.isTranslatable),
-                ).joinToString(", ").ifEmpty { null }
+            bindMeta(chat)
 
             when {
                 chat.activeChatAction.isNotBlank() -> {
@@ -253,6 +221,42 @@ class ChatListAdapter(
             }
 
             AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        private fun bindMeta(chat: ChatModel) {
+            val unreadSuffix =
+                ChatUnreadCountsLabel.metaSuffix(
+                    chat.unreadMentionCount,
+                    chat.unreadReactionCount,
+                    chat.unreadPollVoteCount,
+                )
+            val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
+            // Chat-level protected content reuses the message-level
+            // label: hasProtectedContent means content cannot be saved.
+            val protectedSuffix =
+                ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
+            val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
+            val translatableSuffix =
+                TranslatableChatLabel.metaSuffix(chat.isTranslatable)
+            val metaSuffix =
+                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
+                    protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
+                    translatableSuffix.orEmpty()
+            tvTime.text =
+                if (chat.time.isBlank()) {
+                    metaSuffix.removePrefix(" · ")
+                } else {
+                    chat.time + metaSuffix
+                }
+            tvTime.contentDescription =
+                listOfNotNull(
+                    ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
+                    ProtectedContentLabel.contentDescription(
+                        canBeSaved = !chat.hasProtectedContent,
+                    ),
+                    ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
+                    TranslatableChatLabel.contentDescription(chat.isTranslatable),
+                ).joinToString(", ").ifEmpty { null }
         }
 
         fun clearImage() {
