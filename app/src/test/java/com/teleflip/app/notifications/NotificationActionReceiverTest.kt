@@ -215,11 +215,127 @@ class NotificationActionReceiverTest {
         assertFalse(info.exported)
     }
 
+    @Test
+    fun testMuteChatActionMutesChatForOneHourAndCancelsNotification() {
+        val chatId = 5003L
+        NotificationHelper.showIncomingMessageNotification(context, chatId, "Noisy Group", "Maya", "Ping")
+        assertNotNull(shadowOf(notificationManager).getNotification(chatId.hashCode()))
+
+        val muteIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MUTE_CHAT
+                putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, chatId)
+                putExtra(
+                    NotificationActionReceiver.EXTRA_MUTE_DURATION_SECONDS,
+                    NotificationHelper.QUICK_MUTE_DURATION_SECONDS,
+                )
+            }
+
+        receiver.onReceive(context, muteIntent)
+
+        assertEquals(listOf(chatId to 3600), fakeDispatcher.mutedChats)
+        assertTrue(NotificationHelper.messageBuffer.getMessages(chatId).isEmpty())
+        assertNull(shadowOf(notificationManager).getNotification(chatId.hashCode()))
+    }
+
+    @Test
+    fun testMarkAllReadActionMarksAllBufferedChatsReadAndCancelsAllNotifications() {
+        val chatA = 6101L
+        val chatB = 6102L
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Hello")
+        NotificationHelper.showIncomingMessageNotification(context, chatB, "Bob", "Bob", "Hi")
+        assertNotNull(shadowOf(notificationManager).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+
+        val markAllIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_ALL_READ
+            }
+
+        receiver.onReceive(context, markAllIntent)
+
+        assertEquals(setOf(chatA, chatB), fakeDispatcher.markedReadChats.toSet())
+        assertTrue(NotificationHelper.messageBuffer.activeChatIds().isEmpty())
+        assertNull(shadowOf(notificationManager).getNotification(chatA.hashCode()))
+        assertNull(shadowOf(notificationManager).getNotification(chatB.hashCode()))
+        assertNull(shadowOf(notificationManager).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+    }
+
+    @Test
+    fun testCallBackActionInitiatesCallCancelsMissedCallNotificationAndOpensMainActivity() {
+        val callId = 91
+        val callerUserId = 808L
+        NotificationHelper.showMissedCallNotification(
+            context = context,
+            callId = callId,
+            callerName = "Alex",
+            isVideo = false,
+            callerUserId = callerUserId,
+        )
+        assertNotNull(shadowOf(notificationManager).getNotification(950091))
+
+        val callBackIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_CALL_BACK
+                putExtra(NotificationActionReceiver.EXTRA_CALL_ID, callId)
+                putExtra(NotificationActionReceiver.EXTRA_USER_ID, callerUserId)
+            }
+
+        receiver.onReceive(context, callBackIntent)
+
+        assertEquals(listOf(callerUserId), fakeDispatcher.initiatedCalls)
+        assertNull(shadowOf(notificationManager).getNotification(950091))
+        val started = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(MainActivity::class.java.name, started.component?.className)
+    }
+
+    @Test
+    fun testMuteMarkAllReadAndCallBackAreBlockedWhenPasscodeLocked() {
+        NotificationHelper.showIncomingMessageNotification(context, 7101L, "Alice", "Alice", "Hey")
+        NotificationHelper.showIncomingMessageNotification(context, 7102L, "Bob", "Bob", "Yo")
+        NotificationHelper.showMissedCallNotification(context, callId = 92, callerName = "Alex", callerUserId = 809L)
+
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        assertTrue(PasscodeManager.isLocked(context))
+
+        val muteIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MUTE_CHAT
+                putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, 7101L)
+                putExtra(NotificationActionReceiver.EXTRA_MUTE_DURATION_SECONDS, 3600)
+            }
+        receiver.onReceive(context, muteIntent)
+
+        val markAllIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_ALL_READ
+            }
+        receiver.onReceive(context, markAllIntent)
+
+        val callBackIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_CALL_BACK
+                putExtra(NotificationActionReceiver.EXTRA_CALL_ID, 92)
+                putExtra(NotificationActionReceiver.EXTRA_USER_ID, 809L)
+            }
+        receiver.onReceive(context, callBackIntent)
+
+        assertTrue(fakeDispatcher.mutedChats.isEmpty())
+        assertTrue(fakeDispatcher.markedReadChats.isEmpty())
+        assertTrue(fakeDispatcher.initiatedCalls.isEmpty())
+        assertNull(shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity)
+        assertNotNull(shadowOf(notificationManager).getNotification(7101L.hashCode()))
+        assertNotNull(shadowOf(notificationManager).getNotification(950092))
+    }
+
     private class FakeNotificationActionDispatcher : NotificationActionDispatcher {
         val sentMessages = mutableListOf<Pair<Long, String>>()
         val markedReadChats = mutableListOf<Long>()
+        val mutedChats = mutableListOf<Pair<Long, Int>>()
         val acceptedCalls = mutableListOf<Int>()
         val discardedCalls = mutableListOf<Int>()
+        val initiatedCalls = mutableListOf<Long>()
 
         override fun sendMessage(
             chatId: Long,
@@ -232,12 +348,23 @@ class NotificationActionReceiverTest {
             markedReadChats.add(chatId)
         }
 
+        override fun muteChat(
+            chatId: Long,
+            muteForSeconds: Int,
+        ) {
+            mutedChats.add(chatId to muteForSeconds)
+        }
+
         override fun acceptCall(callId: Int) {
             acceptedCalls.add(callId)
         }
 
         override fun discardCall(callId: Int) {
             discardedCalls.add(callId)
+        }
+
+        override fun initiateTelegramCall(userId: Long) {
+            initiatedCalls.add(userId)
         }
     }
 }

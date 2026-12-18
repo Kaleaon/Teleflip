@@ -45,6 +45,14 @@ object NotificationHelper {
     const val CALL_NOTIFICATION_ID_OFFSET = 900000
     const val KEY_TEXT_REPLY = "key_text_reply"
     const val REDACTED_MESSAGE_TEXT = "New message"
+    const val QUICK_MUTE_DURATION_SECONDS = 3600
+    val QUICK_REPLY_CHOICES: List<String> =
+        listOf(
+            "OK",
+            "On my way",
+            "Call you later",
+            "Busy right now",
+        )
 
     @VisibleForTesting
     internal val messageBuffer = NotificationMessageBuffer()
@@ -353,6 +361,20 @@ object NotificationHelper {
     }
 }
 
+fun NotificationHelper.cancelAllMessageNotifications(context: Context) {
+    val activeChatIds = messageBuffer.activeChatIds()
+    messageBuffer.clearAll()
+    try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        for (chatId in activeChatIds) {
+            nm.cancel(chatId.hashCode())
+        }
+        nm.cancel(NotificationHelper.SUMMARY_NOTIFICATION_ID)
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
 private const val MISSED_CALL_NOTIFICATION_ID_BASE = 950000
 private val postedMissedCallIds: MutableSet<Int> = Collections.synchronizedSet(mutableSetOf())
 
@@ -361,6 +383,7 @@ fun NotificationHelper.showMissedCallNotification(
     callId: Int,
     callerName: String,
     isVideo: Boolean = false,
+    callerUserId: Long = 0L,
 ) {
     try {
         ensureChannels(context)
@@ -374,8 +397,9 @@ fun NotificationHelper.showMissedCallNotification(
             }
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(context, notificationId, openIntent, pendingFlags)
+        val isLocked = isPasscodeLocked(context)
 
-        val notification =
+        val builder =
             NotificationCompat.Builder(context, NotificationHelper.CHANNEL_MESSAGES)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(CallLabels.missedCallNotificationTitle(isVideo))
@@ -384,11 +408,69 @@ fun NotificationHelper.showMissedCallNotification(
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-                .build()
+
+        if (isLocked) {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        } else if (callerUserId > 0L) {
+            val callBackIntent =
+                Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_CALL_BACK
+                    putExtra(NotificationActionReceiver.EXTRA_CALL_ID, callId)
+                    putExtra(NotificationActionReceiver.EXTRA_USER_ID, callerUserId)
+                }
+            val callBackPendingIntent =
+                PendingIntent.getBroadcast(
+                    context,
+                    callId * 31 + REQUEST_SALT_CALL_BACK,
+                    callBackIntent,
+                    pendingFlags,
+                )
+            val callBackAction =
+                NotificationCompat.Action.Builder(0, "Call back", callBackPendingIntent)
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_CALL)
+                    .setShowsUserInterface(true)
+                    .build()
+
+            val messageIntent =
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, callerUserId)
+                }
+            val messagePendingIntent =
+                PendingIntent.getActivity(
+                    context,
+                    callId * 31 + REQUEST_SALT_MISSED_MESSAGE,
+                    messageIntent,
+                    pendingFlags,
+                )
+            val messageAction =
+                NotificationCompat.Action.Builder(0, "Message", messagePendingIntent)
+                    .setShowsUserInterface(true)
+                    .build()
+
+            builder.addAction(callBackAction)
+            builder.addAction(messageAction)
+        }
+
+        val notification = builder.build()
 
         postedMissedCallIds.add(notificationId)
         nm.notify(notificationId, notification)
         acquireWakeLock(context, WAKE_LOCK_MESSAGE_MS)
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
+fun NotificationHelper.cancelMissedCallNotification(
+    context: Context,
+    callId: Int,
+) {
+    val notificationId = MISSED_CALL_NOTIFICATION_ID_BASE + callId
+    postedMissedCallIds.remove(notificationId)
+    try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.cancel(notificationId)
     } catch (ignored: Throwable) {
         // Safe no-op in headless unit tests where NotificationManager is mocked
     }
@@ -416,9 +498,13 @@ private const val SELF_PERSON_NAME = "You"
 private const val REQUEST_SALT_REPLY = 1
 private const val REQUEST_SALT_MARK_READ = 2
 private const val REQUEST_SALT_DISMISS = 3
+private const val REQUEST_SALT_MUTE = 4
 private const val REQUEST_SALT_CALL_ACCEPT = 11
 private const val REQUEST_SALT_CALL_DECLINE = 12
+private const val REQUEST_SALT_CALL_BACK = 13
+private const val REQUEST_SALT_MISSED_MESSAGE = 14
 private const val SUMMARY_OPEN_REQUEST_CODE = 4202
+private const val SUMMARY_MARK_ALL_READ_REQUEST_CODE = 4203
 private const val WAKE_LOCK_MESSAGE_MS = 3000L
 private const val WAKE_LOCK_CALL_MS = 10000L
 
@@ -582,6 +668,7 @@ private fun attachMessageActions(
     val remoteInput =
         RemoteInput.Builder(NotificationHelper.KEY_TEXT_REPLY)
             .setLabel("Reply")
+            .setChoices(NotificationHelper.QUICK_REPLY_CHOICES.toTypedArray<CharSequence>())
             .build()
     val replyAction =
         NotificationCompat.Action.Builder(0, "Reply", replyPendingIntent)
@@ -608,8 +695,31 @@ private fun attachMessageActions(
             .setShowsUserInterface(false)
             .build()
 
+    val muteIntent =
+        Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_MUTE_CHAT
+            putExtra(NotificationActionReceiver.EXTRA_CHAT_ID, chatId)
+            putExtra(
+                NotificationActionReceiver.EXTRA_MUTE_DURATION_SECONDS,
+                NotificationHelper.QUICK_MUTE_DURATION_SECONDS,
+            )
+        }
+    val mutePendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            chatRequestCode(chatId, REQUEST_SALT_MUTE),
+            muteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    val muteAction =
+        NotificationCompat.Action.Builder(0, "Mute 1h", mutePendingIntent)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+            .setShowsUserInterface(false)
+            .build()
+
     builder.addAction(replyAction)
     builder.addAction(markReadAction)
+    builder.addAction(muteAction)
 }
 
 private fun buildDismissPendingIntent(
@@ -683,6 +793,24 @@ private fun updateGroupSummary(
             .setContentIntent(openPendingIntent)
     if (isLocked) {
         summaryBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    } else {
+        val markAllReadIntent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_ALL_READ
+            }
+        val markAllReadPendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                SUMMARY_MARK_ALL_READ_REQUEST_CODE,
+                markAllReadIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val markAllReadAction =
+            NotificationCompat.Action.Builder(0, "Mark all read", markAllReadPendingIntent)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                .setShowsUserInterface(false)
+                .build()
+        summaryBuilder.addAction(markAllReadAction)
     }
     val summaryNotification = summaryBuilder.build()
 
