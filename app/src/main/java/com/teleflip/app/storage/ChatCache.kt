@@ -251,6 +251,11 @@ data class CachedChat(
     // for the same cold-start reason. Default
     // 0 keeps older lines decoding as free.
     val paidMessageStarCount: Long = 0L,
+    // Slice 312 automatic-translation flag,
+    // persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as not auto-translated.
+    val hasAutomaticTranslation: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -308,6 +313,7 @@ data class CachedChat(
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
+            hasAutomaticTranslation = hasAutomaticTranslation,
         )
 
     companion object {
@@ -372,6 +378,7 @@ data class CachedChat(
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
+                hasAutomaticTranslation = model.hasAutomaticTranslation,
             )
     }
 }
@@ -1038,6 +1045,10 @@ object ChatCacheCodec {
             "paidMessageStarCount",
             chat.paidMessageStarCount,
         )
+        w.booleanField(
+            "hasAutomaticTranslation",
+            chat.hasAutomaticTranslation,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1183,6 +1194,8 @@ object ChatCacheCodec {
                 fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount =
                 fieldLong(fields, "paidMessageStarCount", 0L),
+            hasAutomaticTranslation =
+                fieldBoolean(fields, "hasAutomaticTranslation", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

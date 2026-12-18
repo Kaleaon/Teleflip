@@ -315,6 +315,12 @@ data class ChatModel(
     // only; 0 means sending is free. Display
     // only.
     val paidMessageStarCount: Long = 0L,
+    // True when this supergroup/channel auto-
+    // translates its messages, from
+    // TdApi.Supergroup.hasAutomaticTranslation,
+    // kept live via PresenceFlow. Supergroups
+    // only. Display only.
+    val hasAutomaticTranslation: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

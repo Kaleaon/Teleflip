@@ -206,6 +206,8 @@ class ChatModelFlow(
                     existingModel?.restrictionState ?: 0,
                 paidMessageStarCount =
                     existingModel?.paidMessageStarCount ?: 0L,
+                hasAutomaticTranslation =
+                    existingModel?.hasAutomaticTranslation ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

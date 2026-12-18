@@ -53,8 +53,9 @@ class PresenceFlow(
      * real forum supergroup, so topic navigation never engaged
      * from the chat list (Joe, Dec 10 2026). Slice 309 also
      * records the scam/fake verification warning, the
-     * restriction/sensitive-content marking, and the
-     * paid-message star cost from the same object, which
+     * restriction/sensitive-content marking, the
+     * paid-message star cost, and the automatic-
+     * translation flag from the same object, which
      * were likewise never read. Display only;
      * never marks anything read.
      */
@@ -83,6 +84,7 @@ class PresenceFlow(
                 verificationWarningState,
                 restrictionState,
                 paidMessageStarCount,
+                supergroup.hasAutomaticTranslation,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -92,6 +94,7 @@ class PresenceFlow(
                 verificationWarningState,
                 restrictionState,
                 paidMessageStarCount,
+                supergroup.hasAutomaticTranslation,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -105,6 +108,7 @@ class PresenceFlow(
         verificationWarningState: Int,
         restrictionState: Int,
         paidMessageStarCount: Long,
+        hasAutomaticTranslation: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -115,6 +119,7 @@ class PresenceFlow(
                         verificationWarningState = verificationWarningState,
                         restrictionState = restrictionState,
                         paidMessageStarCount = paidMessageStarCount,
+                        hasAutomaticTranslation = hasAutomaticTranslation,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

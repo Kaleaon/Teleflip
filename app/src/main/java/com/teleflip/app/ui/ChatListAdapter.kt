@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BusinessBotLabel
@@ -330,11 +331,13 @@ class ChatListAdapter(
             val verificationWarningSuffix = VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
             val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
             val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
+            val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
             // Scam/fake warning first, restriction
             // second, paid-message cost third: the
             // suffixes a user must see before opening.
             return verificationWarningSuffix.orEmpty() +
                 restrictionSuffix.orEmpty() + paidMessagesSuffix.orEmpty() +
+                autoTranslationSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -373,6 +376,9 @@ class ChatListAdapter(
                 ),
                 PaidMessagesLabel.contentDescription(
                     chat.paidMessageStarCount,
+                ),
+                AutomaticTranslationLabel.contentDescription(
+                    chat.hasAutomaticTranslation,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
