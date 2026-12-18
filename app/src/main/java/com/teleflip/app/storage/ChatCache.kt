@@ -354,6 +354,10 @@ data class CachedChat(
     // false keeps older lines decoding as
     // non-mutual.
     val isMutualContact: Boolean = false,
+    // Slice 338 contact flag, persisted for the
+    // same cold-start reason. Default false keeps
+    // older lines decoding as non-contact.
+    val isContact: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -434,6 +438,7 @@ data class CachedChat(
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport,
             isMutualContact = isMutualContact,
+            isContact = isContact,
         )
 
     companion object {
@@ -521,6 +526,7 @@ data class CachedChat(
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport,
                 isMutualContact = model.isMutualContact,
+                isContact = model.isContact,
             )
     }
 }
@@ -1281,6 +1287,7 @@ object ChatCacheCodec {
         w.trueBooleanField("restrictsNewChats", chat.restrictsNewChats)
         w.trueBooleanField("isSupport", chat.isSupport)
         w.trueBooleanField("isMutualContact", chat.isMutualContact)
+        w.trueBooleanField("isContact", chat.isContact)
     }
 
     private fun writePermissionFlags(
@@ -1378,6 +1385,7 @@ object ChatCacheCodec {
             restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false),
             isSupport = fieldBoolean(fields, "isSupport", false),
             isMutualContact = fieldBoolean(fields, "isMutualContact", false),
+            isContact = fieldBoolean(fields, "isContact", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

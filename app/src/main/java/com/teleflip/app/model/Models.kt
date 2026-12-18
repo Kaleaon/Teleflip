@@ -467,6 +467,13 @@ data class ChatModel(
     // in theirs), from TdApi.User.isMutualContact,
     // kept live via UserCacheFlow. Display only.
     val isMutualContact: Boolean = false,
+    // True when this direct chat's user is in
+    // Joe's contacts, from TdApi.User.isContact,
+    // kept live via UserCacheFlow (slice 338).
+    // The chat list shows it only when not also
+    // mutual, so the two markers never stack.
+    // Display only.
+    val isContact: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

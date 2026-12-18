@@ -106,6 +106,7 @@ class UserCacheFlow(
                 chat.restrictsNewChats != user.restrictsNewChats ||
                 chat.isSupport != user.isSupport ||
                 chat.isMutualContact != user.isMutualContact ||
+                chat.isContact != user.isContact ||
                 chat.paidMessageStarCount != paidStars
         if (!changed) return null
         return chat.copy(
@@ -114,6 +115,7 @@ class UserCacheFlow(
             restrictsNewChats = user.restrictsNewChats,
             isSupport = user.isSupport,
             isMutualContact = user.isMutualContact,
+            isContact = user.isContact,
             paidMessageStarCount = paidStars,
         )
     }
