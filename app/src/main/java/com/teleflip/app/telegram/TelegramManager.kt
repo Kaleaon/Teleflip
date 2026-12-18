@@ -542,6 +542,11 @@ class TelegramManager(
     }
 
     @androidx.annotation.VisibleForTesting
+    internal fun snapshotChatsForTesting() {
+        chatCacheFlow.snapshotChats()
+    }
+
+    @androidx.annotation.VisibleForTesting
     internal fun snapshotMessagesForTesting() {
         chatCacheFlow.snapshotMessages()
     }
@@ -583,6 +588,19 @@ class TelegramManager(
         get() = chatCacheFlow.chatCacheSnapshotDelayMs
         set(value) {
             chatCacheFlow.chatCacheSnapshotDelayMs = value
+            chatCacheFlow.chatListSnapshotDebounceMs = value
+        }
+
+    var chatListSnapshotDebounceMs: Long
+        get() = chatCacheFlow.chatListSnapshotDebounceMs
+        set(value) {
+            chatCacheFlow.chatListSnapshotDebounceMs = value
+        }
+
+    var chatListSnapshotThrottleMs: Long
+        get() = chatCacheFlow.chatListSnapshotThrottleMs
+        set(value) {
+            chatCacheFlow.chatListSnapshotThrottleMs = value
         }
 
     private fun activeChatCacheStore(): ChatCacheStore = chatCacheFlow.activeChatCacheStore()
@@ -2625,6 +2643,9 @@ class TelegramManager(
 
     fun onTrimMemory(level: Int) {
         chatLifecycleFlow.onTrimMemory(level)
+        if (chatCacheFlowDelegate.isInitialized()) {
+            chatCacheFlow.onTrimMemory(level)
+        }
         if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
             if (callFlowDelegate.isInitialized()) {
                 callFlow.onTrimMemory(level)
@@ -4139,19 +4160,23 @@ class TelegramManager(
         )
     }
 
-    private val chatCacheFlow by lazy {
-        ChatCacheFlow(
-            context = context,
-            scope = scope,
-            chats = _chats,
-            messages = _messages,
-            chatMap = chatMap,
-            fileReferenceIndex = fileReferenceIndex,
-            recentMessageChatOrder = recentMessageChatOrder,
-            chatCacheStoreFactory = chatCacheStoreFactory,
-            tag = tag,
-        )
-    }
+    private val chatCacheFlowDelegate =
+        lazy {
+            ChatCacheFlow(
+                context = context,
+                scope = scope,
+                chats = _chats,
+                messages = _messages,
+                chatMap = chatMap,
+                fileReferenceIndex = fileReferenceIndex,
+                recentMessageChatOrder = recentMessageChatOrder,
+                chatCacheStoreFactory = chatCacheStoreFactory,
+                tag = tag,
+            )
+        }
+
+    private val chatCacheFlow: ChatCacheFlow
+        get() = chatCacheFlowDelegate.value
 
     private val presenceFlow by lazy {
         PresenceFlow(
@@ -4253,6 +4278,11 @@ class TelegramManager(
             tdClient = { tdClient },
             resultHandler = this,
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
+            onChatOpened = { chatId ->
+                if (tdClient != null && _authState.value == AuthState.Ready) {
+                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                }
+            },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
             compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
