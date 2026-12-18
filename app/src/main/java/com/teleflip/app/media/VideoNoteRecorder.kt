@@ -14,7 +14,12 @@ import android.util.Log
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.VideoNoteCachePruner
 import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A finished round video note, ready for `sendVideoNote`. */
 data class VideoNoteRecording(
@@ -36,38 +41,59 @@ data class VideoNoteRecording(
  * guessed size. Recording auto-stops at the one-minute cap;
  * cancel deletes the file.
  *
+ * All Camera HAL, MediaRecorder, and File I/O operations execute on
+ * a dedicated single-threaded background worker; callbacks are posted
+ * to the main looper so D-pad input stays responsive.
+ *
  * Needs CAMERA + RECORD_AUDIO at runtime; the dialog (step 3)
  * requests [requiredPermissions] before calling [startRecording].
  */
 @Suppress("DEPRECATION")
 class VideoNoteRecorder(private val context: Context) {
-    internal var camera: Camera? = null
-    internal var recorder: MediaRecorder? = null
-    internal var currentFile: File? = null
+    @Volatile internal var camera: Camera? = null
+
+    @Volatile internal var recorder: MediaRecorder? = null
+
+    @Volatile internal var currentFile: File? = null
+
     private var length: Int = 0
     private var orientationHint: Int = 0
-    private var startTimeMillis: Long = 0
-    private var recording = false
-    private var onTick: ((Long) -> Unit)? = null
-    private var onAutoStop: ((VideoNoteRecording?) -> Unit)? = null
+
+    @Volatile private var startTimeMillis: Long = 0
+
+    @Volatile private var recording = false
+
+    @Volatile private var onTick: ((Long) -> Unit)? = null
+
+    @Volatile private var onAutoStop: ((VideoNoteRecording?) -> Unit)? = null
+
+    private val sessionId = AtomicInteger(0)
+    private val autoStopDispatched = AtomicBoolean(false)
 
     internal var cameraCountProvider: () -> Int = { Camera.getNumberOfCameras() }
     internal var cameraInfoProvider: (Int, Camera.CameraInfo) -> Unit = { id, info -> Camera.getCameraInfo(id, info) }
     internal var cameraOpener: (Int) -> Camera = { id -> Camera.open(id) }
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
-    internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, "video_notes") }
+    internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, VideoNoteCachePruner.SUBDIR_NAME) }
+    internal var workerExecutor: ExecutorService = sharedWorkerExecutor
+    internal var timeProvider: () -> Long = System::currentTimeMillis
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
+    internal var mainPoster: (() -> Unit) -> Unit = { action -> mainHandler.post(action) }
+
     private val ticker =
         object : Runnable {
             override fun run() {
                 if (!recording) return
-                val elapsed = System.currentTimeMillis() - startTimeMillis
+                val elapsed = timeProvider() - startTimeMillis
                 onTick?.invoke(elapsed)
                 if (VideoNoteSpec.shouldAutoStop(elapsed)) {
-                    onAutoStop?.invoke(stopRecording())
+                    if (autoStopDispatched.compareAndSet(false, true)) {
+                        val autoStopCallback = onAutoStop
+                        stopRecording { result -> autoStopCallback?.invoke(result) }
+                    }
                 } else {
-                    handler.postDelayed(this, TICK_MS)
+                    mainHandler.postDelayed(this, TICK_MS)
                 }
             }
         }
@@ -75,54 +101,123 @@ class VideoNoteRecorder(private val context: Context) {
     fun isRecording(): Boolean = recording
 
     /**
-     * Start recording into a cache file, previewing on [preview].
-     * Returns false (nothing left running, no file kept) when the
-     * camera is missing/busy or offers no usable square size.
+     * Asynchronously start recording into a cache file, previewing on [preview].
+     * All Camera HAL, MediaRecorder, and File I/O run on [workerExecutor];
+     * [onStarted], [onTick], and [onAutoStop] are delivered on the main looper.
      */
     fun startRecording(
         preview: Surface,
         onTick: (Long) -> Unit,
         onAutoStop: (VideoNoteRecording?) -> Unit,
+        onStarted: (Boolean) -> Unit = {},
+    ) {
+        if (recording) {
+            postToMain { onStarted(false) }
+            return
+        }
+        val mySession = sessionId.incrementAndGet()
+        autoStopDispatched.set(false)
+        workerExecutor.execute {
+            val started = startRecordingOnWorker(mySession, preview, onTick, onAutoStop)
+            postToMain { onStarted(started) }
+        }
+    }
+
+    /** Asynchronously stop recording on the worker thread and deliver the note on the main looper. */
+    fun stopRecording(onResult: (VideoNoteRecording?) -> Unit) {
+        mainHandler.removeCallbacks(ticker)
+        workerExecutor.execute {
+            val result = stopRecordingOnWorker()
+            postToMain { onResult(result) }
+        }
+    }
+
+    /** Asynchronously abandon any pending or active recording and delete the partial file. */
+    fun cancelRecording() {
+        cancelRecording(onComplete = null)
+    }
+
+    /** Asynchronously abandon any pending or active recording and notify [onComplete] on the main looper. */
+    fun cancelRecording(onComplete: (() -> Unit)?) {
+        sessionId.incrementAndGet()
+        mainHandler.removeCallbacks(ticker)
+        workerExecutor.execute {
+            cancelRecordingOnWorker()
+            if (onComplete != null) {
+                postToMain { onComplete() }
+            }
+        }
+    }
+
+    private fun startRecordingOnWorker(
+        mySession: Int,
+        preview: Surface,
+        onTick: (Long) -> Unit,
+        onAutoStop: (VideoNoteRecording?) -> Unit,
     ): Boolean {
-        if (recording) return false
-        val opened = openCamera() ?: return false
-        camera = opened
+        var started = false
+        if (!recording && sessionId.get() == mySession) {
+            val opened = openCamera()
+            if (opened != null) {
+                camera = opened
+                started = configureAndBeginOnWorker(mySession, opened, preview, onTick, onAutoStop)
+            }
+        }
+        return started
+    }
+
+    private fun configureAndBeginOnWorker(
+        mySession: Int,
+        opened: Camera,
+        preview: Surface,
+        onTick: (Long) -> Unit,
+        onAutoStop: (VideoNoteRecording?) -> Unit,
+    ): Boolean {
         return try {
-            val side = chooseLength(opened)
+            val side = if (sessionId.get() == mySession) chooseLength(opened) else null
             if (side == null) {
-                Log.w(TAG, "camera offers no usable square video size")
-                cancelRecording()
+                if (sessionId.get() == mySession) {
+                    Log.w(TAG, "camera offers no usable square video size")
+                }
+                cancelRecordingOnWorker()
                 false
             } else {
                 beginRecording(opened, side, preview)
-                this.onTick = onTick
-                this.onAutoStop = onAutoStop
-                handler.post(ticker)
-                true
+                if (sessionId.get() != mySession) {
+                    cancelRecordingOnWorker()
+                    false
+                } else {
+                    this.onTick = onTick
+                    this.onAutoStop = onAutoStop
+                    postToMain { mainHandler.post(ticker) }
+                    true
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start video note: ${e.message}")
-            cancelRecording()
+            cancelRecordingOnWorker()
             false
         }
     }
 
-    /** Stop and return the note, or null if nothing sendable was kept. */
-    fun stopRecording(): VideoNoteRecording? {
+    private fun stopRecordingOnWorker(): VideoNoteRecording? {
         if (!recording) return null
-        val duration = VideoNoteSpec.clampDurationSeconds(System.currentTimeMillis() - startTimeMillis)
+        val duration = VideoNoteSpec.clampDurationSeconds(timeProvider() - startTimeMillis)
         val file = currentFile
         releaseAll(stopRecorder = true)
-        val sendable = file != null && VideoNoteSpec.isSendable(duration, file.length())
+        val sendable = file != null && file.exists() && VideoNoteSpec.isSendable(duration, file.length())
         if (!sendable) file?.delete()
         return if (sendable && file != null) VideoNoteRecording(file, duration, length) else null
     }
 
-    /** Abandon the recording: stop everything, delete the file. */
-    fun cancelRecording() {
+    private fun cancelRecordingOnWorker() {
         val file = currentFile
         releaseAll(stopRecorder = recording)
         file?.delete()
+    }
+
+    private fun postToMain(action: () -> Unit) {
+        mainPoster(action)
     }
 
     private fun openCamera(): Camera? {
@@ -155,7 +250,8 @@ class VideoNoteRecorder(private val context: Context) {
     }
 
     private fun chooseLength(cam: Camera): Int? {
-        val sizes = cam.parameters.supportedVideoSizes ?: cam.parameters.supportedPreviewSizes
+        val params = cam.parameters
+        val sizes = params.supportedVideoSizes ?: params.supportedPreviewSizes
         return VideoNoteSpec.chooseSquareLength(sizes.map { it.width to it.height })
     }
 
@@ -165,8 +261,9 @@ class VideoNoteRecorder(private val context: Context) {
         preview: Surface,
     ) {
         val dir = outputDirProvider()
-        val file = File(dir, "videonote_${System.currentTimeMillis()}.mp4")
+        val file = File(dir, "videonote_${timeProvider()}.mp4")
         currentFile = file
+        VideoNoteCachePruner.markActive(file)
         cam.unlock()
         val mediaRecorder = mediaRecorderFactory()
         recorder = mediaRecorder
@@ -191,12 +288,12 @@ class VideoNoteRecorder(private val context: Context) {
         }
         length = side
         recording = true
-        startTimeMillis = System.currentTimeMillis()
+        startTimeMillis = timeProvider()
     }
 
     private fun releaseAll(stopRecorder: Boolean) {
         recording = false
-        handler.removeCallbacks(ticker)
+        mainHandler.removeCallbacks(ticker)
         onTick = null
         onAutoStop = null
         val rec = recorder
@@ -212,7 +309,11 @@ class VideoNoteRecorder(private val context: Context) {
             runCatching { cam.lock() }
             runCatching { cam.release() }
         }
+        val file = currentFile
         currentFile = null
+        if (file != null) {
+            VideoNoteCachePruner.unmarkActive(file)
+        }
     }
 
     private fun createMediaRecorder(): MediaRecorder =
@@ -227,6 +328,13 @@ class VideoNoteRecorder(private val context: Context) {
         private const val TICK_MS = 250L
         private const val AUDIO_BIT_RATE = 32000
         private const val AUDIO_SAMPLE_RATE = 44100
+
+        private val sharedWorkerExecutor: ExecutorService =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "VideoNoteRecorderWorker").apply {
+                    isDaemon = true
+                }
+            }
 
         /** Runtime permissions the record dialog must hold first. */
         val requiredPermissions: Array<String> =
