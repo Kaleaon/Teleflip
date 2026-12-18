@@ -86,6 +86,7 @@ class ChatCacheTest {
             isInvitesOffGroup = true,
             isOtherMessagesOffGroup = true,
             isPollsOffGroup = true,
+            isInfoLockedGroup = true,
         )
 
     private fun sampleMessage(
@@ -218,6 +219,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInvitesOffGroup)
         assertEquals(false, legacy?.isOtherMessagesOffGroup)
         assertEquals(false, legacy?.isPollsOffGroup)
+        assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -329,6 +331,7 @@ class ChatCacheTest {
                 isInvitesOffGroup = true,
                 isOtherMessagesOffGroup = true,
                 isPollsOffGroup = true,
+                isInfoLockedGroup = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

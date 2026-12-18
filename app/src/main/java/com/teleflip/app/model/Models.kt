@@ -278,6 +278,13 @@ data class ChatModel(
     // UpdateChatPermissions. Groups only.
     // Display only.
     val isPollsOffGroup: Boolean = false,
+    // Group permissions bar changing the
+    // group's name, photo or description
+    // (canChangeInfo false) while basic
+    // messages are allowed, kept live by
+    // UpdateChatPermissions. Groups only.
+    // Display only.
+    val isInfoLockedGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

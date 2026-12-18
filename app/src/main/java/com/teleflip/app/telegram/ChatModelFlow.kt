@@ -257,6 +257,8 @@ class ChatModelFlow(
                     otherMessagesOffGroupOf(type, chat.permissions),
                 isPollsOffGroup =
                     pollsOffGroupOf(type, chat.permissions),
+                isInfoLockedGroup =
+                    infoLockedGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -473,3 +475,25 @@ internal fun pollsOffGroupOf(
         permissions != null &&
         permissions.canSendBasicMessages &&
         !permissions.canSendPolls
+
+/**
+ * True when a group chat's permissions bar
+ * changing the group's name, photo or
+ * description while basic messages are
+ * allowed (see ChatModel.isInfoLockedGroup).
+ * A read-only group is not info-locked:
+ * basic messages must be allowed, so the
+ * marker never piles onto the read-only
+ * one. Channels are excluded for the same
+ * reason as readOnlyGroupOf. Shared by
+ * populate and UpdateChatPermissions
+ * dispatch.
+ */
+internal fun infoLockedGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canChangeInfo

@@ -20,6 +20,7 @@ import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
+import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.MessageSenderLabel
@@ -326,6 +327,7 @@ class ChatListAdapter(
             val invitesOffSuffix = InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup)
             val otherMessagesOffSuffix = OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup)
             val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
+            val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -349,7 +351,8 @@ class ChatListAdapter(
                 pinningOffSuffix.orEmpty() +
                 invitesOffSuffix.orEmpty() +
                 otherMessagesOffSuffix.orEmpty() +
-                pollsOffSuffix.orEmpty()
+                pollsOffSuffix.orEmpty() +
+                infoLockedSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -422,6 +425,9 @@ class ChatListAdapter(
                 ),
                 PollsOffLabel.contentDescription(
                     chat.isPollsOffGroup,
+                ),
+                InfoLockedLabel.contentDescription(
+                    chat.isInfoLockedGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 
