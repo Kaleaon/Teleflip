@@ -240,6 +240,13 @@ data class ChatModel(
     // exclusive with isReadOnlyGroup. Groups
     // only. Display only.
     val isTextOnlyGroup: Boolean = false,
+    // Group permissions bar reacting to messages
+    // (canReactToMessages false) while basic
+    // messages are allowed, kept live by
+    // UpdateChatPermissions. Groups only;
+    // channels use availableReactions instead.
+    // Display only.
+    val isReactionsOffGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

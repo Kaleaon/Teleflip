@@ -245,6 +245,8 @@ class ChatModelFlow(
                     readOnlyGroupOf(type, chat.permissions),
                 isTextOnlyGroup =
                     textOnlyGroupOf(type, chat.permissions),
+                isReactionsOffGroup =
+                    reactionsOffGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -339,3 +341,23 @@ internal fun textOnlyGroupOf(
         !permissions.canSendVideos &&
         !permissions.canSendVideoNotes &&
         !permissions.canSendVoiceNotes
+
+/**
+ * True when a group chat's permissions bar
+ * reacting to messages while basic messages
+ * are allowed (see ChatModel.isReactionsOffGroup).
+ * A read-only group is not reactions-off: basic
+ * messages must be allowed, so the marker never
+ * piles onto the read-only one. Channels are
+ * excluded; their reaction availability rides
+ * availableReactions. Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun reactionsOffGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canReactToMessages
