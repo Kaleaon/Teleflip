@@ -262,4 +262,39 @@ class DpadWebViewControllerTest {
         assertEquals(3, controller.linkCount)
         assertEquals(BrowserMode.SCROLL, controller.mode)
     }
+
+    @Test
+    fun testOnDomReindexedAdoptsPreservedIndexOnShiftAndClampsWhenDisappeared() {
+        val controller = DpadWebViewController()
+        controller.onPageLoaded(4)
+        controller.toggleMode()
+        controller.jumpToLink(2) // index 1
+        assertEquals(1, controller.currentIndex)
+
+        // Prepending 2 elements shifts the focused element from index 1 to index 3
+        assertEquals(3, controller.onDomReindexed(count = 6, preservedIndex = 3))
+        assertEquals(6, controller.linkCount)
+        assertEquals(3, controller.currentIndex)
+        assertEquals(BrowserMode.LINK_JUMP, controller.mode)
+
+        // Removing earlier elements shifts the focused element from index 3 to index 0
+        assertEquals(0, controller.onDomReindexed(count = 4, preservedIndex = 0))
+        assertEquals(4, controller.linkCount)
+        assertEquals(0, controller.currentIndex)
+
+        // Focused element disappears (preservedIndex = -1) while list shrinks below currentIndex
+        controller.jumpToLink(4) // index 3
+        assertEquals(1, controller.onDomReindexed(count = 2, preservedIndex = -1))
+        assertEquals(2, controller.linkCount)
+        assertEquals(1, controller.currentIndex)
+
+        // Out-of-range preservedIndex falls back to clamping currentIndex
+        assertEquals(1, controller.onDomReindexed(count = 2, preservedIndex = 5))
+        assertEquals(1, controller.currentIndex)
+
+        // Zero elements drops LINK_JUMP even if a stale preservedIndex is supplied
+        assertEquals(-1, controller.onDomReindexed(count = 0, preservedIndex = 0))
+        assertEquals(BrowserMode.SCROLL, controller.mode)
+        assertEquals(-1, controller.currentIndex)
+    }
 }

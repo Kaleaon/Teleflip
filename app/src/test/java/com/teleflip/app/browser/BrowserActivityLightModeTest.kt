@@ -68,6 +68,7 @@ class RecordingShadowWebView : ShadowWebView() {
         val pendingCallbacks = mutableListOf<Pair<String, ValueCallback<String>>>()
         var deferCallbacks = false
         var nextCollectCount = 0
+        var nextPreservedIndex = -1
         var nextInspectJson: String? = null
         var nextStepSpatialResult: String? = null
         var reloadCount = 0
@@ -79,6 +80,7 @@ class RecordingShadowWebView : ShadowWebView() {
             pendingCallbacks.clear()
             deferCallbacks = false
             nextCollectCount = 0
+            nextPreservedIndex = -1
             nextInspectJson = null
             nextStepSpatialResult = null
             reloadCount = 0
@@ -92,6 +94,8 @@ class RecordingShadowWebView : ShadowWebView() {
         ) {
             when {
                 script == "window.__teleflip.collect()" -> callback.onReceiveValue(nextCollectCount.toString())
+                script.contains("window.__teleflip.reindex()") ->
+                    callback.onReceiveValue("""{"count":$nextCollectCount,"preservedIndex":$nextPreservedIndex}""")
                 script.contains("window.__teleflip.inspect(") -> callback.onReceiveValue(nextInspectJson)
                 script.contains("window.__teleflip.stepSpatial(") -> callback.onReceiveValue(nextStepSpatialResult)
             }

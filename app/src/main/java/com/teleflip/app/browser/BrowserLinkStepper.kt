@@ -71,12 +71,13 @@ class BrowserLinkStepper(
 
     private fun refreshAfterClick() {
         if (!webView.settings.javaScriptEnabled) return
-        BrowserFocusIndexer.collect(webView) { count ->
-            val updatedIndex = controller.onDomReindexed(count)
+        BrowserFocusIndexer.reindex(webView) { count, preservedIndex ->
+            val updatedIndex = controller.onDomReindexed(count, preservedIndex)
             if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
-                BrowserFocusIndexer.highlight(webView, updatedIndex)
+                BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
             } else if (count == 0) {
-                BrowserFocusIndexer.highlight(webView, -1)
+                pauseBrowserDomObserver(webView)
+                BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
             }
             onReindexed?.invoke(count)
         }
