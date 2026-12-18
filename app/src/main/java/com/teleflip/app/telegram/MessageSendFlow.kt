@@ -4,9 +4,22 @@ import android.util.Log
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.model.SlowModeState
+import com.teleflip.app.model.StarsPaymentErrorMatcher
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+
+enum class PaidMessageSendErrorKind {
+    ALLOW_PAYMENT_REQUIRED,
+    INSUFFICIENT_STARS,
+}
+
+data class PaidMessageSendError(
+    val chatId: Long,
+    val kind: PaidMessageSendErrorKind,
+    val rawMessage: String,
+    val requiredStars: Long = 0L,
+)
 
 /**
  * Text message sending and dispatch, extracted verbatim from
@@ -30,9 +43,11 @@ class MessageSendFlow(
         Boolean,
         TdApi.MessageSchedulingState?,
         Long,
+        Long,
     ) -> TdApi.MessageSendOptions,
     private val reportOperationError: (String) -> Unit,
     private val tag: String,
+    private val onPaidMessageSendError: ((PaidMessageSendError) -> Unit)? = null,
 ) {
     internal var quoteClassNameForTesting: String = DEFAULT_QUOTE_CLASS_NAME
 
@@ -48,6 +63,7 @@ class MessageSendFlow(
         entities: List<TdApi.TextEntity> = emptyList(),
         quoteText: String? = null,
         quotePosition: Int = 0,
+        paidMessageStarCount: Long = 0L,
     ) {
         if (text.isBlank()) return
 
@@ -93,7 +109,7 @@ class MessageSendFlow(
                 this.chatId = chatId
                 this.inputMessageContent = content
                 this.options =
-                    createSendOptions(disableNotification, schedulingState, effectId)
+                    createSendOptions(disableNotification, schedulingState, effectId, paidMessageStarCount)
                 if (replyToMessageId != 0L) {
                     applyReplyToMessageId(this, replyToMessageId, quoteText, quotePosition)
                 }
@@ -117,19 +133,48 @@ class MessageSendFlow(
         }
         client.send(request) { result ->
             if (result is TdApi.Error) {
-                val msg = result.message.orEmpty()
-                val slowModeMatch = Regex("""SLOWMODE_WAIT_(\d+)""", RegexOption.IGNORE_CASE).find(msg)
-                if (slowModeMatch != null) {
-                    val seconds = slowModeMatch.groupValues[1].toIntOrNull() ?: 0
-                    if (seconds > 0) {
-                        updateSlowModeCooldown(request.chatId, seconds)
-                    }
-                } else {
-                    reportOperationError("Message was not sent: $msg")
-                }
+                handleSendError(request, result.message.orEmpty())
             }
             // UpdateNewMessage owns insertion. The send callback may arrive after
             // UpdateMessageSendSucceeded and contain an obsolete pending ID.
+        }
+    }
+
+    private fun handleSendError(
+        request: TdApi.SendMessage,
+        msg: String,
+    ) {
+        val slowModeMatch = Regex("""SLOWMODE_WAIT_(\d+)""", RegexOption.IGNORE_CASE).find(msg)
+        val paidErrorCallback = onPaidMessageSendError
+        when {
+            slowModeMatch != null -> {
+                val seconds = slowModeMatch.groupValues[1].toIntOrNull() ?: 0
+                if (seconds > 0) {
+                    updateSlowModeCooldown(request.chatId, seconds)
+                }
+            }
+            StarsPaymentErrorMatcher.isAllowPaymentRequiredError(msg) && paidErrorCallback != null -> {
+                val hintStars = StarsPaymentErrorMatcher.extractRequiredStars(msg) ?: 0L
+                paidErrorCallback(
+                    PaidMessageSendError(
+                        chatId = request.chatId,
+                        kind = PaidMessageSendErrorKind.ALLOW_PAYMENT_REQUIRED,
+                        rawMessage = msg,
+                        requiredStars = hintStars,
+                    ),
+                )
+            }
+            StarsPaymentErrorMatcher.isInsufficientStarsError(msg) && paidErrorCallback != null -> {
+                paidErrorCallback(
+                    PaidMessageSendError(
+                        chatId = request.chatId,
+                        kind = PaidMessageSendErrorKind.INSUFFICIENT_STARS,
+                        rawMessage = msg,
+                        requiredStars = request.options?.paidMessageStarCount ?: 0L,
+                    ),
+                )
+            }
+            else -> reportOperationError("Message was not sent: $msg")
         }
     }
 

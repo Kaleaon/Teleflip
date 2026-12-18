@@ -507,6 +507,7 @@ class TelegramFeatures(
         query(TdApi.ForwardMessages(destinationId, null, fromChatId, ids.distinct().sorted().toLongArray(), null, false, false), done)
     }
 
+    @Suppress("LongParameterList")
     fun sendAlbum(
         chatId: Long,
         paths: List<String>,
@@ -514,6 +515,7 @@ class TelegramFeatures(
         replyId: Long,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
         done: (Result<TdApi.Messages>) -> Unit,
     ) {
         if (paths.size !in 2..10 || paths.any { !java.io.File(it).isFile || java.io.File(it).length() == 0L }) {
@@ -531,6 +533,7 @@ class TelegramFeatures(
             TdApi.MessageSendOptions().apply {
                 this.disableNotification = disableNotification
                 this.schedulingState = effectiveSchedulingState
+                this.paidMessageStarCount = paidMessageStarCount.coerceAtLeast(0L)
             }
         val content =
             paths.mapIndexed { i, path ->

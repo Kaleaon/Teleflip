@@ -870,7 +870,11 @@ class TelegramManager(
             clearChatWallpapers = { wallpaperThemeFlow.clearChatWallpapers() },
             clearChatThemes = { wallpaperThemeFlow.clearChatThemes() },
             clearAllChatActions = { clearAllChatActions() },
-            clearSlowModeStates = { presenceFlow.clearSlowModeStates() },
+            clearSlowModeStates = {
+                presenceFlow.clearSlowModeStates()
+                paidMessagePriceFlow.clear()
+                _paidMessageSendError.value = null
+            },
             clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
             clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
@@ -1034,7 +1038,8 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         effectId: Long = 0L,
-    ): TdApi.MessageSendOptions = sendTextFlow.createSendOptions(disableNotification, schedulingState, effectId)
+        paidMessageStarCount: Long = 0L,
+    ): TdApi.MessageSendOptions = sendTextFlow.createSendOptions(disableNotification, schedulingState, effectId, paidMessageStarCount)
 
     @androidx.annotation.VisibleForTesting
     internal var textEntityParserForTesting: ((TdApi.ParseTextEntities) -> TdApi.Object?)? = null
@@ -1060,6 +1065,7 @@ class TelegramManager(
         entities: List<TdApi.TextEntity> = emptyList(),
         quoteText: String? = null,
         quotePosition: Int = 0,
+        paidMessageStarCount: Long = 0L,
     ) = messageSendFlow.sendMessage(
         chatId,
         text,
@@ -1071,7 +1077,30 @@ class TelegramManager(
         entities,
         quoteText,
         quotePosition,
+        paidMessageStarCount,
     )
+
+    private val _paidMessageSendError = MutableStateFlow<PaidMessageSendError?>(null)
+    val paidMessageSendError: StateFlow<PaidMessageSendError?> = _paidMessageSendError.asStateFlow()
+
+    fun clearPaidMessageSendError() {
+        _paidMessageSendError.value = null
+    }
+
+    val outgoingPaidMessageStarCounts: StateFlow<Map<Long, Long>>
+        get() = paidMessagePriceFlow.outgoingPaidMessageStarCounts
+
+    fun getOutgoingPaidMessageStarCount(chatId: Long): Long = paidMessagePriceFlow.getOutgoingPaidMessageStarCount(chatId)
+
+    fun updateOutgoingPaidMessageStarCount(
+        chatId: Long,
+        starCount: Long,
+    ) = paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
+
+    fun refreshOutgoingPaidMessageStarCount(
+        chatId: Long,
+        onResult: ((Long) -> Unit)? = null,
+    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, onResult)
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()
@@ -1223,7 +1252,18 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
-    ) = mediaSendFlow.sendPhoto(chatId, filePath, caption, disableNotification, schedulingState, hasSpoiler, replyToMessageId, isViewOnce)
+        paidMessageStarCount: Long = 0L,
+    ) = mediaSendFlow.sendPhoto(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        hasSpoiler,
+        replyToMessageId,
+        isViewOnce,
+        paidMessageStarCount,
+    )
 
     fun sendDocument(
         chatId: Long,
@@ -1232,7 +1272,16 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
-    ) = mediaSendFlow.sendDocument(chatId, filePath, caption, disableNotification, schedulingState, replyToMessageId)
+        paidMessageStarCount: Long = 0L,
+    ) = mediaSendFlow.sendDocument(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+    )
 
     /**
      * Sends over-limit composed text as a .txt document (Joe,
@@ -1247,6 +1296,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val file =
@@ -1261,6 +1311,7 @@ class TelegramManager(
                 disableNotification = disableNotification,
                 schedulingState = schedulingState,
                 replyToMessageId = replyToMessageId,
+                paidMessageStarCount = paidMessageStarCount,
             )
         } catch (e: Exception) {
             Log.e(tag, "Failed to send text as document: ${e.message}")
@@ -1274,13 +1325,22 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
-    ) = stickerFlow.sendStickerEmoji(chatId, stickerEmoji, disableNotification, schedulingState, replyToMessageId)
+        paidMessageStarCount: Long = 0L,
+    ) = stickerFlow.sendStickerEmoji(
+        chatId,
+        stickerEmoji,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+    )
 
     fun sendLocalSticker(
         chatId: Long,
         filePath: String,
         replyToMessageId: Long = 0L,
-    ) = stickerFlow.sendLocalSticker(chatId, filePath, replyToMessageId)
+        paidMessageStarCount: Long = 0L,
+    ) = stickerFlow.sendLocalSticker(chatId, filePath, replyToMessageId, paidMessageStarCount)
 
     fun sendSticker(
         chatId: Long,
@@ -1289,7 +1349,16 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
-    ) = stickerFlow.sendSticker(chatId, stickerFileId, emoji, disableNotification, schedulingState, replyToMessageId)
+        paidMessageStarCount: Long = 0L,
+    ) = stickerFlow.sendSticker(
+        chatId,
+        stickerFileId,
+        emoji,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+    )
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) = stickerFlow.loadInstalledStickers(onResult)
 
@@ -1329,6 +1398,36 @@ class TelegramManager(
         filePath: String? = null,
         onResult: ((Boolean) -> Unit)? = null,
     ) = stickerFlow.saveGif(fileId, duration, caption, filePath, onResult)
+
+    fun removeFavoriteSticker(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = stickerFlow.removeFavoriteSticker(fileId, onResult)
+
+    fun removeSavedGif(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = stickerFlow.removeSavedGif(fileId, onResult)
+
+    fun getStickerSet(
+        setId: Long,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) = stickerFlow.getStickerSet(setId, onResult)
+
+    fun searchStickerSet(
+        name: String,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) = stickerFlow.searchStickerSet(name, onResult)
+
+    fun installStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = stickerFlow.installStickerSet(setId, onResult)
+
+    fun uninstallStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = stickerFlow.uninstallStickerSet(setId, onResult)
 
     fun loadSavedStickers(onResult: (List<StickerItem>) -> Unit) = stickerFlow.loadSavedStickers(onResult)
 
@@ -1396,6 +1495,7 @@ class TelegramManager(
         onResult: (List<SavedGifItem>) -> Unit,
     ) = mediaSendFlow.searchInlineGifs(query, chatId, onResult)
 
+    @Suppress("LongParameterList")
     fun sendInlineQueryResult(
         chatId: Long,
         queryId: Long,
@@ -1403,15 +1503,17 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
         onComplete: ((Result<TdApi.Message>) -> Unit)? = null,
     ) = mediaSendFlow.sendInlineQueryResult(
-        chatId,
-        queryId,
-        resultId,
-        disableNotification,
-        schedulingState,
-        replyToMessageId,
-        onComplete,
+        chatId = chatId,
+        queryId = queryId,
+        resultId = resultId,
+        disableNotification = disableNotification,
+        schedulingState = schedulingState,
+        replyToMessageId = replyToMessageId,
+        paidMessageStarCount = paidMessageStarCount,
+        onComplete = onComplete,
     )
 
     @Suppress("LongParameterList")
@@ -1424,6 +1526,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) = mediaSendFlow.sendSavedAnimation(
         chatId,
         animFileId,
@@ -1433,6 +1536,7 @@ class TelegramManager(
         schedulingState,
         hasSpoiler,
         replyToMessageId,
+        paidMessageStarCount,
     )
 
     @Suppress("LongParameterList")
@@ -1446,6 +1550,7 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1456,8 +1561,10 @@ class TelegramManager(
         hasSpoiler,
         replyToMessageId,
         isViewOnce,
+        paidMessageStarCount,
     )
 
+    @Suppress("LongParameterList")
     fun sendAnimation(
         chatId: Long,
         filePath: String,
@@ -1466,6 +1573,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) = mediaSendFlow.sendAnimation(
         chatId,
         filePath,
@@ -1474,8 +1582,10 @@ class TelegramManager(
         schedulingState,
         hasSpoiler,
         replyToMessageId,
+        paidMessageStarCount,
     )
 
+    @Suppress("LongParameterList")
     fun sendPoll(
         chatId: Long,
         question: String,
@@ -1487,9 +1597,19 @@ class TelegramManager(
         allowsMultipleAnswers: Boolean = false,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
     ) = pollDiceFlow.sendPoll(
-        chatId, question, options, isAnonymous, isQuiz, correctOptionIndex,
-        explanation, allowsMultipleAnswers, disableNotification, schedulingState,
+        chatId,
+        question,
+        options,
+        isAnonymous,
+        isQuiz,
+        correctOptionIndex,
+        explanation,
+        allowsMultipleAnswers,
+        disableNotification,
+        schedulingState,
+        paidMessageStarCount,
     )
 
     /**
@@ -1500,7 +1620,8 @@ class TelegramManager(
     fun sendDice(
         chatId: Long,
         emoji: String,
-    ) = pollDiceFlow.sendDice(chatId, emoji)
+        paidMessageStarCount: Long = 0L,
+    ) = pollDiceFlow.sendDice(chatId, emoji, paidMessageStarCount)
 
     fun votePoll(
         chatId: Long,
@@ -1994,6 +2115,12 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.updateGroupSlowMode(chatId, delaySeconds, onResult)
 
+    fun updateGroupPaidMessageStarCount(
+        chatId: Long,
+        starCount: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupInfoEditFlow.updateGroupPaidMessageStarCount(chatId, starCount, onResult)
+
     fun updateGroupTitle(
         chatId: Long,
         rawTitle: String,
@@ -2052,6 +2179,7 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatAdminFlow.createGroupOrChannel(title, isChannel, onResult)
 
+    @Suppress("LongParameterList")
     fun sendVoiceNote(
         chatId: Long,
         filePath: String,
@@ -2060,6 +2188,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) = mediaNoteFlow.sendVoiceNote(
         chatId,
         filePath,
@@ -2068,6 +2197,7 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         isViewOnce,
+        paidMessageStarCount,
     )
 
     @Suppress("LongParameterList")
@@ -2080,6 +2210,7 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) = mediaNoteFlow.sendVideoNote(
         chatId,
         filePath,
@@ -2089,6 +2220,7 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         isViewOnce,
+        paidMessageStarCount,
     )
 
     fun recognizeSpeech(
@@ -2104,6 +2236,7 @@ class TelegramManager(
         accuracy: Float,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
     ) = locationSendFlow.sendLocation(
         chatId,
         latitude,
@@ -2111,6 +2244,7 @@ class TelegramManager(
         accuracy,
         disableNotification,
         schedulingState,
+        paidMessageStarCount,
     )
 
     /**
@@ -2126,7 +2260,8 @@ class TelegramManager(
         accuracy: Float,
         title: String,
         address: String,
-    ) = locationSendFlow.sendVenue(chatId, latitude, longitude, accuracy, title, address)
+        paidMessageStarCount: Long = 0L,
+    ) = locationSendFlow.sendVenue(chatId, latitude, longitude, accuracy, title, address, paidMessageStarCount)
 
     /**
      * B3 step 2: start sharing live location for [livePeriodSeconds].
@@ -2141,12 +2276,14 @@ class TelegramManager(
         longitude: Double,
         accuracy: Float,
         livePeriodSeconds: Int,
+        paidMessageStarCount: Long = 0L,
     ) = locationSendFlow.sendLiveLocation(
         chatId,
         latitude,
         longitude,
         accuracy,
         livePeriodSeconds,
+        paidMessageStarCount,
     )
 
     /**
@@ -3146,6 +3283,9 @@ class TelegramManager(
                     else -> ""
                 }
             },
+            updateOutgoingPaidMessageStarCount = { chatId, starCount ->
+                paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
+            },
             compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
     }
@@ -3214,7 +3354,7 @@ class TelegramManager(
     internal fun sortChatList(chats: List<ChatModel>): List<ChatModel> = chatListFlushFlow.sortChatList(chats)
 
     @androidx.annotation.VisibleForTesting
-    internal fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> = messageExtractFlow.extractStickerInfo(content)
+    internal fun extractStickerInfo(content: TdApi.MessageContent?): Triple<String, Boolean, Long> = messageExtractFlow.extractStickerInfo(content)
 
     private fun extractVoiceTranscript(content: TdApi.MessageContent?): String = messageExtractFlow.extractVoiceTranscript(content)
 
@@ -3594,11 +3734,24 @@ class TelegramManager(
         )
     }
 
+    private val paidMessagePriceFlow by lazy {
+        PaidMessagePriceFlow(
+            scope = scope,
+            sendQuery = { query -> sendQuery(query) },
+            chatMap = chatMap,
+            supergroupToChatIdMap = supergroupToChatIdMap,
+            mutateChat = { chatId, transform ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+            },
+            tag = tag,
+        )
+    }
+
     private val pollDiceFlow by lazy {
         PollDiceFlow(
             tdClient = { tdClient },
-            createSendOptions = { disableNotification, schedulingState ->
-                createSendOptions(disableNotification, schedulingState)
+            createSendOptions = { disableNotification, schedulingState, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, paidMessageStarCount = paidMessageStarCount)
             },
             dispatchMessage = { request -> dispatchMessage(request) },
             reportOperationError = { message -> reportOperationError(message) },
@@ -3647,8 +3800,8 @@ class TelegramManager(
     private val locationSendFlow by lazy {
         LocationSendFlow(
             tdClient = { tdClient },
-            createSendOptions = { disableNotification, schedulingState ->
-                createSendOptions(disableNotification, schedulingState)
+            createSendOptions = { disableNotification, schedulingState, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, paidMessageStarCount = paidMessageStarCount)
             },
             dispatchMessage = { request -> dispatchMessage(request) },
             reportOperationError = { message -> reportOperationError(message) },
@@ -3684,6 +3837,9 @@ class TelegramManager(
             },
             getGroupMembers = { chatId -> getGroupMembers(chatId) },
             tag = tag,
+            updateOutgoingPaidMessageStarCount = { chatId, starCount ->
+                paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
+            },
         )
     }
 
@@ -3859,6 +4015,9 @@ class TelegramManager(
             isNotificationSettingsShowPreview = { settings, chatType ->
                 isNotificationSettingsShowPreview(settings, chatType)
             },
+            updateOutgoingPaidMessageStarCount = { chatId, starCount ->
+                paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
+            },
         )
     }
 
@@ -3980,6 +4139,11 @@ class TelegramManager(
             tdClient = { tdClient },
             resultHandler = this,
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
+            onChatOpened = { chatId ->
+                if (tdClient != null) {
+                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                }
+            },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
             compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
@@ -4041,6 +4205,11 @@ class TelegramManager(
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
             applyChatTitle = { chatId, title -> applyChatTitle(chatId, title) },
+            onPaidMessageStarCountUpdated = { chatId, starCount ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.paidMessageStarCount != starCount) it.copy(paidMessageStarCount = starCount) else it
+                }
+            },
         )
     }
 
@@ -4087,8 +4256,8 @@ class TelegramManager(
             tdClient = { tdClient },
             tag = tag,
             dispatchMessage = { request -> dispatchMessage(request) },
-            createSendOptions = { disableNotification, schedulingState ->
-                createSendOptions(disableNotification, schedulingState)
+            createSendOptions = { disableNotification, schedulingState, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, paidMessageStarCount = paidMessageStarCount)
             },
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
             resolveFile = { file, mediaType -> resolveFile(file, mediaType) },
@@ -4105,8 +4274,8 @@ class TelegramManager(
             inlineBots = inlineBots,
             chatMap = chatMap,
             dispatchMessage = { request -> dispatchMessage(request) },
-            createSendOptions = { disableNotification, schedulingState ->
-                createSendOptions(disableNotification, schedulingState)
+            createSendOptions = { disableNotification, schedulingState, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, paidMessageStarCount = paidMessageStarCount)
             },
             parseFormattedText = { caption -> parseFormattedText(caption) },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
@@ -4126,11 +4295,12 @@ class TelegramManager(
                 updateSlowModeCooldown(chatId, seconds)
             },
             parseFormattedText = { text -> parseFormattedText(text) },
-            createSendOptions = { disableNotification, schedulingState, effectId ->
-                createSendOptions(disableNotification, schedulingState, effectId)
+            createSendOptions = { disableNotification, schedulingState, effectId, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, effectId, paidMessageStarCount)
             },
             reportOperationError = { message -> reportOperationError(message) },
             tag = tag,
+            onPaidMessageSendError = { error -> _paidMessageSendError.value = error },
         )
     }
 
@@ -4212,8 +4382,8 @@ class TelegramManager(
             scope = scope,
             tag = tag,
             sendQuery = { query -> sendQuery(query) },
-            createSendOptions = { disableNotification, schedulingState ->
-                createSendOptions(disableNotification, schedulingState)
+            createSendOptions = { disableNotification, schedulingState, paidMessageStarCount ->
+                createSendOptions(disableNotification, schedulingState, paidMessageStarCount = paidMessageStarCount)
             },
             sendChatAction = { chatId, action -> sendChatAction(chatId, action) },
             dispatchMessage = { request -> dispatchMessage(request) },

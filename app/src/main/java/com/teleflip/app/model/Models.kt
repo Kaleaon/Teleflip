@@ -354,6 +354,15 @@ data class ChatModel(
     // TdApi.Supergroup.isDirectMessagesGroup,
     // kept live via PresenceFlow. Display only.
     val isDirectMessagesGroup: Boolean = false,
+    // True when this supergroup is a broadcast
+    // group, from TdApi.Supergroup.isBroadcastGroup,
+    // kept live via PresenceFlow. Display only.
+    val isBroadcastGroup: Boolean = false,
+    // True when this supergroup/channel has a
+    // direct messages group, from
+    // TdApi.Supergroup.hasDirectMessagesGroup,
+    // kept live via PresenceFlow. Display only.
+    val hasDirectMessagesGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
@@ -457,6 +466,7 @@ data class MessageModel(
     val venueAddress: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
+    val stickerSetId: Long = 0L,
     val replyToMessageId: Long = 0L,
     val replyToPreview: String = "",
     val isEdited: Boolean = false,
@@ -760,6 +770,10 @@ data class StickerSetModel(
     val id: Long,
     val title: String,
     val stickers: List<StickerItem> = emptyList(),
+    val name: String = "",
+    val isInstalled: Boolean = false,
+    val isCustomEmoji: Boolean = false,
+    val isMask: Boolean = false,
 )
 
 data class SavedGifItem(

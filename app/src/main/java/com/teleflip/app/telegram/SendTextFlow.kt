@@ -21,6 +21,7 @@ internal class SendTextFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         effectId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ): TdApi.MessageSendOptions {
         val effectiveSchedulingState =
             if (schedulingState is TdApi.MessageSchedulingStateSendAtDate) {
@@ -33,6 +34,7 @@ internal class SendTextFlow(
             this.disableNotification = disableNotification
             this.schedulingState = effectiveSchedulingState
             this.effectId = effectId
+            this.paidMessageStarCount = paidMessageStarCount.coerceAtLeast(0L)
         }
     }
 

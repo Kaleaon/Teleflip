@@ -63,6 +63,7 @@ class ConversationMenus(
     private val host: ConversationMenusHost,
     private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     private val paidReactionMenus by lazy {
         PaidReactionMenus(
@@ -223,10 +224,17 @@ class ConversationMenus(
             options.add(
                 MenuOption(options.size + 1, label) {
                     if (isSticker) {
-                        telegramManager.sendLocalSticker(chat.id, file.absolutePath, host.activeReplyMessageId())
-                        if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                        if (caption.isNotEmpty()) {
-                            views.etComposeInput()?.setText("")
+                        confirmPaidSend(chat) { paidStarCount ->
+                            telegramManager.sendLocalSticker(
+                                chat.id,
+                                file.absolutePath,
+                                host.activeReplyMessageId(),
+                                paidMessageStarCount = paidStarCount,
+                            )
+                            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                            if (caption.isNotEmpty()) {
+                                views.etComposeInput()?.setText("")
+                            }
                         }
                     } else if (isPhoto) {
                         showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
@@ -248,20 +256,23 @@ class ConversationMenus(
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
-            telegramManager.sendPhoto(
-                chat.id,
-                filePath,
-                caption,
-                disableNotification = selection.disableNotification,
-                schedulingState = selection.schedulingState,
-                hasSpoiler = selection.hasSpoiler,
-                replyToMessageId = host.activeReplyMessageId(),
-                isViewOnce = selection.isViewOnce,
-            )
-            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-            notify(formatMediaDeliveryToast("photo", fileName, selection), false)
-            if (caption.isNotEmpty()) {
-                views.etComposeInput()?.setText("")
+            confirmPaidSend(chat) { paidStarCount ->
+                telegramManager.sendPhoto(
+                    chat.id,
+                    filePath,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    hasSpoiler = selection.hasSpoiler,
+                    replyToMessageId = host.activeReplyMessageId(),
+                    isViewOnce = selection.isViewOnce,
+                    paidMessageStarCount = paidStarCount,
+                )
+                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                notify(formatMediaDeliveryToast("photo", fileName, selection), false)
+                if (caption.isNotEmpty()) {
+                    views.etComposeInput()?.setText("")
+                }
             }
         }
         val dialogs = sendOptionsDialogs?.invoke()
@@ -294,18 +305,21 @@ class ConversationMenus(
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
-            telegramManager.sendDocument(
-                chat.id,
-                filePath,
-                caption,
-                disableNotification = selection.disableNotification,
-                schedulingState = selection.schedulingState,
-                replyToMessageId = host.activeReplyMessageId(),
-            )
-            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-            notify(formatMediaDeliveryToast("document", fileName, selection), false)
-            if (caption.isNotEmpty()) {
-                views.etComposeInput()?.setText("")
+            confirmPaidSend(chat) { paidStarCount ->
+                telegramManager.sendDocument(
+                    chat.id,
+                    filePath,
+                    caption,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                    replyToMessageId = host.activeReplyMessageId(),
+                    paidMessageStarCount = paidStarCount,
+                )
+                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                notify(formatMediaDeliveryToast("document", fileName, selection), false)
+                if (caption.isNotEmpty()) {
+                    views.etComposeInput()?.setText("")
+                }
             }
         }
         val dialogs = sendOptionsDialogs?.invoke()
@@ -328,7 +342,20 @@ class ConversationMenus(
             initialIsGif = initialIsGif,
             replyToMessageId = host.activeReplyMessageId(),
             onReplyConsumed = { host.clearReplyOrEditMode() },
+            paidMessageSendCoordinator = paidMessageSendCoordinator?.invoke(),
         ).show()
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
+        }
     }
 
     internal fun showStickerPickerMenu(chat: ChatModel) {
