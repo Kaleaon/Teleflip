@@ -50,7 +50,7 @@ class AccountSwitchFlow(
     private val avatarDownloadsInFlight: MutableSet<Int>,
     private val fileDownloadWaiters: MutableMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
     private val missedNotifiedCallIds: BoundedSet<Int>,
-    private val chatDrafts: MutableMap<Long, String>,
+    private val chatDrafts: MutableMap<Long, com.teleflip.app.model.ChatDraft>,
     private val chatIdToUserId: BoundedCache<Long, Long>,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
     private val chatMap: MutableMap<Long, ChatModel>,

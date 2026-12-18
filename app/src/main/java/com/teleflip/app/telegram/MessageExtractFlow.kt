@@ -97,7 +97,8 @@ class MessageExtractFlow {
             val end = start + entity.length
             if (start < 0 || entity.length <= 0 || end > formatted!!.text.length) return@mapNotNull null
             val url = (entity.type as? TdApi.TextEntityTypeTextUrl)?.url ?: if (kind == "url") formatted!!.text.substring(entity.offset, end.toInt()) else ""
-            MessageFormatting(entity.offset, entity.length, kind, url)
+            val userId = (entity.type as? TdApi.TextEntityTypeMentionName)?.userId ?: 0L
+            MessageFormatting(entity.offset, entity.length, kind, url, userId)
         }
     }
 

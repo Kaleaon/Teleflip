@@ -388,7 +388,7 @@ class TelegramManager(
     val chatIdToUserId = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
     val userPhoneCache = BoundedCache<Long, String>(USER_SIDE_CACHE_LIMIT)
     val userCache = BoundedCache<Long, TdApi.User>(USER_CACHE_LIMIT)
-    val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, com.teleflip.app.model.ChatDraft>()
     val forumTopicsCache = BoundedCache<Long, List<ForumTopicModel>>(FORUM_TOPICS_CACHE_LIMIT)
 
     // Slice 5b: chatId -> user may manage topics there. Filled
@@ -1233,7 +1233,15 @@ class TelegramManager(
     fun saveChatDraft(
         chatId: Long,
         draftText: String,
-    ) = draftFlow.saveChatDraft(chatId, draftText)
+        replyToMessageId: Long = 0L,
+        quoteText: String? = null,
+        quotePosition: Int = 0,
+    ) = draftFlow.saveChatDraft(chatId, draftText, replyToMessageId, quoteText, quotePosition)
+
+    fun handleChatDraftUpdated(
+        chatId: Long,
+        draft: com.teleflip.app.model.ChatDraft,
+    ) = draftFlow.handleChatDraftUpdated(chatId, draft)
 
     fun handleChatDraftUpdated(
         chatId: Long,
@@ -1241,6 +1249,18 @@ class TelegramManager(
     ) = draftFlow.handleChatDraftUpdated(chatId, draftText)
 
     fun getChatDraft(chatId: Long): String = draftFlow.getChatDraft(chatId)
+
+    fun getChatDraftState(chatId: Long): com.teleflip.app.model.ChatDraft? = draftFlow.getChatDraftState(chatId)
+
+    fun fetchMessage(
+        chatId: Long,
+        messageId: Long,
+        onResult: (MessageModel?) -> Unit,
+    ) {
+        features.message(chatId, messageId) { result ->
+            onResult(result.getOrNull()?.let { toMessageModel(it) })
+        }
+    }
 
     @Suppress("LongParameterList")
     fun sendPhoto(
@@ -3255,7 +3275,7 @@ class TelegramManager(
             updateChatLastMessage = { chatId, msg, positions -> updateChatLastMessage(chatId, msg, positions) },
             updateChatPosition = { chatId, position -> updateChatPosition(chatId, position) },
             applyChatTitle = { chatId, title -> applyChatTitle(chatId, title) },
-            handleChatDraftUpdated = { chatId, draftText -> handleChatDraftUpdated(chatId, draftText) },
+            handleChatDraftUpdated = { chatId, draft -> handleChatDraftUpdated(chatId, draft) },
             handleChatActionUpdate = { update -> handleChatActionUpdate(update) },
             handleChatMessageAutoDeleteTimeUpdated = { chatId, autoDeleteTime ->
                 handleChatMessageAutoDeleteTimeUpdated(chatId, autoDeleteTime)

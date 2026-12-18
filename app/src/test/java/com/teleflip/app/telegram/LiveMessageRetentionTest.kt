@@ -502,7 +502,7 @@ class LiveMessageRetentionTest {
         val cachedBotCtor = cachedBotClass.getDeclaredConstructor(Long::class.java, Boolean::class.java).apply { isAccessible = true }
         botByUsername["gif"] = cachedBotCtor.newInstance(99L, true)
 
-        manager.chatDrafts[1L] = "unsent draft"
+        manager.chatDrafts[1L] = com.teleflip.app.model.ChatDraft(text = "unsent draft")
         manager.subscriberCache[2L] = true
         manager.chatIdToUserId[1L] = 2L
         manager.userPhoneCache[2L] = "+15550001"
@@ -516,7 +516,7 @@ class LiveMessageRetentionTest {
         assertNull(TelegramManager.getCustomEmojiSticker("custom_emoji_trim_test"))
         assertEquals(0, botByUsername.size())
 
-        assertEquals("unsent draft", manager.chatDrafts[1L])
+        assertEquals("unsent draft", manager.chatDrafts[1L]?.text)
         assertEquals(true, manager.subscriberCache[2L])
         assertEquals(2L, manager.chatIdToUserId[1L])
         assertEquals("+15550001", manager.userPhoneCache[2L])

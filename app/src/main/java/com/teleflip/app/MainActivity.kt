@@ -1221,6 +1221,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     setDraftSyncJob = { draftSyncJob = it },
                     audioCaptureMode = { currentAudioCaptureMode() },
                     setComposeInputEngine = { composeInputEngine = it },
+                    activeReplyQuote = { activeReplyQuote },
                 ),
             viewsA =
                 ConversationRenderViewsA(
@@ -3469,7 +3470,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                 ?.toString()
                                 ?.trim()
                                 .orEmpty()
-                        telegramManager.saveChatDraft(outgoing.chatId, currentDraft)
+                        val replyMsg = activeReplyMessage?.takeIf { it.chatId == outgoing.chatId }
+                        val replyQuote = if (replyMsg != null) activeReplyQuote else null
+                        telegramManager.saveChatDraft(
+                            chatId = outgoing.chatId,
+                            draftText = currentDraft,
+                            replyToMessageId = replyMsg?.id ?: 0L,
+                            quoteText = replyQuote?.text,
+                            quotePosition = replyQuote?.position ?: 0,
+                        )
                     }
                 }
             },
