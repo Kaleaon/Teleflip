@@ -316,6 +316,10 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as no slow mode.
     val isSlowModeEnabled: Boolean = false,
+    // Slice 327 boost level, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as unboosted.
+    val boostLevel: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -387,6 +391,7 @@ data class CachedChat(
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
             isSlowModeEnabled = isSlowModeEnabled,
+            boostLevel = boostLevel,
         )
 
     companion object {
@@ -465,6 +470,7 @@ data class CachedChat(
                 showMessageSender = model.showMessageSender,
                 hasForumSidebar = model.hasForumSidebar,
                 isSlowModeEnabled = model.isSlowModeEnabled,
+                boostLevel = model.boostLevel,
             )
     }
 }
@@ -1216,6 +1222,7 @@ object ChatCacheCodec {
         w.trueBooleanField("showMessageSender", chat.showMessageSender)
         w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
         w.trueBooleanField("isSlowModeEnabled", chat.isSlowModeEnabled)
+        w.nonZeroIntField("boostLevel", chat.boostLevel)
     }
 
     private fun writePermissionFlags(
@@ -1304,6 +1311,7 @@ object ChatCacheCodec {
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
+            boostLevel = fieldInt(fields, "boostLevel", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
