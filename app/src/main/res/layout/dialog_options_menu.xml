@@ -86,7 +86,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:textColor="?attr/tfTextHint"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:layout_marginBottom="6dp"
         android:visibility="gone" />
 

@@ -316,7 +316,7 @@ class VoiceRecorderPlayerTest {
             assertEquals(View.GONE, activity.findViewById<View>(R.id.layout_voice_recording).visibility)
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.layout_compose).visibility)
             assertEquals("Attach", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
-            assertEquals("Send", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Quick", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
             assertEquals("Back", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
         } finally {
             emptyFile.delete()
