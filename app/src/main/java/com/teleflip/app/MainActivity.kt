@@ -2173,6 +2173,7 @@ class MainActivity : AppCompatActivity() {
                                 storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                             }
                         },
+                    showChecklistMenu = { msg -> showChecklistMenu(msg) },
                 ),
             openDocument = { msg -> mediaMessageActions.openDocument(msg) },
         )
@@ -2661,6 +2662,7 @@ class MainActivity : AppCompatActivity() {
                     readAloud = { readAloudDialogs },
                     voicePlayback = { voicePlaybackFlow },
                     paidMedia = { paidMediaDialogs },
+                    showChecklistMenu = { msg -> showChecklistMenu(msg) },
                 ),
             views =
                 FocusedMessageSoftkeyViews(
@@ -3961,6 +3963,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPollVoteMenu(msg: MessageModel) {
         mediaMessageActions.showPollVoteMenu(msg)
+    }
+
+    private fun showChecklistMenu(msg: MessageModel) {
+        mediaMessageActions.showChecklistMenu(msg)
     }
 
     private fun handleTranscribeVoiceMessage(msg: MessageModel) {

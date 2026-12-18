@@ -369,7 +369,14 @@ enum class MediaType {
     PAYMENT_RECEIPT,
     PREMIUM_GIFT_CODE,
     STAR_GIFT,
+    CHECKLIST,
 }
+
+data class ChecklistTask(
+    val id: Int,
+    val text: String,
+    val isDone: Boolean = false,
+)
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
 
@@ -446,6 +453,12 @@ data class MessageModel(
     val pollCorrectOptionIndex: Int = -1,
     val pollExplanation: String = "",
     val pollAllowsMultipleAnswers: Boolean = false,
+    val checklistTitle: String = "",
+    val checklistTasks: List<ChecklistTask> = emptyList(),
+    val checklistOthersCanAddTasks: Boolean = false,
+    val checklistCanAddTasks: Boolean = false,
+    val checklistOthersCanMarkTasksAsDone: Boolean = false,
+    val checklistCanMarkTasksAsDone: Boolean = false,
     val messageThreadId: Long = 0L,
     val selfDestructSeconds: Int = 0,
     val transcript: String = "",
