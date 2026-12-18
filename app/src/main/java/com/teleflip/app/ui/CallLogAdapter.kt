@@ -105,6 +105,11 @@ class CallLogAdapter(
         holder.bind(currentList[position])
     }
 
+    override fun onViewRecycled(holder: CallLogViewHolder) {
+        super.onViewRecycled(holder)
+        holder.clearImage()
+    }
+
     inner class CallLogViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val ivAvatar: ImageView = itemView.findViewById(R.id.iv_call_log_avatar)
         private val tvAvatar: TextView = itemView.findViewById(R.id.tv_call_log_avatar)
@@ -140,6 +145,10 @@ class CallLogAdapter(
                     onCallFocused?.invoke(entry)
                 }
             }
+        }
+
+        fun clearImage() {
+            ivAvatar.clearCoilImage()
         }
     }
 }

@@ -13,7 +13,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.VideoView
 import androidx.core.view.ViewCompat
-import coil.dispose
 import coil.load
 import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
@@ -358,7 +357,7 @@ class MediaViewerDialog(
         val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
         vvVideo?.stopPlayback()
         vvVideo?.visibility = View.GONE
-        ivPhoto?.dispose()
+        ivPhoto?.clearCoilImage()
         ivPhoto?.visibility = View.GONE
         val captionStr = currentMessage.mediaCaption.ifBlank { currentMessage.text }
         if (captionStr.isNotBlank()) {
@@ -580,6 +579,7 @@ class MediaViewerDialog(
         }
         vvVideo?.setOnErrorListener { _, _, _ ->
             stopProgressTracking()
+            mediaPlayer = null
             videoAudioController.abandonVideoAudioFocus()
             layoutProgress?.visibility = View.GONE
             isVideoPlaying = false
@@ -992,8 +992,9 @@ class MediaViewerDialog(
             vvVideo?.stopPlayback()
         } catch (_: Exception) {
         }
+        mediaPlayer = null
         videoAudioController.abandonVideoAudioFocus()
-        ivPhoto?.dispose()
+        ivPhoto?.clearCoilImage()
         dialogJob.cancelChildren()
         super.onStop()
     }

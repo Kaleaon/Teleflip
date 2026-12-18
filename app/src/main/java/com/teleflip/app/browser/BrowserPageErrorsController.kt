@@ -48,6 +48,11 @@ class BrowserPageErrorsController(
 
     /** A new page started: the old page's errors no longer apply. */
     fun onPageStarted() {
+        clear()
+    }
+
+    /** Release retained page error strings (e.g. under memory pressure). */
+    fun clear() {
         errors = emptyList()
     }
 

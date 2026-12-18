@@ -88,7 +88,7 @@
     <ID>EmptyCatchBlock:TeleFlipNotificationService.kt$TeleFlipNotificationService${ }</ID>
     <ID>EmptyCatchBlock:TeleFlipNotificationService.kt$TeleFlipNotificationService.Companion${ }</ID>
     <ID>EmptyCatchBlock:TelegramManager.kt$TelegramManager${ }</ID>
-    <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivity</ID>
+    <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivityDialogHost</ID>
     <ID>LargeClass:TelegramFeatureMenus.kt$TelegramFeatureMenus</ID>
     <ID>LargeClass:TelegramManager.kt$TelegramManager : ResultHandler</ID>
     <ID>LongMethod:ChatExportManager.kt$ChatExportManager$private fun generateHtmlFile( exportDir: File, chatTitle: String, messages: List&lt;MessageModel&gt;, mediaPaths: Map&lt;Long, String&gt;, )</ID>
@@ -169,7 +169,7 @@
     <ID>NestedBlockDepth:SearchDialog.kt$SearchDialog$private fun handleCenterPress(): Boolean</ID>
     <ID>NestedBlockDepth:StorageManager.kt$StorageManager$private fun performSdCardDetection(context: Context): File?</ID>
     <ID>TooManyFunctions:AdbReporter.kt$AdbReporter</ID>
-    <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivityDialogHost</ID>
     <ID>TooManyFunctions:PasscodeManager.kt$PasscodeManager</ID>
     <ID>TooManyFunctions:ProxyStorage.kt$ProxyStorage</ID>
     <ID>TooManyFunctions:StorageManager.kt$StorageManager</ID>

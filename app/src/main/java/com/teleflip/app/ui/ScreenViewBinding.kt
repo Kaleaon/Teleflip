@@ -174,7 +174,7 @@ class ConversationBinding(
         rvMessages?.background = null
         rvMessages?.adapter = null
         messageAdapter = null
-        ivConvAvatar?.setImageDrawable(null)
+        ivConvAvatar?.clearCoilImage()
         composeInputEngine?.release()
         composeInputEngine = null
     }
@@ -223,7 +223,7 @@ class ProfileBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
-        ivAvatar?.setImageDrawable(null)
+        ivAvatar?.clearCoilImage()
         profileFocusControls = emptyList()
         profileSoftkeyUpdater = null
     }

@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
@@ -91,7 +92,7 @@ class ImageBrowserDialog(
 
     private sealed interface DisplayRow
 
-    private data class ImageRow(val entry: ImageEntry) : DisplayRow
+    private data class ImageRow(val entry: ImageEntry, val totalCount: Int) : DisplayRow
 
     private data class MoreRow(val remaining: Int) : DisplayRow
 
@@ -134,6 +135,7 @@ class ImageBrowserDialog(
 
     override fun onStop() {
         dialogJob.cancelChildren()
+        rv.detachAdapter()
         super.onStop()
     }
 
@@ -190,8 +192,9 @@ class ImageBrowserDialog(
                 ),
             )
         }
-        val rows = allEntries.take(shownCount).map { ImageRow(it) }.toMutableList<DisplayRow>()
-        if (shownCount < allEntries.size) rows += MoreRow(allEntries.size - shownCount)
+        val totalCount = allEntries.size
+        val rows = allEntries.take(shownCount).map { ImageRow(it, totalCount) }.toMutableList<DisplayRow>()
+        if (shownCount < totalCount) rows += MoreRow(totalCount - shownCount)
         return rows
     }
 
@@ -261,8 +264,36 @@ class ImageBrowserDialog(
         private var rows: List<DisplayRow> = emptyList()
 
         fun submit(newRows: List<DisplayRow>) {
+            val oldRows = rows
+            val diff =
+                DiffUtil.calculateDiff(
+                    object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = oldRows.size
+
+                        override fun getNewListSize(): Int = newRows.size
+
+                        override fun areItemsTheSame(
+                            oldItemPosition: Int,
+                            newItemPosition: Int,
+                        ): Boolean {
+                            val oldRow = oldRows[oldItemPosition]
+                            val newRow = newRows[newItemPosition]
+                            return when {
+                                oldRow is ImageRow && newRow is ImageRow -> oldRow.entry.path == newRow.entry.path
+                                oldRow is MoreRow && newRow is MoreRow -> true
+                                oldRow is MessageRow && newRow is MessageRow -> true
+                                else -> false
+                            }
+                        }
+
+                        override fun areContentsTheSame(
+                            oldItemPosition: Int,
+                            newItemPosition: Int,
+                        ): Boolean = oldItemPosition == newItemPosition && oldRows[oldItemPosition] == newRows[newItemPosition]
+                    },
+                )
             rows = newRows
-            notifyDataSetChanged()
+            diff.dispatchUpdatesTo(this)
         }
 
         fun rowAt(position: Int): DisplayRow? = rows.getOrNull(position)
@@ -298,6 +329,13 @@ class ImageBrowserDialog(
             }
         }
 
+        override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+            super.onViewRecycled(holder)
+            if (holder is ImageViewHolder) {
+                holder.clearImage()
+            }
+        }
+
         inner class ImageViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             private val thumb: ImageView = view.findViewById(R.id.iv_image_thumb)
             private val name: TextView = view.findViewById(R.id.tv_image_name)
@@ -317,6 +355,10 @@ class ImageBrowserDialog(
                 meta.text = ImageBrowserHelper.formatMeta(entry.dateAdded, entry.sizeBytes)
                 itemView.contentDescription = "${entry.name}, ${position + 1} of ${allEntries.size}"
                 itemView.setOnClickListener { activateRow(entry, position) }
+            }
+
+            fun clearImage() {
+                thumb.clearCoilImage()
             }
         }
 

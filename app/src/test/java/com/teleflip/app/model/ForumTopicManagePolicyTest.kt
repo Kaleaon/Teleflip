@@ -1,0 +1,208 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.model
+
+import com.teleflip.app.model.ForumTopicManagePolicy.ChatRights
+import com.teleflip.app.model.ForumTopicManagePolicy.TopicAction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ForumTopicManagePolicyTest {
+    private val regularTopic = ForumTopicModel(topicId = 42L, name = "Bug Reports")
+    private val ownTopic = ForumTopicModel(topicId = 43L, name = "My Thread", isOutgoing = true)
+    private val generalByFlag = ForumTopicModel(topicId = 5L, name = "General", isGeneral = true)
+    private val generalById = ForumTopicModel(topicId = 1L, name = "General")
+
+    @Test
+    fun adminWithAllRightsGetsAllFourActionsOnRegularTopic() {
+        val rights = ChatRights(canManageTopics = true, canDeleteMessages = true)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+                TopicAction.DELETE,
+            ),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, rights),
+        )
+    }
+
+    @Test
+    fun adminWithoutDeleteRightsCannotDeleteOthersTopic() {
+        val rights = ChatRights(canManageTopics = true, canDeleteMessages = false)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+            ),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, rights),
+        )
+        assertTrue(rights.canDelete(ownTopic))
+    }
+
+    @Test
+    fun adminWithOnlyDeleteRightsGetsOnlyDeleteOnNonGeneralTopic() {
+        val rights = ChatRights(canManageTopics = false, canDeleteMessages = true)
+        assertEquals(
+            listOf(TopicAction.DELETE),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, rights),
+        )
+        assertEquals(
+            emptyList<TopicAction>(),
+            ForumTopicManagePolicy.eligibleActions(generalById, rights),
+        )
+    }
+
+    @Test
+    fun topicCreatorGetsRenameCloseAndDeleteButNotPin() {
+        val rights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.DELETE,
+            ),
+            ForumTopicManagePolicy.eligibleActions(ownTopic, rights),
+        )
+    }
+
+    @Test
+    fun nonAdminNonCreatorGetsNoActions() {
+        val rights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        assertEquals(
+            emptyList<TopicAction>(),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, rights),
+        )
+    }
+
+    @Test
+    fun unknownRightsStayNonBlockingForTdlibToJudge() {
+        val unknown = ChatRights(canManageTopics = null, canDeleteMessages = null)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+                TopicAction.DELETE,
+            ),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, unknown),
+        )
+    }
+
+    @Test
+    fun generalTopicNeverOffersDeleteEvenForAdminOrUnknownRights() {
+        val admin = ChatRights(canManageTopics = true, canDeleteMessages = true)
+        val unknown = ChatRights(canManageTopics = null, canDeleteMessages = null)
+        val expected =
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+            )
+
+        assertFalse(admin.canDelete(generalByFlag))
+        assertFalse(admin.canDelete(generalById))
+        assertFalse(admin.canDelete(generalByFlag.copy(isOutgoing = true)))
+        assertEquals(expected, ForumTopicManagePolicy.eligibleActions(generalByFlag, admin))
+        assertEquals(expected, ForumTopicManagePolicy.eligibleActions(generalById, unknown))
+    }
+
+    @Test
+    fun labelsAndConfirmationCopyMatchSpec() {
+        assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
+        assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
+        assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))
+        assertEquals(
+            "Reopen topic",
+            ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic.copy(isClosed = true)),
+        )
+        assertEquals("Pin topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_PIN, regularTopic))
+        assertEquals(
+            "Unpin topic",
+            ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_PIN, regularTopic.copy(isPinned = true)),
+        )
+        assertEquals("Delete topic", ForumTopicManagePolicy.actionLabel(TopicAction.DELETE, regularTopic))
+        val copy = ForumTopicManagePolicy.deletePromptCopy("Bug Reports")
+        assertEquals("Delete Topic?", copy.title)
+        assertTrue(copy.message.contains("Bug Reports"))
+        assertTrue(ForumTopicManagePolicy.deletePromptCopy("   ").message.contains("this topic"))
+        assertEquals(
+            "Renamed topic to Fixed Name",
+            ForumTopicManagePolicy.actionToast(TopicAction.RENAME, "  Fixed Name  "),
+        )
+        assertEquals(
+            "Closed topic: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.TOGGLE_CLOSED, "Bug Reports", true),
+        )
+        assertEquals(
+            "Reopened topic: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.TOGGLE_CLOSED, "Bug Reports", false),
+        )
+        assertEquals(
+            "Pinned topic: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.TOGGLE_PIN, "Bug Reports", true),
+        )
+        assertEquals(
+            "Unpinned topic: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.TOGGLE_PIN, "Bug Reports", false),
+        )
+        assertEquals(
+            "Deleted topic: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.DELETE, "Bug Reports"),
+        )
+    }
+
+    @Test
+    fun cacheUpdateHelpersMutateTargetTopicOnly() {
+        val topics =
+            listOf(
+                ForumTopicModel(topicId = 1L, name = "General"),
+                ForumTopicModel(topicId = 42L, name = "Bug Reports", isClosed = false, isPinned = true),
+            )
+
+        val renamed = ForumTopicManagePolicy.applyRename(topics, 42L, "  Known Issues  ")
+        assertEquals("General", renamed[0].name)
+        assertEquals("Known Issues", renamed[1].name)
+        assertTrue(renamed[1].isPinned)
+
+        val closed = ForumTopicManagePolicy.applyClosed(topics, 42L, true)
+        assertFalse(closed[0].isClosed)
+        assertTrue(closed[1].isClosed)
+
+        val deleted = ForumTopicManagePolicy.applyDelete(topics, 42L)
+        assertEquals(listOf(1L), deleted.map { it.topicId })
+    }
+
+    @Test
+    fun deleteMemoryAndActiveTopicHelpersResetOnlyWhenMatched() {
+        val matched =
+            ForumTopicManagePolicy.cleanupAfterDelete(
+                activeTopicId = 42L,
+                rememberedTopicId = 42L,
+                deletedTopicId = 42L,
+            )
+        assertTrue(matched.forgetRemembered)
+        assertEquals(ForumTopicNavPolicy.ALL_TOPICS_ID, matched.nextActiveTopicId)
+
+        val unmatched =
+            ForumTopicManagePolicy.cleanupAfterDelete(
+                activeTopicId = 99L,
+                rememberedTopicId = 99L,
+                deletedTopicId = 42L,
+            )
+        assertFalse(unmatched.forgetRemembered)
+        assertEquals(99L, unmatched.nextActiveTopicId)
+
+        val noMemory =
+            ForumTopicManagePolicy.cleanupAfterDelete(
+                activeTopicId = 42L,
+                rememberedTopicId = null,
+                deletedTopicId = 42L,
+            )
+        assertFalse(noMemory.forgetRemembered)
+        assertEquals(ForumTopicNavPolicy.ALL_TOPICS_ID, noMemory.nextActiveTopicId)
+    }
+}

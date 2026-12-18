@@ -86,6 +86,7 @@ class BrowserRenderRecoveryController(
         activity.readerMode = false
         activity.controller.forceScrollMode()
         activity.tvProgress.text = ""
+        activity.detachWebViewControllers(false)
         BrowserWebViewLifecycle.destroyAfterRenderProcessGone(activity.webViewContainer, deadView)
         activity.setupWebView()
         when (decision.action) {

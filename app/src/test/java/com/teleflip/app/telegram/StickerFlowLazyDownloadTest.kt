@@ -119,7 +119,7 @@ class StickerFlowLazyDownloadTest {
             dispatchMessage = {},
             createSendOptions = { _, _, _ -> TdApi.MessageSendOptions() },
             requestFileDownload = { _, _ -> downloadCalls.incrementAndGet() },
-            resolveFile = { 0 to null },
+            resolveFile = { _, _ -> 0 to null },
             registerCustomEmojiSticker = { _, _ -> },
             reportOperationError = {},
         )
