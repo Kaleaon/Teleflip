@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PaidMessagePolicy
 import com.teleflip.app.model.StarSubscriptionPolicy
 import com.teleflip.app.telegram.TelegramManager
 
@@ -123,6 +124,34 @@ class StarsTopUpRecoveryCoordinator(
             override val retryButtonLabel: String get() = "Send $starCount ${starUnit(starCount)}"
             override val targetMessageId: Long get() = message.id
         }
+
+        data class PaidMessage(
+            val recipientName: String,
+            val starCount: Long,
+            val messageCount: Int = 1,
+            val onRetry: () -> Unit,
+        ) : RecoveryTarget() {
+            override val requiredStars: Long
+                get() = PaidMessagePolicy.totalStarCost(starCount, messageCount)
+            override val actionDescription: String
+                get() =
+                    if (messageCount > 1) {
+                        "send $messageCount items to $recipientName"
+                    } else {
+                        "send a message to $recipientName"
+                    }
+            override val retryTitle: String get() = "Retry Paid Message"
+            override val retryMessage: String
+                get() =
+                    PaidMessagePolicy.confirmMessage(
+                        recipientName = recipientName,
+                        starCountPerMessage = starCount,
+                        messageCount = messageCount,
+                    )
+            override val retryButtonLabel: String
+                get() = PaidMessagePolicy.confirmButtonLabel(requiredStars)
+            override val targetMessageId: Long? get() = null
+        }
     }
 
     private data class PendingRecovery(
@@ -221,6 +250,7 @@ class StarsTopUpRecoveryCoordinator(
                             is RecoveryTarget.StarSubscription -> target.onRetry(target.quote)
                             is RecoveryTarget.StarGift -> target.onRetry()
                             is RecoveryTarget.PaidReaction -> target.onRetry()
+                            is RecoveryTarget.PaidMessage -> target.onRetry()
                         }
                     },
                 negative = PromptAction("Cancel") { clearPendingRecovery() },

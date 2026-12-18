@@ -37,6 +37,7 @@ class ChatProfileFlow(
     private val updateSlowModeStateFromSupergroupInfo: (Long, Int, Double) -> Unit,
     private val getGroupMembers: (Long) -> List<GroupMember>,
     private val tag: String,
+    private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
 ) {
     fun loadChatProfile(
         chatId: Long,
@@ -98,6 +99,9 @@ class ChatProfileFlow(
                         statusText = userStatusText(userObj.status, is24Hour = is24HourClock())
                     }
                     bio = fullInfo?.bio?.text ?: ""
+                    if (fullInfo != null) {
+                        updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
+                    }
                 } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
                     val basicGroupId = (chatObj.type as TdApi.ChatTypeBasicGroup).basicGroupId
                     val groupFull =
@@ -125,6 +129,10 @@ class ChatProfileFlow(
                             chatId,
                             supergroupFull.slowModeDelay,
                             supergroupFull.slowModeDelayExpiresIn,
+                        )
+                        updateOutgoingPaidMessageStarCount(
+                            chatId,
+                            supergroupFull.outgoingPaidMessageStarCount,
                         )
                     }
                 }

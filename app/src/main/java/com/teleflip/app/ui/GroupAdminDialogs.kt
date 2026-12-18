@@ -6,6 +6,7 @@ import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
+import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
 import com.teleflip.app.telegram.TelegramManager
 
@@ -119,40 +120,62 @@ class GroupAdminDialogs(
         telegramManager.loadGroupInfo(chat.id) { info, error ->
             when {
                 info == null -> notify(error ?: "Could not load group info", true)
-                !info.canEdit && !info.canManagePermissions && !info.canSetSlowMode ->
+                !info.canEdit &&
+                    !info.canManagePermissions &&
+                    !info.canSetSlowMode &&
+                    !info.canSetPaidMessages ->
                     notify(
                         "You need the Change info permission to edit this chat",
                         true,
                     )
                 else -> {
-                    val options =
-                        if (info.canEdit) {
-                            groupInfoEditOptions(chat, info)
-                        } else {
-                            mutableListOf()
-                        }
-                    if (info.canManagePermissions && info.permissions != null) {
-                        options.add(
-                            MenuOption(options.size + 1, "🔐 Member Permissions...") {
-                                showGroupPermissionsMenu(chat, info)
-                            },
-                        )
-                    }
-                    val slowModeDelay = info.slowModeDelay
-                    if (info.canSetSlowMode && slowModeDelay != null) {
-                        options.add(
-                            MenuOption(
-                                options.size + 1,
-                                SlowModePolicy.rowLabel(slowModeDelay),
-                            ) {
-                                showGroupSlowModeMenu(chat, info)
-                            },
-                        )
-                    }
+                    val options = buildGroupInfoMenuOptions(chat, info)
                     OptionsMenuDialog(activity, "Edit Info: ${info.title}", options).show()
                 }
             }
         }
+    }
+
+    private fun buildGroupInfoMenuOptions(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+    ): MutableList<MenuOption> {
+        val options =
+            if (info.canEdit) {
+                groupInfoEditOptions(chat, info)
+            } else {
+                mutableListOf()
+            }
+        if (info.canManagePermissions && info.permissions != null) {
+            options.add(
+                MenuOption(options.size + 1, "🔐 Member Permissions...") {
+                    showGroupPermissionsMenu(chat, info)
+                },
+            )
+        }
+        val slowModeDelay = info.slowModeDelay
+        if (info.canSetSlowMode && slowModeDelay != null) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    SlowModePolicy.rowLabel(slowModeDelay),
+                ) {
+                    showGroupSlowModeMenu(chat, info)
+                },
+            )
+        }
+        val paidStarCount = info.paidMessageStarCount
+        if (info.canSetPaidMessages && paidStarCount != null) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    PaidMessageSettingsPolicy.rowLabel(paidStarCount),
+                ) {
+                    showGroupPaidMessagesMenu(chat, info)
+                },
+            )
+        }
+        return options
     }
 
     /** Title/description/photo rows, offered only with the change-info right. */
@@ -313,6 +336,67 @@ class GroupAdminDialogs(
                 }
             }
         OptionsMenuDialog(activity, "Slow Mode: ${info.title}", options).show()
+    }
+
+    private fun showGroupPaidMessagesMenu(
+        chat: ChatModel,
+        info: GroupInfoEditPolicy.Info,
+    ) {
+        val current = info.paidMessageStarCount
+        if (current == null) {
+            notify("Paid messages are unavailable for this chat", true)
+            return
+        }
+        val options =
+            PaidMessageSettingsPolicy.PRESETS.mapIndexed { index, starCount ->
+                MenuOption(
+                    index + 1,
+                    PaidMessageSettingsPolicy.menuLabel(starCount, current),
+                ) {
+                    applyGroupPaidMessageStarCount(chat, starCount)
+                }
+            }.toMutableList()
+        options.add(
+            MenuOption(options.size + 1, "✏️ Custom amount...") {
+                KeypadTextDialog(
+                    activity,
+                    "Stars per message (0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
+                    initial = if (current > 0L) current.toString() else "",
+                ) { raw ->
+                    val parsed = PaidMessageSettingsPolicy.parseCustomStarCount(raw)
+                    if (parsed == null) {
+                        notify(
+                            "Enter a whole number from 0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
+                            true,
+                        )
+                    } else {
+                        applyGroupPaidMessageStarCount(chat, parsed)
+                    }
+                }.show()
+            },
+        )
+        OptionsMenuDialog(activity, "Paid Messages: ${info.title}", options).show()
+    }
+
+    private fun applyGroupPaidMessageStarCount(
+        chat: ChatModel,
+        starCount: Long,
+    ) {
+        telegramManager.updateGroupPaidMessageStarCount(chat.id, starCount) { ok, err ->
+            if (ok) {
+                notify(
+                    "Paid messages: ${PaidMessageSettingsPolicy.label(starCount)}",
+                    false,
+                )
+                telegramManager.loadGroupInfo(chat.id) { fresh, _ ->
+                    if (fresh != null && fresh.canSetPaidMessages) {
+                        showGroupPaidMessagesMenu(chat, fresh)
+                    }
+                }
+            } else {
+                notify(err ?: "Could not update paid message price", true)
+            }
+        }
     }
 
     private fun showMemberAdminActionsMenu(

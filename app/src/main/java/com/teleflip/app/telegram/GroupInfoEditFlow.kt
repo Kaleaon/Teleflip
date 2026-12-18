@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ class GroupInfoEditFlow(
     private val tdClient: () -> Client?,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val applyChatTitle: (Long, String) -> Unit,
+    private val onPaidMessageStarCountUpdated: (Long, Long) -> Unit = { _, _ -> },
 ) {
     /**
      * C1 slice 1: current title/description of a group or channel
@@ -52,6 +54,8 @@ class GroupInfoEditFlow(
     private suspend fun groupInfoState(chatId: Long): GroupInfoEditPolicy.Info {
         val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
         var slowModeDelay: Int? = null
+        var paidMessageStarCount: Long? = null
+        var canEnablePaidMessages = false
         val description =
             when (val type = chat.type) {
                 is TdApi.ChatTypeBasicGroup -> {
@@ -64,9 +68,17 @@ class GroupInfoEditFlow(
                     val full =
                         sendQuery(TdApi.GetSupergroupFullInfo(type.supergroupId))
                             as? TdApi.SupergroupFullInfo
+                    val supergroup =
+                        runCatching {
+                            sendQuery(TdApi.GetSupergroup(type.supergroupId)) as? TdApi.Supergroup
+                        }.getOrNull()
                     if (!type.isChannel) {
                         slowModeDelay = full?.slowModeDelay
                     }
+                    canEnablePaidMessages = full?.canEnablePaidMessages == true
+                    paidMessageStarCount =
+                        (supergroup?.paidMessageStarCount ?: full?.outgoingPaidMessageStarCount ?: 0L)
+                            .coerceAtLeast(0L)
                     full?.description.orEmpty()
                 }
                 else -> error("Only groups and channels have editable info")
@@ -85,6 +97,7 @@ class GroupInfoEditFlow(
             }
         val adminRights =
             (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        val isSupergroup = chat.type is TdApi.ChatTypeSupergroup
         val isChannel =
             (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
         return GroupInfoEditPolicy.Info(
@@ -111,6 +124,15 @@ class GroupInfoEditFlow(
                     isSupergroup = slowModeDelay != null,
                 ),
             slowModeDelay = slowModeDelay,
+            canSetPaidMessages =
+                PaidMessageSettingsPolicy.canSet(
+                    status = status,
+                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
+                    isSupergroup = isSupergroup,
+                    canEnablePaidMessages = canEnablePaidMessages,
+                    currentStarCount = paidMessageStarCount ?: 0L,
+                ),
+            paidMessageStarCount = paidMessageStarCount,
         )
     }
 
@@ -227,6 +249,38 @@ class GroupInfoEditFlow(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, e.message ?: "Could not change slow mode")
+                }
+            }
+        }
+    }
+
+    fun updateGroupPaidMessageStarCount(
+        chatId: Long,
+        starCount: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (!PaidMessageSettingsPolicy.isValidStarCount(starCount)) {
+            onResult(
+                false,
+                "Star price must be between 0 and ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
+            )
+            return
+        }
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canSetPaidMessages) {
+                    error("You need permission to configure paid messages in this chat")
+                }
+                sendQuery(TdApi.SetChatPaidMessageStarCount(chatId, starCount))
+                onPaidMessageStarCountUpdated(chatId, starCount)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not update paid message price")
                 }
             }
         }

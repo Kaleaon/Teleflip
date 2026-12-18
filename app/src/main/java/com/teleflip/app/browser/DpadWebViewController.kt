@@ -62,11 +62,15 @@ class DpadWebViewController {
 
     /**
      * Called when dynamic DOM mutations or post-click refreshes re-index the
-     * page. Preserves [currentIndex] when still in range, clamps it when the
-     * element list shrinks, and drops [BrowserMode.LINK_JUMP] to
-     * [BrowserMode.SCROLL] when no interactive elements remain.
+     * page. Adopts [preservedIndex] when in range (keeping focus on the same
+     * DOM element), otherwise preserves [currentIndex] when still in range or
+     * clamps it when the element list shrinks, and drops [BrowserMode.LINK_JUMP]
+     * to [BrowserMode.SCROLL] when no interactive elements remain.
      */
-    fun onDomReindexed(count: Int): Int {
+    fun onDomReindexed(
+        count: Int,
+        preservedIndex: Int = -1,
+    ): Int {
         linkCount = count.coerceAtLeast(0)
         if (linkCount == 0) {
             currentIndex = -1
@@ -77,6 +81,7 @@ class DpadWebViewController {
         }
         currentIndex =
             when {
+                preservedIndex in 0 until linkCount -> preservedIndex
                 currentIndex < 0 -> 0
                 currentIndex >= linkCount -> linkCount - 1
                 else -> currentIndex

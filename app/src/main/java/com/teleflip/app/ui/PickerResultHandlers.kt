@@ -57,6 +57,7 @@ class PickerResultHandlers(
     private val notify: (String, Boolean) -> Unit,
     private val host: PickerResultHost,
     private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     // C1 slice 2: the group-photo target chat is held here
     // because the edit menu is not the active chat flow.
@@ -386,10 +387,10 @@ class PickerResultHandlers(
                             normalLabel = "🖼️ Send Album",
                             allowSpoiler = false,
                             onCancel = { files.forEach { it.delete() } },
-                            onSelected = { selection -> dispatchAlbum(chat.id, files, caption, replyId, selection) },
+                            onSelected = { selection -> dispatchAlbum(chat, files, caption, replyId, selection) },
                         )
                     } else {
-                        dispatchAlbum(chat.id, files, caption, replyId, MediaDeliverySelection())
+                        dispatchAlbum(chat, files, caption, replyId, MediaDeliverySelection())
                     }
                 }
             } catch (error: Exception) {
@@ -401,12 +402,35 @@ class PickerResultHandlers(
     }
 
     private fun dispatchAlbum(
-        chatId: Long,
+        chat: ChatModel,
         files: List<File>,
         caption: String,
         replyId: Long,
         selection: MediaDeliverySelection,
     ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(
+                chat = chat,
+                messageCount = files.size,
+                onCancel = { files.forEach { it.delete() } },
+            ) { paidStarCount ->
+                sendAlbumWithPrice(chat, files, caption, replyId, selection, paidStarCount)
+            }
+        } else {
+            sendAlbumWithPrice(chat, files, caption, replyId, selection, 0L)
+        }
+    }
+
+    private fun sendAlbumWithPrice(
+        chat: ChatModel,
+        files: List<File>,
+        caption: String,
+        replyId: Long,
+        selection: MediaDeliverySelection,
+        paidStarCount: Long,
+    ) {
+        val chatId = chat.id
         telegramManager.features.sendAlbum(
             chatId = chatId,
             paths = files.map { it.absolutePath },
@@ -414,31 +438,65 @@ class PickerResultHandlers(
             replyId = replyId,
             disableNotification = selection.disableNotification,
             schedulingState = selection.schedulingState,
+            paidMessageStarCount = paidStarCount,
         ) { result ->
-            if (result.isFailure) files.forEach { it.delete() }
             activity.runOnUiThread {
-                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                if (activity.isDestroyed || activity.isFinishing) {
+                    if (result.isFailure) files.forEach { it.delete() }
+                    return@runOnUiThread
+                }
                 if (result.isSuccess) {
-                    val toast =
-                        when {
-                            selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
-                                "Album scheduled for when online"
-                            selection.schedulingState != null -> "Album scheduled"
-                            selection.disableNotification -> "Album queued silently"
-                            else -> "Album queued for sending"
-                        }
-                    notify(toast, false)
-                    if (host.activeChat()?.id == chatId &&
-                        host.composeInput()?.text?.toString() == caption &&
-                        host.activeReplyMessageId() == replyId
-                    ) {
-                        host.composeInput()?.setText("")
-                        host.clearReplyOrEditMode()
-                    }
+                    handleAlbumSuccess(chatId, caption, replyId, selection)
                 } else {
-                    notify(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+                    handleAlbumFailure(chat, files, caption, replyId, selection, result.exceptionOrNull()?.message)
                 }
             }
+        }
+    }
+
+    private fun handleAlbumSuccess(
+        chatId: Long,
+        caption: String,
+        replyId: Long,
+        selection: MediaDeliverySelection,
+    ) {
+        val toast =
+            when {
+                selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
+                    "Album scheduled for when online"
+                selection.schedulingState != null -> "Album scheduled"
+                selection.disableNotification -> "Album queued silently"
+                else -> "Album queued for sending"
+            }
+        notify(toast, false)
+        if (host.activeChat()?.id == chatId &&
+            host.composeInput()?.text?.toString() == caption &&
+            host.activeReplyMessageId() == replyId
+        ) {
+            host.composeInput()?.setText("")
+            host.clearReplyOrEditMode()
+        }
+    }
+
+    private fun handleAlbumFailure(
+        chat: ChatModel,
+        files: List<File>,
+        caption: String,
+        replyId: Long,
+        selection: MediaDeliverySelection,
+        errMsg: String?,
+    ) {
+        val handled =
+            paidMessageSendCoordinator?.invoke()?.handleAlbumSendFailure(
+                chat = chat,
+                messageCount = files.size,
+                errorMessage = errMsg,
+            ) { retryStarCount ->
+                sendAlbumWithPrice(chat, files, caption, replyId, selection, retryStarCount)
+            } == true
+        if (!handled) {
+            files.forEach { it.delete() }
+            notify(errMsg ?: "Album could not be sent", true)
         }
     }
 }

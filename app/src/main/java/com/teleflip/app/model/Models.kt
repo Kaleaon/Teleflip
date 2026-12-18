@@ -358,6 +358,25 @@ data class ChatModel(
     // group, from TdApi.Supergroup.isBroadcastGroup,
     // kept live via PresenceFlow. Display only.
     val isBroadcastGroup: Boolean = false,
+    // True when this supergroup/channel has a
+    // direct messages group, from
+    // TdApi.Supergroup.hasDirectMessagesGroup,
+    // kept live via PresenceFlow. Display only.
+    val hasDirectMessagesGroup: Boolean = false,
+    // True when this forum supergroup shows topic
+    // tabs, from TdApi.Supergroup.hasForumTabs,
+    // kept live via PresenceFlow. Display only.
+    val hasForumTabs: Boolean = false,
+    // True when this direct-messages group is one
+    // Joe administers, from TdApi.Supergroup
+    // .isAdministeredDirectMessagesGroup, kept
+    // live via PresenceFlow. Display only.
+    val isAdministeredDirectMessagesGroup: Boolean = false,
+    // True when posts in this channel/group are
+    // signed with the sender's name, from
+    // TdApi.Supergroup.signMessages, kept live
+    // via PresenceFlow. Display only.
+    val signMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

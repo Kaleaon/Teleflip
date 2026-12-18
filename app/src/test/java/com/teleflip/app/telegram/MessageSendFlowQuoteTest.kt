@@ -32,7 +32,7 @@ class MessageSendFlowQuoteTest {
             saveChatDraft = { _, _ -> },
             updateSlowModeCooldown = { _, _ -> },
             parseFormattedText = { text -> TdApi.FormattedText(text, emptyArray()) },
-            createSendOptions = { _, _, _ -> TdApi.MessageSendOptions() },
+            createSendOptions = { _, _, _, _ -> TdApi.MessageSendOptions() },
             reportOperationError = { _ -> },
             tag = "MessageSendFlowQuoteTest",
         )

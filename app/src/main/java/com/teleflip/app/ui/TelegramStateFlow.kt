@@ -107,6 +107,8 @@ class TelegramStateActionsC(
     val updateActiveCallOverlay: () -> Unit,
     val restoreCurrentScreenSoftkeys: () -> Unit,
     val stopVoiceIfExpired: (List<MessageModel>) -> Unit = {},
+    val updatePaidMessageBanner: (Long) -> Unit = {},
+    val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
@@ -160,6 +162,27 @@ class TelegramStateFlow(
                 launchMessagesCollector()
                 launchDownloadProgressCollector()
                 launchActiveCallCollector()
+                launchPaidMessageCollectors()
+            }
+        }
+    }
+
+    private fun CoroutineScope.launchPaidMessageCollectors() {
+        launch {
+            stateA.telegramManager().outgoingPaidMessageStarCounts.collectLatest {
+                if (stateA.currentScreen() == Screen.CONVERSATION) {
+                    stateB.activeChat()?.let { chat ->
+                        actionsC.updatePaidMessageBanner(chat.id)
+                    }
+                }
+            }
+        }
+        launch {
+            stateA.telegramManager().paidMessageSendError.collectLatest { error ->
+                if (error != null) {
+                    stateA.telegramManager().clearPaidMessageSendError()
+                    actionsC.onPaidMessageSendError(error)
+                }
             }
         }
     }

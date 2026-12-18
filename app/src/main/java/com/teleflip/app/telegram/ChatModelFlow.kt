@@ -220,6 +220,14 @@ class ChatModelFlow(
                     existingModel?.isDirectMessagesGroup ?: false,
                 isBroadcastGroup =
                     existingModel?.isBroadcastGroup ?: false,
+                hasDirectMessagesGroup =
+                    existingModel?.hasDirectMessagesGroup ?: false,
+                hasForumTabs =
+                    existingModel?.hasForumTabs ?: false,
+                isAdministeredDirectMessagesGroup =
+                    existingModel?.isAdministeredDirectMessagesGroup ?: false,
+                signMessages =
+                    existingModel?.signMessages ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
