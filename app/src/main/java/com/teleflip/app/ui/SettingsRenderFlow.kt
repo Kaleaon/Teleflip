@@ -30,10 +30,13 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
+import com.teleflip.app.telegram.archiveChatListSettings
+import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
 import java.net.URI
 
 /** Session/screen state the settings render reads/writes. */
@@ -136,10 +139,12 @@ class SettingsRenderFlow(
         val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
+        val btnArchiveMuteNonContacts = view.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
         val btnAccountTtl = view.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
+        bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
         bindAccountTtlButton(btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
@@ -442,21 +447,21 @@ class SettingsRenderFlow(
         // The label carries the queued count so Joe can see what is
         // waiting without opening anything.
         fun updateBugReportsLabel() {
-            val count = AdbReporter.pendingReportCount()
-            btnSendBugReports?.text =
-                if (count > 0) {
-                    "📧 Send Bug Reports ($count queued)"
-                } else {
-                    "📧 Send Bug Reports"
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                val count = AdbReporter.pendingReportCount()
+                withContext(Dispatchers.Main) {
+                    btnSendBugReports?.text =
+                        if (count > 0) {
+                            "📧 Send Bug Reports ($count queued)"
+                        } else {
+                            "📧 Send Bug Reports"
+                        }
                 }
+            }
         }
         updateBugReportsLabel()
         btnSendBugReports?.setOnClickListener {
-            if (AdbReporter.pendingReportCount() <= 0) {
-                actionsA.showToast("No bug reports queued.", false)
-            } else {
-                dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
-            }
+            dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
 
         fun updateBgPushLabel(enabled: Boolean) {
@@ -618,6 +623,7 @@ class SettingsRenderFlow(
                 btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
+                btnArchiveMuteNonContacts,
                 btnAccountTtl,
                 btnTwoStep,
                 btnActiveSessions,
@@ -827,4 +833,72 @@ private fun showTranslationLanguageDialog(
         options = options,
         onCancel = { btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() } },
     ).show()
+}
+
+private fun bindArchiveMuteNonContactsButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnArchiveMute: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnArchiveMute == null) return
+    var currentSettings: TdApi.ArchiveChatListSettings? = null
+    var isAvailable: Boolean? = null
+    stateA.telegramManager().features.canArchiveAndMuteNonContacts { canResult ->
+        canResult.onSuccess { available ->
+            if (!available) {
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = false
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+                return@onSuccess
+            }
+            stateA.telegramManager().features.archiveChatListSettings { settingsResult ->
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = true
+                    settingsResult.onSuccess { settings ->
+                        currentSettings = settings
+                        btnArchiveMute.text =
+                            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                                available = true,
+                            )
+                    }
+                }
+            }
+        }
+    }
+    btnArchiveMute.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleArchiveAndMuteNonContacts(
+            cachedSettings = currentSettings,
+            available = isAvailable,
+            onUpdated = { updated ->
+                currentSettings = updated
+                isAvailable = true
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                            enabled = updated.archiveAndMuteNewChatsFromUnknownUsers,
+                            available = true,
+                        )
+                }
+            },
+            onUnavailable = {
+                isAvailable = false
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+            },
+            onDone = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.post { btnArchiveMute.requestFocus() }
+                }
+            },
+        )
+    }
 }

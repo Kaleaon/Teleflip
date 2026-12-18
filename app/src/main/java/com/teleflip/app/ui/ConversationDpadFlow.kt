@@ -27,6 +27,7 @@ class ConversationDpadViews(
     val layoutReplyEditBar: () -> View?,
     val layoutPinnedBanner: () -> View?,
     val layoutTranslationBanner: () -> View? = { null },
+    val layoutSavedFilterBanner: () -> View? = { null },
 )
 
 class ConversationDpadActions(
@@ -60,6 +61,7 @@ class ConversationDpadFlow(
             focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
             focused?.id == R.id.layout_translation_banner -> handleConversationTranslationBannerDpad(keyCode, count)
             focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
+            focused?.id == R.id.layout_saved_filter_banner -> handleConversationSavedFilterBannerDpad(keyCode, count)
             inlineBotDrawerController().handleDpadKey(keyCode, focused) -> true
             vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
             else -> false
@@ -73,6 +75,40 @@ class ConversationDpadFlow(
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
                 actions.focusActiveCallOverlayIfVisible()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                when {
+                    isViewVisible(views.layoutSavedFilterBanner()) -> {
+                        views.layoutSavedFilterBanner()?.requestFocus()
+                        true
+                    }
+                    isViewVisible(views.layoutPinnedBanner()) -> {
+                        views.layoutPinnedBanner()?.requestFocus()
+                        true
+                    }
+                    count > 0 -> {
+                        actions.focusMessageAt(0, 1)
+                        true
+                    }
+                    else -> actions.focusConversationZoneBelowMessages()
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationSavedFilterBannerDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (isViewVisible(views.layoutTranslationBanner())) {
+                    views.layoutTranslationBanner()?.requestFocus()
+                } else {
+                    actions.focusActiveCallOverlayIfVisible()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -98,10 +134,16 @@ class ConversationDpadFlow(
     ): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (isViewVisible(views.layoutTranslationBanner())) {
-                    views.layoutTranslationBanner()?.requestFocus()
-                } else {
-                    actions.focusActiveCallOverlayIfVisible()
+                when {
+                    isViewVisible(views.layoutSavedFilterBanner()) -> {
+                        views.layoutSavedFilterBanner()?.requestFocus()
+                    }
+                    isViewVisible(views.layoutTranslationBanner()) -> {
+                        views.layoutTranslationBanner()?.requestFocus()
+                    }
+                    else -> {
+                        actions.focusActiveCallOverlayIfVisible()
+                    }
                 }
                 true
             }
@@ -333,6 +375,10 @@ class ConversationDpadFlow(
             isViewVisible(views.layoutPinnedBanner()) -> {
                 actions.clearFocusedMessageId()
                 views.layoutPinnedBanner()?.requestFocus()
+            }
+            isViewVisible(views.layoutSavedFilterBanner()) -> {
+                actions.clearFocusedMessageId()
+                views.layoutSavedFilterBanner()?.requestFocus()
             }
             isViewVisible(views.layoutTranslationBanner()) -> {
                 actions.clearFocusedMessageId()

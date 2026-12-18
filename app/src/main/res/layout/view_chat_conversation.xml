@@ -165,6 +165,36 @@
 
     </LinearLayout>
 
+    <!-- Saved Messages Active Filter Banner -->
+    <LinearLayout
+        android:id="@+id/layout_saved_filter_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_item_selector"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:focusable="true"
+        android:clickable="true"
+        android:nextFocusDown="@+id/rv_messages"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_saved_filter_banner_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="🏷 Filter active"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+    </LinearLayout>
+
     <!-- Pinned Message Banner (Shown when chat has a pinned message) -->
     <LinearLayout
         android:id="@+id/layout_pinned_banner"

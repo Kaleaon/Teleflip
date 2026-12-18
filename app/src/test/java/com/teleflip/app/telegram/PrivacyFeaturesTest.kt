@@ -185,4 +185,89 @@ class PrivacyFeaturesTest {
         assertEquals("18 months", PrivacyRulePolicy.formatTtl(548))
         assertEquals("120 days", PrivacyRulePolicy.formatTtl(120))
     }
+
+    @Test
+    fun archiveChatListSettingsWrappersSendExpectedRequests() {
+        response = TdApi.ArchiveChatListSettings(true, false, true)
+        api.archiveChatListSettings { result ->
+            assertTrue(result.isSuccess)
+            val settings = result.getOrNull()!!
+            assertTrue(settings.archiveAndMuteNewChatsFromUnknownUsers)
+            assertFalse(settings.keepUnmutedChatsArchived)
+            assertTrue(settings.keepChatsFromFoldersArchived)
+        }
+        assertTrue(request is TdApi.GetArchiveChatListSettings)
+
+        val updated = TdApi.ArchiveChatListSettings(false, true, true)
+        response = TdApi.Ok()
+        api.setArchiveChatListSettings(updated) { result ->
+            assertTrue(result.isSuccess)
+        }
+        val sent = request as TdApi.SetArchiveChatListSettings
+        assertFalse(sent.settings.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(sent.settings.keepUnmutedChatsArchived)
+        assertTrue(sent.settings.keepChatsFromFoldersArchived)
+    }
+
+    @Test
+    fun canArchiveAndMuteNonContactsReadsOptionAndPropagatesError() {
+        response = TdApi.OptionValueBoolean(true)
+        api.canArchiveAndMuteNonContacts { result ->
+            assertTrue(result.isSuccess)
+            assertEquals(true, result.getOrNull())
+        }
+        assertEquals(
+            PrivacyRulePolicy.OPTION_CAN_ARCHIVE_AND_MUTE_NON_CONTACTS,
+            (request as TdApi.GetOption).name,
+        )
+
+        response = TdApi.OptionValueBoolean(false)
+        api.canArchiveAndMuteNonContacts { result ->
+            assertTrue(result.isSuccess)
+            assertEquals(false, result.getOrNull())
+        }
+
+        response = TdApi.OptionValueEmpty()
+        api.canArchiveAndMuteNonContacts { result ->
+            assertTrue(result.isSuccess)
+            assertEquals(false, result.getOrNull())
+        }
+
+        response = TdApi.Error(400, "Option lookup failed")
+        api.canArchiveAndMuteNonContacts { result ->
+            assertTrue(result.isFailure)
+            assertEquals("Option lookup failed", result.exceptionOrNull()?.message)
+        }
+    }
+
+    @Test
+    fun toggleArchiveAndMuteNonContactsPreservesOtherFieldsAndFormatsLabels() {
+        val initial = TdApi.ArchiveChatListSettings(false, true, false)
+        val toggledOn = PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(initial)
+        assertTrue(toggledOn.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(toggledOn.keepUnmutedChatsArchived)
+        assertFalse(toggledOn.keepChatsFromFoldersArchived)
+
+        val toggledOff = PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(toggledOn)
+        assertFalse(toggledOff.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(toggledOff.keepUnmutedChatsArchived)
+        assertFalse(toggledOff.keepChatsFromFoldersArchived)
+
+        assertEquals(
+            "Archive & mute non-contacts: ON",
+            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = true),
+        )
+        assertEquals(
+            "Archive & mute non-contacts: OFF",
+            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = false),
+        )
+        assertEquals(
+            "Archive & mute non-contacts",
+            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null),
+        )
+        assertEquals(
+            "Archive & mute non-contacts: Unavailable",
+            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = true, available = false),
+        )
+    }
 }
