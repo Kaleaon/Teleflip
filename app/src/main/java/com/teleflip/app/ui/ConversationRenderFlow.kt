@@ -431,6 +431,9 @@ class ConversationRenderFlow(
                     } else if (before > 0) {
                         state.telegramManager().cancelTypingAction(chat.id, chat.activeTopicId)
                     }
+                    if (viewsC.etComposeInput()?.hasFocus() == true && composeState.audioCaptureMode() == AudioCaptureMode.NONE) {
+                        siblingsB.conversationKeypadSoftkeyFlow().updateComposeSoftkeys(chat)
+                    }
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
@@ -473,14 +476,21 @@ class ConversationRenderFlow(
         siblingsB.conversationFocusFlow().bindConversationControlFocusListeners(chat)
 
         // Default softkeys
+        val useQuickReplies = siblingsB.conversationKeypadSoftkeyFlow().isQuickReplyShortcutActive()
         siblingsB.softkeyManager().update(
             left = "Attach",
-            center = "Send",
+            center = if (useQuickReplies) "Quick" else "Send",
             right = siblingsB.conversationKeypadSoftkeyFlow().conversationRightSoftkeyLabel(),
             onLeft = { siblingsB.attachMenuDialogs().showAttachMenu(chat) },
             onCenter = {
                 if (viewsC.etComposeInput()?.hasFocus() == true) {
-                    doSend()
+                    if (siblingsB.conversationKeypadSoftkeyFlow().isQuickReplyShortcutActive()) {
+                        if (composeState.audioCaptureMode() == AudioCaptureMode.NONE) {
+                            siblingsB.smallDialogsFlow().showQuickRepliesMenu(chat)
+                        }
+                    } else {
+                        doSend()
+                    }
                 } else {
                     viewsC.etComposeInput()?.requestFocus()
                 }

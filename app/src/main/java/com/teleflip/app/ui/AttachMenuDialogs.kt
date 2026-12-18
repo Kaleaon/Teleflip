@@ -189,6 +189,11 @@ class AttachMenuDialogs(
                 },
             )
         }
+        options.add(
+            MenuOption(options.size + 1, "Quick Replies") {
+                chatHost.showQuickReplies(chat)
+            },
+        )
         if (chat.chatType == ChatType.DIRECT) {
             options.add(
                 MenuOption(options.size + 1, "📞 Call Contact") {
@@ -279,11 +284,6 @@ class AttachMenuDialogs(
         options.add(
             MenuOption(options.size + 1, "Symbols & Emoji (*)") {
                 composeHost.showSymbols()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "Quick Replies") {
-                chatHost.showQuickReplies(chat)
             },
         )
         if (chat.chatType == ChatType.GROUP) {

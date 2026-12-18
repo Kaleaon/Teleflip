@@ -247,12 +247,12 @@ class ActiveCallOverlayTest {
         activity.openConversation(chat)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertOverlayVisibleAndUnfocused(activity)
-        assertSoftkeys(activity, "Attach", "Send", "Back")
+        assertSoftkeys(activity, "Attach", "Quick", "Back")
 
         emitActiveCall(activity, call.copy(durationSec = 12))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals("In Call • 00:12", activity.findViewById<TextView>(R.id.tv_overlay_status).text.toString())
-        assertSoftkeys(activity, "Attach", "Send", "Back")
+        assertSoftkeys(activity, "Attach", "Quick", "Back")
 
         // 3. SETTINGS
         invokeNoArg(activity, "renderSettingsScreen")

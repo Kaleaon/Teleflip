@@ -707,6 +707,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     composeInputEngine = { composeInputEngine },
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
                     replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                    isMediaCaptionEditActive = { replyEditComposeFlow.isCaptionableMedia(activeEditMessage) },
                     isJumpToBottomVisible = { btnJumpToBottom?.visibility == View.VISIBLE },
                 ),
             actions =
@@ -719,6 +720,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
                     showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
+                    showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
                 ),
         )
@@ -996,6 +998,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             state =
                 SmallDialogsState(
                     telegramManager = { telegramManager },
+                    activeReplyMessage = { activeReplyMessage },
+                    activeReplyQuote = { activeReplyQuote },
+                    layoutSlowModeBanner = { layoutSlowModeBanner },
                 ),
             actions =
                 SmallDialogsActions(
@@ -1003,6 +1008,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     confirmPaidSend = { chat, onConfirm ->
                         paidMessageSendCoordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
                     },
+                    clearReplyOrEditMode = { clearReplyOrEditMode() },
+                    notify = { msg, isError -> showToast(msg, isError) },
                 ),
         )
     }
