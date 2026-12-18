@@ -4,6 +4,7 @@ package com.teleflip.app.browser
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -54,14 +55,16 @@ class BrowserWebViewLifecycleTest {
     }
 
     @Test
-    fun testOnTrimMemoryClearsRamCacheAtOrAboveThreshold() {
+    fun testOnTrimMemoryClearsRamCacheAndFormDataAtOrAboveThreshold() {
         val webView = mock(WebView::class.java)
 
         BrowserWebViewLifecycle.onTrimMemory(webView, ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
         verify(webView, never()).clearCache(false)
+        verify(webView, never()).clearFormData()
 
         BrowserWebViewLifecycle.onTrimMemory(webView, ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         verify(webView).clearCache(false)
+        verify(webView).clearFormData()
     }
 
     @Test
@@ -78,6 +81,8 @@ class BrowserWebViewLifecycleTest {
         order.verify(webView).loadUrl("about:blank")
         order.verify(webView).clearHistory()
         order.verify(webView).clearCache(false)
+        order.verify(webView).clearFormData()
+        order.verify(webView).setLayerType(View.LAYER_TYPE_NONE, null)
         order.verify(container).removeView(webView)
         order.verify(webView).removeAllViews()
         order.verify(webView).destroy()
@@ -95,6 +100,7 @@ class BrowserWebViewLifecycleTest {
         order.verify(webView).setWebViewClient(clientCaptor.capture())
         order.verify(webView).webChromeClient = null
         order.verify(webView).setDownloadListener(null)
+        order.verify(webView).setLayerType(View.LAYER_TYPE_NONE, null)
         order.verify(container).removeView(webView)
         order.verify(webView).removeAllViews()
         order.verify(webView).destroy()
@@ -104,6 +110,7 @@ class BrowserWebViewLifecycleTest {
         verify(webView, never()).loadUrl("about:blank")
         verify(webView, never()).clearHistory()
         verify(webView, never()).clearCache(false)
+        verify(webView, never()).clearFormData()
         verify(webView, never()).stopLoading()
     }
 

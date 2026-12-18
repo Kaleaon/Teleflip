@@ -30,6 +30,12 @@ data class MiniAppPopupParams(
     val buttons: List<MiniAppPopupButton>,
 )
 
+/** Native callback event and JSON payload sent back via `Telegram.WebView.receiveEvent`. */
+data class MiniAppNativeCallback(
+    val eventType: String,
+    val payloadJson: String = "{}",
+)
+
 /** Parsed events sent from a Telegram Mini App via `TelegramWebviewProxy.postEvent`. */
 sealed class MiniAppEvent {
     object Ready : MiniAppEvent()
@@ -42,7 +48,15 @@ sealed class MiniAppEvent {
         val state: MiniAppMainButtonState,
     ) : MiniAppEvent()
 
+    data class SetupSecondaryButton(
+        val state: MiniAppMainButtonState,
+    ) : MiniAppEvent()
+
     data class SetupBackButton(
+        val isVisible: Boolean,
+    ) : MiniAppEvent()
+
+    data class SetupSettingsButton(
         val isVisible: Boolean,
     ) : MiniAppEvent()
 
@@ -86,6 +100,7 @@ sealed class MiniAppEvent {
 
     data class Unsupported(
         val eventType: String,
+        val rawData: String? = null,
     ) : MiniAppEvent()
 }
 
@@ -101,7 +116,9 @@ object MiniAppBridge {
     const val EVENT_CLOSE = "web_app_close"
     const val EVENT_EXPAND = "web_app_expand"
     const val EVENT_SETUP_MAIN_BUTTON = "web_app_setup_main_button"
+    const val EVENT_SETUP_SECONDARY_BUTTON = "web_app_setup_secondary_button"
     const val EVENT_SETUP_BACK_BUTTON = "web_app_setup_back_button"
+    const val EVENT_SETUP_SETTINGS_BUTTON = "web_app_setup_settings_button"
     const val EVENT_OPEN_LINK = "web_app_open_link"
     const val EVENT_OPEN_POPUP = "web_app_open_popup"
     const val EVENT_REQUEST_THEME = "web_app_request_theme"
@@ -113,7 +130,9 @@ object MiniAppBridge {
     const val EVENT_TRIGGER_HAPTIC_FEEDBACK = "web_app_trigger_haptic_feedback"
 
     const val NATIVE_MAIN_BUTTON_PRESSED = "main_button_pressed"
+    const val NATIVE_SECONDARY_BUTTON_PRESSED = "secondary_button_pressed"
     const val NATIVE_BACK_BUTTON_PRESSED = "back_button_pressed"
+    const val NATIVE_SETTINGS_BUTTON_PRESSED = "settings_button_pressed"
     const val NATIVE_POPUP_CLOSED = "popup_closed"
     const val NATIVE_THEME_CHANGED = "theme_changed"
     const val NATIVE_VIEWPORT_CHANGED = "viewport_changed"
@@ -143,7 +162,7 @@ object MiniAppBridge {
     ): MiniAppEvent {
         val type = eventType?.trim().orEmpty()
         val json = parseJsonObject(eventData)
-        return parseUiEvent(type, json) ?: parseActionEvent(type, json) ?: MiniAppEvent.Unsupported(type)
+        return parseUiEvent(type, json) ?: parseActionEvent(type, json) ?: MiniAppEvent.Unsupported(type, eventData)
     }
 
     /** Softkey label for the Mini App MainButton, or null when hidden/blank. */
@@ -323,6 +342,59 @@ fun parseMiniAppInvoiceSlug(raw: String?): String? {
     return slug.takeIf { INVOICE_SLUG_PATTERN.matches(it) }
 }
 
+private val PASSIVE_MINI_APP_HINTS =
+    setOf(
+        "web_app_set_header_color",
+        "web_app_set_background_color",
+        "web_app_set_bottom_bar_color",
+        "web_app_setup_swipe_behavior",
+        "web_app_toggle_orientation_lock",
+        "iframe_ready",
+        "iframe_will_reload",
+    )
+
+private val STATIC_UNSUPPORTED_CANCEL_CALLBACKS =
+    mapOf(
+        "web_app_open_scan_qr_popup" to MiniAppNativeCallback("scan_qr_popup_closed", "{}"),
+        "web_app_request_write_access" to MiniAppNativeCallback("write_access_requested", """{"status":"cancelled"}"""),
+        "web_app_request_phone" to MiniAppNativeCallback("phone_requested", """{"status":"cancelled"}"""),
+        "web_app_biometry_request_access" to MiniAppNativeCallback("biometry_info_received", """{"available":false}"""),
+        "web_app_biometry_request_auth" to MiniAppNativeCallback("biometry_auth_requested", """{"status":"failed"}"""),
+        "web_app_biometry_update_token" to MiniAppNativeCallback("biometry_token_updated", """{"status":"failed"}"""),
+        "web_app_request_emoji_status_access" to MiniAppNativeCallback("emoji_status_access_requested", """{"status":"cancelled"}"""),
+        "web_app_set_emoji_status" to MiniAppNativeCallback("emoji_status_failed", """{"error":"UNSUPPORTED"}"""),
+        "web_app_request_file_download" to MiniAppNativeCallback("file_download_requested", """{"status":"cancelled"}"""),
+        "web_app_send_prepared_message" to MiniAppNativeCallback("prepared_message_failed", """{"error":"UNSUPPORTED"}"""),
+    )
+
+/** Returns true for passive styling or lifecycle hints that should stay silent when unsupported. */
+fun isPassiveMiniAppHint(eventType: String): Boolean = eventType in PASSIVE_MINI_APP_HINTS
+
+/**
+ * Returns the native cancellation or failure callback needed to unblock a pending
+ * `telegram-web-app.js` async call for an unsupported Mini App event, or null if none applies.
+ */
+fun unsupportedCancelCallbackFor(
+    eventType: String,
+    rawData: String? = null,
+): MiniAppNativeCallback? {
+    STATIC_UNSUPPORTED_CANCEL_CALLBACKS[eventType]?.let { return it }
+    val reqId = parseJsonObject(rawData)?.optString("req_id", "")?.trim().orEmpty()
+    return when (eventType) {
+        "web_app_read_text_from_clipboard" -> {
+            val payload = JSONObject().put("data", JSONObject.NULL)
+            if (reqId.isNotEmpty()) payload.put("req_id", reqId)
+            MiniAppNativeCallback("clipboard_text_received", payload.toString())
+        }
+        "web_app_invoke_custom_method" -> {
+            val payload = JSONObject().put("error", "UNSUPPORTED")
+            if (reqId.isNotEmpty()) payload.put("req_id", reqId)
+            MiniAppNativeCallback("custom_method_invoked", payload.toString())
+        }
+        else -> null
+    }
+}
+
 private fun parseUiEvent(
     type: String,
     json: JSONObject?,
@@ -332,7 +404,9 @@ private fun parseUiEvent(
         MiniAppBridge.EVENT_CLOSE -> MiniAppEvent.Close
         MiniAppBridge.EVENT_EXPAND -> MiniAppEvent.Expand
         MiniAppBridge.EVENT_SETUP_MAIN_BUTTON -> MiniAppEvent.SetupMainButton(parseMainButton(json))
+        MiniAppBridge.EVENT_SETUP_SECONDARY_BUTTON -> MiniAppEvent.SetupSecondaryButton(parseMainButton(json))
         MiniAppBridge.EVENT_SETUP_BACK_BUTTON -> MiniAppEvent.SetupBackButton(json?.optBoolean("is_visible", false) == true)
+        MiniAppBridge.EVENT_SETUP_SETTINGS_BUTTON -> MiniAppEvent.SetupSettingsButton(json?.optBoolean("is_visible", false) == true)
         MiniAppBridge.EVENT_SETUP_CLOSING_BEHAVIOR -> MiniAppEvent.SetupClosingBehavior(json?.optBoolean("need_confirmation", false) == true)
         MiniAppBridge.EVENT_REQUEST_THEME -> MiniAppEvent.RequestTheme
         MiniAppBridge.EVENT_REQUEST_VIEWPORT -> MiniAppEvent.RequestViewport

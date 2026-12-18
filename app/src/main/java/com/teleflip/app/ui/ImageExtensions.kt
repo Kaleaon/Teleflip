@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
 import coil.transform.CircleCropTransformation
@@ -39,6 +40,25 @@ fun calculateInSampleSize(
 }
 
 /**
+ * Cancels any active Coil image request on this [ImageView] and clears its drawable
+ * so decoded bitmaps are released promptly.
+ */
+fun ImageView.clearCoilImage() {
+    dispose()
+    setImageDrawable(null)
+}
+
+/**
+ * Safely detaches the [RecyclerView.Adapter] when the receiver is non-null and has an
+ * adapter attached, allowing ViewHolders to recycle and release image resources.
+ */
+fun RecyclerView?.detachAdapter() {
+    if (this != null && adapter != null) {
+        adapter = null
+    }
+}
+
+/**
  * Extension function for [ImageView] to handle loading circular avatars or falling back to letter initials.
  *
  * @param path The local file path to the avatar image.
@@ -51,8 +71,7 @@ fun ImageView.loadCircularAvatarOrFallback(
     fallbackTextView: TextView?,
 ) {
     if (path.isNullOrEmpty()) {
-        dispose()
-        setImageDrawable(null)
+        clearCoilImage()
         visibility = View.GONE
         fallbackTextView?.visibility = View.VISIBLE
         fallbackTextView?.text = fallbackLetters ?: ""
@@ -113,8 +132,7 @@ fun ImageView.loadMediaFromFile(
     maxHeightPx: Int? = null,
 ) {
     if (path.isNullOrEmpty()) {
-        dispose()
-        setImageDrawable(null)
+        clearCoilImage()
         visibility = View.GONE
         return
     }

@@ -61,6 +61,7 @@ class AccountSwitchFlow(
     private val subscriberCache: BoundedCache<Long, Boolean>,
     private val forumTopicsCache: BoundedCache<Long, List<ForumTopicModel>>,
     private val forumManageRightsCache: BoundedCache<Long, Boolean>,
+    private val forumDeleteRightsCache: BoundedCache<Long, Boolean>,
     private val messageEffectCache: BoundedCache<Long, Pair<String, Boolean>>,
     private val messageEffectPending: MutableSet<Long>,
     private val groupMembersCache: BoundedCache<Long, List<GroupMember>>,
@@ -179,6 +180,7 @@ class AccountSwitchFlow(
         subscriberCache.clear()
         forumTopicsCache.clear()
         forumManageRightsCache.clear()
+        forumDeleteRightsCache.clear()
         messageEffectCache.clear()
         messageEffectPending.clear()
         availableMessageEffectIds.value = emptyList()

@@ -165,4 +165,68 @@ class MiniAppBridgeTest {
         assertTrue(viewportJson.contains("\"is_expanded\":true"))
         assertTrue(viewportJson.contains("\"is_state_stable\":true"))
     }
+
+    @Test
+    fun testParseSecondaryButtonAndSettingsButtonEvents() {
+        val secondary =
+            MiniAppBridge.parseEvent(
+                "web_app_setup_secondary_button",
+                """{"is_visible":true,"is_active":true,"text":"Back to shop","is_progress_visible":false,"color":"#222222","text_color":"#ffffff"}""",
+            ) as MiniAppEvent.SetupSecondaryButton
+        assertTrue(secondary.state.isVisible)
+        assertTrue(secondary.state.isActive)
+        assertEquals("Back to shop", secondary.state.text)
+        assertFalse(secondary.state.isProgressVisible)
+        assertEquals("#222222", secondary.state.color)
+        assertEquals("#ffffff", secondary.state.textColor)
+
+        val settingsShow =
+            MiniAppBridge.parseEvent("web_app_setup_settings_button", """{"is_visible":true}""") as MiniAppEvent.SetupSettingsButton
+        assertTrue(settingsShow.isVisible)
+        val settingsHide =
+            MiniAppBridge.parseEvent("web_app_setup_settings_button", """{"is_visible":false}""") as MiniAppEvent.SetupSettingsButton
+        assertFalse(settingsHide.isVisible)
+        val settingsDefault =
+            MiniAppBridge.parseEvent("web_app_setup_settings_button", null) as MiniAppEvent.SetupSettingsButton
+        assertFalse(settingsDefault.isVisible)
+    }
+
+    @Test
+    fun testUnsupportedRawDataPassiveHintsAndCancelCallbacks() {
+        val unsupported =
+            MiniAppBridge.parseEvent("web_app_read_text_from_clipboard", """{"req_id":"r42"}""") as MiniAppEvent.Unsupported
+        assertEquals("web_app_read_text_from_clipboard", unsupported.eventType)
+        assertEquals("""{"req_id":"r42"}""", unsupported.rawData)
+
+        assertTrue(isPassiveMiniAppHint("web_app_set_header_color"))
+        assertTrue(isPassiveMiniAppHint("web_app_set_background_color"))
+        assertTrue(isPassiveMiniAppHint("web_app_set_bottom_bar_color"))
+        assertTrue(isPassiveMiniAppHint("web_app_setup_swipe_behavior"))
+        assertFalse(isPassiveMiniAppHint("web_app_open_scan_qr_popup"))
+        assertFalse(isPassiveMiniAppHint("web_app_request_phone"))
+
+        val qrCancel = unsupportedCancelCallbackFor("web_app_open_scan_qr_popup")!!
+        assertEquals("scan_qr_popup_closed", qrCancel.eventType)
+        assertEquals("{}", qrCancel.payloadJson)
+
+        val writeCancel = unsupportedCancelCallbackFor("web_app_request_write_access")!!
+        assertEquals("write_access_requested", writeCancel.eventType)
+        assertTrue(writeCancel.payloadJson.contains("\"status\":\"cancelled\""))
+
+        val phoneCancel = unsupportedCancelCallbackFor("web_app_request_phone")!!
+        assertEquals("phone_requested", phoneCancel.eventType)
+        assertTrue(phoneCancel.payloadJson.contains("\"status\":\"cancelled\""))
+
+        val clipCancel = unsupportedCancelCallbackFor("web_app_read_text_from_clipboard", """{"req_id":"r42"}""")!!
+        assertEquals("clipboard_text_received", clipCancel.eventType)
+        assertTrue(clipCancel.payloadJson.contains("\"req_id\":\"r42\""))
+        assertTrue(clipCancel.payloadJson.contains("\"data\":null"))
+
+        val customCancel = unsupportedCancelCallbackFor("web_app_invoke_custom_method", """{"req_id":"c7"}""")!!
+        assertEquals("custom_method_invoked", customCancel.eventType)
+        assertTrue(customCancel.payloadJson.contains("\"req_id\":\"c7\""))
+        assertTrue(customCancel.payloadJson.contains("\"error\":\"UNSUPPORTED\""))
+
+        assertNull(unsupportedCancelCallbackFor("web_app_unknown_future_call"))
+    }
 }

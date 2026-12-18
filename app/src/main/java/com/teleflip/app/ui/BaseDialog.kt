@@ -2,23 +2,14 @@ package com.teleflip.app.ui
 
 import android.app.Dialog
 import android.content.Context
-import android.content.ContextWrapper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
-import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
-
-fun Context.findMainActivity(): MainActivity? =
-    when (this) {
-        is MainActivity -> this
-        is ContextWrapper -> baseContext.findMainActivity()
-        else -> null
-    }
 
 abstract class BaseDialog(
     context: Context,
@@ -77,7 +68,7 @@ abstract class BaseDialog(
             keyCode == KeyEvent.KEYCODE_DEL
 
     override fun show() {
-        context.findMainActivity()?.captureFocusForDialog()
+        context.findDialogHost()?.dialogFocusFlow?.captureFocusForDialog()
         super.show()
     }
 
@@ -93,7 +84,7 @@ abstract class BaseDialog(
             errorTv.visibility = View.VISIBLE
             errorTv.announceForAccessibility(message)
         } else {
-            val root = window?.decorView ?: context.findMainActivity()?.window?.decorView
+            val root = window?.decorView ?: context.findActivity()?.window?.decorView
             if (root != null) {
                 StatusMessageDispatcher.showStatus(root, message, isError = true)
             }
@@ -111,13 +102,13 @@ abstract class BaseDialog(
 
     override fun onStart() {
         super.onStart()
-        context.findMainActivity()?.onDialogShown()
+        context.findDialogHost()?.dialogFocusFlow?.onDialogShown()
     }
 
     override fun onStop() {
         commitAllKeypadEngines()
         super.onStop()
-        context.findMainActivity()?.onDialogDismissed()
+        context.findDialogHost()?.dialogFocusFlow?.onDialogDismissed()
     }
 
     override fun dismiss() {

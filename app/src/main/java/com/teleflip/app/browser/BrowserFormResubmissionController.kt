@@ -38,6 +38,8 @@ class BrowserFormResubmissionController(
     private val activity: Activity,
 ) {
     private var showing = false
+    private var activeDialog: OptionsMenuDialog? = null
+    private var pendingDontResend: Message? = null
 
     /** Reloading or going back would send a form to [url] again. */
     fun onFormResubmission(
@@ -53,18 +55,31 @@ class BrowserFormResubmissionController(
             dontResend.sendToTarget()
             return
         }
+        pendingDontResend = dontResend
         val options =
             BrowserFormResubmission.choices.mapIndexed { index, choice ->
                 MenuOption(index + 1, label(choice)) {
                     answer(choice, dontResend, resend)
                 }
             }
-        OptionsMenuDialog(
-            activity,
-            activity.getString(R.string.browser_form_resubmission_title, BrowserJsDialog.siteLabel(url)),
-            options,
-            onCancel = { answer(BrowserFormResubmission.choiceForCancel(), dontResend, resend) },
-        ).show()
+        activeDialog =
+            OptionsMenuDialog(
+                activity,
+                activity.getString(R.string.browser_form_resubmission_title, BrowserJsDialog.siteLabel(url)),
+                options,
+                onCancel = { answer(BrowserFormResubmission.choiceForCancel(), dontResend, resend) },
+            ).also { it.show() }
+    }
+
+    /** WebView teardown/rebuild: dismiss any open prompt and resolve don't-resend once. */
+    fun destroy() {
+        val dialog = activeDialog
+        val dontResend = pendingDontResend
+        showing = false
+        activeDialog = null
+        pendingDontResend = null
+        dialog?.dismiss()
+        dontResend?.sendToTarget()
     }
 
     private fun label(choice: BrowserFormResubmission.Choice): String =
@@ -93,6 +108,8 @@ class BrowserFormResubmissionController(
     ) {
         if (!showing) return
         showing = false
+        activeDialog = null
+        pendingDontResend = null
         if (BrowserFormResubmission.shouldResend(activityGone(), choice)) {
             resend.sendToTarget()
         } else {
