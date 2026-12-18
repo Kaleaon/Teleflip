@@ -1222,7 +1222,7 @@ private fun createMiniAppBridge(
 ): MiniAppBridgeController {
     val ipcSession =
         if (miniAppSession) {
-            MiniAppIpcSession(readMiniAppLaunchSession(activity.intent), MiniAppBridgeClient(activity))
+            MiniAppIpcSession(readMiniAppLaunchSession(activity.intent), MiniAppBridgeClient(activity.applicationContext))
         } else {
             null
         }
