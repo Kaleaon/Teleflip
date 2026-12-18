@@ -217,6 +217,7 @@ class ChatModelFlow(
                 videoChatState = videoChatStateOf(chat.videoChat),
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
+                hasEmojiStatus = chat.emojiStatus != null,
             )
 
         synchronized(pendingChats) {

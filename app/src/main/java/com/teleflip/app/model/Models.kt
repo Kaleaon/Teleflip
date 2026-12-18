@@ -178,6 +178,9 @@ data class ChatModel(
     // kept live by UpdateChatPendingJoinRequests.
     // 0 when none. Display only.
     val pendingJoinRequestCount: Int = 0,
+    // TdApi.Chat.emojiStatus != null, kept live
+    // by UpdateChatEmojiStatus. Display only.
+    val hasEmojiStatus: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

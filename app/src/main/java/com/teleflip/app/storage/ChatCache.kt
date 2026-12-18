@@ -143,6 +143,11 @@ data class CachedChat(
     // Default 0 keeps older lines decoding as
     // no pending requests.
     val pendingJoinRequestCount: Int = 0,
+    // Slice 285 emoji-status marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as no
+    // emoji status.
+    val hasEmojiStatus: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -178,6 +183,7 @@ data class CachedChat(
             blockListState = blockListState,
             videoChatState = videoChatState,
             pendingJoinRequestCount = pendingJoinRequestCount,
+            hasEmojiStatus = hasEmojiStatus,
         )
 
     companion object {
@@ -216,6 +222,7 @@ data class CachedChat(
                 videoChatState = model.videoChatState,
                 pendingJoinRequestCount =
                     model.pendingJoinRequestCount,
+                hasEmojiStatus = model.hasEmojiStatus,
             )
     }
 }
@@ -839,6 +846,7 @@ object ChatCacheCodec {
             "pendingJoinRequestCount",
             chat.pendingJoinRequestCount,
         )
+        w.booleanField("hasEmojiStatus", chat.hasEmojiStatus)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -889,6 +897,8 @@ object ChatCacheCodec {
             videoChatState = fieldInt(fields, "videoChatState", 0),
             pendingJoinRequestCount =
                 fieldInt(fields, "pendingJoinRequestCount", 0),
+            hasEmojiStatus =
+                fieldBoolean(fields, "hasEmojiStatus", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

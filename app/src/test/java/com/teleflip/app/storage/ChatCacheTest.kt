@@ -69,6 +69,7 @@ class ChatCacheTest {
             blockListState = 1,
             videoChatState = 2,
             pendingJoinRequestCount = 3,
+            hasEmojiStatus = true,
         )
 
     private fun sampleMessage(
@@ -184,6 +185,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.blockListState)
         assertEquals(0, legacy?.videoChatState)
         assertEquals(0, legacy?.pendingJoinRequestCount)
+        assertEquals(false, legacy?.hasEmojiStatus)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -278,6 +280,7 @@ class ChatCacheTest {
                 blockListState = 2,
                 videoChatState = 1,
                 pendingJoinRequestCount = 1,
+                hasEmojiStatus = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

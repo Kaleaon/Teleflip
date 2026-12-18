@@ -196,6 +196,12 @@ class UpdateDispatchFlow(
                     obj as TdApi.UpdateChatPendingJoinRequests,
                 )
             }
+            TdApi.UpdateChatEmojiStatus.CONSTRUCTOR -> {
+                applyEmojiStatus(
+                    mutateChat,
+                    obj as TdApi.UpdateChatEmojiStatus,
+                )
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -817,6 +823,20 @@ private fun applyPendingJoinRequests(
     mutateChat(update.chatId) {
         if (it.pendingJoinRequestCount != count) {
             it.copy(pendingJoinRequestCount = count)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyEmojiStatus(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatEmojiStatus,
+) {
+    val hasEmojiStatus = update.emojiStatus != null
+    mutateChat(update.chatId) {
+        if (it.hasEmojiStatus != hasEmojiStatus) {
+            it.copy(hasEmojiStatus = hasEmojiStatus)
         } else {
             it
         }
