@@ -17,6 +17,7 @@ import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
+import com.teleflip.app.model.ChatEventLogPolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
@@ -2262,6 +2263,17 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.removeGroupPhoto(chatId, onResult)
 
+    fun loadChatEventLog(
+        chatId: Long,
+        request: ChatEventLogPolicy.Request = ChatEventLogPolicy.Request(),
+        onResult: (ChatEventLogPolicy.Page?, String?) -> Unit,
+    ) = chatEventLogFlow.loadChatEventLog(chatId, request, onResult)
+
+    fun loadChatEventLogAdmins(
+        chatId: Long,
+        onResult: (List<ChatEventLogPolicy.AdminOption>, String?) -> Unit,
+    ) = chatEventLogFlow.loadChatAdministrators(chatId, onResult)
+
     private fun applyChatTitle(
         chatId: Long,
         title: String,
@@ -4348,6 +4360,15 @@ class TelegramManager(
                     if (it.paidMessageStarCount != starCount) it.copy(paidMessageStarCount = starCount) else it
                 }
             },
+        )
+    }
+
+    private val chatEventLogFlow by lazy {
+        ChatEventLogFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            userCache = userCache,
         )
     }
 
