@@ -20,6 +20,7 @@ import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /** Compose-side host seams for [MessageOptionsDialogs]. */
+@Suppress("ComplexInterface")
 interface MessageComposeHost {
     fun resendMessage(msg: MessageModel)
 
@@ -37,6 +38,8 @@ interface MessageComposeHost {
     fun isCaptionableMedia(msg: MessageModel): Boolean
 
     fun startEditing(msg: MessageModel)
+
+    fun startReplacingMedia(msg: MessageModel) = Unit
 
     fun currentChat(): ChatModel?
 
@@ -85,6 +88,7 @@ class MessageOptionsHosts(
     val compose: MessageComposeHost,
     val assist: MessageAssistHost,
     val media: MessageMediaHost,
+    val showChecklistMenu: (MessageModel) -> Unit = {},
 )
 
 /**
@@ -175,6 +179,7 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
@@ -188,6 +193,13 @@ class MessageOptionsDialogs(
                         hosts.compose.startEditing(msg)
                     },
                 )
+                if (!isProtectedViewOnce) {
+                    options.add(
+                        MenuOption(options.size + 1, "🔄 Replace Media") {
+                            hosts.compose.startReplacingMedia(msg)
+                        },
+                    )
+                }
             }
         }
         options.add(
@@ -228,7 +240,6 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
         if (!isProtectedViewOnce) {
             options.add(
                 MenuOption(options.size + 1, "↪ Forward Message") {
@@ -348,6 +359,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
                     hosts.media.showPollVote(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.CHECKLIST) {
+            options.add(
+                MenuOption(options.size + 1, "☑️ Open / Manage Checklist") {
+                    hosts.showChecklistMenu(msg)
                 },
             )
         }

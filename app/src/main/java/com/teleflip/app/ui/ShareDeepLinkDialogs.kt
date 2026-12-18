@@ -17,6 +17,7 @@ import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +63,10 @@ class ShareDeepLinkDialogs(
     // held while locked or signed out, opened once the user is in —
     // same pattern as pendingProxyItem / pendingShare.
     private var pendingTelegramLink: String? = null
+
+    // tg://login?token=... deep link held while locked or signed out,
+    // prompted for confirmation once unlocked and AuthState.Ready.
+    private var pendingQrLoginLink: String? = null
 
     fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
@@ -109,19 +114,73 @@ class ShareDeepLinkDialogs(
                     host.openTelegramLink(uri.toString())
                 }
             }
+            DeepLinkDestination.QrLogin -> handleQrLoginDeepLink(uri.toString())
             DeepLinkDestination.Other -> Unit
         }
+    }
+
+    private fun handleQrLoginDeepLink(rawLink: String) {
+        val normalized = QrLoginLinkValidator.normalize(rawLink)
+        if (normalized == null) {
+            notify("Invalid login link. Expected a tg://login?token=... link.", true)
+            return
+        }
+        when {
+            PasscodeManager.isLocked(activity) -> {
+                pendingQrLoginLink = normalized
+            }
+            telegramManager.authState.value !is AuthState.Ready -> {
+                pendingQrLoginLink = normalized
+                PromptDialog(
+                    activity,
+                    PromptSpec(
+                        title = "Link Desktop Device",
+                        message = "Sign in to TeleFlip first — you can confirm the device login after signing in.",
+                    ),
+                ).show()
+            }
+            else -> {
+                promptQrLoginConfirmation(normalized)
+            }
+        }
+    }
+
+    private fun promptQrLoginConfirmation(link: String) {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Link Desktop Device?",
+                message = "Allow another device to log in to your Telegram account using this login link?",
+                positive =
+                    PromptAction("Log In") {
+                        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+                            if (session != null) {
+                                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+                                notify("Linked $summary", false)
+                            } else {
+                                notify("Error: ${err ?: "Failed to link device"}", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     // Opens a held Telegram deep link once the user is signed in and
     // past the lock screen. Called from the Ready observer and the
     // passcode-unlock path, next to maybeOpenPendingShare().
     fun maybeOpenPendingTelegramLink() {
-        val pending = pendingTelegramLink ?: return
         if (PasscodeManager.isLocked(activity)) return
         if (telegramManager.authState.value !is AuthState.Ready) return
-        pendingTelegramLink = null
-        host.openTelegramLink(pending)
+        pendingTelegramLink?.let { pending ->
+            pendingTelegramLink = null
+            host.openTelegramLink(pending)
+        }
+        pendingQrLoginLink?.let { pending ->
+            pendingQrLoginLink = null
+            promptQrLoginConfirmation(pending)
+        }
     }
 
     // Share-menu entry (1.1.0 scope, bug (g), spec §2b). Called from

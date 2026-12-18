@@ -1,9 +1,12 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.AdminRightsPolicy
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MemberBanPolicy
+import com.teleflip.app.model.MemberModerationContext
+import com.teleflip.app.model.MemberRestrictionPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -275,7 +278,17 @@ class GroupMembersFlow(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) {
-        setBanStatus(chatId, userId, banned = true, onResult)
+        setBanStatus(chatId, userId, banned = true, bannedUntilDate = 0, onResult = onResult)
+    }
+
+    /** Ban a member until [bannedUntilDate] (Unix seconds, 0 = permanent). */
+    fun banChatMember(
+        chatId: Long,
+        userId: Long,
+        bannedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        setBanStatus(chatId, userId, banned = true, bannedUntilDate = bannedUntilDate, onResult = onResult)
     }
 
     /** C2: unban to left, so they may rejoin but are not re-added. */
@@ -284,62 +297,36 @@ class GroupMembersFlow(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) {
-        setBanStatus(chatId, userId, banned = false, onResult)
+        setBanStatus(chatId, userId, banned = false, bannedUntilDate = 0, onResult = onResult)
     }
 
     private fun setBanStatus(
         chatId: Long,
         userId: Long,
         banned: Boolean,
+        bannedUntilDate: Int,
         onResult: (Boolean, String?) -> Unit,
     ) {
         scope.launch {
             try {
-                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
-                val me = sendQuery(TdApi.GetMe()) as TdApi.User
-                val self =
-                    sendQuery(
-                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
-                    ) as TdApi.ChatMember
-                val target =
-                    sendQuery(
-                        TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId)),
-                    ) as TdApi.ChatMember
-                val selfStatus =
-                    when (self.status) {
-                        is TdApi.ChatMemberStatusCreator ->
-                            GroupInfoEditPolicy.SelfStatus.CREATOR
-                        is TdApi.ChatMemberStatusAdministrator ->
-                            GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                        is TdApi.ChatMemberStatusMember ->
-                            GroupInfoEditPolicy.SelfStatus.MEMBER
-                        else -> GroupInfoEditPolicy.SelfStatus.OTHER
-                    }
+                val ctx = fetchModerationContext(chatId, userId)
                 val refusal =
                     MemberBanPolicy.refusalReason(
-                        selfStatus = selfStatus,
+                        selfStatus = ctx.selfStatus,
                         adminCanRestrictMembers =
-                            (self.status as? TdApi.ChatMemberStatusAdministrator)
-                                ?.rights?.canRestrictMembers == true,
-                        isSupergroup = chat.type is TdApi.ChatTypeSupergroup,
-                        targetIsCreator =
-                            target.status is TdApi.ChatMemberStatusCreator,
-                        targetIsSelf = userId == me.id,
+                            ctx.selfAdminRights?.isGranted(AdminRightsPolicy.AdminRightKey.RESTRICT_MEMBERS) == true,
+                        isSupergroup = ctx.isSupergroup,
+                        targetIsCreator = ctx.targetIsCreator,
+                        targetIsSelf = ctx.targetIsSelf,
                     )
                 if (refusal != null) error(refusal)
                 val status: TdApi.ChatMemberStatus =
                     if (banned) {
-                        TdApi.ChatMemberStatusBanned(0)
+                        GroupMemberStatusMapper.buildBannedStatus(bannedUntilDate)
                     } else {
                         TdApi.ChatMemberStatusLeft()
                     }
-                sendQuery(
-                    TdApi.SetChatMemberStatus(
-                        chatId,
-                        TdApi.MessageSenderUser(userId),
-                        status,
-                    ),
-                )
+                sendQuery(TdApi.SetChatMemberStatus(chatId, TdApi.MessageSenderUser(userId), status))
                 groupMembersCache.remove(chatId)
                 withContext(Dispatchers.Main) { onResult(true, null) }
             } catch (e: Exception) {
@@ -348,5 +335,243 @@ class GroupMembersFlow(
                 }
             }
         }
+    }
+
+    fun loadMemberModerationContext(
+        chatId: Long,
+        userId: Long,
+        onResult: (MemberModerationContext?, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val ctx = fetchModerationContext(chatId, userId)
+                withContext(Dispatchers.Main) { onResult(ctx, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not load member permissions")
+                }
+            }
+        }
+    }
+
+    fun loadRestrictedMembers(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(emptyList(), "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+                val type =
+                    chat.type as? TdApi.ChatTypeSupergroup
+                        ?: error("Member restrictions only work in supergroups, not basic groups")
+                if (type.isChannel) {
+                    error("Member restrictions are not supported in channels")
+                }
+                val result =
+                    sendQuery(
+                        TdApi.GetSupergroupMembers().apply {
+                            supergroupId = type.supergroupId
+                            filter = TdApi.SupergroupMembersFilterRestricted("")
+                            limit = 200
+                        },
+                    ) as TdApi.ChatMembers
+                val models =
+                    result.members.mapNotNull { member ->
+                        val userId =
+                            (member.memberId as? TdApi.MessageSenderUser)?.userId
+                                ?: return@mapNotNull null
+                        val user =
+                            userCache[userId]
+                                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
+                                    .also { userCache[userId] = it }
+                        val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+                        val displayName =
+                            "${user.firstName} ${user.lastName}".trim()
+                                .ifEmpty { username.ifEmpty { "User $userId" } }
+                        GroupMember(
+                            userId = userId,
+                            name = displayName,
+                            username = username,
+                            role = "Restricted",
+                            status = if (user.status is TdApi.UserStatusOnline) "online" else "offline",
+                            isRestricted = true,
+                            restrictedUntilDate =
+                                (member.status as? TdApi.ChatMemberStatusRestricted)
+                                    ?.restrictedUntilDate ?: 0,
+                        )
+                    }
+                withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
+            }
+        }
+    }
+
+    fun restrictChatMember(
+        chatId: Long,
+        userId: Long,
+        permissions: GroupInfoEditPolicy.MemberPermissions,
+        restrictedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val ctx = fetchModerationContext(chatId, userId)
+                val refusal =
+                    MemberRestrictionPolicy.refusalReason(
+                        selfStatus = ctx.selfStatus,
+                        adminCanRestrictMembers =
+                            ctx.selfAdminRights?.isGranted(AdminRightsPolicy.AdminRightKey.RESTRICT_MEMBERS) == true,
+                        isSupergroup = ctx.isSupergroup,
+                        isChannel = ctx.isChannel,
+                        targetIsCreator = ctx.targetIsCreator,
+                        targetIsSelf = ctx.targetIsSelf,
+                    )
+                if (refusal != null) error(refusal)
+                val status = GroupMemberStatusMapper.buildRestrictedStatus(permissions, restrictedUntilDate)
+                sendQuery(TdApi.SetChatMemberStatus(chatId, TdApi.MessageSenderUser(userId), status))
+                groupMembersCache.remove(chatId)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not restrict member")
+                }
+            }
+        }
+    }
+
+    fun unrestrictChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val ctx = fetchModerationContext(chatId, userId)
+                val refusal =
+                    MemberRestrictionPolicy.refusalReason(
+                        selfStatus = ctx.selfStatus,
+                        adminCanRestrictMembers =
+                            ctx.selfAdminRights?.isGranted(AdminRightsPolicy.AdminRightKey.RESTRICT_MEMBERS) == true,
+                        isSupergroup = ctx.isSupergroup,
+                        isChannel = ctx.isChannel,
+                        targetIsCreator = ctx.targetIsCreator,
+                        targetIsSelf = ctx.targetIsSelf,
+                    )
+                if (refusal != null) error(refusal)
+                sendQuery(
+                    TdApi.SetChatMemberStatus(
+                        chatId,
+                        TdApi.MessageSenderUser(userId),
+                        TdApi.ChatMemberStatusMember(),
+                    ),
+                )
+                groupMembersCache.remove(chatId)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not lift restrictions")
+                }
+            }
+        }
+    }
+
+    fun setChatMemberAdminRights(
+        chatId: Long,
+        userId: Long,
+        rights: AdminRightsPolicy.AdminRights,
+        customTitle: String? = null,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val cleanedTitle =
+                    if (customTitle != null) {
+                        AdminRightsPolicy.cleanCustomTitle(customTitle)
+                            ?: error("Custom title must be ${AdminRightsPolicy.MAX_CUSTOM_TITLE_LENGTH} characters or fewer")
+                    } else {
+                        null
+                    }
+                val ctx = fetchModerationContext(chatId, userId)
+                ctx.adminRightsRefusal?.let { error(it) }
+                val callerRights = ctx.selfAdminRights ?: AdminRightsPolicy.AdminRights.empty()
+                val clamped = rights.clampTo(callerRights, ctx.isChannel)
+                if (!clamped.hasAnyRight()) {
+                    error("Select at least one admin right, or choose Demote to Member")
+                }
+                val status = GroupMemberStatusMapper.buildAdministratorStatus(clamped)
+                sendQuery(TdApi.SetChatMemberStatus(chatId, TdApi.MessageSenderUser(userId), status))
+                if (!ctx.isChannel && cleanedTitle != null && cleanedTitle != ctx.targetCustomTitle) {
+                    sendQuery(TdApi.SetChatMemberTag(chatId, userId, cleanedTitle))
+                }
+                groupMembersCache.remove(chatId)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not update admin rights")
+                }
+            }
+        }
+    }
+
+    fun demoteChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val ctx = fetchModerationContext(chatId, userId)
+                ctx.adminRightsRefusal?.let { error(it) }
+                sendQuery(
+                    TdApi.SetChatMemberStatus(
+                        chatId,
+                        TdApi.MessageSenderUser(userId),
+                        TdApi.ChatMemberStatusMember(),
+                    ),
+                )
+                groupMembersCache.remove(chatId)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not demote administrator")
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchModerationContext(
+        chatId: Long,
+        userId: Long,
+    ): MemberModerationContext {
+        val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+        val me = sendQuery(TdApi.GetMe()) as TdApi.User
+        val self = sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id))) as TdApi.ChatMember
+        val target = sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId))) as TdApi.ChatMember
+        return GroupMemberStatusMapper.buildModerationContext(chat, me.id, self, userId, target)
     }
 }

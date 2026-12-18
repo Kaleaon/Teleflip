@@ -369,6 +369,311 @@ class MiniAppBridgeControllerTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun testSecondaryButtonSoftkeyFallbackMenuAndSettingsButton() {
+        val intent =
+            Intent(context, BrowserActivity::class.java).apply {
+                putExtra(BrowserActivity.EXTRA_URL, "https://shop.example/")
+                putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+            }
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java, intent).setup()
+        val activity = controller.get()
+        getWebView(activity).loadUrl("https://shop.example/")
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        // When MainButton is hidden, SecondaryButton binds to Center softkey
+        assertTrue(
+            activity.miniAppBridge.handlePostEventOnUiThread(
+                "web_app_setup_secondary_button",
+                """{"is_visible":true,"is_active":true,"text":"Later"}""",
+            ),
+        )
+        assertEquals("Later", tvCenter.text.toString())
+
+        RecordingShadowWebView.evaluatedScripts.clear()
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("window.Telegram.WebView.receiveEvent(\"secondary_button_pressed\",{})")
+            },
+        )
+
+        // MainButton takes softkey precedence while menu exposes Main, Secondary, and Settings rows
+        assertTrue(
+            activity.miniAppBridge.handlePostEventOnUiThread(
+                "web_app_setup_main_button",
+                """{"is_visible":true,"is_active":true,"text":"Buy"}""",
+            ),
+        )
+        assertTrue(activity.miniAppBridge.handlePostEventOnUiThread("web_app_setup_settings_button", """{"is_visible":true}"""))
+        assertEquals("Buy", tvCenter.text.toString())
+
+        activity.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        ShadowLooper.idleMainLooper()
+        val menu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(menu)
+        val options = extractMenuOptions(menu!!)
+        val secondaryOption = options.firstOrNull { it.title.contains("Later") }
+        val settingsOption = options.firstOrNull { it.title.contains(context.getString(R.string.browser_mini_app_settings)) }
+        assertNotNull(options.firstOrNull { it.title.contains("Buy") })
+        assertNotNull(secondaryOption)
+        assertNotNull(settingsOption)
+
+        RecordingShadowWebView.evaluatedScripts.clear()
+        secondaryOption!!.action()
+        settingsOption!!.action()
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("\"secondary_button_pressed\"") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("\"settings_button_pressed\"") })
+        menu.dismiss()
+
+        // Hiding SettingsButton removes it from the menu
+        assertTrue(activity.miniAppBridge.handlePostEventOnUiThread("web_app_setup_settings_button", """{"is_visible":false}"""))
+        val updatedOptions = mutableListOf<MenuOption>()
+        activity.miniAppBridge.addMenuEntry(updatedOptions)
+        assertFalse(updatedOptions.any { it.title.contains(context.getString(R.string.browser_mini_app_settings)) })
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testUnsupportedEventsDispatchCancelCallbacksAndAlertWhilePassiveHintsStaySilent() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val alerted = mutableListOf<String>()
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                urlProvider = { "https://miniapp.example/" },
+                onUnsupportedEvent = alerted::add,
+            )
+
+        // Passive cosmetic hints stay silent
+        RecordingShadowWebView.evaluatedScripts.clear()
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_set_header_color", """{"color_key":"bg_color"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_set_background_color", """{"color":"#000000"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_set_bottom_bar_color", """{"color":"#000000"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_setup_swipe_behavior", """{"allow_vertical_swipe":false}"""))
+        assertTrue(alerted.isEmpty())
+        assertTrue(RecordingShadowWebView.evaluatedScripts.isEmpty())
+
+        // Interactive unsupported async calls dispatch cancel callbacks and notify user
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_open_scan_qr_popup", """{"text":"Scan"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_read_text_from_clipboard", """{"req_id":"clip1"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_request_write_access", "{}"))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_invoke_custom_method", """{"req_id":"cm1","method":"x"}"""))
+        assertFalse(bridge.handlePostEventOnUiThread("web_app_future_interactive", "{}"))
+
+        assertEquals(
+            listOf(
+                "web_app_open_scan_qr_popup",
+                "web_app_read_text_from_clipboard",
+                "web_app_request_write_access",
+                "web_app_invoke_custom_method",
+                "web_app_future_interactive",
+            ),
+            alerted,
+        )
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("\"scan_qr_popup_closed\"") })
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("\"clipboard_text_received\"") && it.contains("\"req_id\":\"clip1\"")
+            },
+        )
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("\"write_access_requested\"") && it.contains("\"cancelled\"")
+            },
+        )
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("\"custom_method_invoked\"") && it.contains("\"req_id\":\"cm1\"")
+            },
+        )
+
+        bridge.detach()
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testViewportLayoutListenerEmitsDeduplicatedUpdatesAndDetachesCleanly() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        var currentUrl: String? = "about:blank"
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                urlProvider = { currentUrl },
+            )
+
+        // Listener is registered on init
+        assertFalse(shadowOf(webView).onLayoutChangeListeners.isEmpty())
+
+        // Untrusted origin emits nothing on layout
+        RecordingShadowWebView.evaluatedScripts.clear()
+        dispatchLayoutChange(webView, top = 0, bottom = 320)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.isEmpty())
+
+        // Trusted origin: explicit request at height 0 reports is_state_stable=false
+        currentUrl = "https://miniapp.example/"
+        dispatchLayoutChange(webView, top = 0, bottom = 0)
+        RecordingShadowWebView.evaluatedScripts.clear()
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_request_viewport", "{}"))
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts.any {
+                it.contains("\"viewport_changed\"") && it.contains("\"height\":0") && it.contains("\"is_state_stable\":false")
+            },
+        )
+
+        // Positive layout emits stable viewport_changed once, deduplicating identical height
+        RecordingShadowWebView.evaluatedScripts.clear()
+        dispatchLayoutChange(webView, top = 0, bottom = 320)
+        assertEquals(1, RecordingShadowWebView.evaluatedScripts.size)
+        assertTrue(
+            RecordingShadowWebView.evaluatedScripts[0].contains("\"viewport_changed\"") &&
+                RecordingShadowWebView.evaluatedScripts[0].contains("\"is_state_stable\":true"),
+        )
+
+        dispatchLayoutChange(webView, top = 10, bottom = 330)
+        assertEquals(1, RecordingShadowWebView.evaluatedScripts.size)
+
+        // Changed height emits a new update
+        dispatchLayoutChange(webView, top = 0, bottom = 200)
+        assertEquals(2, RecordingShadowWebView.evaluatedScripts.size)
+
+        // Detach removes layout listener so subsequent resizes emit nothing
+        bridge.detach()
+        assertTrue(shadowOf(webView).onLayoutChangeListeners.isEmpty())
+        RecordingShadowWebView.evaluatedScripts.clear()
+        dispatchLayoutChange(webView, top = 0, bottom = 280)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.isEmpty())
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testConcurrentPopupAndCloseConfirmationDoNotStackAndClearOnDismiss() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                onClose = {},
+                urlProvider = { "https://miniapp.example/" },
+            )
+
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_setup_closing_behavior", """{"need_confirmation":true}"""))
+
+        // First popup opens
+        assertTrue(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"First","message":"Hello","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        val firstPopup = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(firstPopup)
+        assertTrue(firstPopup!!.isShowing)
+        assertEquals(1, ShadowDialog.getShownDialogs().size)
+
+        // Second concurrent popup and requestUserClose() do not stack a second window
+        assertFalse(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Second","message":"Spam","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        bridge.requestUserClose()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, ShadowDialog.getShownDialogs().size)
+        assertEquals(firstPopup, ShadowDialog.getLatestDialog())
+
+        // Dismissing the first popup clears tracking so requestUserClose() can show
+        firstPopup.findViewById<View>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.idleMainLooper()
+        assertFalse(firstPopup.isShowing)
+
+        bridge.requestUserClose()
+        ShadowLooper.idleMainLooper()
+        val closeDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(closeDialog)
+        assertTrue(closeDialog!!.isShowing)
+        assertEquals(2, ShadowDialog.getShownDialogs().size)
+
+        // Popup while close confirmation is visible is rejected
+        assertFalse(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Blocked","message":"Wait","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        assertEquals(2, ShadowDialog.getShownDialogs().size)
+
+        closeDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testDetachDismissesOpenPromptDialog() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                onClose = {},
+                urlProvider = { "https://miniapp.example/" },
+            )
+
+        assertTrue(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Alert","message":"Open during rebuild","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        val popup = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(popup)
+        assertTrue(popup!!.isShowing)
+
+        bridge.detach()
+        ShadowLooper.idleMainLooper()
+        assertFalse(popup.isShowing)
+
+        controller.pause().stop().destroy()
+    }
+
+    private fun dispatchLayoutChange(
+        webView: WebView,
+        top: Int,
+        bottom: Int,
+    ) {
+        val oldLeft = webView.left
+        val oldTop = webView.top
+        val oldRight = webView.right
+        val oldBottom = webView.bottom
+        webView.layout(0, top, 240, bottom)
+        shadowOf(webView).onLayoutChangeListeners.toList().forEach { listener ->
+            listener.onLayoutChange(webView, 0, top, 240, bottom, oldLeft, oldTop, oldRight, oldBottom)
+        }
+    }
+
     private fun getWebView(activity: BrowserActivity): WebView {
         val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
         return container.getChildAt(0) as WebView

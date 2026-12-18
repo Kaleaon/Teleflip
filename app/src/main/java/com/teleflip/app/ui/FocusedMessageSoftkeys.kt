@@ -29,6 +29,7 @@ class FocusedMessageSoftkeyMenus(
     val readAloud: () -> ReadAloudDialogs,
     val voicePlayback: () -> VoicePlaybackFlow,
     val paidMedia: () -> PaidMediaDialogs,
+    val showChecklistMenu: (MessageModel) -> Unit = {},
 )
 
 /** Host seams [FocusedMessageSoftkeys] needs back into
@@ -209,6 +210,11 @@ class FocusedMessageSoftkeys(
             MediaType.POLL -> {
                 updateFocusedSoftkeys(msg, rightLabel, "Vote") {
                     host.showPollVoteMenu(msg)
+                }
+            }
+            MediaType.CHECKLIST -> {
+                updateFocusedSoftkeys(msg, rightLabel, "Tasks") {
+                    menus.showChecklistMenu(msg)
                 }
             }
             MediaType.PAID_MEDIA -> {

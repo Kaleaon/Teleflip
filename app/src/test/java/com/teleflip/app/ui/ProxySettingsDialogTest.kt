@@ -127,31 +127,53 @@ class ProxySettingsDialogTest {
         val dialog = ProxySettingsDialog(context, mockTelegramManager)
         dialog.show()
 
-        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
-        val etPort = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_port).editText
-        val tvMode = dialog.findViewById<TextView>(R.id.tv_proxy_input_mode)
+        val livServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server)
+        val livPort = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_port)
+        val livUsername = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_username)
+        val livPassword = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_password)
+        val livSecret = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_secret)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_proxy_save_enable)
+        val etServer = livServer.editText
+        val etPort = livPort.editText
+
+        // On open, button has focus so all per-field badges start hidden
+        listOf(livServer, livPort, livUsername, livPassword, livSecret).forEach { liv ->
+            assertEquals(View.GONE, liv.modeView.visibility)
+        }
 
         etServer.requestFocus()
+        assertEquals(View.VISIBLE, livServer.modeView.visibility)
+        assertEquals("[#] Abc", livServer.modeView.text.toString())
+        assertEquals(View.GONE, livPort.modeView.visibility)
+        assertEquals(View.GONE, livUsername.modeView.visibility)
+
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-
         assertEquals("A", etServer.text.toString())
 
-        // Move focus to etPort (locked to NUMERIC mode, hiding shared mode badge)
+        // Pressing '#' updates only the focused field's badge
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
+        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals(View.GONE, livUsername.modeView.visibility)
+
+        // Move focus to etPort (locked to NUMERIC mode, hiding all mode badges)
         etPort.requestFocus()
-
         assertEquals("A", etServer.text.toString())
-        assertEquals(View.GONE, tvMode.visibility)
-        assertEquals("[#] 123", tvMode.text.toString())
+        assertEquals(View.GONE, livServer.modeView.visibility)
+        assertEquals(View.GONE, livPort.modeView.visibility)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_8)))
         assertEquals("8", etPort.text.toString())
 
-        // Focusing a text field restores the shared mode badge
+        // Focusing a text field restores its mode badge with its preserved mode; moving to a button hides it
         etServer.requestFocus()
-        assertEquals(View.VISIBLE, tvMode.visibility)
+        assertEquals(View.VISIBLE, livServer.modeView.visibility)
+        assertEquals("[#] abc", livServer.modeView.text.toString())
+        btnSave.requestFocus()
+        assertEquals(View.GONE, livServer.modeView.visibility)
     }
 
     @Test
@@ -422,7 +444,7 @@ class ProxySettingsDialogTest {
             return root.findFocus()
         }
 
-        // Unbound LabeledInputView modeView badges must remain View.GONE
+        // Unfocused LabeledInputView modeView badges must remain View.GONE
         listOf(livServer, livPort, livUsername, livPassword, livSecret).forEach { liv ->
             assertEquals(View.GONE, liv.modeView.visibility)
         }

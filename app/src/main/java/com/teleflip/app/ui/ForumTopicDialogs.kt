@@ -4,9 +4,9 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicGatePolicy
+import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
-import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.telegram.TelegramManager
 
@@ -87,8 +87,8 @@ class ForumTopicDialogs(
             }
             if (visibleTopics.isNotEmpty()) {
                 options.add(
-                    MenuOption(options.size + 1, ForumTopicRecallPolicy.pinMenuLabel()) {
-                        showForumTopicPinMenu(chat, visibleTopics)
+                    MenuOption(options.size + 1, ForumTopicManagePolicy.MANAGE_MENU_LABEL) {
+                        showManageTopicsPicker(chat, visibleTopics)
                     },
                 )
             }
@@ -165,27 +165,196 @@ class ForumTopicDialogs(
         OptionsMenuDialog(activity, ForumTopicCreatePolicy.colourMenuTitle(name), options).show()
     }
 
-    /** Pin/unpin submenu: one row per topic, then back to the list. */
-    private fun showForumTopicPinMenu(
+    /** Manage Topics submenu: pick a visible topic to open its Topic Actions menu. */
+    private fun showManageTopicsPicker(
         chat: ChatModel,
         topics: List<ForumTopicModel>,
     ) {
-        val options = mutableListOf<MenuOption>()
-        topics.forEach { topic ->
-            options.add(
-                MenuOption(options.size + 1, ForumTopicRecallPolicy.pinToggleLabel(topic)) {
-                    telegramManager.toggleForumTopicPin(chat.id, topic.topicId, topic.isPinned) { isNowPinned, errorMsg ->
-                        if (errorMsg != null) {
-                            notify(errorMsg, false)
-                        } else {
-                            val actionStr = if (isNowPinned) "Pinned" else "Unpinned"
-                            notify("$actionStr topic: ${topic.name}", false)
-                            showForumTopicsMenu(chat)
-                        }
-                    }
-                },
-            )
+        val options =
+            topics.mapIndexed { idx, topic ->
+                MenuOption(idx + 1, ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId)) {
+                    showTopicActionsMenu(chat, topic)
+                }
+            }
+        OptionsMenuDialog(activity, ForumTopicManagePolicy.MANAGE_PICKER_TITLE, options).show()
+    }
+
+    /** Topic Actions menu: rename, close/reopen, pin/unpin, and delete as permitted. */
+    private fun showTopicActionsMenu(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+    ) {
+        val rights = telegramManager.forumTopicRights(chat.id)
+        val actions = ForumTopicManagePolicy.eligibleActions(topic, rights)
+        if (actions.isEmpty()) {
+            notify(ForumTopicManagePolicy.NO_ACTIONS_TOAST, true)
+            showForumTopicsMenu(chat)
+            return
         }
-        OptionsMenuDialog(activity, ForumTopicRecallPolicy.pinMenuLabel(), options).show()
+        val options =
+            actions.mapIndexed { idx, action ->
+                MenuOption(
+                    id = idx + 1,
+                    title = ForumTopicManagePolicy.actionLabel(action, topic),
+                    action = { handleTopicAction(chat, topic, action) },
+                    isDestructive = action == ForumTopicManagePolicy.TopicAction.DELETE,
+                )
+            }
+        OptionsMenuDialog(activity, ForumTopicManagePolicy.topicActionsTitle(topic), options).show()
+    }
+
+    private fun handleTopicAction(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+        action: ForumTopicManagePolicy.TopicAction,
+    ) {
+        when (action) {
+            ForumTopicManagePolicy.TopicAction.RENAME -> promptRenameForumTopic(chat, topic, topic.name)
+            ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED -> toggleTopicClosed(chat, topic)
+            ForumTopicManagePolicy.TopicAction.TOGGLE_PIN -> toggleTopicPin(chat, topic)
+            ForumTopicManagePolicy.TopicAction.DELETE -> confirmDeleteForumTopic(chat, topic)
+        }
+    }
+
+    private fun promptRenameForumTopic(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+        prefill: String,
+    ) {
+        KeypadTextDialog(
+            activity,
+            ForumTopicManagePolicy.renameDialogTitle(topic),
+            initial = prefill,
+            submitLabel = "Save",
+        ) { typed ->
+            val error = ForumTopicCreatePolicy.nameError(typed)
+            if (error != null) {
+                notify(error, true)
+                promptRenameForumTopic(chat, topic, typed)
+            } else {
+                val normalized = ForumTopicCreatePolicy.normalizeName(typed)
+                telegramManager.renameForumTopic(chat.id, topic.topicId, normalized) { savedName, errorMsg ->
+                    if (savedName == null || errorMsg != null) {
+                        notify(errorMsg ?: "Could not rename topic", true)
+                    } else {
+                        if (ForumTopicMemory.remembered(activity, chat.id)?.topicId == topic.topicId) {
+                            ForumTopicMemory.remember(activity, chat.id, topic.topicId, savedName)
+                        }
+                        notify(
+                            ForumTopicManagePolicy.actionToast(ForumTopicManagePolicy.TopicAction.RENAME, savedName),
+                            false,
+                        )
+                        val updatedChat =
+                            if (chat.activeTopicId == topic.topicId) {
+                                chat.copy(activeTopicName = savedName)
+                            } else {
+                                chat
+                            }
+                        showForumTopicsMenu(updatedChat)
+                    }
+                }
+            }
+        }.show()
+    }
+
+    private fun toggleTopicClosed(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+    ) {
+        telegramManager.toggleForumTopicClosed(chat.id, topic.topicId, topic.isClosed) { isNowClosed, errorMsg ->
+            if (errorMsg != null) {
+                notify(errorMsg, true)
+            } else {
+                notify(
+                    ForumTopicManagePolicy.actionToast(
+                        ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED,
+                        topic.name,
+                        isNowClosed,
+                    ),
+                    false,
+                )
+                showForumTopicsMenu(chat)
+            }
+        }
+    }
+
+    private fun toggleTopicPin(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+    ) {
+        telegramManager.toggleForumTopicPin(chat.id, topic.topicId, topic.isPinned) { isNowPinned, errorMsg ->
+            if (errorMsg != null) {
+                notify(errorMsg, true)
+            } else {
+                notify(
+                    ForumTopicManagePolicy.actionToast(
+                        ForumTopicManagePolicy.TopicAction.TOGGLE_PIN,
+                        topic.name,
+                        isNowPinned,
+                    ),
+                    false,
+                )
+                showForumTopicsMenu(chat)
+            }
+        }
+    }
+
+    private fun confirmDeleteForumTopic(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+    ) {
+        val copy = ForumTopicManagePolicy.deletePromptCopy(topic.name)
+        val spec =
+            DeletionPromptSpec(
+                title = copy.title,
+                message = copy.message,
+                confirmLabel = copy.confirmLabel,
+                cancelLabel = "Cancel",
+                scopes =
+                    listOf(
+                        DeletionScopeOption(
+                            label = copy.scopeLabel,
+                            description = copy.scopeDescription,
+                            revoke = true,
+                        ),
+                    ),
+                defaultScopeIndex = 0,
+            )
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = {
+                telegramManager.deleteForumTopic(chat.id, topic.topicId) { deleted, errorMsg ->
+                    if (!deleted || errorMsg != null) {
+                        notify(errorMsg ?: "Could not delete topic", true)
+                    } else {
+                        val rememberedId = ForumTopicMemory.remembered(activity, chat.id)?.topicId
+                        val cleanup =
+                            ForumTopicManagePolicy.cleanupAfterDelete(
+                                activeTopicId = chat.activeTopicId,
+                                rememberedTopicId = rememberedId,
+                                deletedTopicId = topic.topicId,
+                            )
+                        if (cleanup.forgetRemembered) {
+                            ForumTopicMemory.forget(activity, chat.id)
+                        }
+                        notify(
+                            ForumTopicManagePolicy.actionToast(
+                                ForumTopicManagePolicy.TopicAction.DELETE,
+                                topic.name,
+                            ),
+                            false,
+                        )
+                        val updatedChat =
+                            if (cleanup.nextActiveTopicId == ForumTopicNavPolicy.ALL_TOPICS_ID) {
+                                chat.copy(activeTopicId = ForumTopicNavPolicy.ALL_TOPICS_ID, activeTopicName = "")
+                            } else {
+                                chat
+                            }
+                        showForumTopicsMenu(updatedChat)
+                    }
+                }
+            },
+        ).show()
     }
 }

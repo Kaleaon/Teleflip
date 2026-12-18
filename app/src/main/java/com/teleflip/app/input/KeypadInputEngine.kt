@@ -32,6 +32,7 @@ class KeypadInputEngine(
     private val modeIndicator: TextView? = null,
     var timeoutMs: Long = readTimeoutMs(editText.context),
     private val onSymbolRequested: (() -> Unit)? = null,
+    private val showModeIndicatorOnlyWhenFocused: Boolean = false,
     private val onCharCommitted: (() -> Unit)? = null,
 ) {
     var currentMode = InputMode.CAP_FIRST
@@ -83,9 +84,12 @@ class KeypadInputEngine(
         editText.onFocusChangeListener =
             View.OnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
-                    updateModeIndicator()
+                    updateModeIndicator(isFocused = true)
                 } else {
                     commitCurrentChar()
+                    if (showModeIndicatorOnlyWhenFocused) {
+                        modeIndicator?.visibility = View.GONE
+                    }
                 }
                 externalFocusListener?.onFocusChange(v, hasFocus)
                 focusChangeListeners.toList().forEach { it.onFocusChange(v, hasFocus) }
@@ -401,12 +405,20 @@ class KeypadInputEngine(
 
     private fun canSwitchMode(): Boolean = isModeSwitchingEnabled && !isNumericOnlyInputType()
 
-    private fun updateModeIndicatorVisibility() {
-        modeIndicator?.visibility = if (canSwitchMode()) View.VISIBLE else View.GONE
+    private fun shouldShowModeIndicator(isFocused: Boolean = editText.hasFocus()): Boolean {
+        return canSwitchMode() && (!showModeIndicatorOnlyWhenFocused || isFocused)
     }
 
-    private fun updateModeIndicator() {
-        updateModeIndicatorVisibility()
+    private fun updateModeIndicatorVisibility(isFocused: Boolean = editText.hasFocus()) {
+        modeIndicator?.visibility = if (shouldShowModeIndicator(isFocused)) View.VISIBLE else View.GONE
+    }
+
+    private fun updateModeIndicator(isFocused: Boolean = editText.hasFocus()) {
+        if (showModeIndicatorOnlyWhenFocused && !isFocused) {
+            modeIndicator?.visibility = View.GONE
+            return
+        }
+        updateModeIndicatorVisibility(isFocused)
         modeIndicator?.text = "[#] ${currentMode.label}"
         if (canSwitchMode()) {
             modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")

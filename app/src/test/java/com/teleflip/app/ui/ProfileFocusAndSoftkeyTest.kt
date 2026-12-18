@@ -32,6 +32,7 @@ class ProfileFocusAndSoftkeyTest {
                 "@+id/btn_profile_tg_call",
                 "@+id/btn_profile_cell_call",
                 "@+id/btn_profile_secret_chat",
+                "@+id/btn_profile_encryption_key",
                 "@+id/btn_profile_self_destruct",
                 "@+id/btn_profile_members",
                 "@+id/btn_profile_forum_topics",

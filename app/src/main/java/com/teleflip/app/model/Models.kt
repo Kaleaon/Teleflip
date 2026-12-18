@@ -25,6 +25,9 @@ data class GroupMember(
     // C2: set only for rows from the banned-members list.
     val isBanned: Boolean = false,
     val bannedUntilDate: Int = 0,
+    // Set for rows from the restricted-members list.
+    val isRestricted: Boolean = false,
+    val restrictedUntilDate: Int = 0,
 )
 
 data class ForumTopicModel(
@@ -36,6 +39,7 @@ data class ForumTopicModel(
     val isPinned: Boolean = false,
     val isGeneral: Boolean = false,
     val isHidden: Boolean = false,
+    val isOutgoing: Boolean = false,
 )
 
 data class ChatFolderPosition(
@@ -339,6 +343,17 @@ data class ChatModel(
     // live via PresenceFlow. Supergroups only.
     // Display only.
     val joinToSendMessages: Boolean = false,
+    // True when this supergroup is tied to a
+    // location (a nearby/location group), from
+    // TdApi.Supergroup.hasLocation, kept live
+    // via PresenceFlow. Supergroups only.
+    // Display only.
+    val hasLocation: Boolean = false,
+    // True when this supergroup is a channel's
+    // direct-messages group, from
+    // TdApi.Supergroup.isDirectMessagesGroup,
+    // kept live via PresenceFlow. Display only.
+    val isDirectMessagesGroup: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
@@ -377,7 +392,14 @@ enum class MediaType {
     PAYMENT_RECEIPT,
     PREMIUM_GIFT_CODE,
     STAR_GIFT,
+    CHECKLIST,
 }
+
+data class ChecklistTask(
+    val id: Int,
+    val text: String,
+    val isDone: Boolean = false,
+)
 
 data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
 
@@ -454,6 +476,12 @@ data class MessageModel(
     val pollCorrectOptionIndex: Int = -1,
     val pollExplanation: String = "",
     val pollAllowsMultipleAnswers: Boolean = false,
+    val checklistTitle: String = "",
+    val checklistTasks: List<ChecklistTask> = emptyList(),
+    val checklistOthersCanAddTasks: Boolean = false,
+    val checklistCanAddTasks: Boolean = false,
+    val checklistOthersCanMarkTasksAsDone: Boolean = false,
+    val checklistCanMarkTasksAsDone: Boolean = false,
     val messageThreadId: Long = 0L,
     val selfDestructSeconds: Int = 0,
     val transcript: String = "",

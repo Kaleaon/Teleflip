@@ -30,6 +30,8 @@ class BrowserOffscreenPreRasterController(
     private val announce: (String) -> Unit,
     private val allowPreRasterToggle: Boolean = true,
 ) {
+    private var suspendedForTrim = false
+
     init {
         apply(current())
     }
@@ -42,11 +44,25 @@ class BrowserOffscreenPreRasterController(
 
     fun toggle() {
         if (!allowPreRasterToggle) return
+        suspendedForTrim = false
         val enabled = !current()
         BrowserStorage.setOffscreenPreRasterEnabled(context, enabled)
         apply(enabled)
         webView.reload()
         announce(BrowserOffscreenPreRaster.announcement(enabled))
+    }
+
+    /** Temporarily disable offscreen pre-raster under memory pressure without changing stored prefs. */
+    fun suspendForMemoryTrim() {
+        suspendedForTrim = true
+        apply(false)
+    }
+
+    /** Restore persisted offscreen pre-raster preference on resume if suspended by memory trim. */
+    fun restoreAfterMemoryTrim() {
+        if (!suspendedForTrim) return
+        suspendedForTrim = false
+        apply(current())
     }
 
     /** The pre-render entry for the LSK menu, dynamic label carrying the choice. */

@@ -97,6 +97,7 @@ class UpdateDispatchFlow(
     private val clearAuthTimeoutSafeguard: () -> Unit,
     private val retryConnection: () -> Unit,
     private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
+    private val compactIndexedMessagesIfNeeded: (Map<Long, List<MessageModel>>) -> Unit = {},
     private val applySavedMessagesTopic: (TdApi.UpdateSavedMessagesTopic) -> Unit = {},
     private val applySavedMessagesTopicCount: (TdApi.UpdateSavedMessagesTopicCount) -> Unit = {},
     private val applySavedMessagesTags: (TdApi.UpdateSavedMessagesTags) -> Unit = {},
@@ -414,13 +415,19 @@ class UpdateDispatchFlow(
                 if (update.isPermanent) {
                     val deleted = update.messageIds.toSet()
                     removeSavedMessagesDeleted(deleted)
+                    var removed = false
                     messages.update { current ->
+                        removed = false
                         val existing = current[update.chatId] ?: return@update current
                         if (existing.none { it.id in deleted }) {
                             current
                         } else {
+                            removed = true
                             current + (update.chatId to existing.filterNot { it.id in deleted })
                         }
+                    }
+                    if (removed) {
+                        compactIndexedMessagesIfNeeded(messages.value)
                     }
                 }
             }

@@ -649,11 +649,17 @@ class SearchDialog(
         super.onStop()
         searchJob?.cancel()
         dialogScope.cancel()
+        if (::rvResults.isInitialized) {
+            rvResults.detachAdapter()
+        }
     }
 
     override fun dismiss() {
         searchJob?.cancel()
         dialogScope.cancel()
+        if (::rvResults.isInitialized) {
+            rvResults.detachAdapter()
+        }
         super.dismiss()
     }
 

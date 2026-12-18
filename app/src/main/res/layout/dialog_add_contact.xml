@@ -34,15 +34,6 @@
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="15sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tv_add_contact_input_mode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="[#] Abc"
-                    android:textColor="?attr/tfFocusGold"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
             </LinearLayout>
 
             <View

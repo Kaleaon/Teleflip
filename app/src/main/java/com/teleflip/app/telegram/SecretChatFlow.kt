@@ -56,6 +56,49 @@ class SecretChatFlow(
         }
     }
 
+    fun getSecretChatKeyHash(
+        secretChatId: Int,
+        onResult: (ByteArray?, String?) -> Unit,
+    ) {
+        val preflightError =
+            when {
+                tdClient() == null -> "TDLib is not initialized"
+                secretChatId == 0 -> "Secret chat is not available"
+                else -> null
+            }
+        if (preflightError != null) {
+            onResult(null, preflightError)
+            return
+        }
+        scope.launch {
+            try {
+                val secretChat = sendQuery(TdApi.GetSecretChat(secretChatId)) as? TdApi.SecretChat
+                val (keyHash, error) = resolveKeyHashResult(secretChat)
+                withContext(Dispatchers.Main) { onResult(keyHash, error) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(null, e.message ?: "Could not load encryption key") }
+            }
+        }
+    }
+
+    private fun resolveKeyHashResult(secretChat: TdApi.SecretChat?): Pair<ByteArray?, String?> =
+        when (secretChat?.state) {
+            is TdApi.SecretChatStateReady -> {
+                val hash = secretChat.keyHash
+                if (hash != null && hash.isNotEmpty()) {
+                    hash.copyOf() to null
+                } else {
+                    null to "Encryption key is not available yet"
+                }
+            }
+            is TdApi.SecretChatStatePending ->
+                null to "Encryption key is not ready until the contact accepts the secret chat"
+            is TdApi.SecretChatStateClosed ->
+                null to "This secret chat is closed"
+            else ->
+                null to "Could not load encryption key"
+        }
+
     fun setSelfDestructTimer(
         chatId: Long,
         seconds: Int,

@@ -75,6 +75,7 @@ class ProfileFocusAndSoftkeysTest {
                 "@+id/btn_profile_tg_call",
                 "@+id/btn_profile_cell_call",
                 "@+id/btn_profile_secret_chat",
+                "@+id/btn_profile_encryption_key",
                 "@+id/btn_profile_self_destruct",
                 "@+id/btn_profile_members",
                 "@+id/btn_profile_forum_topics",
@@ -105,6 +106,17 @@ class ProfileFocusAndSoftkeysTest {
         val tgCall = findNodeById(doc, "@+id/btn_profile_tg_call")
         assertEquals("@id/layout_profile_bio_row", tgCall?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
         assertEquals("@id/btn_profile_cell_call", tgCall?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+
+        val secretChatBtn = findNodeById(doc, "@+id/btn_profile_secret_chat")
+        assertEquals("@id/btn_profile_encryption_key", secretChatBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+
+        val encryptionKeyBtn = findNodeById(doc, "@+id/btn_profile_encryption_key")
+        assertEquals("@id/btn_profile_secret_chat", encryptionKeyBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/btn_profile_self_destruct", encryptionKeyBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        assertEquals("gone", encryptionKeyBtn?.attributes?.getNamedItemNS(androidNs, "visibility")?.nodeValue)
+
+        val selfDestructBtn = findNodeById(doc, "@+id/btn_profile_self_destruct")
+        assertEquals("@id/btn_profile_encryption_key", selfDestructBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
 
         val exportBtn = findNodeById(doc, "@+id/btn_profile_export_history")
         assertEquals("@id/btn_profile_search", exportBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
@@ -254,6 +266,34 @@ class ProfileFocusAndSoftkeysTest {
         val handled = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
         assertTrue(handled)
         assertTrue(backTriggered)
+    }
+
+    @Test
+    fun testSoftkeyUpdatesOnEncryptionKeyFocus() {
+        var verifyTriggered = false
+        val verifyAction = { verifyTriggered = true }
+
+        softkeyManager.update(
+            left = "Verify",
+            center = "Verify",
+            right = "Back",
+            onLeft = verifyAction,
+            onCenter = verifyAction,
+            onRight = {},
+        )
+
+        assertEquals("Verify", leftText)
+        assertEquals("Verify", centerText)
+        assertEquals("Back", rightText)
+
+        val handledLeft = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertTrue(handledLeft)
+        assertTrue(verifyTriggered)
+
+        verifyTriggered = false
+        val handledCenter = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(handledCenter)
+        assertTrue(verifyTriggered)
     }
 
     private fun findNodeById(

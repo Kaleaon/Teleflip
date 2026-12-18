@@ -1,6 +1,8 @@
 package com.teleflip.app.storage
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -16,6 +18,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -208,6 +212,13 @@ class StorageManagerTest {
 
     @Test
     fun testAutoDownloadModeGetAndSet() {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+
         assertEquals(AutoDownloadMode.WIFI_ONLY, StorageManager.getAutoDownloadMode(context))
 
         StorageManager.setAutoDownloadMode(context, AutoDownloadMode.ALWAYS)

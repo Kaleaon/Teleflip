@@ -107,7 +107,7 @@ class SettingsRenderFlow(
 ) {
     private data class SettingsStorageSnapshot(
         val storageType: com.teleflip.app.storage.StorageLocationType,
-        val autoMode: com.teleflip.app.storage.AutoDownloadMode,
+        val autoDownloadSummary: String,
         val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
         val chatCacheMaxBytes: Long,
         val saveEnabled: Boolean,
@@ -198,7 +198,10 @@ class SettingsRenderFlow(
                         withContext(Dispatchers.IO) {
                             SettingsStorageSnapshot(
                                 storageType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity),
-                                autoMode = com.teleflip.app.storage.StorageManager.getAutoDownloadMode(activity),
+                                autoDownloadSummary =
+                                    com.teleflip.app.storage.AutoDownloadPolicy.formatSettingsSummary(
+                                        com.teleflip.app.storage.StorageManager.getAutoDownloadConfig(activity),
+                                    ),
                                 keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity),
                                 chatCacheMaxBytes = stateA.telegramManager().getChatCacheMaxBytes(),
                                 saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity),
@@ -212,7 +215,7 @@ class SettingsRenderFlow(
                             "Internal Storage"
                         }
                     btnStorageLocation?.text = "💾 Storage: $storageLabel"
-                    btnAutoDownload?.text = "📥 Auto-Download: ${snapshot.autoMode.label}"
+                    btnAutoDownload?.text = "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
                     btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
                     btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
                     btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"

@@ -230,6 +230,11 @@ class AttachMenuDialogs(
             },
         )
         options.add(
+            MenuOption(options.size + 1, "☑️ Create Checklist") {
+                menus.sendOptionsDialogs.showCreateChecklistDialog(chat)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, "🎲 Send Dice / Game...") {
                 menus.sendOptionsDialogs.showDiceGameMenu(chat)
             },

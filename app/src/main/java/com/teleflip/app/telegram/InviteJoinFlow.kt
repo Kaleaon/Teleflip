@@ -55,21 +55,23 @@ class InviteJoinFlow(
         }
     }
 
-    /** C3: create an unlimited, non-expiring invite link. */
+    /** C3: create an invite link with optional name, expiration, limit, or approval. */
     fun createInviteLink(
         chatId: Long,
         rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
         onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
     ) {
-        val name = InviteLinkPolicy.cleanName(rawName)
-        if (name == null) {
-            onResult(
-                null,
-                "Link name must be at most " +
-                    "${InviteLinkPolicy.MAX_NAME_LENGTH} characters",
-            )
-            return
-        }
+        val params =
+            validateLinkParams(
+                rawName = rawName,
+                expirationDate = expirationDate,
+                memberLimit = memberLimit,
+                createsJoinRequest = createsJoinRequest,
+                onInvalid = { onResult(null, it) },
+            ) ?: return
         if (tdClient() == null) {
             onResult(null, "TDLib is not initialized")
             return
@@ -79,7 +81,13 @@ class InviteJoinFlow(
                 inviteRefusal(chatId)?.let { error(it) }
                 val created =
                     sendQuery(
-                        TdApi.CreateChatInviteLink(chatId, name, 0, 0, false),
+                        TdApi.CreateChatInviteLink(
+                            chatId,
+                            params.name,
+                            params.expirationDate,
+                            params.memberLimit,
+                            params.createsJoinRequest,
+                        ),
                     ) as TdApi.ChatInviteLink
                 withContext(Dispatchers.Main) {
                     onResult(inviteLinkInfoOf(created), null)
@@ -89,6 +97,95 @@ class InviteJoinFlow(
                     onResult(null, e.message ?: "Could not create invite link")
                 }
             }
+        }
+    }
+
+    /** C3: edit an existing secondary invite link in place. */
+    fun editInviteLink(
+        chatId: Long,
+        inviteLink: String,
+        rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
+        onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
+    ) {
+        if (inviteLink.isBlank()) {
+            onResult(null, "Invite link is required")
+            return
+        }
+        val params =
+            validateLinkParams(
+                rawName = rawName,
+                expirationDate = expirationDate,
+                memberLimit = memberLimit,
+                createsJoinRequest = createsJoinRequest,
+                onInvalid = { onResult(null, it) },
+            ) ?: return
+        if (tdClient() == null) {
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                inviteRefusal(chatId)?.let { error(it) }
+                val edited =
+                    sendQuery(
+                        TdApi.EditChatInviteLink(
+                            chatId,
+                            inviteLink,
+                            params.name,
+                            params.expirationDate,
+                            params.memberLimit,
+                            params.createsJoinRequest,
+                        ),
+                    ) as TdApi.ChatInviteLink
+                withContext(Dispatchers.Main) {
+                    onResult(inviteLinkInfoOf(edited), null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Could not update invite link")
+                }
+            }
+        }
+    }
+
+    private data class ValidatedLinkParams(
+        val name: String,
+        val expirationDate: Int,
+        val memberLimit: Int,
+        val createsJoinRequest: Boolean,
+    )
+
+    private fun validateLinkParams(
+        rawName: String,
+        expirationDate: Int,
+        memberLimit: Int,
+        createsJoinRequest: Boolean,
+        onInvalid: (String) -> Unit,
+    ): ValidatedLinkParams? {
+        val name = InviteLinkPolicy.cleanName(rawName)
+        val effectiveLimit = InviteLinkPolicy.effectiveMemberLimit(memberLimit, createsJoinRequest)
+        val error =
+            when {
+                name == null ->
+                    "Link name must be at most ${InviteLinkPolicy.MAX_NAME_LENGTH} characters"
+                expirationDate < 0 -> "Expiration date cannot be negative"
+                !InviteLinkPolicy.isValidMemberLimit(effectiveLimit) ->
+                    "Member limit must be between 0 and ${InviteLinkPolicy.MAX_MEMBER_LIMIT}"
+                else -> null
+            }
+        return if (error != null) {
+            onInvalid(error)
+            null
+        } else {
+            ValidatedLinkParams(
+                name = name!!,
+                expirationDate = expirationDate,
+                memberLimit = effectiveLimit,
+                createsJoinRequest = createsJoinRequest,
+            )
         }
     }
 

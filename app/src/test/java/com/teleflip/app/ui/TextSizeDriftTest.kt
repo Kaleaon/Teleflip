@@ -116,6 +116,8 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_call_log_item.xml",
             "app/src/main/res/layout/dialog_view_once_media.xml",
             "app/src/main/res/layout/dialog_video_note_record.xml",
+            "app/src/main/res/layout/dialog_encryption_key.xml",
+            "app/src/main/res/layout/dialog_create_checklist.xml",
             "app/src/main/res/layout/dialog_saved_messages_hub.xml",
             "app/src/main/res/layout/item_saved_messages_hub.xml",
         )
@@ -307,6 +309,8 @@ class TextSizeDriftTest {
                 ),
             "app/src/main/res/layout/view_call_log_item.xml" to
                 listOf("@+id/tv_call_peer_name" to minPrimarySp),
+            "app/src/main/res/layout/dialog_encryption_key.xml" to
+                listOf("@+id/tv_encryption_key_fingerprint" to minPrimarySp),
             "app/src/main/res/layout/dialog_saved_messages_hub.xml" to
                 listOf("@+id/tv_saved_hub_title" to minPrimarySp),
             "app/src/main/res/layout/item_saved_messages_hub.xml" to
