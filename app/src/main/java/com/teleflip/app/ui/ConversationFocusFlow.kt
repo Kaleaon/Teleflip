@@ -28,6 +28,7 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val btnJumpBack: () -> Button? = { null },
 )
 
 class ConversationFocusState(
@@ -80,6 +81,7 @@ class ConversationFocusFlow(
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
             R.id.layout_pinned_banner,
+            R.id.btn_jump_back,
             R.id.btn_jump_to_bottom,
             R.id.layout_reply_edit_bar,
             R.id.btn_cancel_reply_edit,
@@ -98,6 +100,21 @@ class ConversationFocusFlow(
                     right = actions.conversationRightSoftkeyLabel(),
                     onCenter = {
                         views.layoutPinnedBanner()?.performClick()
+                        Unit
+                    },
+                    onRight = { actions.handleConversationRightSoftkey() },
+                )
+            }
+        }
+        views.btnJumpBack()?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
+                state.clearFocusedMessageId()
+                actions.softkeyManager().update(
+                    left = "",
+                    center = "Return",
+                    right = actions.conversationRightSoftkeyLabel(),
+                    onCenter = {
+                        views.btnJumpBack()?.performClick()
                         Unit
                     },
                     onRight = { actions.handleConversationRightSoftkey() },
@@ -194,6 +211,10 @@ class ConversationFocusFlow(
     fun focusConversationZoneBelowMessages(): Boolean {
         state.clearFocusedMessageId()
         return when {
+            isViewVisible(views.btnJumpBack()) -> {
+                views.btnJumpBack()?.requestFocus()
+                true
+            }
             isViewVisible(views.btnJumpToBottom()) -> {
                 views.btnJumpToBottom()?.requestFocus()
                 true
@@ -229,6 +250,11 @@ class ConversationFocusFlow(
             includeJumpToBottom && isViewVisible(views.btnJumpToBottom()) -> {
                 state.clearFocusedMessageId()
                 views.btnJumpToBottom()?.requestFocus()
+                true
+            }
+            includeJumpToBottom && isViewVisible(views.btnJumpBack()) -> {
+                state.clearFocusedMessageId()
+                views.btnJumpBack()?.requestFocus()
                 true
             }
             count > 0 -> {

@@ -26,6 +26,8 @@ class ConversationDpadViews(
     val btnCancelReplyEdit: () -> Button?,
     val layoutReplyEditBar: () -> View?,
     val layoutPinnedBanner: () -> View?,
+    val btnJumpBack: () -> Button? = { null },
+    val btnJumpToBottom: () -> Button? = { null },
 )
 
 class ConversationDpadActions(
@@ -56,6 +58,7 @@ class ConversationDpadFlow(
             focused?.id == R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
             focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
             focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
+            focused?.id == R.id.btn_jump_back -> handleConversationJumpBackDpad(keyCode, count)
             focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
             focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
             inlineBotDrawerController().handleDpadKey(keyCode, focused) -> true
@@ -85,13 +88,40 @@ class ConversationDpadFlow(
         }
     }
 
-    private fun handleConversationJumpToBottomDpad(
+    private fun handleConversationJumpBackDpad(
         keyCode: Int,
         count: Int,
     ): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
                 actions.focusConversationZoneAboveCompose(count, false, false, false)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                when {
+                    isViewVisible(views.btnJumpToBottom()) -> views.btnJumpToBottom()?.requestFocus()
+                    isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
+                    inlineBotDrawerController().focusFromAbove() -> Unit
+                    else -> views.etComposeInput()?.requestFocus()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationJumpToBottomDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (isViewVisible(views.btnJumpBack())) {
+                    actions.clearFocusedMessageId()
+                    views.btnJumpBack()?.requestFocus()
+                } else {
+                    actions.focusConversationZoneAboveCompose(count, false, false, false)
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {

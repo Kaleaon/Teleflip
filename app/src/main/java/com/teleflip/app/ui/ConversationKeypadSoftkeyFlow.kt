@@ -24,6 +24,7 @@ class ConversationKeypadState(
     val composeInputEngine: () -> KeypadInputEngine?,
     val inlineDrawerVisible: () -> Boolean,
     val replyOrEditActive: () -> Boolean,
+    val hasJumpBackHistory: () -> Boolean = { false },
 )
 
 class ConversationKeypadActions(
@@ -99,6 +100,7 @@ class ConversationKeypadSoftkeyFlow(
         when {
             state.inlineDrawerVisible() -> "Close"
             state.replyOrEditActive() -> "Cancel"
+            state.hasJumpBackHistory() -> "Return"
             else -> "Back"
         }
 

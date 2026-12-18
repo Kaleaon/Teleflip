@@ -17,6 +17,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.location.LocationHelper
@@ -98,6 +99,7 @@ import com.teleflip.app.ui.ConversationFocusActions
 import com.teleflip.app.ui.ConversationFocusFlow
 import com.teleflip.app.ui.ConversationFocusState
 import com.teleflip.app.ui.ConversationFocusViews
+import com.teleflip.app.ui.ConversationJumpBackStack
 import com.teleflip.app.ui.ConversationKeypadActions
 import com.teleflip.app.ui.ConversationKeypadSoftkeyFlow
 import com.teleflip.app.ui.ConversationKeypadState
@@ -644,6 +646,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    btnJumpBack = { btnJumpBack },
+                    btnJumpToBottom = { btnJumpToBottom },
                 ),
             actions =
                 ConversationDpadActions(
@@ -674,6 +678,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     composeInputEngine = { composeInputEngine },
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
                     replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                    hasJumpBackHistory = { conversationJumpBackStack.hasEntries(activeChat?.id) },
                 ),
             actions =
                 ConversationKeypadActions(
@@ -704,6 +709,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     etComposeInput = { etComposeInput },
                     rvMessages = { rvMessages },
                     messageAdapter = { messageAdapter },
+                    btnJumpBack = { btnJumpBack },
                 ),
             state =
                 ConversationFocusState(
@@ -1167,6 +1173,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ActivityCreateActions(
                     cancelVoiceRecordingUI = { chat -> cancelVoiceRecordingUI(chat) },
                     clearReplyOrEditMode = { clearReplyOrEditMode() },
+                    popJumpBackPosition = { popJumpBackPosition() },
                     showChatListScreen = { showChatListScreen() },
                     openConversation = { chat -> openConversation(chat) },
                     showLoginScreen = { authState -> showLoginScreen(authState) },
@@ -1266,6 +1273,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showToast = { showToast(it) },
                     dispatchOutboundMessageWithOptions = { dispatchOutboundMessageWithOptions(it) },
                     jumpToQuotedMessage = { jumpToQuotedMessage(it) },
+                    popJumpBackPosition = { popJumpBackPosition() },
+                    updateJumpBackUi = { updateJumpBackUi() },
                     onComposeCharCommitted = { maybeOpenMentionPickerForCompose(it) },
                     onComposeTextChanged = { start, before, count, s ->
                         if (!isApplyingMentionInsertion) {
@@ -2702,6 +2711,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun setPendingTargetMessageId(messageId: Long) {
                         pendingTargetMessageId = messageId
                     }
+
+                    override fun recordJumpBackPosition(
+                        chatId: Long,
+                        targetMessageId: Long,
+                    ) {
+                        recordJumpBackAnchor(chatId, targetMessageId)
+                    }
                 },
         )
     }
@@ -3487,6 +3503,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
         if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
             inCallScreen.cleanupInCallAudio()
         }
+        if (currentScreen == Screen.CONVERSATION &&
+            targetScreen != Screen.CONVERSATION &&
+            targetScreen != Screen.PASSCODE_LOCK
+        ) {
+            conversationJumpBackStack.clearChat(activeChat?.id)
+        }
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
             passcodeLockDialogs.renderPasscodeUnlockScreen()
@@ -3571,8 +3593,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.layoutReplyEditBar
     private val btnCancelReplyEdit: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnCancelReplyEdit
+    private val btnJumpBack: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpBack
     private val btnJumpToBottom: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnJumpToBottom
+    private val conversationJumpBackStack = ConversationJumpBackStack()
     private val btnSendMessage: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnSendMessage
     private var focusedMessageId: Long? = null
@@ -3984,6 +4009,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
         mentionDraftTracker.clear()
         activeMentionPickerDialog?.dismiss()
         activeMentionPickerDialog = null
+        val previousChatId = activeChat?.id
+        if (previousChatId != null && previousChatId != chat.id) {
+            conversationJumpBackStack.clearChat(previousChatId)
+        }
         conversationRenderFlow.renderConversation(chat, targetMessageId)
     }
 
@@ -4599,17 +4628,111 @@ class MainActivity : AppCompatActivity(), DialogHost {
         conversationFocusFlow.restoreFocusAfterConversationControlHidden(preferTopMessage)
     }
 
-    private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {
-        if (quotedMessageId == 0L) return false
-        val pos = messageAdapter?.getPositionForMessageId(quotedMessageId) ?: -1
-        return if (pos >= 0) {
+    private fun currentJumpAnchorMessageId(): Long? {
+        focusedMessageId?.takeIf { it > 0L }?.let { return it }
+        val adapter = messageAdapter ?: return null
+        val rv = rvMessages
+        val focusedVh = currentFocus?.let { rv?.findContainingViewHolder(it) }
+        val focusedPos = focusedVh?.adapterPosition?.takeIf { it in 0 until adapter.itemCount }
+        if (focusedPos != null) {
+            return adapter.getItemAt(focusedPos)?.id
+        }
+        val lm = rv?.layoutManager as? LinearLayoutManager
+        val lastVisible = lm?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        if (lastVisible in 0 until adapter.itemCount) {
+            return adapter.getItemAt(lastVisible)?.id
+        }
+        return if (adapter.itemCount > 0) adapter.getItemAt(adapter.itemCount - 1)?.id else null
+    }
+
+    private fun recordJumpBackAnchor(
+        chatId: Long,
+        targetMessageId: Long,
+    ): Long? {
+        val anchorId = currentJumpAnchorMessageId() ?: return null
+        val pushed = conversationJumpBackStack.push(chatId, anchorId, targetMessageId)
+        if (pushed) {
+            updateJumpBackUi()
+            return anchorId
+        }
+        return null
+    }
+
+    private fun updateJumpBackUi() {
+        val hasEntries = conversationJumpBackStack.hasEntries(activeChat?.id)
+        val btn = btnJumpBack
+        val hadFocus = btn?.hasFocus() == true
+        btn?.visibility = if (hasEntries) View.VISIBLE else View.GONE
+        if (!hasEntries && hadFocus) {
+            restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+        }
+        if (currentScreen == Screen.CONVERSATION &&
+            currentAudioCaptureMode() == AudioCaptureMode.NONE &&
+            ::softkeyManager.isInitialized
+        ) {
+            softkeyManager.updateRightLabel(conversationRightSoftkeyLabel())
+        }
+    }
+
+    private fun popJumpBackPosition(): Boolean {
+        val chat = activeChat ?: return false
+        val targetId = conversationJumpBackStack.pop(chat.id) ?: return false
+        updateJumpBackUi()
+        val pos = messageAdapter?.getPositionForMessageId(targetId) ?: -1
+        if (pos >= 0) {
             rvMessages?.smoothScrollToPosition(pos)
             focusMessageAt(pos)
-            true
-        } else {
-            showToast("Quoted message not found")
-            false
+            return true
         }
+        pendingTargetMessageId = targetId
+        telegramManager.jumpToMessage(chat.id, targetId) { found ->
+            if (!found) {
+                if (pendingTargetMessageId == targetId) {
+                    pendingTargetMessageId = null
+                }
+                if (activeChat?.id == chat.id && currentScreen == Screen.CONVERSATION) {
+                    showToast("Previous message not found")
+                }
+            }
+        }
+        return true
+    }
+
+    private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {
+        if (quotedMessageId == 0L) return false
+        val chat = activeChat
+        val pos = messageAdapter?.getPositionForMessageId(quotedMessageId) ?: -1
+        if (pos >= 0) {
+            if (chat != null) {
+                recordJumpBackAnchor(chat.id, quotedMessageId)
+            }
+            rvMessages?.smoothScrollToPosition(pos)
+            focusMessageAt(pos)
+            return true
+        }
+        if (chat == null) {
+            showToast("Quoted message not found")
+            return false
+        }
+        val pushedAnchorId = recordJumpBackAnchor(chat.id, quotedMessageId)
+        pendingTargetMessageId = quotedMessageId
+        var failedImmediately = false
+        telegramManager.jumpToMessage(chat.id, quotedMessageId) { found ->
+            if (!found) {
+                failedImmediately = true
+                if (pendingTargetMessageId == quotedMessageId) {
+                    pendingTargetMessageId = null
+                }
+                if (pushedAnchorId != null) {
+                    conversationJumpBackStack.rollback(chat.id, pushedAnchorId)
+                }
+                if (activeChat?.id == chat.id && currentScreen == Screen.CONVERSATION) {
+                    updateJumpBackUi()
+                    showToast("Quoted message not found")
+                }
+            }
+        }
+        return !failedImmediately
     }
 
     private fun isViewVisible(view: View?): Boolean = conversationFocusFlow.isViewVisible(view)

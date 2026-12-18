@@ -50,6 +50,7 @@ class ActivityCreateViews(
 class ActivityCreateActions(
     val cancelVoiceRecordingUI: (ChatModel) -> Unit,
     val clearReplyOrEditMode: () -> Unit,
+    val popJumpBackPosition: () -> Boolean = { false },
     val showChatListScreen: () -> Unit,
     val openConversation: (ChatModel) -> Unit,
     val showLoginScreen: (AuthState) -> Unit,
@@ -158,6 +159,9 @@ class ActivityCreateFlow(
                     }
                     if (state.currentScreen() == Screen.CONVERSATION && (state.activeReplyMessage() != null || state.activeEditMessage() != null)) {
                         actions.clearReplyOrEditMode()
+                        return
+                    }
+                    if (state.currentScreen() == Screen.CONVERSATION && actions.popJumpBackPosition()) {
                         return
                     }
                     when (state.currentScreen()) {
