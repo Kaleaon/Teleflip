@@ -120,6 +120,8 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_sticker_pack_preview.xml",
             "app/src/main/res/layout/dialog_encryption_key.xml",
             "app/src/main/res/layout/dialog_create_checklist.xml",
+            "app/src/main/res/layout/dialog_saved_messages_hub.xml",
+            "app/src/main/res/layout/item_saved_messages_hub.xml",
             // QR scanner dialog (CI #1746 drift): badge/hint raised
             // to the 12sp metadata floor, status to 14sp primary.
             "app/src/main/res/layout/dialog_qr_scanner.xml",
@@ -322,6 +324,10 @@ class TextSizeDriftTest {
                 ),
             "app/src/main/res/layout/dialog_encryption_key.xml" to
                 listOf("@+id/tv_encryption_key_fingerprint" to minPrimarySp),
+            "app/src/main/res/layout/dialog_saved_messages_hub.xml" to
+                listOf("@+id/tv_saved_hub_title" to minPrimarySp),
+            "app/src/main/res/layout/item_saved_messages_hub.xml" to
+                listOf("@+id/tv_saved_hub_row_title" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

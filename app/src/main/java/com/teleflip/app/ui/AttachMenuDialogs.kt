@@ -43,7 +43,7 @@ interface AttachComposeHost {
  * Host seam for [AttachMenuDialogs] chat rows: bot, group, profile,
  * search, and mute-state flows that still live in `MainActivity`.
  */
-@Suppress("ComplexInterface")
+@Suppress("ComplexInterface", "TooManyFunctions")
 interface AttachChatHost {
     fun showBotCommands(chat: ChatModel)
 
@@ -54,6 +54,8 @@ interface AttachChatHost {
     fun showGroupMembers(chat: ChatModel)
 
     fun showGroupInfoEdit(chat: ChatModel)
+
+    fun showRecentActions(chat: ChatModel)
 
     fun showSelfDestructTimer(chat: ChatModel)
 
@@ -103,6 +105,7 @@ class AttachMenuMenus(
     val forumTopicDialogs: ForumTopicDialogs,
     val chatMuteBlockedUsersDialogs: ChatMuteBlockedUsersDialogs,
     val sharedMediaDialogs: SharedMediaDialogs,
+    val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
 )
 
 /**
@@ -290,6 +293,7 @@ class AttachMenuDialogs(
                 },
             )
         }
+        addSavedMessagesOptions(chat, options)
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(
                 MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
@@ -307,6 +311,11 @@ class AttachMenuDialogs(
                     GroupInfoEditPolicy.menuLabel(chat.chatType == ChatType.CHANNEL),
                 ) {
                     chatHost.showGroupInfoEdit(chat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "📋 Recent Actions") {
+                    chatHost.showRecentActions(chat)
                 },
             )
         }
@@ -390,6 +399,26 @@ class AttachMenuDialogs(
             options.add(
                 MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {
                     historyHost.showReportChat(chat)
+                },
+            )
+        }
+    }
+
+    private fun addSavedMessagesOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
+        val savedDialogs = menus.savedMessagesDialogs?.invoke()
+        if (savedDialogs != null && (chat.isSavedMessages || telegramManager.isSavedMessagesChat(chat.id))) {
+            options.add(
+                MenuOption(options.size + 1, "🔖 Saved Messages Hub / Topics") {
+                    savedDialogs.showSavedMessagesHub(chat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "🏷 Filter Saved Messages by Tag") {
+                    val active = telegramManager.activeSavedMessagesFilter.value
+                    savedDialogs.showTagFilterMenu(chat, active.topicId, active.topicTitle)
                 },
             )
         }

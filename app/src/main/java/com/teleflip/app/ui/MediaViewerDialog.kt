@@ -95,6 +95,8 @@ class MediaViewerDialog(
         if (this.playlist.isNotEmpty()) message = this.playlist[playlistIndex]
     }
 
+    internal var titleProvider: ((MessageModel, Int, Int) -> String)? = null
+
     private var ivPhoto: ImageView? = null
     private var vvVideo: VideoView? = null
     private var tvZoomBadge: TextView? = null
@@ -313,6 +315,9 @@ class MediaViewerDialog(
                 announce = ::announce,
             )
 
+        MediaViewerGalleryOverlay.bind(findViewById(R.id.layout_viewer_stage)) { delta ->
+            onStepAdjacent?.invoke(delta) ?: stepPicture(delta)
+        }
         renderMedia()
         // Button mode is entered in onStart, not here: a focus
         // request in onCreate runs before the window attaches and
@@ -329,6 +334,9 @@ class MediaViewerDialog(
     }
 
     internal fun updateMessage(updated: MessageModel) {
+        val playlistUpdate = MediaViewerGalleryOverlay.applyPlaylistFileUpdate(playlist, playlistIndex, message, updated)
+        playlist = playlistUpdate.playlist
+        if (!playlistUpdate.shouldApplyToCurrent) return
         val target =
             if (updated.mediaType == MediaType.PAID_MEDIA && !updated.isPaidMediaLocked && updated.paidMediaItems.size > 1) {
                 val updatedPlaylist = buildPaidMediaPlaylist(updated)
@@ -336,7 +344,7 @@ class MediaViewerDialog(
                 playlistIndex = playlistIndex.coerceIn(0, updatedPlaylist.lastIndex)
                 updatedPlaylist[playlistIndex]
             } else {
-                updated
+                playlistUpdate.currentTarget ?: updated
             }
         val mediaChanged =
             target.mediaFilePath != message.mediaFilePath ||
@@ -428,6 +436,7 @@ class MediaViewerDialog(
                 updateSoftkeysForPhoto()
             }
         }
+        MediaViewerGalleryOverlay.applyHeaderAndStage(window?.decorView, tvTitle, titleProvider, currentMessage, playlistIndex, playlist.size, isVideoMedia)
         if (::buttonFocus.isInitialized) {
             buttonFocus.ensureValid()
         }

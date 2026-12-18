@@ -12,6 +12,73 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+data class NotificationExceptionChat(
+    val chatId: Long,
+    val title: String,
+    val isMuted: Boolean,
+    val isSoundMuted: Boolean = false,
+    val hasCustomSound: Boolean = false,
+)
+
+private fun chatTypeForScope(scopeType: TdApi.NotificationSettingsScope): ChatType =
+    when (scopeType.constructor) {
+        TdApi.NotificationSettingsScopeGroupChats.CONSTRUCTOR -> ChatType.GROUP
+        TdApi.NotificationSettingsScopeChannelChats.CONSTRUCTOR -> ChatType.CHANNEL
+        else -> ChatType.DIRECT
+    }
+
+private fun hasCustomNotificationSound(
+    soundUri: String?,
+    settings: TdApi.ChatNotificationSettings?,
+): Boolean = !soundUri.isNullOrBlank() || (settings != null && !settings.useDefaultSound && settings.soundId != 0L)
+
+private fun fetchMissingExceptions(
+    client: Client,
+    scope: CoroutineScope,
+    chatIds: LongArray,
+    resolved: Array<NotificationExceptionChat?>,
+    missingIndices: List<Int>,
+    buildFetched: (Long, TdApi.Chat?) -> NotificationExceptionChat,
+    onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+) {
+    val remaining = AtomicInteger(missingIndices.size)
+    missingIndices.forEach { index ->
+        val chatId = chatIds[index]
+        client.send(TdApi.GetChat(chatId)) { chatObj ->
+            resolved[index] = buildFetched(chatId, chatObj as? TdApi.Chat)
+            if (remaining.decrementAndGet() == 0) {
+                scope.launch(Dispatchers.Main) {
+                    onResult(resolved.filterNotNull(), null)
+                }
+            }
+        }
+    }
+}
+
+private fun clearPersistedNotificationPreferences(
+    prefs: SharedPreferences,
+    mutedChatsKey: String,
+    mutedSoundChatsKey: String,
+    soundUriPrefix: String,
+    scopeMutedKeys: List<String>,
+    scopePreviewKeys: List<String>,
+) {
+    val editor = prefs.edit() ?: return
+    editor.remove(mutedChatsKey)
+    editor.remove(mutedSoundChatsKey)
+    val allKeys =
+        try {
+            prefs.all?.keys?.toList().orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    allKeys.filter { it.startsWith(soundUriPrefix) }.forEach { editor.remove(it) }
+    scopeMutedKeys.forEach { editor.putBoolean(it, false) }
+    scopePreviewKeys.forEach { editor.putBoolean(it, true) }
+    editor.apply()
+}
 
 /**
  * Chat notification mute/sound persistence and scope settings,
@@ -416,6 +483,147 @@ class NotificationMuteFlow(
                 handleScopeNotificationSettingsUpdated(TdApi.NotificationSettingsScopeChannelChats(), obj)
             }
         }
+    }
+
+    fun getChatNotificationSettingsExceptions(
+        scopeType: TdApi.NotificationSettingsScope,
+        compareSound: Boolean = true,
+        onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            val errMsg = "TDLib is not initialized"
+            reportOperationError(errMsg)
+            onResult(emptyList(), errMsg)
+            return
+        }
+        client.send(TdApi.GetChatNotificationSettingsExceptions(scopeType, compareSound)) { obj ->
+            if (obj !is TdApi.Chats) {
+                val errMsg =
+                    (obj as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
+                        ?: "Failed to load notification exceptions"
+                reportOperationError(errMsg)
+                scope.launch(Dispatchers.Main) {
+                    onResult(emptyList(), errMsg)
+                }
+                return@send
+            }
+            val chatIds = obj.chatIds ?: LongArray(0)
+            if (chatIds.isEmpty()) {
+                scope.launch(Dispatchers.Main) {
+                    onResult(emptyList(), null)
+                }
+                return@send
+            }
+            resolveNotificationExceptions(client, scopeType, chatIds, onResult)
+        }
+    }
+
+    private fun resolveNotificationExceptions(
+        client: Client,
+        scopeType: TdApi.NotificationSettingsScope,
+        chatIds: LongArray,
+        onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+    ) {
+        val resolved = arrayOfNulls<NotificationExceptionChat>(chatIds.size)
+        val missingIndices = mutableListOf<Int>()
+        chatIds.forEachIndexed { index, chatId ->
+            val cachedChat = chatMap[chatId]
+            if (cachedChat != null) {
+                resolved[index] = buildCachedException(chatId, cachedChat.title)
+            } else {
+                missingIndices.add(index)
+            }
+        }
+        if (missingIndices.isEmpty()) {
+            scope.launch(Dispatchers.Main) { onResult(resolved.filterNotNull(), null) }
+            return
+        }
+        val fallbackType = chatTypeForScope(scopeType)
+        fetchMissingExceptions(
+            client = client,
+            scope = scope,
+            chatIds = chatIds,
+            resolved = resolved,
+            missingIndices = missingIndices,
+            buildFetched = { chatId, chat -> buildFetchedException(chatId, chat, fallbackType) },
+            onResult = onResult,
+        )
+    }
+
+    private fun buildCachedException(
+        chatId: Long,
+        rawTitle: String,
+    ): NotificationExceptionChat =
+        NotificationExceptionChat(
+            chatId = chatId,
+            title = rawTitle.ifBlank { "Chat $chatId" },
+            isMuted = isChatMuted(chatId),
+            isSoundMuted = isChatSoundMuted(chatId),
+            hasCustomSound = hasCustomNotificationSound(getChatSoundUri(chatId), chatNotificationSettingsCache[chatId]),
+        )
+
+    private fun buildFetchedException(
+        chatId: Long,
+        chat: TdApi.Chat?,
+        fallbackType: ChatType,
+    ): NotificationExceptionChat {
+        if (chat == null) return buildCachedException(chatId, "")
+        val settings = chat.notificationSettings?.also { chatNotificationSettingsCache[chatId] = it }
+        val isMuted = if (settings != null) isNotificationSettingsMuted(settings, fallbackType) else isChatMuted(chatId)
+        val isSoundMuted =
+            (settings != null && !settings.useDefaultSound && settings.soundId == 0L) ||
+                getPersistedMutedSoundChatIds().contains(chatId.toString())
+        return NotificationExceptionChat(
+            chatId = chatId,
+            title = chat.title?.takeIf { it.isNotBlank() } ?: "Chat $chatId",
+            isMuted = isMuted,
+            isSoundMuted = isSoundMuted,
+            hasCustomSound = hasCustomNotificationSound(getChatSoundUri(chatId), settings),
+        )
+    }
+
+    fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) {
+        val client = tdClient()
+        if (client == null) {
+            val errMsg = "TDLib is not initialized"
+            reportOperationError(errMsg)
+            onResult?.invoke(false, errMsg)
+            return
+        }
+        client.send(TdApi.ResetAllNotificationSettings()) { obj ->
+            if (obj is TdApi.Ok) {
+                clearLocalNotificationSettings()
+                loadScopeNotificationSettings()
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(true, null) } }
+            } else {
+                val errMsg =
+                    (obj as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
+                        ?: "Failed to reset notification settings"
+                reportOperationError(errMsg)
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(false, errMsg) } }
+            }
+        }
+    }
+
+    private fun clearLocalNotificationSettings() {
+        chatNotificationSettingsCache.clear()
+        scopeSettingsCache.clear()
+        scopePrivateChatsMuted = false
+        scopeGroupChatsMuted = false
+        scopeChannelChatsMuted = false
+        scopePrivateChatsShowPreview = true
+        scopeGroupChatsShowPreview = true
+        scopeChannelChatsShowPreview = true
+        clearPersistedNotificationPreferences(
+            prefs = prefs,
+            mutedChatsKey = prefMutedChatsKey,
+            mutedSoundChatsKey = prefMutedSoundChatsKey,
+            soundUriPrefix = prefChatSoundUriPrefix,
+            scopeMutedKeys = listOf(prefScopePrivateMutedKey, prefScopeGroupMutedKey, prefScopeChannelMutedKey),
+            scopePreviewKeys = listOf(prefScopePrivateShowPreviewKey, prefScopeGroupShowPreviewKey, prefScopeChannelShowPreviewKey),
+        )
+        mutateAllChats { chat -> if (chat.isMuted) chat.copy(isMuted = false) else chat }
     }
 
     fun toggleChatMute(

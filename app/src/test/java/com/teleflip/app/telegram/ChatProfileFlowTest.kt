@@ -204,4 +204,213 @@ class ChatProfileFlowTest {
             assertEquals("", channelProfile?.lastName)
             assertFalse(channelProfile?.isContact == true)
         }
+
+    private fun tdFile(
+        id: Int,
+        localPath: String? = null,
+        completed: Boolean = localPath != null,
+    ): TdApi.File =
+        TdApi.File().apply {
+            this.id = id
+            this.local =
+                TdApi.LocalFile().apply {
+                    this.path = localPath ?: ""
+                    this.isDownloadingCompleted = completed
+                }
+        }
+
+    @Test
+    fun loadChatProfile_privateUser_fetchesUserProfilePhotosAndPicksLargestSize() =
+        runTest(testDispatcher) {
+            val chatId = 201L
+            val userId = 601L
+            var requestedPhotos: TdApi.GetUserProfilePhotos? = null
+            val chatMap =
+                mutableMapOf(
+                    chatId to testChatModel(id = chatId, title = "Alex Rivera", chatType = ChatType.DIRECT),
+                )
+            val photo1 =
+                TdApi.ChatPhoto().apply {
+                    id = 9001L
+                    addedDate = 1700000100
+                    sizes =
+                        arrayOf(
+                            TdApi.PhotoSize("a", tdFile(11, "/cache/small1.jpg"), 160, 160, intArrayOf()),
+                            TdApi.PhotoSize("c", tdFile(12, "/cache/big1.jpg"), 640, 640, intArrayOf()),
+                        )
+                }
+            val photo2 =
+                TdApi.ChatPhoto().apply {
+                    id = 9002L
+                    addedDate = 1700000000
+                    sizes =
+                        arrayOf(
+                            TdApi.PhotoSize("a", tdFile(21, null, completed = false), 160, 160, intArrayOf()),
+                            TdApi.PhotoSize("c", tdFile(22, null, completed = false), 640, 640, intArrayOf()),
+                        )
+                }
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = chatId
+                                title = "Alex Rivera"
+                                type = TdApi.ChatTypePrivate(userId)
+                            }
+                        is TdApi.GetUser ->
+                            TdApi.User().apply {
+                                id = userId
+                                firstName = "Alex"
+                                lastName = "Rivera"
+                            }
+                        is TdApi.GetUserFullInfo -> TdApi.UserFullInfo()
+                        is TdApi.GetUserProfilePhotos -> {
+                            requestedPhotos = fn
+                            TdApi.ChatPhotos(2, arrayOf(photo1, photo2))
+                        }
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var loaded: ChatProfile? = null
+            flow.loadChatProfile(chatId) { loaded = it }
+            advanceUntilIdle()
+
+            assertNotNull(requestedPhotos)
+            assertEquals(userId, requestedPhotos?.userId)
+            assertEquals(0, requestedPhotos?.offset)
+            assertEquals(100, requestedPhotos?.limit)
+
+            val photos = loaded?.profilePhotos.orEmpty()
+            assertEquals(2, photos.size)
+            assertEquals(9001L, photos[0].photoId)
+            assertEquals(12, photos[0].fileId)
+            assertEquals("/cache/big1.jpg", photos[0].localPath)
+            assertEquals(640, photos[0].width)
+            assertEquals(640, photos[0].height)
+            assertEquals(9002L, photos[1].photoId)
+            assertEquals(22, photos[1].fileId)
+            assertEquals(null, photos[1].localPath)
+        }
+
+    @Test
+    fun loadChatProfile_emptyUserHistory_fallsBackToChatPhotoBig() =
+        runTest(testDispatcher) {
+            val chatId = 202L
+            val userId = 602L
+            val chatMap =
+                mutableMapOf(
+                    chatId to testChatModel(id = chatId, title = "Fallback User", chatType = ChatType.DIRECT),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = chatId
+                                title = "Fallback User"
+                                type = TdApi.ChatTypePrivate(userId)
+                                photo =
+                                    TdApi.ChatPhotoInfo().apply {
+                                        small = tdFile(31, "/cache/small.jpg")
+                                        big = tdFile(32, "/cache/big.jpg")
+                                    }
+                            }
+                        is TdApi.GetUser -> TdApi.User().apply { id = userId }
+                        is TdApi.GetUserFullInfo -> TdApi.UserFullInfo()
+                        is TdApi.GetUserProfilePhotos -> TdApi.ChatPhotos(0, emptyArray())
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var loaded: ChatProfile? = null
+            flow.loadChatProfile(chatId) { loaded = it }
+            advanceUntilIdle()
+
+            val photos = loaded?.profilePhotos.orEmpty()
+            assertEquals(1, photos.size)
+            assertEquals(32, photos[0].fileId)
+            assertEquals("/cache/big.jpg", photos[0].localPath)
+            assertEquals(640, photos[0].width)
+            assertEquals(640, photos[0].height)
+        }
+
+    @Test
+    fun loadChatProfile_groupWithBigPhoto_populatesSingleBigPhotoWithoutUserHistoryQuery() =
+        runTest(testDispatcher) {
+            val groupChatId = -2001L
+            var calledUserPhotos = false
+            val chatMap =
+                mutableMapOf(
+                    groupChatId to testChatModel(id = groupChatId, title = "Flip Users", chatType = ChatType.GROUP),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = groupChatId
+                                title = "Flip Users"
+                                type = TdApi.ChatTypeBasicGroup(42L)
+                                photo =
+                                    TdApi.ChatPhotoInfo().apply {
+                                        small = tdFile(41, "/cache/group_small.jpg")
+                                        big = tdFile(42, null, completed = false)
+                                    }
+                            }
+                        is TdApi.GetBasicGroupFullInfo -> TdApi.BasicGroupFullInfo()
+                        is TdApi.GetUserProfilePhotos -> {
+                            calledUserPhotos = true
+                            TdApi.ChatPhotos(0, emptyArray())
+                        }
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var loaded: ChatProfile? = null
+            flow.loadChatProfile(groupChatId) { loaded = it }
+            advanceUntilIdle()
+
+            assertFalse("Groups should not call GetUserProfilePhotos", calledUserPhotos)
+            val photos = loaded?.profilePhotos.orEmpty()
+            assertEquals(1, photos.size)
+            assertEquals(42, photos[0].fileId)
+            assertEquals(null, photos[0].localPath)
+            assertEquals(640, photos[0].width)
+        }
+
+    @Test
+    fun loadChatProfile_noPhoto_leavesProfilePhotosEmpty() =
+        runTest(testDispatcher) {
+            val chatId = 203L
+            val userId = 603L
+            val chatMap =
+                mutableMapOf(
+                    chatId to testChatModel(id = chatId, title = "Initials Only", chatType = ChatType.DIRECT),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = chatId
+                                title = "Initials Only"
+                                type = TdApi.ChatTypePrivate(userId)
+                                photo = null
+                            }
+                        is TdApi.GetUser -> TdApi.User().apply { id = userId }
+                        is TdApi.GetUserFullInfo -> TdApi.UserFullInfo()
+                        is TdApi.GetUserProfilePhotos -> TdApi.ChatPhotos(0, emptyArray())
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var loaded: ChatProfile? = null
+            flow.loadChatProfile(chatId) { loaded = it }
+            advanceUntilIdle()
+
+            assertNotNull(loaded)
+            assertTrue(loaded?.profilePhotos.orEmpty().isEmpty())
+        }
 }
