@@ -1652,12 +1652,41 @@ class TelegramManager(
         onResult: (List<InviteLinkPolicy.InviteLinkInfo>, String?) -> Unit,
     ) = inviteJoinFlow.loadInviteLinks(chatId, onResult)
 
-    /** C3: create an unlimited, non-expiring invite link. */
+    /** C3: create an invite link with optional name, expiration, limit, or approval. */
     fun createInviteLink(
         chatId: Long,
         rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
         onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
-    ) = inviteJoinFlow.createInviteLink(chatId, rawName, onResult)
+    ) = inviteJoinFlow.createInviteLink(
+        chatId = chatId,
+        rawName = rawName,
+        expirationDate = expirationDate,
+        memberLimit = memberLimit,
+        createsJoinRequest = createsJoinRequest,
+        onResult = onResult,
+    )
+
+    /** C3: edit an existing secondary invite link in place. */
+    fun editInviteLink(
+        chatId: Long,
+        inviteLink: String,
+        rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
+        onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
+    ) = inviteJoinFlow.editInviteLink(
+        chatId = chatId,
+        inviteLink = inviteLink,
+        rawName = rawName,
+        expirationDate = expirationDate,
+        memberLimit = memberLimit,
+        createsJoinRequest = createsJoinRequest,
+        onResult = onResult,
+    )
 
     /** C3: revoke a link; revoking the primary replaces it. */
     fun revokeInviteLink(
