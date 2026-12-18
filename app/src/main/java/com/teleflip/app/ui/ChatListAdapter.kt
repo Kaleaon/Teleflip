@@ -236,6 +236,17 @@ class ChatListAdapter(
         }
 
         private fun bindMeta(chat: ChatModel) {
+            val metaSuffix = metaSuffix(chat)
+            tvTime.text =
+                if (chat.time.isBlank()) {
+                    metaSuffix.removePrefix(" · ")
+                } else {
+                    chat.time + metaSuffix
+                }
+            tvTime.contentDescription = metaContentDescription(chat)
+        }
+
+        private fun metaSuffix(chat: ChatModel): String {
             val unreadSuffix =
                 ChatUnreadCountsLabel.metaSuffix(
                     chat.unreadMentionCount,
@@ -284,66 +295,60 @@ class ChatListAdapter(
                 TextCompositionLabel.metaSuffix(
                     chat.hasTextComposition,
                 )
-            val metaSuffix =
-                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
-                    protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                    translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
-                    silentSuffix.orEmpty() + blockedSuffix.orEmpty() +
-                    videoChatSuffix.orEmpty() +
-                    joinRequestsSuffix.orEmpty() +
-                    emojiStatusSuffix.orEmpty() +
-                    replyKeyboardSuffix.orEmpty() +
-                    giftColorsSuffix.orEmpty() +
-                    emojiBackgroundSuffix.orEmpty() +
-                    businessBotSuffix.orEmpty() +
-                    actionBarSuffix.orEmpty() +
-                    textCompositionSuffix.orEmpty()
-            tvTime.text =
-                if (chat.time.isBlank()) {
-                    metaSuffix.removePrefix(" · ")
-                } else {
-                    chat.time + metaSuffix
-                }
-            tvTime.contentDescription =
-                listOfNotNull(
-                    ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
-                    ProtectedContentLabel.contentDescription(
-                        canBeSaved = !chat.hasProtectedContent,
-                    ),
-                    ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
-                    TranslatableChatLabel.contentDescription(chat.isTranslatable),
-                    WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),
-                    DefaultSilentLabel.contentDescription(
-                        chat.defaultDisableNotification,
-                    ),
-                    BlockedChatLabel.contentDescription(chat.blockListState),
-                    VideoChatLabel.contentDescription(chat.videoChatState),
-                    PendingJoinRequestsLabel.contentDescription(
-                        chat.pendingJoinRequestCount,
-                    ),
-                    EmojiStatusLabel.contentDescription(
-                        chat.hasEmojiStatus,
-                    ),
-                    ReplyKeyboardLabel.contentDescription(
-                        chat.hasReplyKeyboard,
-                    ),
-                    GiftColorsLabel.contentDescription(
-                        chat.hasGiftColors,
-                    ),
-                    EmojiBackgroundLabel.contentDescription(
-                        chat.hasEmojiBackground,
-                    ),
-                    BusinessBotLabel.contentDescription(
-                        chat.hasBusinessBotManageBar,
-                    ),
-                    ChatActionBarLabel.contentDescription(
-                        chat.actionBarState,
-                    ),
-                    TextCompositionLabel.contentDescription(
-                        chat.hasTextComposition,
-                    ),
-                ).joinToString(", ").ifEmpty { null }
+            return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
+                protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
+                translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
+                silentSuffix.orEmpty() + blockedSuffix.orEmpty() +
+                videoChatSuffix.orEmpty() +
+                joinRequestsSuffix.orEmpty() +
+                emojiStatusSuffix.orEmpty() +
+                replyKeyboardSuffix.orEmpty() +
+                giftColorsSuffix.orEmpty() +
+                emojiBackgroundSuffix.orEmpty() +
+                businessBotSuffix.orEmpty() +
+                actionBarSuffix.orEmpty() +
+                textCompositionSuffix.orEmpty()
         }
+
+        private fun metaContentDescription(chat: ChatModel): String? =
+            listOfNotNull(
+                ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
+                ProtectedContentLabel.contentDescription(
+                    canBeSaved = !chat.hasProtectedContent,
+                ),
+                ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
+                TranslatableChatLabel.contentDescription(chat.isTranslatable),
+                WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),
+                DefaultSilentLabel.contentDescription(
+                    chat.defaultDisableNotification,
+                ),
+                BlockedChatLabel.contentDescription(chat.blockListState),
+                VideoChatLabel.contentDescription(chat.videoChatState),
+                PendingJoinRequestsLabel.contentDescription(
+                    chat.pendingJoinRequestCount,
+                ),
+                EmojiStatusLabel.contentDescription(
+                    chat.hasEmojiStatus,
+                ),
+                ReplyKeyboardLabel.contentDescription(
+                    chat.hasReplyKeyboard,
+                ),
+                GiftColorsLabel.contentDescription(
+                    chat.hasGiftColors,
+                ),
+                EmojiBackgroundLabel.contentDescription(
+                    chat.hasEmojiBackground,
+                ),
+                BusinessBotLabel.contentDescription(
+                    chat.hasBusinessBotManageBar,
+                ),
+                ChatActionBarLabel.contentDescription(
+                    chat.actionBarState,
+                ),
+                TextCompositionLabel.contentDescription(
+                    chat.hasTextComposition,
+                ),
+            ).joinToString(", ").ifEmpty { null }
 
         fun clearImage() {
             ivAvatar.setImageDrawable(null)
