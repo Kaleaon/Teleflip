@@ -61,6 +61,9 @@ import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsBinding
 import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.CallsScreenHost
+import com.teleflip.app.ui.ChatActionBannerActions
+import com.teleflip.app.ui.ChatActionBannerFlow
+import com.teleflip.app.ui.ChatActionBannerViews
 import com.teleflip.app.ui.ChatDeleteRefreshActions
 import com.teleflip.app.ui.ChatDeleteRefreshFlow
 import com.teleflip.app.ui.ChatDeleteRefreshState
@@ -534,6 +537,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     mainContainer = { mainContainer },
                     profileFocusControls = { profileFocusControls },
                     settingsFocusControls = { settingsFocusControls },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                 ),
             host =
                 object : OverlaySoftkeyHost {
@@ -657,6 +661,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    actionBannerButtons = { chatActionBannerFlow.visibleButtons() },
                     layoutTranslationBanner = { layoutTranslationBanner },
                     btnJumpUnreadMention = { btnJumpUnreadMention },
                     btnJumpUnreadReaction = { btnJumpUnreadReaction },
@@ -675,6 +680,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
                     clearFocusedMessageId = { focusedMessageId = null },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                     focusConversationZoneAboveUnreadJumpBar = { count ->
                         focusConversationZoneAboveCompose(
                             count = count,
@@ -759,6 +765,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                     isChatTranslationActive = { chatId -> chatTranslationCoordinator.isChatTranslated(chatId) },
                     showTranslationOptionsMenu = { chat -> translationBannerFlow.showTranslationOptionsMenu(chat) },
                     clearAllUnreadMentions = { chat -> unreadJumpBarFlow.clearAllMentions(chat) },
@@ -1325,6 +1332,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     updatePaidMessageBanner = { chatId ->
                         paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
                     },
+                    updateChatActionBanner = { chat ->
+                        chatActionBannerFlow.updateActionBanner(chat)
+                    },
                     translationResolver = { msg -> chatTranslationCoordinator.resolveTranslation(msg) },
                     updateTranslationBanner = { chat -> translationBannerFlow.updateBanner(chat) },
                     onConversationScrolledForTranslation = { chat ->
@@ -1445,6 +1455,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
+                    updateChatActionBanner = { chat ->
+                        chatActionBannerFlow.updateActionBanner(chat)
                     },
                     updateTranslationBanner = { chat -> translationBannerFlow.updateBanner(chat) },
                     requestVisibleTranslationsIfActive = { chat, list ->
@@ -2779,6 +2792,43 @@ class MainActivity : AppCompatActivity(), DialogHost {
         }
     private val settingsRenderFlow: SettingsRenderFlow by settingsRenderFlowLazy
 
+    private val chatActionBannerFlow by lazy {
+        ChatActionBannerFlow(
+            activity = this,
+            telegramManager = { telegramManager },
+            views =
+                ChatActionBannerViews(
+                    layoutActionBanner = { layoutChatActionBanner },
+                    tvActionBannerText = { tvActionBannerText },
+                    btnPrimary = { btnActionBannerPrimary },
+                    btnSecondary = { btnActionBannerSecondary },
+                    btnDismiss = { btnActionBannerDismiss },
+                ),
+            actions =
+                ChatActionBannerActions(
+                    audioCaptureMode = { currentAudioCaptureMode() },
+                    softkeyManager = { softkeyManager },
+                    conversationRightSoftkeyLabel = { conversationRightSoftkeyLabel() },
+                    handleConversationRightSoftkey = { handleConversationRightSoftkey() },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                    restoreFocusAfterBannerHidden = {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+                    },
+                    commitInputEngines = { commitActiveInputEngines() },
+                    notify = { msg, isError -> showToast(msg, isError) },
+                    showReportChatMenu = { chat ->
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf())
+                    },
+                    confirmBlockUser = { userId, name ->
+                        chatMuteBlockedUsersDialogs.confirmBlockUser(userId, name)
+                    },
+                    showAddMemberToGroupMenu = { chat ->
+                        inviteJoinDialogs.showAddMemberToGroupMenu(chat)
+                    },
+                ),
+        )
+    }
+
     private val chatTranslationCoordinator: ChatTranslationCoordinator by lazy {
         ChatTranslationCoordinator(
             translateMessage = { chatId, messageId, language, done ->
@@ -3787,6 +3837,16 @@ class MainActivity : AppCompatActivity(), DialogHost {
     private var lastAutoLoadedOldestMsgId: Long = 0L
     private val tvReplyEditPreview: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvReplyEditPreview
+    private val layoutChatActionBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutChatActionBanner
+    private val tvActionBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvActionBannerText
+    private val btnActionBannerPrimary: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerPrimary
+    private val btnActionBannerSecondary: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerSecondary
+    private val btnActionBannerDismiss: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerDismiss
     private val layoutTranslationBanner: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutTranslationBanner
     private val tvTranslationBannerText: TextView?
