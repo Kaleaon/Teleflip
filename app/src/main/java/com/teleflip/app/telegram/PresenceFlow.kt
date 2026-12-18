@@ -1,10 +1,13 @@
 package com.teleflip.app.telegram
 
 import android.util.Log
+import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.MyRoleLabel
+import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
@@ -78,6 +81,19 @@ class PresenceFlow(
             )
         val paidMessageStarCount =
             supergroup.paidMessageStarCount.coerceAtLeast(0L)
+        val myRoleState =
+            MyRoleLabel.stateOf(
+                isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
+                isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
+            )
+        val publicUsername =
+            PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
+        val activeStoryState =
+            ActiveStoryLabel.stateOf(
+                isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
+                isRead = supergroup.activeStoryState is TdApi.ActiveStoryStateRead,
+                isLive = supergroup.activeStoryState is TdApi.ActiveStoryStateLive,
+            )
         val changedPending =
             applySupergroupStateTo(
                 pendingChats,
@@ -103,6 +119,9 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
+                myRoleState,
+                publicUsername,
+                activeStoryState,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -129,6 +148,9 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
+                myRoleState,
+                publicUsername,
+                activeStoryState,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -159,6 +181,9 @@ class PresenceFlow(
         boostLevel: Int,
         memberCount: Int,
         supergroupCreatedDate: Int,
+        myRoleState: Int,
+        publicUsername: String,
+        activeStoryState: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -186,6 +211,9 @@ class PresenceFlow(
                         boostLevel = boostLevel,
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
+                        myRoleState = myRoleState,
+                        publicUsername = publicUsername,
+                        activeStoryState = activeStoryState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated
