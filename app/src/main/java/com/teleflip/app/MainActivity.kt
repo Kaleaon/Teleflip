@@ -953,6 +953,7 @@ class MainActivity : AppCompatActivity() {
                     phone = REQ_PHONE_PERM,
                     storage = REQ_STORAGE_PERM,
                     notification = REQ_NOTIFICATION_PERM,
+                    qrScanner = REQ_QR_CAMERA_PERM,
                 ),
             state =
                 PermissionResultState(
@@ -968,6 +969,7 @@ class MainActivity : AppCompatActivity() {
                     startVideoNote = { chat -> startVideoNoteFlow(chat) },
                     sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
                     showLoginScreen = { authState -> showLoginScreen(authState) },
+                    onQrCameraPermissionResult = { granted -> contactsProfileDialogs.onQrCameraPermissionResult(granted) },
                 ),
         )
     }
@@ -1933,6 +1935,14 @@ class MainActivity : AppCompatActivity() {
 
                     override fun refreshSettingsScreenIfShowing() {
                         if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
+                    }
+
+                    override fun requestQrCameraPermission() {
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            com.teleflip.app.media.QrCodeScanner.requiredPermissions,
+                            REQ_QR_CAMERA_PERM,
+                        )
                     }
                 },
         )
@@ -3560,6 +3570,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQ_CALL_AUDIO_PERM = 1015
         private const val REQ_VIDEO_NOTE_PERM = 1016
+        private const val REQ_QR_CAMERA_PERM = 1017
         private const val REQ_AUDIO_PERM = 1001
         private const val REQ_LOC_PERM = 1002
         private const val REQ_PHONE_PERM = 1003

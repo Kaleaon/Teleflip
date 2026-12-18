@@ -116,40 +116,103 @@ class AccountSecurityFlow(
     // =========================================================================
     // Active Sessions & Devices Security
     // =========================================================================
+    data class ActiveSessionsResult(
+        val sessions: List<SessionModel>,
+        val inactiveSessionTtlDays: Int,
+    )
+
     fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) {
+        loadActiveSessionsWithTtl { result ->
+            onResult(result.sessions)
+        }
+    }
+
+    fun loadActiveSessionsWithTtl(onResult: (ActiveSessionsResult) -> Unit) {
         val client = tdClient()
         if (client == null) {
-            onResult(emptyList())
+            onResult(ActiveSessionsResult(emptyList(), 0))
             return
         }
         client.send(TdApi.GetActiveSessions()) { obj ->
             if (obj is TdApi.Sessions) {
-                val list =
-                    obj.sessions.map { s ->
-                        val dateStr = formatTime(s.lastActiveDate.toLong() * 1000)
-                        SessionModel(
-                            id = s.id,
-                            isCurrent = s.isCurrent,
-                            deviceModel = s.deviceModel,
-                            platform = s.platform,
-                            systemVersion = s.systemVersion,
-                            appName = s.applicationName,
-                            appVersion = s.applicationVersion,
-                            ip = s.ipAddress,
-                            country = s.location,
-                            activeDate = dateStr,
-                        )
-                    }
+                val list = obj.sessions.map { s -> toSessionModel(s) }
+                val ttlDays = obj.inactiveSessionTtlDays
                 scope.launch(Dispatchers.Main) {
-                    onResult(list)
+                    onResult(ActiveSessionsResult(list, ttlDays))
                 }
             } else {
                 scope.launch(Dispatchers.Main) {
-                    onResult(emptyList())
+                    onResult(ActiveSessionsResult(emptyList(), 0))
                 }
             }
         }
     }
+
+    fun confirmQrCodeAuthentication(
+        link: String,
+        onResult: (SessionModel?, String?) -> Unit,
+    ) {
+        val normalized = QrLoginLinkValidator.normalize(link)
+        if (normalized == null) {
+            onResult(null, "Invalid QR login link. Expected a tg://login?token=... link.")
+            return
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult(null, "Not connected")
+            return
+        }
+        client.send(TdApi.ConfirmQrCodeAuthentication(normalized)) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.Session -> onResult(toSessionModel(obj), null)
+                    is TdApi.Error -> onResult(null, obj.message)
+                    else -> onResult(null, "Failed to confirm QR login")
+                }
+            }
+        }
+    }
+
+    fun setInactiveSessionTtl(
+        days: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (!QrLoginLinkValidator.isValidTtlDays(days)) {
+            onResult(
+                false,
+                "Inactivity timeout must be between ${QrLoginLinkValidator.MIN_TTL_DAYS} and ${QrLoginLinkValidator.MAX_TTL_DAYS} days",
+            )
+            return
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Not connected")
+            return
+        }
+        client.send(TdApi.SetInactiveSessionTtl(days)) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.Ok -> onResult(true, null)
+                    is TdApi.Error -> onResult(false, obj.message)
+                    else -> onResult(false, "Failed to update auto-terminate period")
+                }
+            }
+        }
+    }
+
+    private fun toSessionModel(s: TdApi.Session): SessionModel =
+        SessionModel(
+            id = s.id,
+            isCurrent = s.isCurrent,
+            deviceModel = s.deviceModel,
+            platform = s.platform,
+            systemVersion = s.systemVersion,
+            appName = s.applicationName,
+            appVersion = s.applicationVersion,
+            ip = s.ipAddress,
+            country = s.location,
+            activeDate = formatTime(s.lastActiveDate.toLong() * 1000),
+        )
 
     fun terminateAllOtherSessions(onResult: (Boolean, String?) -> Unit) {
         val client = tdClient()
