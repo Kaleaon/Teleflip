@@ -297,7 +297,7 @@
         android:ellipsize="end"
         android:text="# Next unread  ·  Options: Mark all read"
         android:textColor="?attr/tfTextHint"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:paddingTop="2dp"
