@@ -54,4 +54,12 @@ object MemberBanPolicy {
         memberName: String,
         chatTitle: String,
     ): String = "Unban $memberName? They can rejoin $chatTitle, but are not added back."
+
+    /** Timed-ban menu option label for a given [ModerationDuration]. */
+    fun timedBanMenuLabel(duration: ModerationDuration): String =
+        if (duration == ModerationDuration.FOREVER) {
+            "⛔ Ban permanently"
+        } else {
+            "⏱️ Ban for ${duration.label}"
+        }
 }

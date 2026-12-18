@@ -25,6 +25,9 @@ data class GroupMember(
     // C2: set only for rows from the banned-members list.
     val isBanned: Boolean = false,
     val bannedUntilDate: Int = 0,
+    // Set for rows from the restricted-members list.
+    val isRestricted: Boolean = false,
+    val restrictedUntilDate: Int = 0,
 )
 
 data class ForumTopicModel(
