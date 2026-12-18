@@ -310,6 +310,12 @@ data class MessageModel(
     // (0 expires = sharing ended); both 0 for a static pin.
     val livePeriodSeconds: Int = 0,
     val liveExpiresInSeconds: Int = 0,
+    // True once UpdateMessageLiveLocationViewed reports
+    // someone viewed this outgoing live location.
+    // Live-only: TdApi.Message has no such field, so a
+    // history reload resets it, and it is deliberately
+    // not persisted. Display only.
+    val liveLocationViewed: Boolean = false,
     // Venue (C9): named place pinned at latitude/longitude;
     // both blank for a plain pin or live share.
     val venueTitle: String = "",

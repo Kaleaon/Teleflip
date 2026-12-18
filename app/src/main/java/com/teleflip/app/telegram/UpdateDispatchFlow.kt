@@ -419,6 +419,35 @@ class UpdateDispatchFlow(
                 val updateOpened = obj as TdApi.UpdateMessageContentOpened
                 handleMessageContentOpened(updateOpened.chatId, updateOpened.messageId)
             }
+            TdApi.UpdateMessageLiveLocationViewed.CONSTRUCTOR -> {
+                // Someone viewed the user's live location:
+                // mark the outgoing row. Display only; this
+                // never marks anything read.
+                val update = obj as TdApi.UpdateMessageLiveLocationViewed
+                messages.update { current ->
+                    val existing = current[update.chatId] ?: return@update current
+                    val needsUpdate =
+                        existing.any {
+                            it.id == update.messageId &&
+                                it.isOutbound &&
+                                !it.liveLocationViewed
+                        }
+                    if (!needsUpdate) {
+                        current
+                    } else {
+                        current + (
+                            update.chatId to
+                                existing.map {
+                                    if (it.id == update.messageId && it.isOutbound) {
+                                        it.copy(liveLocationViewed = true)
+                                    } else {
+                                        it
+                                    }
+                                }
+                        )
+                    }
+                }
+            }
             TdApi.UpdateMessageEphemeralContent.CONSTRUCTOR -> {
                 val updateEphemeral = obj as TdApi.UpdateMessageEphemeralContent
                 handleMessageEphemeralContentUpdated(

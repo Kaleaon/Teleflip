@@ -40,6 +40,7 @@ import com.teleflip.app.model.GuestBotLabel
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
+import com.teleflip.app.model.LiveLocationViewedLabel
 import com.teleflip.app.model.MediaAlbumLabel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageEffectLabel
@@ -539,10 +540,13 @@ class MessageAdapter(
                 }
                 MediaType.LOCATION -> {
                     ViewCompat.setStateDescription(tvMedia, null)
-                    tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    tvMedia.text =
-                        if (message.venueTitle.isNotBlank() || message.venueAddress.isNotBlank()) {
+                    val isVenue =
+                        message.venueTitle.isNotBlank() ||
+                            message.venueAddress.isNotBlank()
+                    val viewed = message.liveLocationViewed && !isVenue
+                    val locationLabel =
+                        if (isVenue) {
                             VenuePolicy.rowLabel(
                                 message.venueTitle,
                                 message.venueAddress,
@@ -557,6 +561,14 @@ class MessageAdapter(
                                 message.liveExpiresInSeconds,
                             )
                         }
+                    tvMedia.text =
+                        locationLabel +
+                        LiveLocationViewedLabel.metaSuffix(viewed).orEmpty()
+                    tvMedia.contentDescription =
+                        LiveLocationViewedLabel.contentDescription(
+                            viewed,
+                            locationLabel,
+                        )
                 }
                 MediaType.PHOTO -> {
                     ViewCompat.setStateDescription(tvMedia, null)
