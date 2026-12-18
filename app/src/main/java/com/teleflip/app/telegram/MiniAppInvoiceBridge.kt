@@ -12,21 +12,31 @@ import java.util.concurrent.ConcurrentHashMap
 object MiniAppInvoiceBridge {
     private val pending = ConcurrentHashMap<String, (String) -> Unit>()
 
-    fun register(callback: (status: String) -> Unit): String {
-        val requestId = UUID.randomUUID().toString()
-        pending[requestId] = callback
-        return requestId
-    }
+    fun register(callback: (status: String) -> Unit): String? =
+        synchronized(pending) {
+            if (pending.isNotEmpty()) return null
+            val requestId = UUID.randomUUID().toString()
+            pending[requestId] = callback
+            requestId
+        }
 
     fun complete(
         requestId: String?,
         status: String,
     ) {
         if (requestId.isNullOrBlank()) return
-        pending.remove(requestId)?.invoke(status)
+        val callback =
+            synchronized(pending) {
+                pending.remove(requestId)
+            }
+        callback?.invoke(status)
     }
 
+    internal fun pendingCountForTest(): Int = pending.size
+
     internal fun clearForTest() {
-        pending.clear()
+        synchronized(pending) {
+            pending.clear()
+        }
     }
 }
