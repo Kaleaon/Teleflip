@@ -3,13 +3,16 @@ package com.teleflip.app.telegram
 import android.content.Context
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheLimits
 import com.teleflip.app.storage.ChatCacheStore
+import com.teleflip.app.storage.ChatListSnapshotFingerprint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -38,6 +41,7 @@ class ChatCacheFlow(
     private val recentMessageChatOrder: LinkedHashSet<Long>,
     private val chatCacheStoreFactory: (Context, Int) -> ChatCacheStore,
     private val tag: String,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
     // =========================================================================
     // Persistent chat cache (Joe-reported 1.0.7 bug (b), Dec 3 2026)
@@ -63,8 +67,14 @@ class ChatCacheFlow(
     // swallow storage errors (a failed write retries on the next
     // change).
 
-    /** Debounce between the last chats/messages emission and its snapshot write. */
-    var chatCacheSnapshotDelayMs: Long = 2_000L
+    /** Debounce between the last messages emission and its snapshot write. */
+    var chatCacheSnapshotDelayMs: Long = DEFAULT_MESSAGE_SNAPSHOT_DELAY_MS
+
+    /** Quiet debounce before writing the chat list snapshot. */
+    var chatListSnapshotDebounceMs: Long = DEFAULT_CHAT_LIST_SNAPSHOT_DEBOUNCE_MS
+
+    /** Minimum interval between consecutive `chats.jsonl` rewrites during live metadata bursts. */
+    var chatListSnapshotThrottleMs: Long = DEFAULT_CHAT_LIST_SNAPSHOT_THROTTLE_MS
 
     // B12 slice 3: one store per account slot, resolved by the
     // active slot at call time. The primary slot keeps the cache
@@ -125,8 +135,14 @@ class ChatCacheFlow(
 
     private var chatCacheRestored = false
     private var chatCacheCollectorsStarted = false
-    private var lastSavedChats: List<ChatModel>? = null
+    private var lastSavedChatListFingerprint: ChatListSnapshotFingerprint? = null
     private var lastSavedMessageFingerprints: Map<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint> = emptyMap()
+    private val chatSnapshotLock = Any()
+    private var chatSnapshotJob: Job? = null
+    private var chatSnapshotDirty = false
+
+    @Volatile
+    private var lastChatSnapshotAtMs: Long = 0L
 
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
@@ -180,7 +196,7 @@ class ChatCacheFlow(
                             }
                         }
                     }
-                    lastSavedChats = models
+                    lastSavedChatListFingerprint = ChatListSnapshotFingerprint.of(models)
                     lastSavedMessageFingerprints =
                         restoredMessages.mapValues { (_, list) -> LiveMessageRetentionPolicy.fingerprintOf(list) }
                 }
@@ -221,9 +237,10 @@ class ChatCacheFlow(
         if (chatCacheCollectorsStarted) return
         chatCacheCollectorsStarted = true
         scope.launch {
-            chats.collectLatest {
-                delay(chatCacheSnapshotDelayMs)
-                snapshotChats()
+            chats.collect { list ->
+                if (list.isNotEmpty()) {
+                    scheduleChatListSnapshot()
+                }
             }
         }
         scope.launch {
@@ -234,23 +251,78 @@ class ChatCacheFlow(
         }
     }
 
-    private fun snapshotChats() {
+    private fun scheduleChatListSnapshot() {
+        synchronized(chatSnapshotLock) {
+            chatSnapshotDirty = true
+            if (chatSnapshotJob?.isActive == true) return
+            chatSnapshotJob =
+                scope.launch {
+                    runChatSnapshotLoop()
+                }
+        }
+    }
+
+    private suspend fun runChatSnapshotLoop() {
+        while (true) {
+            val waitMs = nextChatSnapshotDelayMs()
+            if (waitMs > 0L) {
+                delay(waitMs)
+            }
+            synchronized(chatSnapshotLock) {
+                chatSnapshotDirty = false
+            }
+            snapshotChats()
+            val shouldExit =
+                synchronized(chatSnapshotLock) {
+                    if (!chatSnapshotDirty) {
+                        chatSnapshotJob = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+            if (shouldExit) return
+        }
+    }
+
+    private fun nextChatSnapshotDelayMs(): Long {
+        val debounce = chatListSnapshotDebounceMs.coerceAtLeast(0L)
+        val lastWrite = lastChatSnapshotAtMs
+        if (lastWrite == 0L) return debounce
+        val elapsed = (clockMs() - lastWrite).coerceAtLeast(0L)
+        val remainingThrottle = (chatListSnapshotThrottleMs - elapsed).coerceAtLeast(0L)
+        return maxOf(debounce, remainingThrottle)
+    }
+
+    private fun cancelPendingChatSnapshot() {
+        synchronized(chatSnapshotLock) {
+            chatSnapshotDirty = false
+            chatSnapshotJob?.cancel()
+            chatSnapshotJob = null
+        }
+    }
+
+    internal fun snapshotChats() {
         // B12 slice 3: snapshot into the active slot's own cache.
         // Slot and chats are captured together and the slot is
         // re-checked before writing, so a switch in between cannot
         // persist the old account's list as the new account's.
         val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
-        val chats = chats.value
-        if (chats.isEmpty() || chats == lastSavedChats) return
-        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) != slot) return
+        val currentChats = chats.value
+        val fingerprint = ChatListSnapshotFingerprint.of(currentChats)
+        val shouldWrite =
+            currentChats.isNotEmpty() &&
+                fingerprint != lastSavedChatListFingerprint &&
+                com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot
+        if (!shouldWrite) return
         try {
             val store = chatCacheStore(slot)
-            store.saveChats(chats.asSequence().map { CachedChat.fromModel(it) })
-            store.enforceLimit()
+            store.saveChats(currentChats.asSequence().map { CachedChat.fromModel(it) })
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedChats = chats
+                lastSavedChatListFingerprint = fingerprint
+                lastChatSnapshotAtMs = clockMs()
             }
-        } catch (e: OutOfMemoryError) {
+        } catch (_: OutOfMemoryError) {
             // Dec 9 OOM pair: this snapshot OOM'd in CachedChat.fromModel
             // on the Schok's 48 MiB heap and, OutOfMemoryError not being
             // an Exception, escaped as a crash. The cache is a cold-start
@@ -258,7 +330,7 @@ class ChatCacheFlow(
             // the list changes again), and do not report: building a
             // report allocates too.
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
-                lastSavedChats = chats
+                lastSavedChatListFingerprint = fingerprint
             }
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
@@ -273,19 +345,24 @@ class ChatCacheFlow(
         val nextFingerprints = HashMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>(current.size)
         try {
             val store = chatCacheStore(slot)
-            for ((chatId, messages) in current) {
+            var wroteAny = false
+            for ((chatId, chatMessages) in current) {
                 val priorFingerprint = lastSavedMessageFingerprints[chatId]
-                if (messages.isEmpty() && priorFingerprint == null) continue
-                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(messages)
+                if (chatMessages.isEmpty() && priorFingerprint == null) continue
+                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(chatMessages)
                 nextFingerprints[chatId] = fingerprint
                 if (fingerprint == priorFingerprint) continue
-                store.saveMessages(chatId, messages.asSequence().map { CachedMessage.fromModel(it) })
-                if (messages.isNotEmpty()) store.touchChat(chatId)
+                store.saveMessages(chatId, chatMessages.asSequence().map { CachedMessage.fromModel(it) })
+                if (chatMessages.isNotEmpty()) store.touchChat(chatId)
+                wroteAny = true
+            }
+            if (wroteAny) {
+                store.enforceLimit()
             }
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedMessageFingerprints = nextFingerprints
             }
-        } catch (e: OutOfMemoryError) {
+        } catch (_: OutOfMemoryError) {
             // Same Dec 9 OOM class as snapshotChats: skip, drop, no report.
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedMessageFingerprints = nextFingerprints
@@ -295,9 +372,17 @@ class ChatCacheFlow(
         }
     }
 
+    /** Memory trim: drop any pending scheduled chat snapshot without retaining model lists. */
+    fun onTrimMemory(level: Int) {
+        if (!MemoryTrimPolicy.shouldClearHeavyCaches(level)) return
+        cancelPendingChatSnapshot()
+    }
+
     /** Account switch: forget what was saved so the new slot restores its own cache. */
     fun resetSavedState() {
-        lastSavedChats = null
+        cancelPendingChatSnapshot()
+        lastSavedChatListFingerprint = null
+        lastChatSnapshotAtMs = 0L
         lastSavedMessageFingerprints = emptyMap()
         chatCacheRestored = false
     }
@@ -305,5 +390,11 @@ class ChatCacheFlow(
     /** Retention pruning: drop saved fingerprints for chats no longer resident. */
     fun retainSavedFingerprints(keys: Set<Long>) {
         lastSavedMessageFingerprints = lastSavedMessageFingerprints.filterKeys { it in keys }
+    }
+
+    companion object {
+        const val DEFAULT_MESSAGE_SNAPSHOT_DELAY_MS: Long = 2_000L
+        const val DEFAULT_CHAT_LIST_SNAPSHOT_DEBOUNCE_MS: Long = 3_000L
+        const val DEFAULT_CHAT_LIST_SNAPSHOT_THROTTLE_MS: Long = 15_000L
     }
 }
