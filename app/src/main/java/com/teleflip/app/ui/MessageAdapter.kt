@@ -59,6 +59,7 @@ import com.teleflip.app.model.SenderBoostLabel
 import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.SuggestedPostLabel
 import com.teleflip.app.model.TimestampedMediaLabel
+import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.model.UnreadMentionLabel
 import com.teleflip.app.model.UnreadPollVotesLabel
 import com.teleflip.app.model.UnreadReactionsLabel
@@ -102,6 +103,7 @@ class MessageAdapter(
     companion object {
         const val PAYLOAD_PLAYBACK_STATE = "PAYLOAD_PLAYBACK_STATE"
         const val PAYLOAD_DOWNLOAD_PROGRESS = "PAYLOAD_DOWNLOAD_PROGRESS"
+        const val PAYLOAD_TRANSLATION_STATE = "PAYLOAD_TRANSLATION_STATE"
         private val REDUNDANT_MEDIA_TAGS =
             setOf(
                 "📷 [Photo]",
@@ -125,6 +127,9 @@ class MessageAdapter(
 
     /** Latest download progress by file id; written on Main by MainActivity. */
     var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
+
+    /** Optional inline translation resolver returning `(translatedText, languageCode)` when active. */
+    var translationResolver: ((MessageModel) -> Pair<String, String>?)? = null
 
     /** Message IDs whose spoiler media has been revealed in this session. */
     private val revealedMediaSpoilerIds = mutableSetOf<Long>()
@@ -254,6 +259,19 @@ class MessageAdapter(
         }
     }
 
+    fun notifyTranslationChanged(messageId: Long) {
+        val pos = getPositionForMessageId(messageId)
+        if (pos != -1) {
+            notifyItemChanged(pos, PAYLOAD_TRANSLATION_STATE)
+        }
+    }
+
+    fun notifyAllTranslationsChanged() {
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_TRANSLATION_STATE)
+        }
+    }
+
     fun isMediaSpoilerRevealed(messageId: Long): Boolean = messageId in revealedMediaSpoilerIds
 
     fun revealMediaSpoiler(messageId: Long) {
@@ -316,6 +334,10 @@ class MessageAdapter(
                 }
                 if (payload == PAYLOAD_DOWNLOAD_PROGRESS) {
                     holder.bindDownloadProgress(getItem(position), progressByFileId[getItem(position).mediaFileId])
+                    handled = true
+                }
+                if (payload == PAYLOAD_TRANSLATION_STATE) {
+                    holder.bindTranslationState(getItem(position))
                     handled = true
                 }
             }
@@ -396,6 +418,7 @@ class MessageAdapter(
         private val btnTranscribe: TextView? = itemView.findViewById(R.id.btn_transcribe)
         private val tvTranscript: TextView? = itemView.findViewById(R.id.tv_transcript)
         private val tvReactions: TextView? = itemView.findViewById(R.id.tv_reactions)
+        private val tvTranslationFooter: TextView? = itemView.findViewById(R.id.tv_translation_footer)
         private val tvTime: TextView = itemView.findViewById(R.id.tv_message_time)
         private val tvStatus: TextView = itemView.findViewById(R.id.tv_read_status)
 
@@ -424,15 +447,31 @@ class MessageAdapter(
             if (message.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
                 tvMedia.visibility = View.VISIBLE
                 val icon = playbackStateText(message)
+                val translatedCaption = translationResolver?.invoke(message)?.first
                 tvMedia.text =
                     if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
-                        mediaTextWithCaption("🎵 [Audio] ", message, " $icon")
+                        mediaTextWithCaption("🎵 [Audio] ", message, " $icon", translatedCaption)
                     } else if (message.mediaType == MediaType.AUDIO) {
                         "🎵 [Audio] $icon"
                     } else {
                         "🎤 [Voice Message] $icon"
                     }
             }
+        }
+
+        fun bindTranslationState(message: MessageModel) {
+            val resolved = translationResolver?.invoke(message)
+            val isViewOnceHidden = message.isViewOnce && !message.isExpiredMedia
+            val isSpoilerHidden = !isViewOnceHidden && isUnrevealedMediaSpoiler(message, isMediaSpoilerRevealed(message.id))
+            bindTranslatedMediaCaption(
+                tvMedia = tvMedia,
+                message = message,
+                translatedCaption = resolved?.first,
+                playbackIcon = if (message.mediaType == MediaType.AUDIO) playbackStateText(message) else "",
+                isSpoilerHidden = isSpoilerHidden,
+            )
+            bindTextBodyWithTranslation(tvText, message, resolved?.first, REDUNDANT_MEDIA_TAGS, appendFactCheck = true)
+            bindTranslationFooterView(tvTranslationFooter, resolved?.second)
         }
 
         /**
@@ -857,37 +896,21 @@ class MessageAdapter(
                 tvText.text = ChecklistPolicy.formatBubbleBody(message)
                 tvText.visibility = View.VISIBLE
             } else {
-                val trimmedText = message.text.trim()
-                val isRedundantMediaText =
-                    message.mediaType != MediaType.NONE &&
-                        (
-                            trimmedText in REDUNDANT_MEDIA_TAGS ||
-                                (message.mediaType == MediaType.STICKER && trimmedText.startsWith("🎨 [Sticker")) ||
-                                (message.mediaType == MediaType.DOCUMENT && trimmedText == "📄 ${message.mediaCaption}".trim())
-                        )
-                if (isRedundantMediaText) {
-                    tvText.text = ""
-                    tvText.visibility = View.GONE
-                } else {
-                    val body = MessageTextFormatter.format(message)
-                    val previewBlock = message.linkPreview?.blockText().orEmpty()
-                    tvText.text =
-                        when {
-                            previewBlock.isEmpty() -> body
-                            body.isEmpty() -> previewBlock
-                            message.linkPreview?.showAboveText == true ->
-                                android.text.SpannableStringBuilder(previewBlock)
-                                    .append("\n\n")
-                                    .append(body)
-                            else ->
-                                android.text.SpannableStringBuilder(body)
-                                    .append("\n\n")
-                                    .append(previewBlock)
-                        }
-                    tvText.visibility =
-                        if (message.text.isNotBlank() || previewBlock.isNotEmpty()) View.VISIBLE else View.GONE
-                }
+                val resolvedTranslation = translationResolver?.invoke(message)
+                bindTextBodyWithTranslation(tvText, message, resolvedTranslation?.first, REDUNDANT_MEDIA_TAGS)
             }
+
+            val resolvedForMediaAndFooter = translationResolver?.invoke(message)
+            if (resolvedForMediaAndFooter != null) {
+                bindTranslatedMediaCaption(
+                    tvMedia = tvMedia,
+                    message = message,
+                    translatedCaption = resolvedForMediaAndFooter.first,
+                    playbackIcon = if (message.mediaType == MediaType.AUDIO) playbackStateText(message) else "",
+                    isSpoilerHidden = isMediaSpoilerHidden,
+                )
+            }
+            bindTranslationFooterView(tvTranslationFooter, resolvedForMediaAndFooter?.second)
 
             FactCheckLabel.bodyBlock(
                 message.factCheckText,
@@ -1266,11 +1289,136 @@ private fun mediaTextWithCaption(
     prefix: String,
     message: MessageModel,
     suffix: String = "",
+    translatedCaption: String? = null,
 ): CharSequence =
     SpannableStringBuilder()
         .append(prefix)
-        .append(MessageTextFormatter.formatCaption(message))
+        .append(translatedCaption ?: MessageTextFormatter.formatCaption(message))
         .append(suffix)
+
+private fun isRedundantMediaBody(
+    message: MessageModel,
+    redundantMediaTags: Set<String>,
+): Boolean {
+    if (message.mediaType == MediaType.NONE) return false
+    val trimmed = message.text.trim()
+    return trimmed in redundantMediaTags ||
+        (message.mediaType == MediaType.STICKER && trimmed.startsWith("🎨 [Sticker")) ||
+        (message.mediaType == MediaType.DOCUMENT && trimmed == "📄 ${message.mediaCaption}".trim())
+}
+
+private fun composeBodyWithLinkPreview(
+    body: CharSequence,
+    message: MessageModel,
+): CharSequence {
+    val previewBlock = message.linkPreview?.blockText().orEmpty()
+    return when {
+        previewBlock.isEmpty() -> body
+        body.isEmpty() -> previewBlock
+        message.linkPreview?.showAboveText == true ->
+            SpannableStringBuilder(previewBlock).append("\n\n").append(body)
+        else ->
+            SpannableStringBuilder(body).append("\n\n").append(previewBlock)
+    }
+}
+
+private fun appendFactCheckToView(
+    tvText: TextView,
+    message: MessageModel,
+) {
+    val block = FactCheckLabel.bodyBlock(message.factCheckText, message.factCheckCountryCode) ?: return
+    val existing = tvText.text?.toString().orEmpty()
+    tvText.text =
+        if (existing.isBlank()) {
+            block
+        } else {
+            SpannableStringBuilder(tvText.text).append("\n\n").append(block)
+        }
+    tvText.visibility = View.VISIBLE
+}
+
+private fun bindTextBodyWithTranslation(
+    tvText: TextView,
+    message: MessageModel,
+    translatedText: String?,
+    redundantMediaTags: Set<String>,
+    appendFactCheck: Boolean = false,
+) {
+    val isPollOrChecklist =
+        (message.mediaType == MediaType.POLL && message.pollOptions.isNotEmpty()) ||
+            (message.mediaType == MediaType.CHECKLIST && message.checklistTasks.isNotEmpty())
+    if (isPollOrChecklist) return
+    if (isRedundantMediaBody(message, redundantMediaTags)) {
+        tvText.text = ""
+        tvText.visibility = View.GONE
+    } else {
+        val body: CharSequence = translatedText?.takeIf { it.isNotBlank() } ?: MessageTextFormatter.format(message)
+        val composed = composeBodyWithLinkPreview(body, message)
+        tvText.text = composed
+        tvText.visibility = if (composed.isNotBlank()) View.VISIBLE else View.GONE
+    }
+    if (appendFactCheck) {
+        appendFactCheckToView(tvText, message)
+    }
+}
+
+private fun bindTranslatedMediaCaption(
+    tvMedia: TextView,
+    message: MessageModel,
+    translatedCaption: String?,
+    playbackIcon: String,
+    isSpoilerHidden: Boolean,
+) {
+    if (message.mediaCaption.isBlank()) return
+    val updated =
+        formatMediaCaptionLine(message, translatedCaption, playbackIcon, isSpoilerHidden) ?: return
+    tvMedia.text = updated
+}
+
+private fun formatMediaCaptionLine(
+    message: MessageModel,
+    translatedCaption: String?,
+    playbackIcon: String,
+    isSpoilerHidden: Boolean,
+): CharSequence? =
+    when (message.mediaType) {
+        MediaType.AUDIO ->
+            mediaTextWithCaption("🎵 [Audio] ", message, " $playbackIcon", translatedCaption)
+        MediaType.DOCUMENT -> {
+            val docKind = DocumentMediaPolicy.classify(message.mediaMimeType, message.mediaFilePath ?: message.text)
+            mediaTextWithCaption(DocumentMediaPolicy.rowLabel(docKind) + " ", message, translatedCaption = translatedCaption)
+        }
+        MediaType.VIDEO ->
+            if (!message.isViewOnce && !isSpoilerHidden) {
+                val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
+                mediaTextWithCaption("📹 [Video$dur] ", message, translatedCaption = translatedCaption)
+            } else {
+                null
+            }
+        MediaType.ANIMATION ->
+            if (!isSpoilerHidden) mediaTextWithCaption("🎞️ [GIF] ", message, translatedCaption = translatedCaption) else null
+        MediaType.PAID_MEDIA ->
+            if (!message.isPaidMediaLocked) {
+                val prefix = if (message.paidMediaCount > 1) "🔓 [${message.paidMediaCount} items] " else "🔓 "
+                mediaTextWithCaption(prefix, message, translatedCaption = translatedCaption)
+            } else {
+                null
+            }
+        else -> null
+    }
+
+private fun bindTranslationFooterView(
+    tvFooter: TextView?,
+    languageCode: String?,
+) {
+    if (tvFooter == null) return
+    if (!languageCode.isNullOrBlank()) {
+        tvFooter.text = TranslationLanguagePolicy.messageFooterLabel(languageCode)
+        tvFooter.visibility = View.VISIBLE
+    } else {
+        tvFooter.visibility = View.GONE
+    }
+}
 
 /**
  * The voice/audio row's elapsed/total suffix (phase110 step 2):

@@ -19,6 +19,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
@@ -156,6 +157,7 @@ class SettingsRenderFlow(
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = view.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
+        val btnTranslationLanguage = view.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnDownloads = view.findViewById<Button>(R.id.btn_downloads)
@@ -378,6 +380,13 @@ class SettingsRenderFlow(
             activity.intent.putExtra(stateA.extraReopenSettings, true)
             activity.recreate()
         }
+
+        bindTranslationLanguageButton(
+            activity = activity,
+            btnTranslationLanguage = btnTranslationLanguage,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
 
         // Keypad reference (standards gap A11Y-02): the README keypad
         // map, reachable from the phone — read-only dialog, D-pad
@@ -627,6 +636,7 @@ class SettingsRenderFlow(
                 btnTheme,
                 btnNightMode,
                 btnFontSize,
+                btnTranslationLanguage,
                 btnKeypad,
                 btnAutoDownload,
                 btnDownloads,
@@ -753,6 +763,76 @@ class SettingsRenderFlow(
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
     }
+}
+
+private fun bindTranslationLanguageButton(
+    activity: AppCompatActivity,
+    btnTranslationLanguage: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnTranslationLanguage == null) return
+
+    fun updateLabel() {
+        btnTranslationLanguage.text =
+            TranslationLanguagePolicy.settingsButtonLabel(
+                telegramManager.translationTargetLanguage,
+            )
+    }
+    updateLabel()
+    btnTranslationLanguage.setOnClickListener {
+        showTranslationLanguageDialog(activity, btnTranslationLanguage, telegramManager, showToast) {
+            updateLabel()
+        }
+    }
+}
+
+private fun showTranslationLanguageDialog(
+    activity: AppCompatActivity,
+    btnTranslationLanguage: Button,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val activeCode = telegramManager.translationTargetLanguage
+    val options = mutableListOf<MenuOption>()
+    TranslationLanguagePolicy.COMMON_LANGUAGES.forEachIndexed { idx, lang ->
+        val check = if (lang.code.equals(activeCode, ignoreCase = true)) "✓ " else ""
+        options.add(
+            MenuOption(idx + 1, "$check${lang.displayName} (${TranslationLanguagePolicy.badgeCode(lang.code)})") {
+                telegramManager.translationTargetLanguage = lang.code
+                onChanged()
+                showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(lang.code)}", false)
+                btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() }
+            },
+        )
+    }
+    options.add(
+        MenuOption(options.size + 1, "✏️ Custom language code...") {
+            KeypadTextDialog(
+                context = activity,
+                title = "Target language code (en, es, fr…)",
+                initial = activeCode,
+                timeoutMs = telegramManager.keypadTimeoutMs,
+            ) { raw ->
+                val trimmed = raw.trim()
+                if (!TranslationLanguagePolicy.isValidCode(trimmed)) {
+                    showToast("Use a language code such as en, es or fr", true)
+                } else {
+                    telegramManager.translationTargetLanguage = trimmed
+                    onChanged()
+                    showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(trimmed)}", false)
+                }
+                btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() }
+            }.show()
+        },
+    )
+    OptionsMenuDialog(
+        context = activity,
+        title = "🌐 Translation Language",
+        options = options,
+        onCancel = { btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() } },
+    ).show()
 }
 
 private fun bindArchiveMuteNonContactsButton(

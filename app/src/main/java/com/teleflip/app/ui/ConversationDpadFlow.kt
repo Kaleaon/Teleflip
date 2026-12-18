@@ -19,6 +19,7 @@ import com.teleflip.app.R
  * focus actions arrive as providers so constructing this holder
  * forces nothing early.
  */
+@Suppress("LongParameterList")
 class ConversationDpadViews(
     val rvMessages: () -> RecyclerView?,
     val etComposeInput: () -> EditText?,
@@ -26,6 +27,7 @@ class ConversationDpadViews(
     val btnCancelReplyEdit: () -> Button?,
     val layoutReplyEditBar: () -> View?,
     val layoutPinnedBanner: () -> View?,
+    val layoutTranslationBanner: () -> View? = { null },
     val btnJumpUnreadMention: () -> Button? = { null },
     val btnJumpUnreadReaction: () -> Button? = { null },
     val layoutSavedFilterBanner: () -> View? = { null },
@@ -81,10 +83,41 @@ class ConversationDpadFlow(
             R.id.btn_jump_unread_mention,
             R.id.btn_jump_unread_reaction,
             -> handleConversationUnreadJumpDpad(keyCode, focusedId, count)
+            R.id.layout_translation_banner -> handleConversationTranslationBannerDpad(keyCode, count)
             R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
             R.id.layout_saved_filter_banner -> handleConversationSavedFilterBannerDpad(keyCode, count)
             else -> null
         }
+
+    private fun handleConversationTranslationBannerDpad(
+        keyCode: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                actions.focusActiveCallOverlayIfVisible()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                when {
+                    isViewVisible(views.layoutSavedFilterBanner()) -> {
+                        views.layoutSavedFilterBanner()?.requestFocus()
+                        true
+                    }
+                    isViewVisible(views.layoutPinnedBanner()) -> {
+                        views.layoutPinnedBanner()?.requestFocus()
+                        true
+                    }
+                    count > 0 -> {
+                        actions.focusMessageAt(0, 1)
+                        true
+                    }
+                    else -> actions.focusConversationZoneBelowMessages()
+                }
+            }
+            else -> false
+        }
+    }
 
     private fun handleConversationSavedFilterBannerDpad(
         keyCode: Int,
@@ -92,7 +125,11 @@ class ConversationDpadFlow(
     ): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                actions.focusActiveCallOverlayIfVisible()
+                if (isViewVisible(views.layoutTranslationBanner())) {
+                    views.layoutTranslationBanner()?.requestFocus()
+                } else {
+                    actions.focusActiveCallOverlayIfVisible()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -118,10 +155,16 @@ class ConversationDpadFlow(
     ): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (isViewVisible(views.layoutSavedFilterBanner())) {
-                    views.layoutSavedFilterBanner()?.requestFocus()
-                } else {
-                    actions.focusActiveCallOverlayIfVisible()
+                when {
+                    isViewVisible(views.layoutSavedFilterBanner()) -> {
+                        views.layoutSavedFilterBanner()?.requestFocus()
+                    }
+                    isViewVisible(views.layoutTranslationBanner()) -> {
+                        views.layoutTranslationBanner()?.requestFocus()
+                    }
+                    else -> {
+                        actions.focusActiveCallOverlayIfVisible()
+                    }
                 }
                 true
             }
@@ -374,7 +417,7 @@ class ConversationDpadFlow(
                 return true
             }
             actions.requestOlderMessagesFromTop()
-            focusBannerAboveMessages(vh)
+            focusZoneAboveTopMessage(vh)
             return true
         }
 
@@ -394,7 +437,7 @@ class ConversationDpadFlow(
         return false
     }
 
-    private fun focusBannerAboveMessages(vh: RecyclerView.ViewHolder) {
+    private fun focusZoneAboveTopMessage(vh: RecyclerView.ViewHolder) {
         when {
             isViewVisible(views.layoutPinnedBanner()) -> {
                 actions.clearFocusedMessageId()
@@ -403,6 +446,10 @@ class ConversationDpadFlow(
             isViewVisible(views.layoutSavedFilterBanner()) -> {
                 actions.clearFocusedMessageId()
                 views.layoutSavedFilterBanner()?.requestFocus()
+            }
+            isViewVisible(views.layoutTranslationBanner()) -> {
+                actions.clearFocusedMessageId()
+                views.layoutTranslationBanner()?.requestFocus()
             }
             actions.focusActiveCallOverlayIfVisible() -> {
                 actions.clearFocusedMessageId()

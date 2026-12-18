@@ -218,7 +218,7 @@
             android:visibility="gone"
             android:layout_marginTop="3dp" />
 
-        <!-- Meta Line: Time & Status Tick -->
+        <!-- Meta Line: Translated Label, Time & Status Tick -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -226,6 +226,17 @@
             android:layout_gravity="end"
             android:gravity="center_vertical"
             android:layout_marginTop="2dp">
+
+            <TextView
+                android:id="@+id/tv_translation_footer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="Translated · EN"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:maxLines="1"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tv_message_time"
