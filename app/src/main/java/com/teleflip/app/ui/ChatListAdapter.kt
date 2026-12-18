@@ -460,7 +460,7 @@ class ChatListAdapter(
             ).joinToString(", ").ifEmpty { null }
 
         fun clearImage() {
-            ivAvatar.setImageDrawable(null)
+            ivAvatar.clearCoilImage()
         }
     }
 }
