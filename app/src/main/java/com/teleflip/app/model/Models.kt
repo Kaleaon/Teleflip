@@ -187,6 +187,10 @@ data class ChatModel(
     // TdApi.Chat.upgradedGiftColors != null, kept
     // live by UpdateChatAccentColors. Display only.
     val hasGiftColors: Boolean = false,
+    // TdApi.Chat.backgroundCustomEmojiId or
+    // profileBackgroundCustomEmojiId != 0, kept
+    // live by UpdateChatAccentColors. Display only.
+    val hasEmojiBackground: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

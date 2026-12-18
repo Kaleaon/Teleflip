@@ -158,6 +158,11 @@ data class CachedChat(
     // false keeps older lines decoding as no
     // gift colors.
     val hasGiftColors: Boolean = false,
+    // Slice 289 emoji-background marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as no emoji background.
+    val hasEmojiBackground: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -196,6 +201,7 @@ data class CachedChat(
             hasEmojiStatus = hasEmojiStatus,
             hasReplyKeyboard = hasReplyKeyboard,
             hasGiftColors = hasGiftColors,
+            hasEmojiBackground = hasEmojiBackground,
         )
 
     companion object {
@@ -237,6 +243,8 @@ data class CachedChat(
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
                 hasGiftColors = model.hasGiftColors,
+                hasEmojiBackground =
+                    model.hasEmojiBackground,
             )
     }
 }
@@ -866,6 +874,10 @@ object ChatCacheCodec {
             chat.hasReplyKeyboard,
         )
         w.booleanField("hasGiftColors", chat.hasGiftColors)
+        w.booleanField(
+            "hasEmojiBackground",
+            chat.hasEmojiBackground,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -922,6 +934,10 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "hasReplyKeyboard", false),
             hasGiftColors =
                 fieldBoolean(fields, "hasGiftColors", false),
+            hasEmojiBackground =
+                fieldBoolean(
+                    fields, "hasEmojiBackground", false,
+                ),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

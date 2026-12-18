@@ -222,6 +222,9 @@ class ChatModelFlow(
                     chat.replyMarkupMessageId != 0L,
                 hasGiftColors =
                     chat.upgradedGiftColors != null,
+                hasEmojiBackground =
+                    chat.backgroundCustomEmojiId != 0L ||
+                        chat.profileBackgroundCustomEmojiId != 0L,
             )
 
         synchronized(pendingChats) {
