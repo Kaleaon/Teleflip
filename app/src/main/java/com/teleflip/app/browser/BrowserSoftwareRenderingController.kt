@@ -32,6 +32,8 @@ class BrowserSoftwareRenderingController(
     private val announce: (String) -> Unit,
     private val allowSoftwareRenderingToggle: Boolean = true,
 ) {
+    private var suspendedForTrim = false
+
     init {
         apply(current())
     }
@@ -44,10 +46,24 @@ class BrowserSoftwareRenderingController(
 
     fun toggle() {
         if (!allowSoftwareRenderingToggle) return
+        suspendedForTrim = false
         val enabled = !current()
         BrowserStorage.setSoftwareRenderingEnabled(context, enabled)
         apply(enabled)
         announce(BrowserSoftwareRendering.announcement(enabled))
+    }
+
+    /** Temporarily release the software-layer backing bitmap under memory pressure without changing stored prefs. */
+    fun suspendForMemoryTrim() {
+        suspendedForTrim = true
+        apply(false)
+    }
+
+    /** Restore persisted software-rendering preference on resume if suspended by memory trim. */
+    fun restoreAfterMemoryTrim() {
+        if (!suspendedForTrim) return
+        suspendedForTrim = false
+        apply(current())
     }
 
     /** The software-rendering entry for the LSK menu, dynamic label carrying the choice. */

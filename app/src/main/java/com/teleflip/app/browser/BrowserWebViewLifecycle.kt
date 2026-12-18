@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.teleflip.app.AppProcess
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.storage.BrowserStorage
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -23,8 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * `LargeClass` threshold and lifecycle behavior is directly unit-testable.
  */
 object BrowserWebViewLifecycle {
-    /** Matches [com.teleflip.app.model.ImageCachePolicy.TRIM_CLEAR_LEVEL]. */
-    const val TRIM_CLEAR_LEVEL: Int = ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+    /** Matches [MemoryTrimPolicy.TRIM_HEAVY_CACHE_LEVEL]. */
+    const val TRIM_CLEAR_LEVEL: Int = MemoryTrimPolicy.TRIM_HEAVY_CACHE_LEVEL
 
     fun onPause(webView: WebView?) {
         webView?.onPause()
@@ -36,21 +37,23 @@ object BrowserWebViewLifecycle {
         webView?.onResume()
     }
 
-    fun shouldClearCacheOnTrim(level: Int): Boolean = level >= TRIM_CLEAR_LEVEL
+    fun shouldClearCacheOnTrim(level: Int): Boolean = MemoryTrimPolicy.shouldClearHeavyCaches(level)
 
     fun onTrimMemory(
         webView: WebView?,
         level: Int,
     ) {
-        if (webView != null && shouldClearCacheOnTrim(level)) {
+        if (webView != null && MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
             webView.clearCache(false)
+            webView.clearFormData()
         }
     }
 
     /**
      * Full WebView teardown: stops loading, detaches all Activity-capturing
-     * callbacks, loads `about:blank`, clears history and RAM cache, removes
-     * from its container, removes child views, and destroys the WebView.
+     * callbacks, loads `about:blank`, clears history, RAM cache, and form
+     * data, resets any software layer, removes from its container, removes
+     * child views, and destroys the WebView.
      */
     fun destroy(
         container: ViewGroup,
@@ -63,6 +66,8 @@ object BrowserWebViewLifecycle {
         webView.loadUrl("about:blank")
         webView.clearHistory()
         webView.clearCache(false)
+        webView.clearFormData()
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
         container.removeView(webView)
         webView.removeAllViews()
         webView.destroy()
@@ -73,8 +78,9 @@ object BrowserWebViewLifecycle {
      * never usable again and most of [destroy]'s sequence (stopping
      * loads, loading `about:blank`, clearing history and cache) is
      * meaningless or unsafe on it, so this detaches Activity-capturing
-     * clients, removes it from its container, drops its child views,
-     * and destroys it. The caller builds a fresh WebView in its place.
+     * clients, resets any software layer, removes it from its container,
+     * drops its child views, and destroys it. The caller builds a fresh
+     * WebView in its place.
      */
     fun destroyAfterRenderProcessGone(
         container: ViewGroup,
@@ -83,6 +89,7 @@ object BrowserWebViewLifecycle {
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = null
         webView.setDownloadListener(null)
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
         container.removeView(webView)
         webView.removeAllViews()
         webView.destroy()
