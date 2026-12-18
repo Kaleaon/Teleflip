@@ -26,16 +26,19 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowWebView
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
+@Config(shadows = [RecordingShadowWebView::class])
 class BrowserFormBridgeTest {
     @Before
     fun setUp() {
         ShadowDialog.reset()
+        RecordingShadowWebView.reset()
         val pkg = PackageInfo().apply { packageName = "com.android.webview" }
         ShadowWebView.setCurrentWebViewPackage(pkg)
     }
@@ -64,10 +67,10 @@ class BrowserFormBridgeTest {
         assertFalse(dialog.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
-        val lastJs = shadowOf(webView).lastEvaluatedJavascript
-        assertTrue("Expected setValue JS call, got: $lastJs", lastJs.startsWith("window.__teleflip.setValue(2, "))
-        assertTrue("Expected quoted newline in JS, got: $lastJs", lastJs.contains("\\n"))
-        assertTrue("Expected escaped quote in JS, got: $lastJs", lastJs.contains("\\\"query\\\""))
+        val setValueJs = RecordingShadowWebView.evaluatedScripts.lastOrNull { it.startsWith("window.__teleflip.setValue(") }.orEmpty()
+        assertTrue("Expected setValue JS call, got: $setValueJs", setValueJs.startsWith("window.__teleflip.setValue(2, "))
+        assertTrue("Expected quoted newline in JS, got: $setValueJs", setValueJs.contains("\\n"))
+        assertTrue("Expected escaped quote in JS, got: $setValueJs", setValueJs.contains("\\\"query\\\""))
 
         activityController.destroy()
     }
@@ -147,7 +150,7 @@ class BrowserFormBridgeTest {
         phoneDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5))
         phoneDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
         ShadowLooper.idleMainLooper()
-        assertEquals("window.__teleflip.setValue(1, \"+1-5\")", shadowOf(webView).lastEvaluatedJavascript)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(1, \"+1-5\")"))
 
         // <input type="number">: '*' opens SymbolsDialog for '-' and '.'
         formController.handleInspectionResult(
@@ -173,7 +176,7 @@ class BrowserFormBridgeTest {
         numberDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5))
         numberDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
         ShadowLooper.idleMainLooper()
-        assertEquals("window.__teleflip.setValue(2, \"-12.5\")", shadowOf(webView).lastEvaluatedJavascript)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(2, \"-12.5\")"))
 
         activityController.destroy()
     }
@@ -196,10 +199,13 @@ class BrowserFormBridgeTest {
         assertFalse(dialogBack.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
-        val jsAfterBack = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
-        assertFalse("Cancel via Back must not call setValue", jsAfterBack.contains("setValue"))
+        assertFalse(
+            "Cancel via Back must not call setValue",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("setValue") },
+        )
 
         // Now test cancel via Right Softkey (KEYCODE_SOFT_RIGHT)
+        RecordingShadowWebView.evaluatedScripts.clear()
         formController.handleInspectionResult(index = 5, rawJson = json)
         val dialogRsk = ShadowDialog.getLatestDialog() as KeypadTextDialog
         dialogInput(dialogRsk).setText("discarded2")
@@ -209,8 +215,10 @@ class BrowserFormBridgeTest {
         assertFalse(dialogRsk.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
-        val jsAfterRsk = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
-        assertFalse("Cancel via RSK must not call setValue", jsAfterRsk.contains("setValue"))
+        assertFalse(
+            "Cancel via RSK must not call setValue",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("setValue") },
+        )
 
         activityController.destroy()
     }
@@ -253,10 +261,7 @@ class BrowserFormBridgeTest {
         assertFalse(dialog.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
-        assertEquals(
-            "window.__teleflip.selectOption(6, 3)",
-            shadowOf(webView).lastEvaluatedJavascript,
-        )
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.selectOption(6, 3)"))
 
         // Cancelling OptionsMenuDialog with Back must not call selectOption and must restore focus
         formController.handleInspectionResult(index = 6, rawJson = selectJson)
@@ -292,10 +297,7 @@ class BrowserFormBridgeTest {
 
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
-        assertEquals(
-            "window.__teleflip.setValue(7, \"Line 1\\nLine 2\")",
-            shadowOf(webView).lastEvaluatedJavascript,
-        )
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(7, \"Line 1\\nLine 2\")"))
 
         activityController.destroy()
     }
@@ -312,10 +314,10 @@ class BrowserFormBridgeTest {
         stepper.jumpToLink(3)
         stepper.clickCurrentLink()
 
-        val lastJs = shadowOf(webView).lastEvaluatedJavascript
+        val scripts = RecordingShadowWebView.evaluatedScripts
         assertTrue(
-            "Expected linkStepper.clickCurrentLink() to inspect index 2, got: $lastJs",
-            lastJs.contains("window.__teleflip.inspect(2)"),
+            "Expected linkStepper.clickCurrentLink() to inspect index 2, got: $scripts",
+            scripts.any { it.contains("window.__teleflip.inspect(2)") },
         )
 
         activityController.destroy()
@@ -337,9 +339,10 @@ class BrowserFormBridgeTest {
             )
         for ((i, payload) in payloads.withIndex()) {
             ShadowDialog.reset()
+            RecordingShadowWebView.evaluatedScripts.clear()
             formController.handleInspectionResult(index = i, rawJson = payload)
             assertNull("Action element must not open a dialog", ShadowDialog.getLatestDialog())
-            assertEquals("window.__teleflip.click($i)", shadowOf(webView).lastEvaluatedJavascript)
+            assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.click($i)"))
         }
 
         activityController.destroy()
@@ -365,7 +368,7 @@ class BrowserFormBridgeTest {
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
             ShadowLooper.idleMainLooper()
 
-            assertEquals("window.__teleflip.setValue($index, \"a\")", shadowOf(webView).lastEvaluatedJavascript)
+            assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue($index, \"a\")"))
         }
 
         activityController.destroy()
@@ -401,7 +404,7 @@ class BrowserFormBridgeTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse(dialog.isShowing)
-        assertEquals("window.__teleflip.setValue(8, \"A\\nD\\nG\")", shadowOf(webView).lastEvaluatedJavascript)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(8, \"A\\nD\\nG\")"))
 
         activityController.destroy()
     }
@@ -431,6 +434,164 @@ class BrowserFormBridgeTest {
             assertEquals(timeout, findDialog.engine!!.timeoutMs)
             findDialog.dismiss()
         }
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun html5Inputs_showFormatHintsAndNormalizeSubmittedValues() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        formController.handleInspectionResult(
+            index = 1,
+            rawJson = """{"kind":"text","inputType":"color","label":"Accent","value":"","targetToken":"t1"}""",
+        )
+        val colorDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals("#RRGGBB", dialogInput(colorDialog).hint.toString())
+        dialogInput(colorDialog).setText("FF8800")
+        colorDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(\"t1\", \"#ff8800\")"))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("clearTarget(\"t1\")") })
+
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(
+            index = 2,
+            rawJson = """{"kind":"text","inputType":"range","label":"Volume","value":"50","min":"0","max":"100","step":"5","targetToken":"t2"}""",
+        )
+        val rangeDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals("0–100 (step 5)", dialogInput(rangeDialog).hint.toString())
+        dialogInput(rangeDialog).setText("150")
+        rangeDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(\"t2\", \"100\")"))
+
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(
+            index = 3,
+            rawJson = """{"kind":"text","inputType":"datetime-local","label":"Starts","value":"","targetToken":"t3"}""",
+        )
+        val dtDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals("YYYY-MM-DDTHH:MM", dialogInput(dtDialog).hint.toString())
+        dialogInput(dtDialog).setText("2026-12-18 09:30")
+        dtDialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setValue(\"t3\", \"2026-12-18T09:30\")"))
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun multiSelect_togglesInPlaceSubmitsOnDoneAndDiscardsOnCancel() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        val multiJson =
+            """
+            {
+              "kind": "select",
+              "inputType": "",
+              "label": "Topics",
+              "multiple": true,
+              "targetToken": "t4",
+              "options": [
+                {"index": 0, "label": "News", "selected": true},
+                {"index": 1, "label": "Tech", "selected": false},
+                {"index": 3, "label": "Sports", "selected": false}
+              ]
+            }
+            """.trimIndent()
+
+        formController.handleInspectionResult(index = 4, rawJson = multiJson)
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialog.isShowing)
+        assertEquals("Done", dialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("pauseObserver") })
+
+        // Toggle option 3 (DOM index 3) on without dismissing
+        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertTrue("Multi-select must stay open after toggling", dialog.isShowing)
+
+        // Commit via LSK ("Done")
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+        assertFalse(dialog.isShowing)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setSelectedOptions(\"t4\", [0, 3])"))
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("clearTarget(\"t4\")") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("resumeObserver") })
+
+        // Deselect all and commit empty selection
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(index = 4, rawJson = multiJson)
+        val clearDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clearDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        clearDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.setSelectedOptions(\"t4\", [])"))
+
+        // Cancel via RSK must not call setSelectedOptions but must clearTarget and resumeObserver
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(index = 4, rawJson = multiJson)
+        val cancelDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        cancelDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        cancelDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        ShadowLooper.idleMainLooper()
+        assertFalse(cancelDialog.isShowing)
+        assertFalse(RecordingShadowWebView.evaluatedScripts.any { it.contains("setSelectedOptions") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("clearTarget(\"t4\")") })
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("resumeObserver") })
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun linkStepper_defersPostClickDomRefreshUntilFormDialogDismisses() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        webView.settings.javaScriptEnabled = true
+
+        val dpadController = DpadWebViewController().apply { onPageLoaded(3) }
+        dpadController.toggleMode()
+        val formController = BrowserFormController(activity, webView) {}
+        val stepper =
+            BrowserLinkStepper(
+                controller = dpadController,
+                webView = webView,
+                announcePosition = {},
+                formController = formController,
+                postClickRefreshDelayMs = 150L,
+            )
+
+        RecordingShadowWebView.nextInspectJson =
+            """{"kind":"text","inputType":"date","label":"Birthday","value":"","targetToken":"t5"}"""
+        RecordingShadowWebView.nextCollectCount = 4
+        RecordingShadowWebView.evaluatedScripts.clear()
+
+        stepper.clickCurrentLink()
+        val dialog = ShadowDialog.getLatestDialog() as? KeypadTextDialog
+        assertNotNull("Expected KeypadTextDialog to open", dialog)
+
+        // Advance well past 150ms while dialog is still open -> collect() must NOT run
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        assertFalse(
+            "DOM collect() must not run while form dialog is open",
+            RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"),
+        )
+
+        // Dismiss dialog -> collect() runs after postClickRefreshDelayMs
+        dialog!!.dismiss()
+        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+        assertTrue(
+            "DOM collect() should run after form dialog dismisses",
+            RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"),
+        )
+        assertEquals(4, dpadController.linkCount)
 
         activityController.destroy()
     }

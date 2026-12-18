@@ -26,9 +26,12 @@ class BrowserFormController(
     private val onReturnFocus: () -> Unit,
 ) {
     /** Inspects element [index] and dispatches either a direct click or a native form dialog. */
-    fun activateElement(index: Int) {
+    fun activateElement(
+        index: Int,
+        onCompleted: (() -> Unit)? = null,
+    ) {
         BrowserFocusIndexer.inspect(webView, index) { rawJson ->
-            handleInspectionResult(index, rawJson)
+            handleInspectionResult(index, rawJson, onCompleted)
         }
     }
 
@@ -36,36 +39,52 @@ class BrowserFormController(
     internal fun handleInspectionResult(
         index: Int,
         rawJson: String?,
+        onCompleted: (() -> Unit)? = null,
     ) {
         if (isHostUnavailable()) return
         val element = BrowserFormParser.parseMetadata(rawJson)
+        val targetToken = element?.targetToken.orEmpty()
         when (val action = BrowserFormParser.classify(element)) {
-            BrowserFormAction.Click -> BrowserFocusIndexer.click(webView, index)
-            is BrowserFormAction.OpenTextDialog -> showTextDialog(index, action.config)
-            is BrowserFormAction.OpenSelectDialog -> showSelectDialog(index, action)
+            BrowserFormAction.Click -> {
+                if (targetToken.isNotEmpty()) clearBrowserFormTarget(webView, targetToken)
+                BrowserFocusIndexer.click(webView, index)
+                onCompleted?.invoke()
+            }
+            is BrowserFormAction.OpenTextDialog ->
+                showTextDialog(index, element, action.config, targetToken, onCompleted)
+            is BrowserFormAction.OpenSelectDialog ->
+                if (action.multiple) {
+                    showMultiSelectDialog(index, action, targetToken, onCompleted)
+                } else {
+                    showSelectDialog(index, action, targetToken, onCompleted)
+                }
         }
     }
 
     private fun showTextDialog(
         index: Int,
+        element: BrowserFormElement?,
         config: KeypadInputConfig,
+        targetToken: String,
+        onCompleted: (() -> Unit)?,
     ) {
+        pauseBrowserDomObserver(webView)
         KeypadTextDialog(
             context = context,
             title = config.title,
             initial = config.initialValue,
             secret = config.secret,
             numeric = config.numeric,
+            hint = config.hint,
             numericProfile = config.inputType,
             initialMode = if (config.preferLowercase) InputMode.LOWER else InputMode.CAP_FIRST,
             multiline = config.multiline,
             onSubmit = { submitted ->
-                BrowserFocusIndexer.setValue(webView, index, submitted)
+                val normalized = BrowserFormParser.normalizeInputValue(element, submitted)
+                BrowserFocusIndexer.setValue(webView, index, normalized, targetToken)
             },
         ).apply {
-            if (context.findDialogHost() == null) {
-                setOnDismissListener { onReturnFocus() }
-            }
+            setOnDismissListener { onDialogDismissed(targetToken, onCompleted) }
             show()
         }
     }
@@ -73,11 +92,14 @@ class BrowserFormController(
     private fun showSelectDialog(
         index: Int,
         action: BrowserFormAction.OpenSelectDialog,
+        targetToken: String,
+        onCompleted: (() -> Unit)?,
     ) {
+        pauseBrowserDomObserver(webView)
         val menuOptions =
             action.options.mapIndexed { pos, option ->
                 MenuOption(pos + 1, BrowserFormParser.formatOptionLabel(option)) {
-                    BrowserFocusIndexer.selectOption(webView, index, option.index)
+                    BrowserFocusIndexer.selectOption(webView, index, option.index, targetToken)
                 }
             }
         OptionsMenuDialog(
@@ -86,11 +108,61 @@ class BrowserFormController(
             options = menuOptions,
             initialPage = action.initialPage,
         ).apply {
-            if (context.findDialogHost() == null) {
-                setOnDismissListener { onReturnFocus() }
-            }
+            setOnDismissListener { onDialogDismissed(targetToken, onCompleted) }
             show()
         }
+    }
+
+    private fun showMultiSelectDialog(
+        index: Int,
+        action: BrowserFormAction.OpenSelectDialog,
+        targetToken: String,
+        onCompleted: (() -> Unit)?,
+    ) {
+        pauseBrowserDomObserver(webView)
+        val selectedIndices = action.options.filter { it.selected }.map { it.index }.toMutableSet()
+        var dialog: OptionsMenuDialog? = null
+
+        fun buildMenuOptions(): List<MenuOption> =
+            action.options.mapIndexed { pos, option ->
+                val current = option.copy(selected = option.index in selectedIndices)
+                MenuOption(pos + 1, BrowserFormParser.formatOptionLabel(current)) {
+                    if (!selectedIndices.add(option.index)) {
+                        selectedIndices.remove(option.index)
+                    }
+                    dialog?.updateOptions(buildMenuOptions(), preserveFocus = true)
+                }
+            }
+
+        dialog =
+            OptionsMenuDialog(
+                context = context,
+                title = action.title,
+                options = buildMenuOptions(),
+                initialPage = action.initialPage,
+                dismissOnSelect = false,
+                leftLabel = "Done",
+                onLeft = {
+                    val ordered = action.options.map { it.index }.filter { it in selectedIndices }
+                    setBrowserSelectedOptions(webView, index, ordered, targetToken)
+                    dialog?.dismiss()
+                },
+            ).apply {
+                setOnDismissListener { onDialogDismissed(targetToken, onCompleted) }
+                show()
+            }
+    }
+
+    private fun onDialogDismissed(
+        targetToken: String,
+        onCompleted: (() -> Unit)?,
+    ) {
+        if (targetToken.isNotEmpty()) clearBrowserFormTarget(webView, targetToken)
+        resumeBrowserDomObserver(webView)
+        if (context.findDialogHost() == null) {
+            onReturnFocus()
+        }
+        onCompleted?.invoke()
     }
 
     private fun isHostUnavailable(): Boolean = context is Activity && (context.isFinishing || context.isDestroyed)
