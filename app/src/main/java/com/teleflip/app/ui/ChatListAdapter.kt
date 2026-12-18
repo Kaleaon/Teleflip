@@ -24,6 +24,7 @@ import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
+import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
@@ -314,22 +315,11 @@ class ChatListAdapter(
                 OnlineMembersLabel.metaSuffix(
                     chat.onlineMemberCount,
                 )
-            val readOnlyGroupSuffix =
-                ReadOnlyGroupLabel.metaSuffix(
-                    chat.isReadOnlyGroup,
-                )
-            val textOnlyGroupSuffix =
-                TextOnlyGroupLabel.metaSuffix(
-                    chat.isTextOnlyGroup,
-                )
-            val reactionsOffSuffix =
-                ReactionsOffLabel.metaSuffix(
-                    chat.isReactionsOffGroup,
-                )
-            val linkPreviewsOffSuffix =
-                LinkPreviewsOffLabel.metaSuffix(
-                    chat.isLinkPreviewsOffGroup,
-                )
+            val readOnlyGroupSuffix = ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup)
+            val textOnlyGroupSuffix = TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup)
+            val reactionsOffSuffix = ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup)
+            val linkPreviewsOffSuffix = LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup)
+            val pinningOffSuffix = PinningOffLabel.metaSuffix(chat.isPinningOffGroup)
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -349,7 +339,8 @@ class ChatListAdapter(
                 readOnlyGroupSuffix.orEmpty() +
                 textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() +
-                linkPreviewsOffSuffix.orEmpty()
+                linkPreviewsOffSuffix.orEmpty() +
+                pinningOffSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -410,6 +401,9 @@ class ChatListAdapter(
                 ),
                 LinkPreviewsOffLabel.contentDescription(
                     chat.isLinkPreviewsOffGroup,
+                ),
+                PinningOffLabel.contentDescription(
+                    chat.isPinningOffGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

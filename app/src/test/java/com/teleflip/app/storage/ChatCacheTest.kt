@@ -82,6 +82,7 @@ class ChatCacheTest {
             isTextOnlyGroup = true,
             isReactionsOffGroup = true,
             isLinkPreviewsOffGroup = true,
+            isPinningOffGroup = true,
         )
 
     private fun sampleMessage(
@@ -210,6 +211,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isTextOnlyGroup)
         assertEquals(false, legacy?.isReactionsOffGroup)
         assertEquals(false, legacy?.isLinkPreviewsOffGroup)
+        assertEquals(false, legacy?.isPinningOffGroup)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -317,6 +319,7 @@ class ChatCacheTest {
                 isTextOnlyGroup = true,
                 isReactionsOffGroup = true,
                 isLinkPreviewsOffGroup = true,
+                isPinningOffGroup = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
