@@ -60,6 +60,7 @@ import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.SuggestedPostLabel
 import com.teleflip.app.model.TimestampedMediaLabel
 import com.teleflip.app.model.TranslationLanguagePolicy
+import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.model.UnreadMentionLabel
 import com.teleflip.app.model.UnreadPollVotesLabel
 import com.teleflip.app.model.UnreadReactionsLabel
@@ -133,6 +134,10 @@ class MessageAdapter(
     /** Message IDs whose spoiler media has been revealed in this session. */
     private val revealedMediaSpoilerIds = mutableSetOf<Long>()
 
+    /** Stable opening-session unread anchor for the in-row Unread Messages divider. */
+    private var unreadDividerLastReadId: Long = 0L
+    private var unreadDividerCount: Int = 0
+
     private val focusRestorer = RecyclerViewFocusRestorer()
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -167,6 +172,10 @@ class MessageAdapter(
             }
         }
 
+        val oldFirstUnreadIdx =
+            UnreadDividerPolicy.firstUnreadIndex(currentList, unreadDividerLastReadId, unreadDividerCount)
+        val oldFirstUnreadId = if (oldFirstUnreadIdx in currentList.indices) currentList[oldFirstUnreadIdx].id else 0L
+
         differ.submitList(
             newItems,
             Runnable {
@@ -188,9 +197,39 @@ class MessageAdapter(
                 if (currentList.isNotEmpty()) {
                     notifyItemRangeChanged(0, minOf(2, currentList.size))
                 }
+                rebindUnreadDividerIfMoved(oldFirstUnreadId)
                 commitCallback?.run()
             },
         )
+    }
+
+    fun setUnreadDividerAnchor(
+        lastReadInboxMessageId: Long,
+        unreadCount: Int,
+    ) {
+        val oldPos = UnreadDividerPolicy.firstUnreadIndex(currentList, unreadDividerLastReadId, unreadDividerCount)
+        unreadDividerLastReadId = lastReadInboxMessageId
+        unreadDividerCount = unreadCount
+        val newPos = UnreadDividerPolicy.firstUnreadIndex(currentList, unreadDividerLastReadId, unreadDividerCount)
+        if (oldPos != newPos) {
+            if (oldPos in currentList.indices) notifyItemChanged(oldPos)
+            if (newPos in currentList.indices) notifyItemChanged(newPos)
+        }
+    }
+
+    private fun rebindUnreadDividerIfMoved(oldFirstUnreadId: Long) {
+        val newFirstUnreadIdx =
+            UnreadDividerPolicy.firstUnreadIndex(currentList, unreadDividerLastReadId, unreadDividerCount)
+        val newFirstUnreadId = if (newFirstUnreadIdx in currentList.indices) currentList[newFirstUnreadIdx].id else 0L
+        if (oldFirstUnreadId != newFirstUnreadId) {
+            if (oldFirstUnreadId != 0L) {
+                val stalePos = currentList.indexOfFirst { it.id == oldFirstUnreadId }
+                if (stalePos in currentList.indices) notifyItemChanged(stalePos)
+            }
+            if (newFirstUnreadIdx in currentList.indices) {
+                notifyItemChanged(newFirstUnreadIdx)
+            }
+        }
     }
 
     private fun notifyPlaybackPositions(vararg ids: Long?) {
@@ -313,8 +352,16 @@ class MessageAdapter(
                 ZoneId.systemDefault(),
                 Locale.getDefault(),
             )
+        val unreadDividerLabel =
+            UnreadDividerPolicy.dividerLabel(
+                currentList,
+                position,
+                unreadDividerLastReadId,
+                unreadDividerCount,
+            )
         holder.bind(message)
         holder.bindDivider(dividerLabel)
+        holder.bindUnreadDivider(unreadDividerLabel)
     }
 
     override fun onBindViewHolder(
@@ -403,6 +450,8 @@ class MessageAdapter(
     inner class MessageViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootLayout: LinearLayout = itemView.findViewById(R.id.layout_message_root)
         private val tvDateDivider: TextView? = itemView.findViewById(R.id.tv_date_divider)
+        private val layoutUnreadDivider: LinearLayout? = itemView.findViewById(R.id.layout_unread_divider)
+        private val tvUnreadDivider: TextView? = itemView.findViewById(R.id.tv_unread_divider)
         private val bubbleLayout: LinearLayout = itemView.findViewById(R.id.layout_bubble)
         private val tvSender: TextView = itemView.findViewById(R.id.tv_sender_name)
         private val tvForwarded: TextView? = itemView.findViewById(R.id.tv_forwarded_header)
@@ -499,6 +548,20 @@ class MessageAdapter(
                 tvDateDivider?.text = null
                 tvDateDivider?.contentDescription = null
                 tvDateDivider?.visibility = View.GONE
+            }
+        }
+
+        fun bindUnreadDivider(unreadLabel: String?) {
+            if (unreadLabel != null) {
+                tvUnreadDivider?.text = unreadLabel
+                tvUnreadDivider?.contentDescription = unreadLabel
+                tvUnreadDivider?.visibility = View.VISIBLE
+                layoutUnreadDivider?.visibility = View.VISIBLE
+            } else {
+                tvUnreadDivider?.text = null
+                tvUnreadDivider?.contentDescription = null
+                tvUnreadDivider?.visibility = View.GONE
+                layoutUnreadDivider?.visibility = View.GONE
             }
         }
 

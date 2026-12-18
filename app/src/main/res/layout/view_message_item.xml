@@ -24,6 +24,49 @@
         android:focusable="false"
         android:visibility="gone" />
 
+    <!-- Unread messages divider (first unread incoming message); never focusable -->
+    <LinearLayout
+        android:id="@+id/layout_unread_divider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="?attr/tfSoftkeyDivider"
+            android:focusable="false" />
+
+        <TextView
+            android:id="@+id/tv_unread_divider"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="Unread Messages"
+            android:textColor="?attr/tfFocus"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:background="?attr/tfSoftkeyDivider"
+            android:focusable="false" />
+
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/layout_bubble"
         android:layout_width="wrap_content"

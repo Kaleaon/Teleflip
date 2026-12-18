@@ -40,6 +40,23 @@ object ChatReadGate {
     const val MAX_IDS_PER_MARK: Int = 200
 
     /**
+     * Number of leading messages in a list of size [totalCount] that
+     * the user has actually reached via the viewport ([lastVisiblePosition])
+     * or D-pad focus ([focusedPosition]). Returns 0 when nothing is
+     * visible or focused yet so messages below the viewport are never
+     * marked read eagerly.
+     */
+    fun visibleReadCount(
+        totalCount: Int,
+        lastVisiblePosition: Int,
+        focusedPosition: Int,
+    ): Int {
+        if (totalCount <= 0) return 0
+        val maxReached = maxOf(lastVisiblePosition, focusedPosition)
+        return if (maxReached < 0) 0 else (maxReached + 1).coerceAtMost(totalCount)
+    }
+
+    /**
      * Bounded, watermarked id selection for one mark-read call
      * (Dec 9 2026 OOM on Joe's Schok, 48 MiB heap: the collector
      * rebuilt a LongArray of EVERY inbound id in the open chat on

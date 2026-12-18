@@ -21,6 +21,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
+import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -69,12 +70,18 @@ class TelegramStateStateC(
 )
 
 /** Scroll/call state the Telegram-state collectors read/write. */
+@Suppress("LongParameterList")
 class TelegramStateStateD(
     val setInitialConversationScrollDone: (Boolean) -> Unit,
     val lastAutoLoadedOldestMsgId: () -> Long,
     val setLastAutoLoadedOldestMsgId: (Long) -> Unit,
     val lastHandledCallId: () -> Int?,
     val setLastHandledCallId: (Int?) -> Unit,
+    val sessionUnreadAnchorMessageId: () -> Long = { 0L },
+    val sessionUnreadAnchorCount: () -> Int = { 0 },
+    val pendingUnreadAnchorFetch: () -> Boolean = { false },
+    val setPendingUnreadAnchorFetch: (Boolean) -> Unit = {},
+    val setFocusedMessageId: (Long?) -> Unit = {},
 )
 
 /** MainActivity actions the Telegram-state collectors call (auth/login). */
@@ -112,6 +119,7 @@ class TelegramStateActionsC(
     val onSavedMessagesFilterChanged: (ChatModel) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
+    val updateJumpToBottomButton: (ChatModel) -> Unit = {},
     val updateChatActionBanner: (ChatModel) -> Unit = {},
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val requestVisibleTranslationsIfActive: (ChatModel, List<MessageModel>) -> Unit = { _, _ -> },
@@ -410,6 +418,7 @@ class TelegramStateFlow(
             if (updatedActive != null) {
                 stateB.setActiveChat(updatedActive)
                 activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
+                actionsC.updateJumpToBottomButton(updatedActive)
                 actionsC.updateChatActionBanner(updatedActive)
                 actionsC.updateTranslationBanner(updatedActive)
                 actionsC.updateUnreadJumpBar(updatedActive)
@@ -672,7 +681,6 @@ class TelegramStateFlow(
         }
         actionsB.updatePinnedMessageBanner(chat, list)
         actionsC.requestVisibleTranslationsIfActive(chat, list)
-        actionsB.markVisibleConversationRead()
         if (!savedFilter.isActive) {
             maybeAutoLoadOlderMessages(chat.id, list)
         }
@@ -715,13 +723,21 @@ class TelegramStateFlow(
                 rv?.scrollToPosition(pos)
                 rv?.post {
                     rv.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                    actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
+                    actionsB.markVisibleConversationRead()
                 }
                 stateC.setPendingTargetMessageId(null)
                 stateD.setInitialConversationScrollDone(true)
             } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
                 rv?.scrollToPosition(list.size - 1)
                 stateD.setInitialConversationScrollDone(true)
+                rv?.post {
+                    actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
+                    actionsB.markVisibleConversationRead()
+                }
             }
+        } else if (maybeAnchorFirstUnreadAfterSubmit(chat, list, rv, stateB, stateD, actionsB, actionsC)) {
+            return
         } else if (liveBrowsing && liveAnchorId != null) {
             val newPos = stateC.messageAdapter()?.getPositionForMessageId(liveAnchorId) ?: -1
             if (newPos != -1) {
@@ -734,16 +750,27 @@ class TelegramStateFlow(
                     if (vh != null && !vh.itemView.hasFocus() && stateC.etComposeInput()?.hasFocus() != true) {
                         vh.itemView.requestFocus()
                     }
+                    actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
                 }
             }
         } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
             rv?.scrollToPosition(list.size - 1)
             stateD.setInitialConversationScrollDone(true)
+            rv?.post {
+                actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
+                actionsB.markVisibleConversationRead()
+            }
         } else if (!liveBrowsing && list.size > previousCount && list.isNotEmpty()) {
             val newLastId = list.last().id
             val lastVisible = lm?.findLastVisibleItemPosition() ?: -1
             if (previousCount <= 1 || (newLastId != previousLastId && lastVisible >= previousCount - 3)) {
                 rv?.scrollToPosition(list.size - 1)
+                rv?.post {
+                    actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
+                    actionsB.markVisibleConversationRead()
+                }
+            } else {
+                actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
             }
         }
     }
@@ -809,4 +836,36 @@ class TelegramStateFlow(
             }
         }
     }
+}
+
+@Suppress("LongParameterList")
+private fun maybeAnchorFirstUnreadAfterSubmit(
+    chat: ChatModel,
+    list: List<MessageModel>,
+    rv: RecyclerView?,
+    stateB: TelegramStateStateB,
+    stateD: TelegramStateStateD,
+    actionsB: TelegramStateActionsB,
+    actionsC: TelegramStateActionsC,
+): Boolean {
+    if (!stateD.pendingUnreadAnchorFetch()) return false
+    val anchorLastReadId = stateD.sessionUnreadAnchorMessageId()
+    val anchorUnreadCount = stateD.sessionUnreadAnchorCount()
+    if (anchorLastReadId <= 0L || anchorUnreadCount <= 0) {
+        stateD.setPendingUnreadAnchorFetch(false)
+        return false
+    }
+    val firstUnreadPos = UnreadDividerPolicy.firstUnreadIndex(list, anchorLastReadId, anchorUnreadCount)
+    if (firstUnreadPos != -1) {
+        stateD.setFocusedMessageId(list[firstUnreadPos].id)
+        stateD.setPendingUnreadAnchorFetch(false)
+        stateD.setInitialConversationScrollDone(true)
+        rv?.scrollToPosition(firstUnreadPos)
+        rv?.post {
+            rv.findViewHolderForAdapterPosition(firstUnreadPos)?.itemView?.requestFocus()
+            actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
+            actionsB.markVisibleConversationRead()
+        }
+    }
+    return true
 }

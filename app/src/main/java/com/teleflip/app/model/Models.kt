@@ -143,6 +143,7 @@ data class ChatModel(
     // Unix timestamp (seconds) of the last message, used as sort fallback.
     val lastMessageDate: Long = 0L,
     val lastMessageId: Long = 0L,
+    val lastReadInboxMessageId: Long = 0L,
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
     val activeChatAction: String = "",

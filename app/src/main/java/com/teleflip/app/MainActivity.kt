@@ -616,6 +616,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             currentScreen = { currentScreen },
             activeChat = { activeChat },
             tvConvSubtitle = { tvConvSubtitle },
+            rvMessages = { rvMessages },
+            messageAdapter = { messageAdapter },
+            focusedMessageId = { focusedMessageId },
         )
     }
 
@@ -1271,6 +1274,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     setFocusedMessageId = { focusedMessageId = it },
                     setInitialConversationScrollDone = { initialConversationScrollDone = it },
                     setLastAutoLoadedOldestMsgId = { lastAutoLoadedOldestMsgId = it },
+                    setSessionUnreadAnchor = { lastReadId, unreadCount ->
+                        sessionUnreadAnchorMessageId = lastReadId
+                        sessionUnreadAnchorCount = unreadCount
+                    },
+                    setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
                 ),
             composeState =
                 ConversationRenderComposeState(
@@ -1432,6 +1440,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     setLastAutoLoadedOldestMsgId = { lastAutoLoadedOldestMsgId = it },
                     lastHandledCallId = { lastHandledCallId },
                     setLastHandledCallId = { lastHandledCallId = it },
+                    sessionUnreadAnchorMessageId = { sessionUnreadAnchorMessageId },
+                    sessionUnreadAnchorCount = { sessionUnreadAnchorCount },
+                    pendingUnreadAnchorFetch = { pendingUnreadAnchorFetch },
+                    setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
+                    setFocusedMessageId = { focusedMessageId = it },
                 ),
             actionsA =
                 TelegramStateActionsA(
@@ -1470,6 +1483,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
+                    updateJumpToBottomButton = { chat ->
+                        conversationRenderFlow.updateJumpToBottomButton(chat)
                     },
                     updateChatActionBanner = { chat ->
                         chatActionBannerFlow.updateActionBanner(chat)
@@ -3865,6 +3881,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.btnSendMessage
     private var focusedMessageId: Long? = null
     private var initialConversationScrollDone: Boolean = false
+    private var sessionUnreadAnchorMessageId: Long = 0L
+    private var sessionUnreadAnchorCount: Int = 0
+    private var pendingUnreadAnchorFetch: Boolean = false
     private var lastAutoLoadedOldestMsgId: Long = 0L
     private val tvReplyEditPreview: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvReplyEditPreview
