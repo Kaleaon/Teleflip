@@ -396,6 +396,8 @@ class TelegramManager(
     // never blocks a send into a closed topic.
     private val forumManageRightsCache =
         BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
+    private val forumDeleteRightsCache =
+        BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
 
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
@@ -826,6 +828,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             forumTopicsCache = forumTopicsCache,
             forumManageRightsCache = forumManageRightsCache,
+            forumDeleteRightsCache = forumDeleteRightsCache,
             messageEffectCache = messageEffectCache,
             messageEffectPending = messageEffectPending,
             groupMembersCache = groupMembersCache,
@@ -1669,6 +1672,28 @@ class TelegramManager(
         topicName: String,
     ) = forumTopicsFlow.selectForumTopic(chatId, topicId, topicName)
 
+    fun forumTopicRights(chatId: Long) = forumTopicsFlow.forumTopicRights(chatId)
+
+    fun renameForumTopic(
+        chatId: Long,
+        topicId: Long,
+        newName: String,
+        onResult: (String?, String?) -> Unit,
+    ) = forumTopicsFlow.renameForumTopic(chatId, topicId, newName, onResult)
+
+    fun toggleForumTopicClosed(
+        chatId: Long,
+        topicId: Long,
+        currentClosed: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = forumTopicsFlow.toggleForumTopicClosed(chatId, topicId, currentClosed, onResult)
+
+    fun deleteForumTopic(
+        chatId: Long,
+        topicId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = forumTopicsFlow.deleteForumTopic(chatId, topicId, onResult)
+
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
     fun loadGroupMembers(
@@ -2318,6 +2343,7 @@ class TelegramManager(
             chatIdToUserId.clear()
             userPhoneCache.clear()
             forumManageRightsCache.clear()
+            forumDeleteRightsCache.clear()
             replacedMessageIds.clear()
             pollMessageIds.clear()
             messageLoadFlow.clearPinnedSeedRequested()
@@ -3537,6 +3563,7 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             topicsCache = forumTopicsCache,
             manageRightsCache = forumManageRightsCache,
+            deleteRightsCache = forumDeleteRightsCache,
             activeTopicId = { chatId -> chatMap[chatId]?.activeTopicId ?: 0L },
             updateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)

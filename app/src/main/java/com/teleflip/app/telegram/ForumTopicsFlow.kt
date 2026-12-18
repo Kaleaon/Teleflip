@@ -3,7 +3,9 @@ package com.teleflip.app.telegram
 import android.util.Log
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicGatePolicy
+import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import kotlinx.coroutines.CoroutineScope
@@ -29,10 +31,18 @@ class ForumTopicsFlow(
     private val reportOperationError: (String) -> Unit,
     private val topicsCache: BoundedCache<Long, List<ForumTopicModel>>,
     private val manageRightsCache: BoundedCache<Long, Boolean>,
+    private val deleteRightsCache: BoundedCache<Long, Boolean> = BoundedCache(DEFAULT_RIGHTS_CACHE_LIMIT),
     private val activeTopicId: (Long) -> Long,
     private val updateChat: (Long, (ChatModel) -> ChatModel) -> Unit,
 ) {
     private val tag = "TelegramManager"
+
+    /** Cached topic management rights for [chatId] (null fields = unknown). */
+    fun forumTopicRights(chatId: Long): ForumTopicManagePolicy.ChatRights =
+        ForumTopicManagePolicy.ChatRights(
+            canManageTopics = manageRightsCache[chatId],
+            canDeleteMessages = deleteRightsCache[chatId],
+        )
 
     /** Slice 5b: plain refusal for a closed active topic, or null. */
     fun forumTopicSendRefusal(chatId: Long): String? {
@@ -42,7 +52,7 @@ class ForumTopicsFlow(
         return ForumTopicGatePolicy.closedSendRefusal(topic, manageRightsCache[chatId])
     }
 
-    /** Slice 5b: learn whether the user may manage topics here. */
+    /** Learn whether the user may manage topics or delete messages here. */
     private fun refreshForumManageRights(chatId: Long) {
         scope.launch {
             try {
@@ -51,13 +61,20 @@ class ForumTopicsFlow(
                     sendQuery(
                         TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)),
                     ) as TdApi.ChatMember
-                manageRightsCache[chatId] =
-                    when (val status = self.status) {
-                        is TdApi.ChatMemberStatusCreator -> true
-                        is TdApi.ChatMemberStatusAdministrator ->
-                            status.rights.canManageTopics
-                        else -> false
+                when (val status = self.status) {
+                    is TdApi.ChatMemberStatusCreator -> {
+                        manageRightsCache[chatId] = true
+                        deleteRightsCache[chatId] = true
                     }
+                    is TdApi.ChatMemberStatusAdministrator -> {
+                        manageRightsCache[chatId] = status.rights.canManageTopics
+                        deleteRightsCache[chatId] = status.rights.canDeleteMessages
+                    }
+                    else -> {
+                        manageRightsCache[chatId] = false
+                        deleteRightsCache[chatId] = false
+                    }
+                }
             } catch (e: Exception) {
                 // Rights stay unknown; unknown never blocks.
                 Log.w(tag, "forum rights lookup failed: ${e.message}")
@@ -163,6 +180,7 @@ class ForumTopicsFlow(
                                 isPinned = topic.isPinned,
                                 isGeneral = topic.info.isGeneral,
                                 isHidden = topic.info.isHidden,
+                                isOutgoing = topic.info.isOutgoing,
                             )
                         },
                     )
@@ -261,7 +279,15 @@ class ForumTopicsFlow(
                             this.icon = TdApi.ForumTopicIcon(iconColour, 0L)
                         },
                     ) as TdApi.ForumTopicInfo
-                val topic = ForumTopicModel(info.forumTopicId.toLong(), info.name, 0, iconEmoji)
+                val topic =
+                    ForumTopicModel(
+                        topicId = info.forumTopicId.toLong(),
+                        name = info.name,
+                        unreadCount = 0,
+                        iconEmoji = iconEmoji,
+                        isGeneral = info.isGeneral,
+                        isOutgoing = info.isOutgoing,
+                    )
                 topicsCache[chatId] = topicsCache[chatId].orEmpty() + topic
                 selectForumTopic(chatId, topic.topicId, topic.name)
                 withContext(Dispatchers.Main) { onResult(topic, null) }
@@ -338,6 +364,129 @@ class ForumTopicsFlow(
         }
     }
 
+    fun renameForumTopic(
+        chatId: Long,
+        topicId: Long,
+        newName: String,
+        onResult: (String?, String?) -> Unit,
+    ) {
+        val normalized = ForumTopicCreatePolicy.normalizeName(newName)
+        val existing = topicsCache[chatId].orEmpty()
+        val previousName = existing.firstOrNull { it.topicId == topicId }?.name
+        topicsCache[chatId] = ForumTopicManagePolicy.applyRename(existing, topicId, normalized)
+        renameActiveForumTopic(chatId, topicId, normalized)
+
+        val client = tdClient()
+        if (client == null) {
+            topicsCache[chatId] = existing
+            if (previousName != null) renameActiveForumTopic(chatId, topicId, previousName)
+            onResult(null, "TDLib is not initialized")
+            return
+        }
+
+        try {
+            val req =
+                TdApi.EditForumTopic().apply {
+                    this.chatId = chatId
+                    this.forumTopicId = topicId.toInt()
+                    this.name = normalized
+                    this.editIconCustomEmoji = false
+                    this.iconCustomEmojiId = 0L
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult(normalized, null) }
+                } else {
+                    topicsCache[chatId] = existing
+                    if (previousName != null) renameActiveForumTopic(chatId, topicId, previousName)
+                    val errMsg = (obj as? TdApi.Error)?.message ?: "Could not rename topic"
+                    scope.launch(Dispatchers.Main) { onResult(null, errMsg) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "renameForumTopic failed: ${e.message}")
+            topicsCache[chatId] = existing
+            if (previousName != null) renameActiveForumTopic(chatId, topicId, previousName)
+            onResult(null, e.message ?: "Could not rename topic")
+        }
+    }
+
+    fun toggleForumTopicClosed(
+        chatId: Long,
+        topicId: Long,
+        currentClosed: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val newClosed = !currentClosed
+        val existing = topicsCache[chatId].orEmpty()
+        topicsCache[chatId] = ForumTopicManagePolicy.applyClosed(existing, topicId, newClosed)
+
+        val client = tdClient()
+        if (client == null) {
+            topicsCache[chatId] = existing
+            onResult(currentClosed, "TDLib is not initialized")
+            return
+        }
+
+        try {
+            val req =
+                TdApi.ToggleForumTopicIsClosed().apply {
+                    this.chatId = chatId
+                    this.forumTopicId = topicId.toInt()
+                    this.isClosed = newClosed
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult(newClosed, null) }
+                } else {
+                    topicsCache[chatId] = existing
+                    val errMsg = (obj as? TdApi.Error)?.message ?: "Could not update topic closed state"
+                    scope.launch(Dispatchers.Main) { onResult(currentClosed, errMsg) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "toggleForumTopicClosed failed: ${e.message}")
+            topicsCache[chatId] = existing
+            onResult(currentClosed, e.message ?: "Could not update topic closed state")
+        }
+    }
+
+    fun deleteForumTopic(
+        chatId: Long,
+        topicId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+
+        try {
+            val req =
+                TdApi.DeleteForumTopic().apply {
+                    this.chatId = chatId
+                    this.forumTopicId = topicId.toInt()
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    topicsCache[chatId] =
+                        ForumTopicManagePolicy.applyDelete(topicsCache[chatId].orEmpty(), topicId)
+                    if (activeTopicId(chatId) == topicId) {
+                        selectForumTopic(chatId, ForumTopicNavPolicy.ALL_TOPICS_ID, "")
+                    }
+                    scope.launch(Dispatchers.Main) { onResult(true, null) }
+                } else {
+                    val errMsg = (obj as? TdApi.Error)?.message ?: "Could not delete topic"
+                    scope.launch(Dispatchers.Main) { onResult(false, errMsg) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "deleteForumTopic failed: ${e.message}")
+            onResult(false, e.message ?: "Could not delete topic")
+        }
+    }
+
     fun selectForumTopic(
         chatId: Long,
         topicId: Long,
@@ -353,5 +502,9 @@ class ForumTopicsFlow(
                 activeTopicName = if (topicId == 0L) "" else topicName,
             )
         }
+    }
+
+    companion object {
+        private const val DEFAULT_RIGHTS_CACHE_LIMIT = 64
     }
 }

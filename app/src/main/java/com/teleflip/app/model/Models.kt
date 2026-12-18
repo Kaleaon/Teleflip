@@ -36,6 +36,7 @@ data class ForumTopicModel(
     val isPinned: Boolean = false,
     val isGeneral: Boolean = false,
     val isHidden: Boolean = false,
+    val isOutgoing: Boolean = false,
 )
 
 data class ChatFolderPosition(
