@@ -2600,6 +2600,13 @@ class TelegramManager(
         onResult: (List<ChatModel>) -> Unit,
     ) = searchFlow.searchChats(query, onResult)
 
+    fun getRecentlyOpenedChats(
+        limit: Int = 20,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = searchFlow.getRecentlyOpenedChats(limit, onResult)
+
+    fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
+
     /**
      * Public-group search (Joe-requested Dec 9 2026: "properly search
      * for groups ... so it works fully"). [TdApi.SearchPublicChats]

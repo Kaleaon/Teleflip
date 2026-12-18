@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -20,6 +21,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MessageSearchResultAdapter
+import com.teleflip.app.ui.RecentSearchQueryStore
 import com.teleflip.app.ui.SearchDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -261,7 +263,9 @@ class SearchDialogTest {
     @Test
     fun testDpadDownWhenEmptyFocusesActiveTabHeader() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        RecentSearchQueryStore(context).clear()
         val tm = createTelegramManager()
+        tm.setChatsForTesting(emptyList())
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
 
@@ -480,6 +484,7 @@ class SearchDialogTest {
     fun testClearingInputResetsResultsAndHidesSpinnerImmediately() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
 
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
@@ -489,6 +494,7 @@ class SearchDialogTest {
         val progressBar = dialog.findViewById<ProgressBar>(R.id.progress_search)
         val emptyLayout = dialog.findViewById<View>(R.id.layout_search_empty)
         val emptyTitle = dialog.findViewById<TextView>(R.id.tv_search_empty_title)
+        val recentChatsHeader = dialog.findViewById<View>(R.id.tv_search_recent_chats_header)
 
         // Type search term and wait for search to complete
         input.setText("News")
@@ -497,10 +503,14 @@ class SearchDialogTest {
         assertEquals(View.GONE, progressBar.visibility)
         assertEquals(View.GONE, emptyLayout.visibility)
 
-        // Clear search input
+        // Clear search input on CHATS tab: spinner stays hidden and blank-state recents return immediately
         input.setText("")
+        assertEquals(View.GONE, progressBar.visibility)
+        assertEquals(View.VISIBLE, recentChatsHeader.visibility)
+        assertEquals(View.GONE, emptyLayout.visibility)
 
-        // Immediately (0ms delay) UI should reset
+        // On CONTACTS tab (no recent chats section), clearing shows the text prompt immediately
+        dialog.selectTab(SearchDialog.SearchTab.CONTACTS)
         assertEquals(View.GONE, progressBar.visibility)
         assertEquals(View.VISIBLE, emptyLayout.visibility)
         assertEquals("Type a keyword to search", emptyTitle.text.toString())
@@ -876,5 +886,213 @@ class SearchDialogTest {
         overrideDialog.dismiss()
 
         prefs.edit().clear().commit()
+    }
+
+    @Test
+    fun testRecentSearchQueryStorePersistsUpToFiveUniqueQueriesInMostRecentOrder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+
+        listOf("  ", "one", "two", "three", "four", "five", "six", "THREE").forEach { store.recordQuery(it) }
+
+        assertEquals(listOf("THREE", "six", "five", "four", "two"), store.getRecentQueries())
+        store.clear()
+    }
+
+    @Test
+    fun testBlankChatsStateShowsRecentQueriesAndRecentChatsAndRunsSelectedQuery() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+        store.recordQuery("alice")
+        store.recordQuery("dinner")
+
+        val recentChat = ChatModel(42L, "Alice Smith", "Dinner at 7 PM", "12:35", 0, ChatType.DIRECT, "AS")
+        val searchedQueries = mutableListOf<String>()
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(recentChat))
+            null
+        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            searchedQueries.add(invocation.getArgument(0) as String)
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(recentChat))
+            null
+        }.`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val recentQueriesLayout = dialog.findViewById<View>(R.id.layout_search_recent_queries)
+        val chipsRow = dialog.findViewById<LinearLayout>(R.id.layout_search_recent_query_chips)
+        val recentChatsHeader = dialog.findViewById<View>(R.id.tv_search_recent_chats_header)
+        val emptyLayout = dialog.findViewById<View>(R.id.layout_search_empty)
+        val rvResults = dialog.findViewById<RecyclerView>(R.id.rv_search_results)
+
+        assertEquals(View.VISIBLE, recentQueriesLayout.visibility)
+        assertEquals(2, chipsRow.childCount)
+        assertEquals(View.VISIBLE, recentChatsHeader.visibility)
+        assertEquals(View.GONE, emptyLayout.visibility)
+        assertEquals(1, rvResults.adapter?.itemCount)
+
+        // Selecting a recent query chip populates input and triggers immediate search
+        chipsRow.getChildAt(0).performClick()
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        assertEquals("dinner", input.text.toString())
+        assertEquals(listOf("dinner"), searchedQueries)
+        assertEquals(View.GONE, recentQueriesLayout.visibility)
+        assertEquals(View.GONE, recentChatsHeader.visibility)
+
+        dialog.dismiss()
+        store.clear()
+    }
+
+    @Test
+    fun testBlankChatsStateShowsEmptyPromptOnlyWhenBothRecentsAreEmpty() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            null
+        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_search_recent_queries).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.tv_search_recent_chats_header).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_search_empty).visibility)
+        assertEquals(View.GONE, dialog.findViewById<ProgressBar>(R.id.progress_search).visibility)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testStaleRecentChatsCallbackIsIgnoredAfterTypingLiveQuery() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        var pendingRecentsCallback: ((List<ChatModel>) -> Unit)? = null
+        val liveChat = ChatModel(77L, "Live Match", "Hello", "12:10", 0, ChatType.DIRECT, "LM")
+        val staleRecent = ChatModel(88L, "Stale Recent", "Old", "11:00", 0, ChatType.DIRECT, "SR")
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingRecentsCallback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
+            null
+        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(liveChat))
+            null
+        }.`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        assertNotNull(pendingRecentsCallback)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        input.setText("Live")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+
+        // Deliver stale recent-chats response after live search completed
+        pendingRecentsCallback?.invoke(listOf(staleRecent))
+
+        val rvResults = dialog.findViewById<RecyclerView>(R.id.rv_search_results)
+        assertEquals(1, rvResults.adapter?.itemCount)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.tv_search_recent_chats_header).visibility)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testNumericShortcutsOpenResultsWhenResultsFocusedAndTypeWhenTabsOrInputFocused() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+
+        val chats =
+            listOf(
+                ChatModel(1L, "First Chat", "One", "12:00", 0, ChatType.DIRECT, "FC"),
+                ChatModel(2L, "Second Chat", "Two", "12:01", 0, ChatType.DIRECT, "SC"),
+            )
+        val recordedChatIds = mutableListOf<Long>()
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(chats)
+            null
+        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(chats)
+            null
+        }.`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            recordedChatIds.add(invocation.getArgument(0) as Long)
+            null
+        }.`when`(tm).addRecentlyFoundChat(org.mockito.ArgumentMatchers.anyLong())
+
+        var selectedChat: ChatModel? = null
+        val dialog = SearchDialog(context, tm, { selectedChat = it }, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        input.setText("Chat")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        // Move focus into rvResults
+        triggerDpadDown(dialog, 1)
+        assertNotNull(rvResults.findContainingItemView(dialog.currentFocus!!))
+
+        // Press key '2' while focused in results -> opens 2nd result, records query and recently found chat
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertEquals(2L, selectedChat?.id)
+        assertEquals(listOf(2L), recordedChatIds)
+        assertEquals(listOf("Chat"), store.getRecentQueries())
+        assertFalse(dialog.isShowing)
+
+        // Reopen and verify key '2' while filter chip is focused still routes to T9 input
+        val dialog2 = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog2.show()
+        dialog2.selectTab(SearchDialog.SearchTab.MESSAGES)
+        val filterType = dialog2.findViewById<View>(R.id.btn_search_filter_type)
+        filterType.requestFocus()
+        assertTrue(filterType.hasFocus())
+
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog2.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0)))
+        val input2 = dialog2.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        assertTrue(input2.hasFocus())
+        assertEquals("A", input2.text.toString())
+
+        dialog2.dismiss()
+        store.clear()
     }
 }
