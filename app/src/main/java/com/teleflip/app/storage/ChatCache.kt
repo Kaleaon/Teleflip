@@ -328,6 +328,10 @@ data class CachedChat(
     // same cold-start reason. Default 0 keeps
     // older lines decoding as unknown date.
     val supergroupCreatedDate: Int = 0,
+    // Slice 330 own-role state, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as plain member.
+    val myRoleState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -402,6 +406,7 @@ data class CachedChat(
             boostLevel = boostLevel,
             memberCount = memberCount,
             supergroupCreatedDate = supergroupCreatedDate,
+            myRoleState = myRoleState,
         )
 
     companion object {
@@ -483,6 +488,7 @@ data class CachedChat(
                 boostLevel = model.boostLevel,
                 memberCount = model.memberCount,
                 supergroupCreatedDate = model.supergroupCreatedDate,
+                myRoleState = model.myRoleState,
             )
     }
 }
@@ -1237,6 +1243,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("boostLevel", chat.boostLevel)
         w.nonZeroIntField("memberCount", chat.memberCount)
         w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
+        w.nonZeroIntField("myRoleState", chat.myRoleState)
     }
 
     private fun writePermissionFlags(
@@ -1328,6 +1335,7 @@ object ChatCacheCodec {
             boostLevel = fieldInt(fields, "boostLevel", 0),
             memberCount = fieldInt(fields, "memberCount", 0),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
+            myRoleState = fieldInt(fields, "myRoleState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

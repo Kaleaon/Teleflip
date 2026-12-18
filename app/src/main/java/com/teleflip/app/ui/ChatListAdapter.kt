@@ -37,6 +37,7 @@ import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MessageSenderLabel
+import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
 import com.teleflip.app.model.PaidMessagesLabel
@@ -357,6 +358,7 @@ class ChatListAdapter(
             val boostLevelSuffix = BoostLevelLabel.metaSuffix(chat.boostLevel)
             val memberCountSuffix = MemberCountLabel.metaSuffix(chat.memberCount)
             val createdSuffix = SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate)
+            val myRoleSuffix = MyRoleLabel.metaSuffix(chat.myRoleState)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -366,14 +368,13 @@ class ChatListAdapter(
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
                 signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
                 slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
-                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + unreadSuffix.orEmpty() +
-                scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
+                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() +
+                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() + silentSuffix.orEmpty() +
                 blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
-                emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() +
-                giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
-                businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() +
-                textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
+                emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() +
+                emojiBackgroundSuffix.orEmpty() +
+                businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
                 messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() +
                 readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
@@ -403,9 +404,8 @@ class ChatListAdapter(
                 ShowMessageSenderLabel.contentDescription(chat.showMessageSender),
                 HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
                 SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
-                BoostLevelLabel.contentDescription(chat.boostLevel),
-                MemberCountLabel.contentDescription(chat.memberCount),
-                SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate),
+                BoostLevelLabel.contentDescription(chat.boostLevel), MemberCountLabel.contentDescription(chat.memberCount),
+                SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate), MyRoleLabel.contentDescription(chat.myRoleState),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,

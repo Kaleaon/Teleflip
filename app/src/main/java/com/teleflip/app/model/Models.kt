@@ -405,6 +405,13 @@ data class ChatModel(
     // kept live via PresenceFlow. 0 when unknown.
     // Display only.
     val supergroupCreatedDate: Int = 0,
+    // Joe's own role in this supergroup/channel,
+    // from TdApi.Supergroup.status (0 member or
+    // unknown, 1 administrator, 2 creator), kept
+    // live via PresenceFlow. Only admin/creator
+    // render, so plain membership stays silent.
+    // Display only.
+    val myRoleState: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
