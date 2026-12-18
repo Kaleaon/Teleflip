@@ -45,9 +45,9 @@ class UserCacheFlow(
         var updated = false
         synchronized(chatMap) {
             for ((id, chat) in chatMap) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    chatMap[id] = chat.copy(isPremium = user.isPremium)
+                val folded = foldUserFlags(id, chat, user)
+                if (folded != null) {
+                    chatMap[id] = folded
                     updated = true
                 }
             }
@@ -57,10 +57,7 @@ class UserCacheFlow(
         }
         synchronized(pendingChats) {
             for ((id, chat) in pendingChats) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    pendingChats[id] = chat.copy(isPremium = user.isPremium)
-                }
+                foldUserFlags(id, chat, user)?.let { pendingChats[id] = it }
             }
         }
         val pendingRefs = removePendingSenderRefs(user.id)
@@ -82,6 +79,45 @@ class UserCacheFlow(
                 }
             }
         }
+    }
+
+    /**
+     * The chat with this user's display flags folded
+     * in, or null when the chat is not this user's
+     * direct chat or nothing changed.
+     */
+    private fun foldUserFlags(
+        id: Long,
+        chat: ChatModel,
+        user: TdApi.User,
+    ): ChatModel? {
+        val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
+        if (uId != user.id) return null
+        // Stars this user charges per incoming
+        // message (TdApi.User.paidMessageStarCount,
+        // slice 337); same chat field the supergroup
+        // fold fills, so the paid-messages suffix,
+        // populate carry-over and ChatCache
+        // persistence already cover direct chats.
+        val paidStars = user.paidMessageStarCount.coerceAtLeast(0L)
+        val changed =
+            chat.isPremium != user.isPremium ||
+                chat.isCloseFriend != user.isCloseFriend ||
+                chat.restrictsNewChats != user.restrictsNewChats ||
+                chat.isSupport != user.isSupport ||
+                chat.isMutualContact != user.isMutualContact ||
+                chat.isContact != user.isContact ||
+                chat.paidMessageStarCount != paidStars
+        if (!changed) return null
+        return chat.copy(
+            isPremium = user.isPremium,
+            isCloseFriend = user.isCloseFriend,
+            restrictsNewChats = user.restrictsNewChats,
+            isSupport = user.isSupport,
+            isMutualContact = user.isMutualContact,
+            isContact = user.isContact,
+            paidMessageStarCount = paidStars,
+        )
     }
 
     fun handleUserUpdate(user: TdApi.User) {

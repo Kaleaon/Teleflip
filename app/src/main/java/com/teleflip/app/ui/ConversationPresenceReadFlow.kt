@@ -6,6 +6,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
  * unchanged, and live state arrives as providers so constructing
  * this holder forces nothing early.
  */
+@Suppress("LongParameterList")
 class ConversationPresenceReadFlow(
     private val activity: AppCompatActivity,
     private val telegramManager: () -> TelegramManager,
@@ -33,6 +36,9 @@ class ConversationPresenceReadFlow(
     private val currentScreen: () -> Screen,
     private val activeChat: () -> ChatModel?,
     private val tvConvSubtitle: () -> TextView?,
+    private val rvMessages: () -> RecyclerView? = { null },
+    private val messageAdapter: () -> MessageAdapter? = { null },
+    private val focusedMessageId: () -> Long? = { null },
 ) {
     private var conversationStatusJob: Job? = null
 
@@ -187,7 +193,37 @@ class ConversationPresenceReadFlow(
             )
         if (!mayMarkRead) return
         val rawList = telegramManager().messages.value[chat.id] ?: return
-        markReadBounded(chat.id, visibleTopicMessages(chat, rawList), chat.activeTopicId)
+        val visibleMsgs = visibleTopicMessages(chat, rawList)
+        val lm = rvMessages()?.layoutManager as? LinearLayoutManager
+        val lastVisiblePos = lm?.findLastVisibleItemPosition() ?: -1
+        val focusedId = focusedMessageId()
+        val focusedPos =
+            if (focusedId != null) {
+                messageAdapter()?.getPositionForMessageId(focusedId) ?: -1
+            } else {
+                -1
+            }
+        val readCount = ChatReadGate.visibleReadCount(visibleMsgs.size, lastVisiblePos, focusedPos)
+        if (readCount <= 0) return
+        markReadBoundedCount(chat.id, visibleMsgs, readCount, chat.activeTopicId)
+    }
+
+    /**
+     * Explicitly mark all loaded visible topic messages up to the newest
+     * message as read (e.g. when the user activates Jump to Bottom), still
+     * enforcing [ChatReadGate.shouldMarkAsRead] and [ChatReadGate.MAX_IDS_PER_MARK].
+     */
+    fun markVisibleConversationReadToBottom() {
+        val chat = activeChat() ?: return
+        val mayMarkRead =
+            ChatReadGate.shouldMarkAsRead(
+                isConversationScreen = currentScreen() == Screen.CONVERSATION,
+                isActivityResumed = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            )
+        if (!mayMarkRead) return
+        val rawList = telegramManager().messages.value[chat.id] ?: return
+        val visibleMsgs = visibleTopicMessages(chat, rawList)
+        markReadBoundedCount(chat.id, visibleMsgs, visibleMsgs.size, chat.activeTopicId)
     }
 
     /**
@@ -202,13 +238,24 @@ class ConversationPresenceReadFlow(
         list: List<MessageModel>,
         forumTopicId: Long = 0L,
     ) {
+        markReadBoundedCount(chatId, list, list.size, forumTopicId)
+    }
+
+    private fun markReadBoundedCount(
+        chatId: Long,
+        list: List<MessageModel>,
+        count: Int,
+        forumTopicId: Long,
+    ) {
         if (chatId != readMarkChatId) {
             readMarkChatId = chatId
             readMarkWatermark = 0L
         }
+        val boundedCount = count.coerceIn(0, list.size)
+        if (boundedCount <= 0) return
         val ids =
             ChatReadGate.idsToMarkRead(
-                count = list.size,
+                count = boundedCount,
                 idAt = { list[it].id },
                 isOutboundAt = { list[it].isOutbound },
                 alreadyMarkedUpTo = readMarkWatermark,

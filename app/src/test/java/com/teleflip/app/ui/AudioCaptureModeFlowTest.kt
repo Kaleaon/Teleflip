@@ -391,7 +391,7 @@ class AudioCaptureModeFlowTest {
         mode = AudioCaptureMode.NONE
         keypadFlow.updateComposeSoftkeys(directChat)
         assertEquals("Attach", tvLeft.text.toString())
-        assertEquals("Send", tvCenter.text.toString())
+        assertEquals("Quick", tvCenter.text.toString())
         assertEquals("Back", tvRight.text.toString())
 
         keypadFlow.updateSoftkeysForInlineControl(msg, R.id.tv_reactions)

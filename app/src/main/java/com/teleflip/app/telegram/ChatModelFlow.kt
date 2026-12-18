@@ -245,11 +245,20 @@ class ChatModelFlow(
                 // carry over so a refresh does not wipe
                 // the last reported story state.
                 activeStoryState = existingModel?.activeStoryState ?: 0,
+                // User-side flag (TdApi.User), not in
+                // TdApi.Chat: carry over like the
+                // supergroup fields above.
+                isCloseFriend = existingModel?.isCloseFriend ?: false,
+                restrictsNewChats = existingModel?.restrictsNewChats ?: false,
+                isSupport = existingModel?.isSupport ?: false,
+                isMutualContact = existingModel?.isMutualContact ?: false,
+                isContact = existingModel?.isContact ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
+                lastReadInboxMessageId = chat.lastReadInboxMessageId,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
                 canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
                 canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,

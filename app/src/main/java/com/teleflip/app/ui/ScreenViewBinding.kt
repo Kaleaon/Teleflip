@@ -139,6 +139,7 @@ class ConversationBinding(
     val ivConvAvatar: ImageView? = rootView.findViewById(R.id.iv_conv_avatar)
     val layoutReplyEditBar: View? = rootView.findViewById(R.id.layout_reply_edit_bar)
     val btnCancelReplyEdit: Button? = rootView.findViewById(R.id.btn_cancel_reply_edit)
+    val btnJumpBack: Button? = rootView.findViewById(R.id.btn_jump_back)
     val btnJumpToBottom: Button? = rootView.findViewById(R.id.btn_jump_to_bottom)
     val layoutUnreadJumpBar: View? = rootView.findViewById(R.id.layout_unread_jump_bar)
     val btnJumpUnreadMention: Button? = rootView.findViewById(R.id.btn_jump_unread_mention)

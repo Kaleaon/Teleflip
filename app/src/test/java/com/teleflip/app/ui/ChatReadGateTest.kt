@@ -76,4 +76,31 @@ class ChatReadGateTest {
         assertEquals(12_000L, result.last())
         assertEquals(12_000L - ChatReadGate.MAX_IDS_PER_MARK + 1, result.first())
     }
+
+    @Test
+    fun visibleReadCountReturnsZeroWhenNothingVisibleOrFocused() {
+        assertEquals(0, ChatReadGate.visibleReadCount(totalCount = 10, lastVisiblePosition = -1, focusedPosition = -1))
+        assertEquals(0, ChatReadGate.visibleReadCount(totalCount = 0, lastVisiblePosition = 3, focusedPosition = 2))
+    }
+
+    @Test
+    fun visibleReadCountUsesMaxOfViewportAndFocusClampedToTotal() {
+        assertEquals(4, ChatReadGate.visibleReadCount(totalCount = 10, lastVisiblePosition = 3, focusedPosition = 1))
+        assertEquals(6, ChatReadGate.visibleReadCount(totalCount = 10, lastVisiblePosition = 2, focusedPosition = 5))
+        assertEquals(10, ChatReadGate.visibleReadCount(totalCount = 10, lastVisiblePosition = 15, focusedPosition = 9))
+    }
+
+    @Test
+    fun viewportBoundedIdsToMarkReadExcludesMessagesBelowViewport() {
+        val messageIds = listOf(101L, 102L, 103L, 104L, 105L)
+        val count = ChatReadGate.visibleReadCount(totalCount = messageIds.size, lastVisiblePosition = 1, focusedPosition = 0)
+        val result =
+            ChatReadGate.idsToMarkRead(
+                count = count,
+                idAt = { messageIds[it] },
+                isOutboundAt = { false },
+                alreadyMarkedUpTo = 0L,
+            )
+        assertArrayEquals(longArrayOf(101L, 102L), result)
+    }
 }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.MainActivity
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -276,13 +277,18 @@ class NotificationHelperTest {
 
         val actions = posted.actions
         assertNotNull(actions)
-        assertEquals(2, actions.size)
+        assertEquals(3, actions.size)
 
         val replyAction = actions[0]
         assertEquals("Reply", replyAction.title.toString())
         assertNotNull(replyAction.remoteInputs)
         assertEquals(1, replyAction.remoteInputs.size)
         assertEquals(NotificationHelper.KEY_TEXT_REPLY, replyAction.remoteInputs[0].resultKey)
+        assertNotNull(replyAction.remoteInputs[0].choices)
+        assertEquals(
+            NotificationHelper.QUICK_REPLY_CHOICES,
+            replyAction.remoteInputs[0].choices.map { it.toString() },
+        )
         val replyShadowPi = shadowOf(replyAction.actionIntent)
         assertTrue((replyShadowPi.flags and PendingIntent.FLAG_MUTABLE) != 0)
         assertEquals(NotificationActionReceiver.ACTION_REPLY, replyShadowPi.savedIntent.action)
@@ -294,6 +300,17 @@ class NotificationHelperTest {
         assertTrue((markReadShadowPi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
         assertEquals(NotificationActionReceiver.ACTION_MARK_READ, markReadShadowPi.savedIntent.action)
         assertEquals(chatId, markReadShadowPi.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_CHAT_ID, 0L))
+
+        val muteAction = actions[2]
+        assertEquals("Mute 1h", muteAction.title.toString())
+        val muteShadowPi = shadowOf(muteAction.actionIntent)
+        assertTrue((muteShadowPi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
+        assertEquals(NotificationActionReceiver.ACTION_MUTE_CHAT, muteShadowPi.savedIntent.action)
+        assertEquals(chatId, muteShadowPi.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_CHAT_ID, 0L))
+        assertEquals(
+            NotificationHelper.QUICK_MUTE_DURATION_SECONDS,
+            muteShadowPi.savedIntent.getIntExtra(NotificationActionReceiver.EXTRA_MUTE_DURATION_SECONDS, 0),
+        )
     }
 
     @Test
@@ -589,5 +606,82 @@ class NotificationHelperTest {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
         assertNotNull(style)
         assertEquals(listOf(NotificationHelper.REDACTED_MESSAGE_TEXT), style!!.messages.map { it.text.toString() })
+    }
+
+    @Test
+    fun testGroupSummaryIncludesMarkAllReadActionWhenUnlockedAndOmitsWhenLocked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        NotificationHelper.showIncomingMessageNotification(context, 8001L, "Alice", "Alice", "Hello")
+        NotificationHelper.showIncomingMessageNotification(context, 8002L, "Bob", "Bob", "Hi")
+
+        val unlockedSummary = shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID)!!
+        assertEquals(1, unlockedSummary.actions.size)
+        assertEquals("Mark all read", unlockedSummary.actions[0].title.toString())
+        val markAllPi = shadowOf(unlockedSummary.actions[0].actionIntent)
+        assertTrue((markAllPi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
+        assertEquals(NotificationActionReceiver.ACTION_MARK_ALL_READ, markAllPi.savedIntent.action)
+
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        NotificationHelper.showIncomingMessageNotification(context, 8002L, "Bob", "Bob", "Locked update")
+        val lockedSummary = shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID)!!
+        assertTrue(lockedSummary.actions == null || lockedSummary.actions.isEmpty())
+    }
+
+    @Test
+    fun testCancelAllMessageNotificationsCancelsBufferedChatsAndSummary() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val chatA = 8101L
+        val chatB = 8102L
+
+        NotificationHelper.showIncomingMessageNotification(context, chatA, "Alice", "Alice", "Msg A")
+        NotificationHelper.showIncomingMessageNotification(context, chatB, "Bob", "Bob", "Msg B")
+        NotificationHelper.cancelAllMessageNotifications(context)
+
+        assertNull(shadowOf(nm).getNotification(chatA.hashCode()))
+        assertNull(shadowOf(nm).getNotification(chatB.hashCode()))
+        assertNull(shadowOf(nm).getNotification(NotificationHelper.SUMMARY_NOTIFICATION_ID))
+        assertTrue(NotificationHelper.messageBuffer.activeChatIds().isEmpty())
+    }
+
+    @Test
+    fun testMissedCallNotificationActionsAndSingleCancel() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        NotificationHelper.showMissedCallNotification(context, callId = 51, callerName = "Alex", callerUserId = 901L)
+        NotificationHelper.showMissedCallNotification(context, callId = 52, callerName = "Unknown", callerUserId = 0L)
+
+        val posted = shadowOf(nm).getNotification(950051)!!
+        assertEquals(2, posted.actions.size)
+        assertEquals("Call back", posted.actions[0].title.toString())
+        val callBackPi = shadowOf(posted.actions[0].actionIntent)
+        assertTrue((callBackPi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
+        assertEquals(NotificationActionReceiver.ACTION_CALL_BACK, callBackPi.savedIntent.action)
+        assertEquals(51, callBackPi.savedIntent.getIntExtra(NotificationActionReceiver.EXTRA_CALL_ID, 0))
+        assertEquals(901L, callBackPi.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_USER_ID, 0L))
+
+        assertEquals("Message", posted.actions[1].title.toString())
+        val messagePi = shadowOf(posted.actions[1].actionIntent)
+        assertTrue((messagePi.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
+        assertEquals(MainActivity::class.java.name, messagePi.savedIntent.component?.className)
+        assertEquals(901L, messagePi.savedIntent.getLongExtra(NotificationHelper.EXTRA_OPEN_CHAT_ID, 0L))
+
+        val noUserNotif = shadowOf(nm).getNotification(950052)!!
+        assertTrue(noUserNotif.actions == null || noUserNotif.actions.isEmpty())
+
+        NotificationHelper.cancelMissedCallNotification(context, callId = 51)
+        assertNull(shadowOf(nm).getNotification(950051))
+        assertNotNull(shadowOf(nm).getNotification(950052))
+
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        NotificationHelper.showMissedCallNotification(context, callId = 53, callerName = "Alex", callerUserId = 902L)
+        val lockedNotif = shadowOf(nm).getNotification(950053)!!
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, lockedNotif.visibility)
+        assertTrue(lockedNotif.actions == null || lockedNotif.actions.isEmpty())
     }
 }

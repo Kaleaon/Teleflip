@@ -271,12 +271,12 @@ class MessageAdapterTest {
 
     @Test
     fun testReplyQuoteAndReactionsCallbacksAndFocusability() {
-        var replyQuoteClickedMsg: MessageModel? = null
+        val clickedQuoteIds = mutableListOf<Long>()
         var reactionsClickedMsg: MessageModel? = null
 
         val customAdapter =
             MessageAdapter(
-                onReplyQuoteClick = { replyQuoteClickedMsg = it },
+                onQuoteClick = { clickedQuoteIds.add(it) },
                 onReactionsClick = { reactionsClickedMsg = it },
             )
 
@@ -321,7 +321,7 @@ class MessageAdapterTest {
         assertEquals("Reactions: 👍 2 (chosen), ❤️ 1", tvReactions.contentDescription.toString())
 
         tvReplyQuote.performClick()
-        assertEquals(201L, replyQuoteClickedMsg?.id)
+        assertEquals(listOf(101L), clickedQuoteIds)
 
         tvReactions.performClick()
         assertEquals(201L, reactionsClickedMsg?.id)

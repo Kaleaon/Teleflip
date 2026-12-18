@@ -24,9 +24,12 @@ class ConversationKeypadState(
     val composeInputEngine: () -> KeypadInputEngine?,
     val inlineDrawerVisible: () -> Boolean,
     val replyOrEditActive: () -> Boolean,
+    val hasJumpBackHistory: () -> Boolean = { false },
+    val isMediaCaptionEditActive: () -> Boolean = { false },
     val isJumpToBottomVisible: () -> Boolean = { false },
 )
 
+@Suppress("LongParameterList")
 class ConversationKeypadActions(
     val seekFocusedVoiceMessage: (Int) -> Boolean,
     val softkeyManager: () -> SoftkeyManager,
@@ -36,6 +39,7 @@ class ConversationKeypadActions(
     val handleTranscribeVoiceMessage: (MessageModel) -> Unit,
     val showReactionPickerDialog: (MessageModel) -> Unit,
     val showMessageOptionsMenu: (MessageModel) -> Unit,
+    val showQuickReplies: (ChatModel) -> Unit = {},
     val jumpToBottom: () -> Boolean = { false },
 )
 
@@ -126,6 +130,7 @@ class ConversationKeypadSoftkeyFlow(
         when {
             state.inlineDrawerVisible() -> "Close"
             state.replyOrEditActive() -> "Cancel"
+            state.hasJumpBackHistory() -> "Return"
             else -> "Back"
         }
 
@@ -133,14 +138,28 @@ class ConversationKeypadSoftkeyFlow(
         activity.onBackPressedDispatcher.onBackPressed()
     }
 
+    fun isQuickReplyShortcutActive(): Boolean {
+        val composeText = state.etComposeInput()?.text?.toString().orEmpty()
+        return composeText.isBlank() && !state.isMediaCaptionEditActive()
+    }
+
     fun updateComposeSoftkeys(chat: ChatModel) {
         if (isVoiceCaptureOrReviewActive()) return
+        val useQuickReplies = isQuickReplyShortcutActive()
         actions.softkeyManager().update(
             left = "Attach",
-            center = "Send",
+            center = if (useQuickReplies) "Quick" else "Send",
             right = conversationRightSoftkeyLabel(),
             onLeft = { actions.showAttachMenu(chat) },
-            onCenter = { actions.dispatchOutbound(chat) },
+            onCenter = {
+                if (useQuickReplies) {
+                    if (!isVoiceCaptureOrReviewActive()) {
+                        actions.showQuickReplies(chat)
+                    }
+                } else {
+                    actions.dispatchOutbound(chat)
+                }
+            },
             onRight = { handleConversationRightSoftkey() },
         )
     }

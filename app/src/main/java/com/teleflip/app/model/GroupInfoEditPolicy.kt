@@ -77,6 +77,7 @@ object GroupInfoEditPolicy {
     }
 
     /** Current editable info plus whether Joe may change it. */
+    @Suppress("LongParameterList")
     data class Info(
         val title: String,
         val description: String,
@@ -90,10 +91,23 @@ object GroupInfoEditPolicy {
         val canSetPaidMessages: Boolean = false,
         /** Current paid-message price in Stars; null when not a supergroup/channel. */
         val paidMessageStarCount: Long? = null,
+        val isChannel: Boolean = false,
+        val canManageGroupSettings: Boolean = false,
         val canToggleAutomaticTranslation: Boolean = false,
         /** Current automatic translation setting; null when not a channel. */
         val hasAutomaticTranslation: Boolean? = null,
-    )
+    ) {
+        val hasAnyEditableControl: Boolean
+            get() =
+                listOf(
+                    canEdit,
+                    canManagePermissions,
+                    canSetSlowMode,
+                    canSetPaidMessages,
+                    canManageGroupSettings,
+                    canToggleAutomaticTranslation,
+                ).any { it }
+    }
 
     fun canEdit(
         status: SelfStatus,

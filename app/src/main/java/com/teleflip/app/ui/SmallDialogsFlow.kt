@@ -1,18 +1,29 @@
 package com.teleflip.app.ui
 
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.QuickReplyPolicy
+import com.teleflip.app.model.QuoteChunk
+import com.teleflip.app.storage.QuickReplyRepository
 import com.teleflip.app.telegram.TelegramManager
+import java.util.Locale
 
 /** Live MainActivity state the small-dialogs flow reads. */
 class SmallDialogsState(
     val telegramManager: () -> TelegramManager,
+    val activeReplyMessage: () -> MessageModel? = { null },
+    val activeReplyQuote: () -> QuoteChunk? = { null },
+    val layoutSlowModeBanner: () -> View? = { null },
 )
 
 /** MainActivity actions the small-dialogs flow calls back into. */
 class SmallDialogsActions(
     val commitActiveInputEngines: () -> Unit,
     val confirmPaidSend: (ChatModel, (Long) -> Unit) -> Unit = { _, onConfirm -> onConfirm(0L) },
+    val clearReplyOrEditMode: () -> Unit = {},
+    val notify: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 /**
@@ -29,24 +40,242 @@ class SmallDialogsFlow(
 ) {
     fun showQuickRepliesMenu(chat: ChatModel) {
         actions.commitActiveInputEngines()
-        val quicks =
-            listOf(
-                "OK! 👍",
-                "On my way! 🚗",
-                "Call you in a few minutes.",
-                "Sounds good!",
-                "Can't talk right now, will reply later.",
-                "Sent from my Android Flip Phone 📱",
-            )
+        val quicks = QuickReplyRepository.load(activity)
+        val replying = state.activeReplyMessage()
+        val quote = state.activeReplyQuote()
+        val replyBanner = replying?.let { QuickReplyPolicy.formatReplyBanner(it, quote) }
         val options =
-            quicks.mapIndexed { index, text ->
-                MenuOption(index + 1, text) {
-                    actions.confirmPaidSend(chat) { paidStarCount ->
-                        state.telegramManager().sendMessage(chat.id, text, paidMessageStarCount = paidStarCount)
+            if (quicks.isEmpty()) {
+                listOf(
+                    MenuOption(1, "➕ Add Quick Reply") {
+                        showAddQuickReplyDialog(chat)
+                    },
+                )
+            } else {
+                quicks.mapIndexed { index, text ->
+                    MenuOption(index + 1, text) {
+                        sendQuickReply(chat, text)
                     }
                 }
             }
-        OptionsMenuDialog(activity, "Quick Replies", options).show()
+        var dialogRef: OptionsMenuDialog? = null
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Quick Replies",
+                options = options,
+                centerSoftkeyLabel = if (quicks.isEmpty()) "Add" else "Send",
+                leftLabel = "Manage",
+                onLeft = {
+                    dialogRef?.dismiss()
+                    showManageQuickRepliesMenu(chat)
+                },
+            ).apply {
+                subtitleBanner = replyBanner
+                hintActionLabel = if (quicks.isEmpty()) "Add" else "Send Reply"
+                secondaryHint = "Empty compose Center key opens Quick Replies"
+            }
+        dialogRef = dialog
+        dialog.show()
+    }
+
+    private fun sendQuickReply(
+        chat: ChatModel,
+        text: String,
+    ) {
+        val remainingSlowModeSec = state.telegramManager().getSlowModeRemainingSeconds(chat.id)
+        if (remainingSlowModeSec > 0) {
+            val minutes = remainingSlowModeSec / SECONDS_PER_MINUTE
+            val secs = remainingSlowModeSec % SECONDS_PER_MINUTE
+            val formatted = String.format(Locale.US, "%02d:%02d", minutes, secs)
+            val warningText = "Slow mode is active. Wait $formatted to send next message."
+            actions.notify(warningText, true)
+            state.layoutSlowModeBanner()?.announceForAccessibility(warningText)
+            return
+        }
+        val replying = state.activeReplyMessage()
+        val quote = state.activeReplyQuote()
+        actions.confirmPaidSend(chat) { paidStarCount ->
+            state.telegramManager().cancelTypingAction(chat.id, chat.activeTopicId)
+            if (replying != null) {
+                actions.clearReplyOrEditMode()
+            }
+            state.telegramManager().sendMessage(
+                chatId = chat.id,
+                text = text,
+                replyToMessageId = replying?.id ?: 0L,
+                quoteText = if (replying != null) quote?.text else null,
+                quotePosition = if (replying != null) quote?.position ?: 0 else 0,
+                paidMessageStarCount = paidStarCount,
+            )
+        }
+    }
+
+    private fun showManageQuickRepliesMenu(chat: ChatModel) {
+        val quicks = QuickReplyRepository.load(activity)
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "➕ Add Quick Reply") {
+                if (quicks.size >= QuickReplyPolicy.MAX_QUICK_REPLIES) {
+                    actions.notify("Maximum of ${QuickReplyPolicy.MAX_QUICK_REPLIES} quick replies reached", true)
+                    showManageQuickRepliesMenu(chat)
+                } else {
+                    showAddQuickReplyDialog(chat)
+                }
+            },
+        )
+        quicks.forEachIndexed { index, phrase ->
+            options.add(
+                MenuOption(options.size + 1, phrase) {
+                    showQuickReplyItemActions(chat, index, phrase, quicks.size)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "🔄 Reset to Defaults", isDestructive = true) {
+                showResetQuickRepliesConfirmation(chat)
+            },
+        )
+        OptionsMenuDialog(
+            context = activity,
+            title = "Manage Quick Replies",
+            options = options,
+            onCancel = { showQuickRepliesMenu(chat) },
+        ).show()
+    }
+
+    private fun showAddQuickReplyDialog(chat: ChatModel) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Add Quick Reply",
+            timeoutMs = state.telegramManager().keypadTimeoutMs,
+            submitLabel = "Save",
+            hint = "Enter quick reply phrase",
+            onCancel = { showManageQuickRepliesMenu(chat) },
+        ) { raw ->
+            val updated = QuickReplyRepository.add(activity, raw)
+            if (updated == null) {
+                val message =
+                    if (QuickReplyPolicy.normalizePhrase(raw) == null) {
+                        "Quick reply cannot be empty"
+                    } else {
+                        "Maximum of ${QuickReplyPolicy.MAX_QUICK_REPLIES} quick replies reached"
+                    }
+                actions.notify(message, true)
+                showManageQuickRepliesMenu(chat)
+            } else {
+                actions.notify("Quick reply added", false)
+                showQuickRepliesMenu(chat)
+            }
+        }.show()
+    }
+
+    private fun showQuickReplyItemActions(
+        chat: ChatModel,
+        index: Int,
+        phrase: String,
+        totalCount: Int,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "✏️ Edit Phrase") {
+                showEditQuickReplyDialog(chat, index, phrase)
+            },
+        )
+        if (index > 0) {
+            options.add(
+                MenuOption(options.size + 1, "⬆️ Move Up") {
+                    QuickReplyRepository.moveUp(activity, index)
+                    showManageQuickRepliesMenu(chat)
+                },
+            )
+        }
+        if (index < totalCount - 1) {
+            options.add(
+                MenuOption(options.size + 1, "⬇️ Move Down") {
+                    QuickReplyRepository.moveDown(activity, index)
+                    showManageQuickRepliesMenu(chat)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "🗑️ Delete", isDestructive = true) {
+                showDeleteQuickReplyConfirmation(chat, index, phrase)
+            },
+        )
+        OptionsMenuDialog(
+            context = activity,
+            title = phrase.take(ITEM_TITLE_MAX_CHARS),
+            options = options,
+            onCancel = { showManageQuickRepliesMenu(chat) },
+        ).show()
+    }
+
+    private fun showEditQuickReplyDialog(
+        chat: ChatModel,
+        index: Int,
+        currentPhrase: String,
+    ) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Edit Quick Reply",
+            initial = currentPhrase,
+            timeoutMs = state.telegramManager().keypadTimeoutMs,
+            submitLabel = "Save",
+            hint = "Enter quick reply phrase",
+            onCancel = { showManageQuickRepliesMenu(chat) },
+        ) { raw ->
+            val updated = QuickReplyRepository.edit(activity, index, raw)
+            if (updated == null) {
+                actions.notify("Quick reply cannot be empty", true)
+                showManageQuickRepliesMenu(chat)
+            } else {
+                actions.notify("Quick reply updated", false)
+                showQuickRepliesMenu(chat)
+            }
+        }.show()
+    }
+
+    private fun showDeleteQuickReplyConfirmation(
+        chat: ChatModel,
+        index: Int,
+        phrase: String,
+    ) {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Quick Reply?",
+                message = "Delete \"$phrase\"?",
+                positive =
+                    PromptAction("Delete") {
+                        QuickReplyRepository.delete(activity, index)
+                        actions.notify("Quick reply deleted", false)
+                        showManageQuickRepliesMenu(chat)
+                    },
+                negative = PromptAction("Cancel") { showManageQuickRepliesMenu(chat) },
+                destructive = true,
+                onCancel = { showManageQuickRepliesMenu(chat) },
+            ),
+        ).show()
+    }
+
+    private fun showResetQuickRepliesConfirmation(chat: ChatModel) {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Reset Quick Replies?",
+                message = "Replace your quick replies with the ${QuickReplyPolicy.DEFAULT_QUICK_REPLIES.size} default phrases?",
+                positive =
+                    PromptAction("Reset") {
+                        QuickReplyRepository.resetToDefaults(activity)
+                        actions.notify("Quick replies reset to defaults", false)
+                        showQuickRepliesMenu(chat)
+                    },
+                negative = PromptAction("Cancel") { showManageQuickRepliesMenu(chat) },
+                destructive = true,
+                onCancel = { showManageQuickRepliesMenu(chat) },
+            ),
+        ).show()
     }
 
     fun showSymbolsDialog(onSelected: (String) -> Unit) {
@@ -67,5 +296,10 @@ class SmallDialogsFlow(
                 destructive = true,
             ),
         ).show()
+    }
+
+    companion object {
+        private const val SECONDS_PER_MINUTE = 60
+        private const val ITEM_TITLE_MAX_CHARS = 28
     }
 }

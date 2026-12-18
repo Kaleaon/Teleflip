@@ -143,6 +143,7 @@ data class ChatModel(
     // Unix timestamp (seconds) of the last message, used as sort fallback.
     val lastMessageDate: Long = 0L,
     val lastMessageId: Long = 0L,
+    val lastReadInboxMessageId: Long = 0L,
     val canBeDeletedOnlyForSelf: Boolean = true,
     val canBeDeletedForAllUsers: Boolean = false,
     val activeChatAction: String = "",
@@ -328,10 +329,12 @@ data class ChatModel(
     val restrictionState: Int = 0,
     // Telegram Stars a general user must pay
     // per message sent here, from
-    // TdApi.Supergroup.paidMessageStarCount,
-    // kept live via PresenceFlow. Supergroups
-    // only; 0 means sending is free. Display
-    // only.
+    // TdApi.Supergroup.paidMessageStarCount
+    // (kept live via PresenceFlow) or, for a
+    // direct chat, TdApi.User
+    // .paidMessageStarCount (kept live via
+    // UserCacheFlow, slice 337). 0 means
+    // sending is free. Display only.
     val paidMessageStarCount: Long = 0L,
     // True when this supergroup/channel auto-
     // translates its messages, from
@@ -442,6 +445,36 @@ data class ChatModel(
     // or expires). Display only; rendering it
     // never marks a story or message read.
     val activeStoryState: Int = 0,
+    // True when this direct chat's user is marked
+    // a close friend, from TdApi.User
+    // .isCloseFriend, kept live via UserCacheFlow
+    // (UpdateUser / GetUser replies). Display
+    // only; never marks anything read.
+    val isCloseFriend: Boolean = false,
+    // True when this direct chat's user restricts
+    // new chats from non-contacts, from TdApi.User
+    // .restrictsNewChats, kept live via
+    // UserCacheFlow. A warning to see before
+    // opening/messaging. Display only.
+    val restrictsNewChats: Boolean = false,
+    // True when this direct chat's user is an
+    // official Telegram support account, from
+    // TdApi.User.isSupport, kept live via
+    // UserCacheFlow. Helps tell real support from
+    // an impostor. Display only.
+    val isSupport: Boolean = false,
+    // True when this direct chat's user is a
+    // mutual contact (in Joe's contacts and Joe
+    // in theirs), from TdApi.User.isMutualContact,
+    // kept live via UserCacheFlow. Display only.
+    val isMutualContact: Boolean = false,
+    // True when this direct chat's user is in
+    // Joe's contacts, from TdApi.User.isContact,
+    // kept live via UserCacheFlow (slice 338).
+    // The chat list shows it only when not also
+    // mutual, so the two markers never stack.
+    // Display only.
+    val isContact: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

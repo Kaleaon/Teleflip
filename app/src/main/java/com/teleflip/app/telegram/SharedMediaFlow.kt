@@ -190,4 +190,31 @@ class SharedMediaFlow(
             }
         }
     }
+
+    /**
+     * Load a history window centered around [lastReadInboxMessageId]
+     * using a negative offset so both the read boundary and the first
+     * unread messages arrive in one page. Still succeeds when
+     * [lastReadInboxMessageId] itself was deleted; reports false on
+     * error or empty result so callers can fall back to newest history.
+     */
+    fun loadUnreadWindow(
+        chatId: Long,
+        lastReadInboxMessageId: Long,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null || lastReadInboxMessageId <= 0L) {
+            onResult(false)
+            return
+        }
+        client.send(TdApi.GetChatHistory(chatId, lastReadInboxMessageId, -15, 30, false)) { obj ->
+            if (obj is TdApi.Messages && obj.messages.isNotEmpty()) {
+                handleMessagesList(obj.messages)
+                scope.launch(Dispatchers.Main) { onResult(true) }
+            } else {
+                scope.launch(Dispatchers.Main) { onResult(false) }
+            }
+        }
+    }
 }
