@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
@@ -11,6 +12,12 @@ import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.StoryActionsHelper
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Host seams for [StoriesDialogs] that stay in MainActivity. */
@@ -44,6 +51,7 @@ class StoriesDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
     private val host: StoriesHost,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
      * Stories list (parity A2 step 3): D-pad rows from the
@@ -95,28 +103,37 @@ class StoriesDialogs(
      * post. Runs without an active chat, unlike handlePickerResult.
      */
     fun handleStoryPickerResult(result: ActivityResult) {
-        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) return
-        val uri = result.data?.data ?: return
-        try {
-            host.takePickerUriPermission(uri)
-            val mime = activity.contentResolver.getType(uri)
-            val kind = StorySummary.postKind(mime, uri.lastPathSegment)
-            if (kind == null) {
-                notify("Only photos and videos can be stories", true)
-                return
+        val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+        if (uri == null) return
+        activity.lifecycleScope.launch {
+            when (val copyResult = copyStoryUriToCache(activity, host, uri, ioDispatcher)) {
+                is StoryCopyResult.Success -> {
+                    if (isActivityActive()) {
+                        showStoryCaptionDialog(copyResult.file.absolutePath, copyResult.kind)
+                    } else {
+                        withContext(NonCancellable + ioDispatcher) { deleteStoryCacheFile(copyResult.file.absolutePath) }
+                    }
+                }
+                StoryCopyResult.UnsupportedType -> {
+                    if (isActivityActive()) notify("Only photos and videos can be stories", true)
+                }
+                StoryCopyResult.Unreadable -> {
+                    if (isActivityActive()) notify("Could not read that file", true)
+                }
+                is StoryCopyResult.Failure -> {
+                    if (isActivityActive()) notify("Failed to load story file: ${copyResult.message}", true)
+                }
             }
-            val ext = if (kind == StorySummary.StoryKind.VIDEO) "mp4" else "jpg"
-            val tempFile = File(StorageManager.getCacheDirectory(activity), "story_${System.currentTimeMillis()}.$ext")
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (tempFile.exists() && tempFile.length() > 0L) {
-                showStoryCaptionDialog(tempFile.absolutePath, kind)
-            } else {
-                notify("Could not read that file", true)
-            }
-        } catch (e: Exception) {
-            notify("Failed to load story file: ${e.message}", true)
+        }
+    }
+
+    private fun isActivityActive(): Boolean = !activity.isDestroyed && !activity.isFinishing
+
+    private fun deleteStoryCacheFileAsync(filePath: String) {
+        if (activity.isDestroyed) {
+            deleteStoryCacheFile(filePath)
+        } else {
+            activity.lifecycleScope.launch(ioDispatcher) { deleteStoryCacheFile(filePath) }
         }
     }
 
@@ -132,6 +149,7 @@ class StoriesDialogs(
             timeoutMs = telegramManager.keypadTimeoutMs,
             submitLabel = "Next",
             hint = "Caption (optional)",
+            onCancel = { deleteStoryCacheFileAsync(filePath) },
         ) { caption ->
             showStoryPrivacyMenu(filePath, kind, caption.trim())
         }.show()
@@ -151,12 +169,18 @@ class StoriesDialogs(
                         if (posted) {
                             notify("Story posted", false)
                         } else {
+                            deleteStoryCacheFileAsync(filePath)
                             notify(error ?: "Could not post story", true)
                         }
                     }
                 }
             }
-        OptionsMenuDialog(activity, "Who can see this story?", options).show()
+        OptionsMenuDialog(
+            activity,
+            "Who can see this story?",
+            options,
+            onCancel = { deleteStoryCacheFileAsync(filePath) },
+        ).show()
     }
 
     private fun showPosterStories(
@@ -625,4 +649,77 @@ class StoriesDialogs(
             },
         ).show()
     }
+}
+
+private const val STORY_CACHE_PREFIX = "story_"
+private const val STORY_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
+private sealed class StoryCopyResult {
+    data class Success(
+        val file: File,
+        val kind: StorySummary.StoryKind,
+    ) : StoryCopyResult()
+
+    object UnsupportedType : StoryCopyResult()
+
+    object Unreadable : StoryCopyResult()
+
+    data class Failure(val message: String?) : StoryCopyResult()
+}
+
+private suspend fun copyStoryUriToCache(
+    activity: AppCompatActivity,
+    host: StoriesHost,
+    uri: Uri,
+    ioDispatcher: CoroutineDispatcher,
+): StoryCopyResult =
+    withContext(ioDispatcher) {
+        var tempFile: File? = null
+        try {
+            host.takePickerUriPermission(uri)
+            val mime = activity.contentResolver.getType(uri)
+            val kind = StorySummary.postKind(mime, uri.lastPathSegment)
+            if (kind == null) {
+                StoryCopyResult.UnsupportedType
+            } else {
+                val cacheDir = StorageManager.getCacheDirectory(activity)
+                sweepStaleStoryCacheFiles(cacheDir)
+                val ext = if (kind == StorySummary.StoryKind.VIDEO) "mp4" else "jpg"
+                val target = File(cacheDir, "$STORY_CACHE_PREFIX${System.currentTimeMillis()}.$ext")
+                tempFile = target
+                activity.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (target.exists() && target.length() > 0L) {
+                    StoryCopyResult.Success(target, kind)
+                } else {
+                    target.delete()
+                    StoryCopyResult.Unreadable
+                }
+            }
+        } catch (e: Exception) {
+            tempFile?.delete()
+            if (e is CancellationException) throw e
+            StoryCopyResult.Failure(e.message)
+        }
+    }
+
+private fun sweepStaleStoryCacheFiles(
+    cacheDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    val files = cacheDir.listFiles() ?: return
+    files.forEach { file ->
+        if (file.isFile && file.name.startsWith(STORY_CACHE_PREFIX)) {
+            val modified = file.lastModified()
+            if (modified > 0L && nowMs - modified > STORY_CACHE_MAX_AGE_MS) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+}
+
+private fun deleteStoryCacheFile(filePath: String) {
+    if (filePath.isBlank()) return
+    runCatching { File(filePath).delete() }
 }

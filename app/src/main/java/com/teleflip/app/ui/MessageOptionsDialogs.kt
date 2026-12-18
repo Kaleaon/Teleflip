@@ -115,6 +115,7 @@ class MessageOptionsDialogs(
     private val voicePlayer: () -> VoicePlayer,
     private val hosts: MessageOptionsHosts,
     private val openDocument: (MessageModel) -> Unit = {},
+    private val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
 ) {
     fun showMessageOptionsMenu(msg: MessageModel) {
         commitInputEngines()
@@ -128,11 +129,20 @@ class MessageOptionsDialogs(
             )
         }
 
+        val activeChat = hosts.compose.currentChat()
+        val isSavedMessages = activeChat != null && (activeChat.isSavedMessages || telegramManager.isSavedMessagesChat(activeChat.id))
         options.add(
-            MenuOption(options.size + 1, "😊 React with Emoji") {
+            MenuOption(options.size + 1, if (isSavedMessages) "🏷 Tag Message (Emoji)" else "😊 React with Emoji") {
                 hosts.compose.showReactionPicker(msg)
             },
         )
+        if (activeChat != null && isSavedMessages && savedMessagesDialogs != null) {
+            options.add(
+                MenuOption(options.size + 1, "✏️ Set / Rename Tag Label...") {
+                    savedMessagesDialogs.invoke().showSavedMessageTagLabelPicker(activeChat, msg)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "↩ Reply to Message") {
                 hosts.compose.startReply(msg)

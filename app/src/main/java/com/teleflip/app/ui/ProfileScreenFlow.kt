@@ -53,6 +53,7 @@ class ProfileScreenDialogs(
     val groupAdminDialogs: () -> GroupAdminDialogs,
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val inCallScreen: () -> InCallScreen,
+    val mediaMessageActions: () -> MediaMessageActions,
 )
 
 /**
@@ -82,6 +83,7 @@ class ProfileScreenFlow(
         state.swapScreenBinding(binding)
         state.setCurrentScreen(Screen.PROFILE)
 
+        val layoutAvatarContainer = view.findViewById<View>(R.id.layout_profile_avatar_container)
         val ivAvatar = binding.ivAvatar ?: view.findViewById(R.id.iv_profile_avatar)
         val tvAvatar = view.findViewById<TextView>(R.id.tv_profile_avatar)
         val tvTitle = view.findViewById<TextView>(R.id.tv_profile_title)
@@ -131,6 +133,10 @@ class ProfileScreenFlow(
 
         var currentProfile: ChatProfile? = null
 
+        layoutAvatarContainer?.setOnClickListener {
+            openProfilePhotoGallery(chat, currentProfile)
+        }
+
         val dialAction =
             View.OnClickListener {
                 val phone = tvPhone.text.toString().trim()
@@ -165,6 +171,7 @@ class ProfileScreenFlow(
 
         val focusableControls =
             listOfNotNull(
+                layoutAvatarContainer,
                 rowPhone,
                 rowUsername,
                 rowBio,
@@ -224,6 +231,8 @@ class ProfileScreenFlow(
 
             val config =
                 when (focusedView?.id) {
+                    R.id.layout_profile_avatar_container ->
+                        ProfileSoftkeyAction("View", "View", { openProfilePhotoGallery(chat, currentProfile) })
                     R.id.layout_profile_phone_row -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(rowPhone) })
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
                     R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
@@ -633,6 +642,20 @@ class ProfileScreenFlow(
             updateSoftkeys(it)
             it.requestFocus()
         }
+    }
+
+    private fun openProfilePhotoGallery(
+        chat: ChatModel,
+        profile: ChatProfile?,
+    ) {
+        ProfilePhotoGalleryLauncher.open(
+            activity = activity,
+            chat = chat,
+            profile = profile,
+            telegramManager = state.telegramManager(),
+            mediaMessageActions = dialogs.mediaMessageActions(),
+            notify = actions.notify,
+        )
     }
 
     private fun openEncryptionKeyDialog(

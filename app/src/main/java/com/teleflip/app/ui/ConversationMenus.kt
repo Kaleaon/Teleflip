@@ -565,6 +565,7 @@ class ConversationMenus(
                     val prefix = if (hasReaction) "✓ " else ""
                     val label = "$prefix${item.emoji} ${item.setName}"
                     MenuOption(idx + 1, label) {
+                        telegramManager.registerCustomEmojiSticker(key, item)
                         telegramManager.toggleMessageReaction(msg.chatId, msg.id, key)
                         notify(if (hasReaction) "Removed custom emoji reaction" else "Reacted with ${item.emoji}", false)
                     }

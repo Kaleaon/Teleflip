@@ -31,6 +31,8 @@ class ReactionsFlow(
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val resolveSenderName: suspend (TdApi.MessageSender?) -> String,
     private val reportOperationError: (String) -> Unit,
+    private val findFallbackMessage: (Long, Long) -> MessageModel? = { _, _ -> null },
+    private val onOptimisticReactionsChanged: (Long, Long, List<com.teleflip.app.model.MessageReactionSummary>) -> Unit = { _, _, _ -> },
 ) {
     private val tag = "TelegramManager"
 
@@ -45,7 +47,7 @@ class ReactionsFlow(
             reportOperationError("TDLib is not initialized")
             return
         }
-        val message = messages.value[chatId]?.find { it.id == messageId } ?: return
+        val message = messages.value[chatId]?.find { it.id == messageId } ?: findFallbackMessage(chatId, messageId) ?: return
         val reactionType = ReactionMapper.toTdReactionType(emoji) ?: return
         val existingReaction = message.reactions.find { it.key == emoji }
         val shouldAdd = existingReaction?.isChosen != true
@@ -60,6 +62,7 @@ class ReactionsFlow(
                     }
             )
         }
+        onOptimisticReactionsChanged(chatId, messageId, optimisticReactions)
 
         try {
             val funcObj: TdApi.Function<*> =
@@ -70,37 +73,43 @@ class ReactionsFlow(
                 }
             client.send(funcObj) { result ->
                 if (result is TdApi.Error) {
-                    messages.update { current ->
-                        current + (
-                            chatId to
-                                current[chatId].orEmpty().map { item ->
-                                    if (item.id == messageId && item.reactions == optimisticReactions) {
-                                        item.copy(reactions = previousReactions)
-                                    } else {
-                                        item
-                                    }
-                                }
-                        )
-                    }
-                    reportOperationError(result.message)
+                    revertOptimisticReactions(chatId, messageId, optimisticReactions, previousReactions)
+                    reportOperationError(formatReactionError(result.message))
                 }
             }
         } catch (e: Throwable) {
-            messages.update { current ->
-                current + (
-                    chatId to
-                        current[chatId].orEmpty().map { item ->
-                            if (item.id == messageId && item.reactions == optimisticReactions) {
-                                item.copy(reactions = previousReactions)
-                            } else {
-                                item
-                            }
-                        }
-                )
-            }
+            revertOptimisticReactions(chatId, messageId, optimisticReactions, previousReactions)
             Log.w(tag, "Reaction API dispatch skipped: ${e.message}")
         }
     }
+
+    private fun revertOptimisticReactions(
+        chatId: Long,
+        messageId: Long,
+        optimisticReactions: List<com.teleflip.app.model.MessageReactionSummary>,
+        previousReactions: List<com.teleflip.app.model.MessageReactionSummary>,
+    ) {
+        messages.update { current ->
+            current + (
+                chatId to
+                    current[chatId].orEmpty().map { item ->
+                        if (item.id == messageId && item.reactions == optimisticReactions) {
+                            item.copy(reactions = previousReactions)
+                        } else {
+                            item
+                        }
+                    }
+            )
+        }
+        onOptimisticReactionsChanged(chatId, messageId, previousReactions)
+    }
+
+    private fun formatReactionError(rawMessage: String?): String =
+        if (com.teleflip.app.model.SavedMessagesPolicy.isPremiumRequiredError(rawMessage)) {
+            com.teleflip.app.model.SavedMessagesPolicy.premiumRequiredMessage()
+        } else {
+            rawMessage ?: "Could not update reaction"
+        }
 
     fun fetchAvailableReactions(
         chatId: Long,
