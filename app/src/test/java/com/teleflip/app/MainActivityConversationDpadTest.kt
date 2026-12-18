@@ -6,6 +6,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
@@ -38,6 +39,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w320dp-h640dp")
@@ -150,6 +152,12 @@ class MainActivityConversationDpadTest {
 
     private fun dispatchDown(keyCode: Int): Boolean {
         val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ShadowLooper.idleMainLooper()
+        return handled
+    }
+
+    private fun dispatchUp(keyCode: Int): Boolean {
+        val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         ShadowLooper.idleMainLooper()
         return handled
     }
@@ -629,6 +637,125 @@ class MainActivityConversationDpadTest {
         assertTrue(getDialogOptions(touchDialog).any { it.title.contains("👍") })
         touchDialog.dismiss()
         ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun testKeypadZeroJumpsToBottomWhenVisibleAndPreservesComposeInput() {
+        openTestConversation(pinnedIds = emptyList())
+
+        val btnJumpToBottom = activity.findViewById<Button>(R.id.btn_jump_to_bottom)
+        val etCompose = activity.findViewById<EditText>(R.id.et_message_input)
+
+        assertEquals("⬇ Jump to Bottom [0]", btnJumpToBottom.text.toString())
+
+        // Scrolled up with a message focused and btn_jump_to_bottom visible: 0 jumps to bottom
+        focusMessage(0)
+        assertEquals(101L, getField("focusedMessageId"))
+        btnJumpToBottom.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_0))
+        assertTrue(dispatchUp(KeyEvent.KEYCODE_0))
+        assertEquals("KEYCODE_0 should jump to the last message", 103L, getField("focusedMessageId"))
+        assertFalse("Compose input should not gain focus when KEYCODE_0 jumps to bottom", etCompose.hasFocus())
+        assertEquals("", etCompose.text.toString())
+
+        // When et_message_input has focus, 0 still types a space into compose instead of jumping
+        focusMessage(0)
+        btnJumpToBottom.visibility = View.VISIBLE
+        etCompose.requestFocus()
+        ShadowLooper.idleMainLooper()
+        assertTrue(etCompose.hasFocus())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_0))
+        assertTrue(dispatchUp(KeyEvent.KEYCODE_0))
+        assertTrue("Compose input should retain focus when typing 0", etCompose.hasFocus())
+        assertEquals(" ", etCompose.text.toString())
+        etCompose.setText("")
+
+        // When audio capture/review mode is active, 0 and DPAD_RIGHT must not jump to bottom
+        focusMessage(0)
+        btnJumpToBottom.visibility = View.VISIBLE
+        activity.pendingVoiceRecording = VoiceRecording(File("dummy.m4a"), 2)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_0))
+        assertTrue(dispatchUp(KeyEvent.KEYCODE_0))
+        assertEquals("KEYCODE_0 must not jump during audio review", 101L, getField("focusedMessageId"))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertFalse("DPAD_RIGHT must not focus jump button during audio review", btnJumpToBottom.isFocused)
+        assertEquals(101L, getField("focusedMessageId"))
+        activity.pendingVoiceRecording = null
+
+        // When btn_jump_to_bottom is GONE, 0 does not jump to bottom and falls through to compose
+        focusMessage(0)
+        btnJumpToBottom.visibility = View.GONE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_0))
+        assertTrue(dispatchUp(KeyEvent.KEYCODE_0))
+        assertTrue("Compose input should receive KEYCODE_0 when jump button is hidden", etCompose.hasFocus())
+        assertEquals(" ", etCompose.text.toString())
+    }
+
+    @Test
+    fun testDpadRightFromMessageRowRoutesToJumpToBottomAndDpadLeftReturns() {
+        openTestConversation(pinnedIds = emptyList(), messages = messagesWithInlineControls())
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_messages)
+        val btnJumpToBottom = activity.findViewById<Button>(R.id.btn_jump_to_bottom)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        val vh0 = rv.findViewHolderForAdapterPosition(0)!!
+        val vh1 = rv.findViewHolderForAdapterPosition(1)!!
+        val tvQuote = vh1.itemView.findViewById<View>(R.id.tv_reply_quote)
+        val btnTranscribe = vh1.itemView.findViewById<View>(R.id.btn_transcribe)
+        val tvReactions = vh1.itemView.findViewById<View>(R.id.tv_reactions)
+
+        // Plain row + btn_jump_to_bottom visible: DPAD_RIGHT focuses btn_jump_to_bottom
+        focusMessage(0)
+        btnJumpToBottom.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("DPAD_RIGHT from plain message should focus btn_jump_to_bottom", btnJumpToBottom.isFocused)
+        assertNull("focusedMessageId should clear when btn_jump_to_bottom takes focus", getField("focusedMessageId"))
+        assertEquals("Bottom", tvCenter.text.toString())
+
+        // DPAD_LEFT from btn_jump_to_bottom returns focus to the message list
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertFalse("btn_jump_to_bottom should lose focus on DPAD_LEFT", btnJumpToBottom.isFocused)
+        assertNotNull("Message list should regain focus on DPAD_LEFT", getField("focusedMessageId"))
+
+        // Row with inline controls + btn_jump_to_bottom visible: steps through all controls first, then jumps to pill
+        focusMessage(1)
+        btnJumpToBottom.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvQuote.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(btnTranscribe.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(tvReactions.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("DPAD_RIGHT after last inline control should focus btn_jump_to_bottom", btnJumpToBottom.isFocused)
+        assertNull(getField("focusedMessageId"))
+        assertEquals("Bottom", tvCenter.text.toString())
+
+        // DPAD_LEFT from btn_jump_to_bottom returns focus to the message list
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertFalse(btnJumpToBottom.isFocused)
+        assertNotNull(getField("focusedMessageId"))
+
+        // When btn_jump_to_bottom is GONE, DPAD_RIGHT clamps on the message row
+        focusMessage(0)
+        btnJumpToBottom.visibility = View.GONE
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Plain row should keep focus when btn_jump_to_bottom is hidden", vh0.itemView.isFocused)
+        assertFalse(btnJumpToBottom.isFocused)
     }
 
     private fun waitForOptionsDialog(): OptionsMenuDialog {

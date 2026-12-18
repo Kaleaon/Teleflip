@@ -259,7 +259,7 @@
             android:clickable="true"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:text="⬇ Jump to Bottom"
+            android:text="⬇ Jump to Bottom [0]"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="12sp"
             android:visibility="gone" />
