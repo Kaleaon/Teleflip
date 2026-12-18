@@ -48,6 +48,7 @@ class AdbReporterTest {
     @Test
     fun testReportErrorWithoutThrowableDoesNotAppendExtraNewlines() {
         AdbReporter.reportError("ErrorComponent", "Error occurred without exception", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val rawContent = testLogFile.readText()
         val lines = rawContent.split("\n")
@@ -61,6 +62,7 @@ class AdbReporterTest {
     fun testReportErrorWithThrowable() {
         val exception = RuntimeException("Test exception message")
         AdbReporter.reportError("ErrorComponent", "Error occurred with exception", throwable = exception)
+        AdbReporter.awaitWorkerForTest()
 
         val rawContent = testLogFile.readText()
         assertTrue(rawContent.contains("[ERROR] [ErrorComponent] Error occurred with exception"))
@@ -89,6 +91,7 @@ class AdbReporterTest {
     @Test
     fun testReportErrorEnqueuesBugReport() {
         AdbReporter.reportError("ErrorComponent", "Error for queue", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val queued = ReportQueue(tempFolder.root).pending()
         assertEquals(1, queued.size)
@@ -128,6 +131,7 @@ class AdbReporterTest {
     fun testEnqueuedReportCarriesLogTail() {
         AdbReporter.reportInfo("TailComponent", "Before the error")
         AdbReporter.reportError("ErrorComponent", "Error with tail", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val queued = ReportQueue(tempFolder.root).pending()
         assertEquals(1, queued.size)
@@ -139,6 +143,7 @@ class AdbReporterTest {
     @Test
     fun testEnqueuedReportRedactsPhoneNumber() {
         AdbReporter.reportError("ErrorComponent", "Login failed for +15551234567", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val queued = ReportQueue(tempFolder.root).pending()
         assertEquals(1, queued.size)
@@ -150,6 +155,7 @@ class AdbReporterTest {
     fun testReportErrorWithoutQueueDoesNotThrow() {
         AdbReporter.resetForTest()
         AdbReporter.reportError("ErrorComponent", "No queue configured", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         assertTrue(!File(tempFolder.root, ReportQueue.QUEUE_FILE_NAME).exists())
     }
@@ -206,9 +212,10 @@ class AdbReporterTest {
     fun testReportErrorSynchronousFlush() {
         AdbReporter.reportInfo("AsyncComp", "Pending info line")
 
-        // reportError must synchronously flush pending lines and the error line
+        // reportError offloads flushing and enqueueing onto workerExecutor
         val exception = RuntimeException("Test Error")
         AdbReporter.reportError("ErrorComponent", "Fatal issue occurred", exception)
+        AdbReporter.awaitWorkerForTest()
 
         val lines = testLogFile.readLines().filter { it.isNotBlank() }
         assertTrue(lines.any { it.contains("[INFO] [AsyncComp] Pending info line") })
@@ -254,6 +261,7 @@ class AdbReporterTest {
 
         assertTrue("Threads timed out", latch.await(5, TimeUnit.SECONDS))
 
+        AdbReporter.awaitWorkerForTest()
         AdbReporter.flush()
 
         val lines = testLogFile.readLines().filter { it.isNotBlank() }
@@ -320,6 +328,7 @@ class AdbReporterTest {
         }
         assertTrue("Oversized log file should exceed the cap", oversized.length() > LogFileCap.MAX_LOG_FILE_BYTES)
         AdbReporter.setLogFile(oversized)
+        AdbReporter.awaitWorkerForTest()
 
         assertTrue("Trimmed log file must fit the cap", oversized.length() <= LogFileCap.MAX_LOG_FILE_BYTES)
         val lines = oversized.readLines().filter { it.isNotBlank() }
@@ -385,6 +394,7 @@ class AdbReporterTest {
     @Test
     fun testPendingReportsListsEnqueued() {
         AdbReporter.reportError("ErrorComponent", "Queued one", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val pending = AdbReporter.pendingReports()
         assertEquals(1, pending.size)
@@ -395,6 +405,7 @@ class AdbReporterTest {
     fun testRemoveReportsDropsOnlyNamedId() {
         AdbReporter.reportError("C1", "First", throwable = null)
         AdbReporter.reportError("C2", "Second", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val pending = AdbReporter.pendingReports()
         assertEquals(2, pending.size)
@@ -408,6 +419,7 @@ class AdbReporterTest {
     @Test
     fun testClearQueuedReportsEmptiesQueue() {
         AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         assertEquals(1, AdbReporter.pendingReports().size)
 
         assertTrue(AdbReporter.clearQueuedReports())
@@ -422,12 +434,15 @@ class AdbReporterTest {
         assertEquals(0, AdbReporter.pendingReportCount())
 
         AdbReporter.reportError("FirstComponent", "First error", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         assertEquals(1, AdbReporter.pendingReportCount())
 
         AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         assertEquals(2, AdbReporter.pendingReportCount())
 
         AdbReporter.reportInfo("InfoComponent", "Just info")
+        AdbReporter.awaitWorkerForTest()
         assertEquals(2, AdbReporter.pendingReportCount())
     }
 
@@ -435,6 +450,7 @@ class AdbReporterTest {
     fun testOldestPendingReportReturnsFirstEnqueued() {
         AdbReporter.reportError("FirstComponent", "First error", throwable = null)
         AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val oldest = AdbReporter.oldestPendingReport()
         assertTrue(oldest != null)
@@ -446,6 +462,7 @@ class AdbReporterTest {
     fun testDropReportRemovesOnlyThatReport() {
         AdbReporter.reportError("FirstComponent", "First error", throwable = null)
         AdbReporter.reportError("SecondComponent", "Second error", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         val firstId = AdbReporter.oldestPendingReport()?.id
         assertTrue(firstId != null)
 
@@ -474,6 +491,7 @@ class AdbReporterTest {
     fun testFlushQueuedReportsNowSendsOldestFirstAndDrops() {
         AdbReporter.reportError("C1", "First", throwable = null)
         AdbReporter.reportError("C2", "Second", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         val sent = mutableListOf<String>()
         AdbReporter.flushQueuedReportsNow(
             appKey = "test-key",
@@ -490,6 +508,7 @@ class AdbReporterTest {
     fun testFlushQueuedReportsNowStopsAtFirstKept() {
         AdbReporter.reportError("C1", "First", throwable = null)
         AdbReporter.reportError("C2", "Second", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         var calls = 0
         AdbReporter.flushQueuedReportsNow(
             appKey = "test-key",
@@ -505,6 +524,7 @@ class AdbReporterTest {
     @Test
     fun testFlushQueuedReportsNowBlankKeyKeepsQueue() {
         AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         // Default (real) sender: a blank key is the rollback valve —
         // no connection is opened, the report stays queued.
         AdbReporter.flushQueuedReportsNow(appKey = "")
@@ -514,6 +534,7 @@ class AdbReporterTest {
     @Test
     fun testFlushQueuedReportsNowRejected422LogsLocallyAndKeeps() {
         AdbReporter.reportError("C1", "First", throwable = null)
+        AdbReporter.awaitWorkerForTest()
         AdbReporter.flushQueuedReportsNow(
             appKey = "test-key",
             send = { _, _, _ -> SendResult.KeepQueuedRejected },

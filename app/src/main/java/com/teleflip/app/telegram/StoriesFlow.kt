@@ -1,13 +1,17 @@
 package com.teleflip.app.telegram
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
+import java.io.File
 
 /**
  * Stories (active-story list, detail fetch, posting, poster
@@ -24,6 +28,7 @@ class StoriesFlow(
     private val hasClient: () -> Boolean,
     private val downloadFileSuspending: suspend (Int) -> String?,
     private val resolveSenderName: suspend (TdApi.MessageSender?) -> String = { "" },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     // Stories (parity A2 step 2): raw poster reports keyed by chatId,
     // folded by StorySummary.applyUpdate; the flow is the render-ready
@@ -152,6 +157,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
+            launchDeleteStoryFile(filePath)
             callback(false, "TDLib is not initialized")
             return
         }
@@ -161,6 +167,7 @@ class StoriesFlow(
                 val saved = sendQuery(TdApi.CreatePrivateChat(me.id, false)) as TdApi.Chat
                 val canPost = sendQuery(TdApi.CanPostStory(saved.id))
                 if (canPost !is TdApi.CanPostStoryResultOk) {
+                    deleteStoryFileOnIo(filePath)
                     withContext(Dispatchers.Main) { callback(false, canPostStoryBlockedReason(canPost)) }
                     return@launch
                 }
@@ -197,9 +204,21 @@ class StoriesFlow(
                 loadActiveStories()
                 withContext(Dispatchers.Main) { callback(true, null) }
             } catch (e: Exception) {
+                deleteStoryFileOnIo(filePath)
+                if (e is CancellationException) throw e
                 withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not post story") }
             }
         }
+    }
+
+    private fun launchDeleteStoryFile(filePath: String) {
+        if (filePath.isBlank()) return
+        scope.launch(ioDispatcher) { runCatching { File(filePath).delete() } }
+    }
+
+    private suspend fun deleteStoryFileOnIo(filePath: String) {
+        if (filePath.isBlank()) return
+        withContext(NonCancellable + ioDispatcher) { runCatching { File(filePath).delete() } }
     }
 
     /** Plain-language CanPostStory block (A2 step 6). */

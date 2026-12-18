@@ -89,6 +89,7 @@ class AdbReporterCoroutineHandlerTest {
                 // Expected: join rethrows the child's failure.
             }
         }
+        AdbReporter.awaitWorkerForTest()
         assertEquals(1, AdbReporter.pendingReportCount())
         // SupervisorJob semantics are unchanged by the handler: a
         // sibling launched after the failure still runs.

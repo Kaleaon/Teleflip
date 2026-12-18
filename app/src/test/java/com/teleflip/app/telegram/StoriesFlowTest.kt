@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StoriesFlowTest {
@@ -287,5 +288,128 @@ class StoriesFlowTest {
         assertNull(captured!!.content)
         assertNull(captured!!.areas)
         assertEquals("Updated caption", captured!!.caption.text)
+    }
+
+    @Test
+    fun postStoryDeletesLocalFileWhenClientIsUninitialized() {
+        val storyFile = File.createTempFile("story_uninit_", ".jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { TdApi.Ok() },
+                hasClient = { false },
+                downloadFileSuspending = { null },
+                ioDispatcher = testDispatcher,
+            )
+
+        var posted = true
+        var error: String? = null
+        flow.postStory(storyFile.absolutePath, StorySummary.StoryKind.PHOTO, "", StorySummary.PostPrivacy.EVERYONE) { ok, err ->
+            posted = ok
+            error = err
+        }
+
+        assertFalse(posted)
+        assertEquals("TDLib is not initialized", error)
+        assertFalse("Temp story file must be deleted when client is uninitialized", storyFile.exists())
+    }
+
+    @Test
+    fun postStoryDeletesLocalFileWhenCanPostStoryIsBlocked() {
+        val storyFile = File.createTempFile("story_blocked_", ".jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    when (fn) {
+                        is TdApi.GetMe -> TdApi.User().apply { id = 1L }
+                        is TdApi.CreatePrivateChat -> TdApi.Chat().apply { id = 1L }
+                        is TdApi.CanPostStory -> TdApi.CanPostStoryResultPremiumNeeded()
+                        else -> TdApi.Ok()
+                    }
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+                ioDispatcher = testDispatcher,
+            )
+
+        var posted = true
+        var error: String? = null
+        flow.postStory(storyFile.absolutePath, StorySummary.StoryKind.PHOTO, "hi", StorySummary.PostPrivacy.EVERYONE) { ok, err ->
+            posted = ok
+            error = err
+        }
+
+        assertFalse(posted)
+        assertEquals("Posting stories needs Telegram Premium", error)
+        assertFalse("Temp story file must be deleted when CanPostStory blocks posting", storyFile.exists())
+    }
+
+    @Test
+    fun postStoryDeletesLocalFileWhenPostStoryThrows() {
+        val storyFile = File.createTempFile("story_error_", ".mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    when (fn) {
+                        is TdApi.GetMe -> TdApi.User().apply { id = 1L }
+                        is TdApi.CreatePrivateChat -> TdApi.Chat().apply { id = 1L }
+                        is TdApi.CanPostStory -> TdApi.CanPostStoryResultOk()
+                        is TdApi.PostStory -> throw IllegalStateException("UPLOAD_FAILED")
+                        else -> TdApi.Ok()
+                    }
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+                ioDispatcher = testDispatcher,
+            )
+
+        var posted = true
+        var error: String? = null
+        flow.postStory(storyFile.absolutePath, StorySummary.StoryKind.VIDEO, "clip", StorySummary.PostPrivacy.CONTACTS) { ok, err ->
+            posted = ok
+            error = err
+        }
+
+        assertFalse(posted)
+        assertEquals("UPLOAD_FAILED", error)
+        assertFalse("Temp story file must be deleted when PostStory throws", storyFile.exists())
+    }
+
+    @Test
+    fun postStoryPreservesLocalFileWhenPostStorySucceeds() {
+        val storyFile = File.createTempFile("story_ok_", ".jpg").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        try {
+            val flow =
+                StoriesFlow(
+                    scope = testScope,
+                    sendQuery = { fn ->
+                        when (fn) {
+                            is TdApi.GetMe -> TdApi.User().apply { id = 1L }
+                            is TdApi.CreatePrivateChat -> TdApi.Chat().apply { id = 1L }
+                            is TdApi.CanPostStory -> TdApi.CanPostStoryResultOk()
+                            is TdApi.PostStory -> TdApi.Story()
+                            else -> TdApi.Ok()
+                        }
+                    },
+                    hasClient = { true },
+                    downloadFileSuspending = { null },
+                    ioDispatcher = testDispatcher,
+                )
+
+            var posted = false
+            var error: String? = "unset"
+            flow.postStory(storyFile.absolutePath, StorySummary.StoryKind.PHOTO, "ok", StorySummary.PostPrivacy.CLOSE_FRIENDS) { ok, err ->
+                posted = ok
+                error = err
+            }
+
+            assertTrue(posted)
+            assertNull(error)
+            assertTrue("Temp story file must remain intact while TDLib uploads asynchronously", storyFile.exists())
+        } finally {
+            storyFile.delete()
+        }
     }
 }

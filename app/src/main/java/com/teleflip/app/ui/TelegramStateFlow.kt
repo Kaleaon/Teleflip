@@ -20,6 +20,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -107,6 +108,7 @@ class TelegramStateActionsC(
     val updateActiveCallOverlay: () -> Unit,
     val restoreCurrentScreenSoftkeys: () -> Unit,
     val stopVoiceIfExpired: (List<MessageModel>) -> Unit = {},
+    val onSavedMessagesFilterChanged: (ChatModel) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
     val onChatListUpdated: (List<ChatModel>) -> Unit = {},
@@ -133,6 +135,7 @@ class TelegramStateSiblings(
  * flows arrive as providers so constructing this holder forces
  * nothing early.
  */
+@Suppress("LargeClass")
 class TelegramStateFlow(
     private val activity: AppCompatActivity,
     private val stateA: TelegramStateStateA,
@@ -149,6 +152,7 @@ class TelegramStateFlow(
     private var lastRenderedVisibleFolders: List<ChatFolderModel>? = null
     private var lastRenderedMessageChatId: Long? = null
     private var lastRenderedMessageTopicId: Long = 0L
+    private var lastRenderedSavedFilter: SavedMessagesFilter = SavedMessagesFilter()
     private var lastRenderedHistoryHidden: Boolean = false
     private var lastRenderedRawMessages: List<MessageModel>? = null
     private var lastRenderedMessageAdapter: MessageAdapter? = null
@@ -162,6 +166,7 @@ class TelegramStateFlow(
                 launchFolderAndAppearanceCollectors()
                 launchChatsCollector()
                 launchMessagesCollector()
+                launchSavedMessagesCollectors()
                 launchDownloadProgressCollector()
                 launchActiveCallCollector()
                 launchPaidMessageCollectors()
@@ -528,15 +533,63 @@ class TelegramStateFlow(
         }
     }
 
+    private fun CoroutineScope.launchSavedMessagesCollectors() {
+        launch {
+            stateA.telegramManager().activeSavedMessagesFilter.collectLatest {
+                val chat = stateB.activeChat()
+                if (chat != null && stateA.currentScreen() == Screen.CONVERSATION && isSavedMessages(chat)) {
+                    actionsC.onSavedMessagesFilterChanged(chat)
+                    handleMessagesUpdate(stateA.telegramManager().messages.value)
+                }
+            }
+        }
+        launch {
+            stateA.telegramManager().savedMessagesScopedMessages.collectLatest {
+                val chat = stateB.activeChat()
+                if (chat != null &&
+                    stateA.currentScreen() == Screen.CONVERSATION &&
+                    isSavedMessagesScoped(chat)
+                ) {
+                    handleMessagesUpdate(stateA.telegramManager().messages.value)
+                }
+            }
+        }
+    }
+
+    private fun isSavedMessages(chat: ChatModel): Boolean = chat.isSavedMessages || stateA.telegramManager().isSavedMessagesChat(chat.id)
+
+    private fun isSavedMessagesScoped(chat: ChatModel): Boolean = isSavedMessages(chat) && stateA.telegramManager().activeSavedMessagesFilter.value.isActive
+
+    private fun resolveSavedFilterAndMessages(
+        chat: ChatModel,
+        map: Map<Long, List<MessageModel>>,
+    ): Pair<SavedMessagesFilter, List<MessageModel>?> {
+        val savedFilter =
+            if (isSavedMessages(chat)) {
+                stateA.telegramManager().activeSavedMessagesFilter.value
+            } else {
+                SavedMessagesFilter()
+            }
+        val rawChatMessages =
+            if (savedFilter.isActive) {
+                stateA.telegramManager().savedMessagesScopedMessages.value
+            } else {
+                map[chat.id]
+            }
+        return savedFilter to rawChatMessages
+    }
+
     @Suppress("AvoidReferentialEquality")
     private fun isUnchangedConversationMessages(
         chat: ChatModel,
+        savedFilter: SavedMessagesFilter,
         historyHidden: Boolean,
         rawChatMessages: List<MessageModel>?,
         adapter: MessageAdapter?,
     ): Boolean {
         if (chat.id != lastRenderedMessageChatId) return false
         if (chat.activeTopicId != lastRenderedMessageTopicId) return false
+        if (savedFilter != lastRenderedSavedFilter) return false
         if (historyHidden != lastRenderedHistoryHidden) return false
         if (rawChatMessages !== lastRenderedRawMessages) return false
         return adapter === lastRenderedMessageAdapter
@@ -545,6 +598,7 @@ class TelegramStateFlow(
     private fun resetRenderedMessageTracking() {
         lastRenderedMessageChatId = null
         lastRenderedMessageTopicId = 0L
+        lastRenderedSavedFilter = SavedMessagesFilter()
         lastRenderedHistoryHidden = false
         lastRenderedRawMessages = null
         lastRenderedMessageAdapter = null
@@ -582,13 +636,14 @@ class TelegramStateFlow(
             return
         }
         val historyHidden = siblings.pendingUndoController().isHistoryHidden(chat.id)
-        val rawChatMessages = map[chat.id]
+        val (savedFilter, rawChatMessages) = resolveSavedFilterAndMessages(chat, map)
         val adapter = stateC.messageAdapter()
-        if (isUnchangedConversationMessages(chat, historyHidden, rawChatMessages, adapter)) {
+        if (isUnchangedConversationMessages(chat, savedFilter, historyHidden, rawChatMessages, adapter)) {
             return
         }
         lastRenderedMessageChatId = chat.id
         lastRenderedMessageTopicId = chat.activeTopicId
+        lastRenderedSavedFilter = savedFilter
         lastRenderedHistoryHidden = historyHidden
         lastRenderedRawMessages = rawChatMessages
         lastRenderedMessageAdapter = adapter
@@ -621,7 +676,9 @@ class TelegramStateFlow(
         }
         actionsB.updatePinnedMessageBanner(chat, list)
         actionsB.markVisibleConversationRead()
-        maybeAutoLoadOlderMessages(chat.id, list)
+        if (!savedFilter.isActive) {
+            maybeAutoLoadOlderMessages(chat.id, list)
+        }
     }
 
     private fun resolveAnchorMessageId(
