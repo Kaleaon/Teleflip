@@ -26,8 +26,11 @@ class ConversationDpadViews(
     val btnCancelReplyEdit: () -> Button?,
     val layoutReplyEditBar: () -> View?,
     val layoutPinnedBanner: () -> View?,
+    val btnJumpUnreadMention: () -> Button? = { null },
+    val btnJumpUnreadReaction: () -> Button? = { null },
 )
 
+@Suppress("LongParameterList")
 class ConversationDpadActions(
     val messageCount: () -> Int,
     val composeHasPendingInput: () -> Boolean,
@@ -37,6 +40,9 @@ class ConversationDpadActions(
     val focusConversationZoneAboveCompose: (Int, Boolean, Boolean, Boolean) -> Boolean,
     val requestOlderMessagesFromTop: () -> Unit,
     val clearFocusedMessageId: () -> Unit,
+    val focusConversationZoneAboveUnreadJumpBar: (Int) -> Boolean = { count ->
+        focusConversationZoneAboveCompose(count, false, true, false)
+    },
 )
 
 class ConversationDpadFlow(
@@ -57,6 +63,7 @@ class ConversationDpadFlow(
             focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
             focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
             focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
+            isUnreadJumpPill(focused?.id) -> handleConversationUnreadJumpDpad(keyCode, focused?.id ?: 0, count)
             focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
             inlineBotDrawerController().handleDpadKey(keyCode, focused) -> true
             vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
@@ -85,6 +92,19 @@ class ConversationDpadFlow(
         }
     }
 
+    private fun isUnreadJumpPill(viewId: Int?): Boolean = viewId == R.id.btn_jump_unread_mention || viewId == R.id.btn_jump_unread_reaction
+
+    private fun focusFirstVisibleUnreadJumpPill(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.btnJumpUnreadMention()) -> views.btnJumpUnreadMention()
+                isViewVisible(views.btnJumpUnreadReaction()) -> views.btnJumpUnreadReaction()
+                else -> null
+            }
+        target?.requestFocus()
+        return target != null
+    }
+
     private fun handleConversationJumpToBottomDpad(
         keyCode: Int,
         count: Int,
@@ -96,9 +116,44 @@ class ConversationDpadFlow(
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 when {
+                    focusFirstVisibleUnreadJumpPill() -> Unit
                     isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
                     inlineBotDrawerController().focusFromAbove() -> Unit
                     else -> views.etComposeInput()?.requestFocus()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationUnreadJumpDpad(
+        keyCode: Int,
+        focusedId: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                actions.focusConversationZoneAboveUnreadJumpBar(count)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                when {
+                    isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
+                    inlineBotDrawerController().focusFromAbove() -> Unit
+                    else -> views.etComposeInput()?.requestFocus()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (focusedId == R.id.btn_jump_unread_mention && isViewVisible(views.btnJumpUnreadReaction())) {
+                    views.btnJumpUnreadReaction()?.requestFocus()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (focusedId == R.id.btn_jump_unread_reaction && isViewVisible(views.btnJumpUnreadMention())) {
+                    views.btnJumpUnreadMention()?.requestFocus()
                 }
                 true
             }

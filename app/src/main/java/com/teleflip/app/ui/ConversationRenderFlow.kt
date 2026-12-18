@@ -115,6 +115,7 @@ class ConversationRenderSiblingsA(
 )
 
 /** Sibling flows the conversation render reaches (second group). */
+@Suppress("LongParameterList")
 class ConversationRenderSiblingsB(
     val inlineBotDrawerController: () -> InlineBotDrawerController,
     val smallDialogsFlow: () -> SmallDialogsFlow,
@@ -125,6 +126,7 @@ class ConversationRenderSiblingsB(
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val softkeyManager: () -> SoftkeyManager,
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
+    val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
 )
 
 /**
@@ -281,6 +283,8 @@ class ConversationRenderFlow(
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
+        siblingsB.unreadJumpBarFlow().bindClickListeners(chat)
+        siblingsB.unreadJumpBarFlow().updateUnreadJumpBar(chat)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.
         siblingsA.conversationPresenceReadFlow().resetReadMark()
