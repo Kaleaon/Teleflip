@@ -19,6 +19,12 @@ import com.teleflip.app.model.ChatModel
  * state and actions arrive as providers so constructing this
  * holder forces nothing early.
  */
+class ConversationTopBannerViews(
+    val layoutTranslationBanner: () -> View? = { null },
+    val layoutSavedFilterBanner: () -> View? = { null },
+)
+
+@Suppress("LongParameterList")
 class ConversationFocusViews(
     val layoutPinnedBanner: () -> View?,
     val btnJumpToBottom: () -> Button?,
@@ -28,6 +34,9 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val btnJumpUnreadMention: () -> Button? = { null },
+    val btnJumpUnreadReaction: () -> Button? = { null },
+    val topBanners: ConversationTopBannerViews = ConversationTopBannerViews(),
 )
 
 class ConversationFocusState(
@@ -40,6 +49,7 @@ class ConversationFocusState(
     val clearFocusedMessageId: () -> Unit,
 )
 
+@Suppress("LongParameterList")
 class ConversationFocusActions(
     val softkeyManager: () -> SoftkeyManager,
     val conversationRightSoftkeyLabel: () -> String,
@@ -47,6 +57,11 @@ class ConversationFocusActions(
     val showAttachMenu: (ChatModel) -> Unit,
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
+    val isChatTranslationActive: (Long) -> Boolean = { false },
+    val showTranslationOptionsMenu: (ChatModel) -> Unit = {},
+    val clearAllUnreadMentions: (ChatModel) -> Unit = {},
+    val clearAllUnreadReactions: (ChatModel) -> Unit = {},
+    val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -66,7 +81,11 @@ class ConversationFocusFlow(
 
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+    private fun isConversationBannerView(view: View): Boolean =
+        view.id == R.id.layout_translation_banner ||
+            view.id == R.id.layout_saved_filter_banner ||
+            view.id == R.id.layout_pinned_banner ||
+            view.id == R.id.layout_reply_edit_bar
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
@@ -79,8 +98,12 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.layout_translation_banner,
+            R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
+            R.id.btn_jump_unread_mention,
+            R.id.btn_jump_unread_reaction,
             R.id.layout_reply_edit_bar,
             R.id.btn_cancel_reply_edit,
             R.id.btn_send,
@@ -88,83 +111,81 @@ class ConversationFocusFlow(
             else -> state.isViewInsideDrawer(view)
         }
 
+    fun updateTranslationBannerSoftkeys(chat: ChatModel) {
+        if (state.audioCaptureMode() != AudioCaptureMode.NONE) return
+        val centerLabel = if (actions.isChatTranslationActive(chat.id)) "Original" else "Translate"
+        actions.softkeyManager().update(
+            left = "Options",
+            center = centerLabel,
+            right = actions.conversationRightSoftkeyLabel(),
+            onLeft = { actions.showTranslationOptionsMenu(chat) },
+            onCenter = {
+                views.topBanners.layoutTranslationBanner()?.performClick()
+                Unit
+            },
+            onRight = { actions.handleConversationRightSoftkey() },
+        )
+    }
+
+    private fun bindControlFocusSoftkeys(
+        view: View?,
+        centerLabel: String,
+        leftLabel: String = "",
+        onLeft: (() -> Unit)? = null,
+    ) {
+        view?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
+                state.clearFocusedMessageId()
+                actions.softkeyManager().update(
+                    left = leftLabel,
+                    center = centerLabel,
+                    right = actions.conversationRightSoftkeyLabel(),
+                    onLeft = onLeft,
+                    onCenter = {
+                        view.performClick()
+                        Unit
+                    },
+                    onRight = { actions.handleConversationRightSoftkey() },
+                )
+            }
+        }
+    }
+
     fun bindConversationControlFocusListeners(chat: ChatModel) {
-        views.layoutPinnedBanner()?.setOnFocusChangeListener { _, hasFocus ->
+        views.topBanners.layoutTranslationBanner()?.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
-                actions.softkeyManager().update(
-                    left = "",
-                    center = "Jump",
-                    right = actions.conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        views.layoutPinnedBanner()?.performClick()
-                        Unit
-                    },
-                    onRight = { actions.handleConversationRightSoftkey() },
-                )
+                updateTranslationBannerSoftkeys(chat)
             }
         }
-        views.btnJumpToBottom()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
-                state.clearFocusedMessageId()
-                actions.softkeyManager().update(
-                    left = "",
-                    center = "Bottom",
-                    right = actions.conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        views.btnJumpToBottom()?.performClick()
-                        Unit
-                    },
-                    onRight = { actions.handleConversationRightSoftkey() },
-                )
-            }
-        }
-        views.layoutReplyEditBar()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
-                state.clearFocusedMessageId()
-                actions.softkeyManager().update(
-                    left = "",
-                    center = "Jump",
-                    right = actions.conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        views.layoutReplyEditBar()?.performClick()
-                        Unit
-                    },
-                    onRight = { actions.handleConversationRightSoftkey() },
-                )
-            }
-        }
-        views.btnCancelReplyEdit()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
-                state.clearFocusedMessageId()
-                actions.softkeyManager().update(
-                    left = "",
-                    center = "Cancel",
-                    right = actions.conversationRightSoftkeyLabel(),
-                    onCenter = {
-                        views.btnCancelReplyEdit()?.performClick()
-                        Unit
-                    },
-                    onRight = { actions.handleConversationRightSoftkey() },
-                )
-            }
-        }
-        views.btnSendMessage()?.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
-                state.clearFocusedMessageId()
-                actions.softkeyManager().update(
-                    left = "Attach",
-                    center = "Send",
-                    right = actions.conversationRightSoftkeyLabel(),
-                    onLeft = { actions.showAttachMenu(chat) },
-                    onCenter = {
-                        views.btnSendMessage()?.performClick()
-                        Unit
-                    },
-                    onRight = { actions.handleConversationRightSoftkey() },
-                )
-            }
-        }
+        bindControlFocusSoftkeys(
+            view = views.topBanners.layoutSavedFilterBanner(),
+            centerLabel = "Filter",
+            leftLabel = "Clear",
+            onLeft = { actions.clearSavedMessagesFilter(chat) },
+        )
+        bindControlFocusSoftkeys(views.layoutPinnedBanner(), centerLabel = "Jump")
+        bindControlFocusSoftkeys(views.btnJumpToBottom(), centerLabel = "Bottom")
+        bindControlFocusSoftkeys(views.layoutReplyEditBar(), centerLabel = "Jump")
+        bindControlFocusSoftkeys(views.btnCancelReplyEdit(), centerLabel = "Cancel")
+        bindControlFocusSoftkeys(
+            view = views.btnSendMessage(),
+            centerLabel = "Send",
+            leftLabel = "Attach",
+            onLeft = { actions.showAttachMenu(chat) },
+        )
+        bindControlFocusSoftkeys(
+            view = views.btnJumpUnreadMention(),
+            centerLabel = "Jump",
+            leftLabel = "Clear all",
+            onLeft = { actions.clearAllUnreadMentions(chat) },
+        )
+        bindControlFocusSoftkeys(
+            view = views.btnJumpUnreadReaction(),
+            centerLabel = "Jump",
+            leftLabel = "Clear all",
+            onLeft = { actions.clearAllUnreadReactions(chat) },
+        )
     }
 
     fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
@@ -191,6 +212,17 @@ class ConversationFocusFlow(
         return true
     }
 
+    fun focusFirstVisibleUnreadJumpPill(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.btnJumpUnreadMention()) -> views.btnJumpUnreadMention()
+                isViewVisible(views.btnJumpUnreadReaction()) -> views.btnJumpUnreadReaction()
+                else -> null
+            }
+        target?.requestFocus()
+        return target != null
+    }
+
     fun focusConversationZoneBelowMessages(): Boolean {
         state.clearFocusedMessageId()
         return when {
@@ -198,6 +230,7 @@ class ConversationFocusFlow(
                 views.btnJumpToBottom()?.requestFocus()
                 true
             }
+            focusFirstVisibleUnreadJumpPill() -> true
             isViewVisible(views.layoutReplyEditBar()) -> {
                 views.layoutReplyEditBar()?.requestFocus()
                 true
@@ -215,6 +248,7 @@ class ConversationFocusFlow(
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
+        includeUnreadJumpBar: Boolean = includeJumpToBottom,
     ): Boolean {
         return when {
             includeInlineDrawer && state.drawerFocusFromCompose() -> {
@@ -226,6 +260,10 @@ class ConversationFocusFlow(
                 views.layoutReplyEditBar()?.requestFocus()
                 true
             }
+            includeUnreadJumpBar && focusFirstVisibleUnreadJumpPill() -> {
+                state.clearFocusedMessageId()
+                true
+            }
             includeJumpToBottom && isViewVisible(views.btnJumpToBottom()) -> {
                 state.clearFocusedMessageId()
                 views.btnJumpToBottom()?.requestFocus()
@@ -234,16 +272,28 @@ class ConversationFocusFlow(
             count > 0 -> {
                 focusLastVisibleOrBottomMessage(count)
             }
-            isViewVisible(views.layoutPinnedBanner()) -> {
-                state.clearFocusedMessageId()
-                views.layoutPinnedBanner()?.requestFocus()
-                true
+            else -> focusTopConversationBannerOrCallOverlay()
+        }
+    }
+
+    private fun focusTopConversationBannerOrCallOverlay(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.layoutPinnedBanner()) -> views.layoutPinnedBanner()
+                isViewVisible(views.topBanners.layoutSavedFilterBanner()) -> views.topBanners.layoutSavedFilterBanner()
+                isViewVisible(views.topBanners.layoutTranslationBanner()) -> views.topBanners.layoutTranslationBanner()
+                else -> null
             }
-            actions.focusActiveCallOverlayIfVisible() -> {
-                state.clearFocusedMessageId()
-                true
-            }
-            else -> false
+        if (target != null) {
+            state.clearFocusedMessageId()
+            target.requestFocus()
+            return true
+        }
+        return if (actions.focusActiveCallOverlayIfVisible()) {
+            state.clearFocusedMessageId()
+            true
+        } else {
+            false
         }
     }
 }

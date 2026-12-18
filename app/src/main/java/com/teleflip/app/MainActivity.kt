@@ -36,6 +36,7 @@ import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.QuoteChunk
+import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.PhoneNumberFormat
@@ -63,6 +64,7 @@ import com.teleflip.app.ui.CallsScreenHost
 import com.teleflip.app.ui.ChatDeleteRefreshActions
 import com.teleflip.app.ui.ChatDeleteRefreshFlow
 import com.teleflip.app.ui.ChatDeleteRefreshState
+import com.teleflip.app.ui.ChatEventLogDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatFolderTabs
@@ -88,6 +90,7 @@ import com.teleflip.app.ui.ChatListRenderTabs
 import com.teleflip.app.ui.ChatListRenderViews
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
+import com.teleflip.app.ui.ChatTranslationCoordinator
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
 import com.teleflip.app.ui.ConversationBinding
@@ -114,6 +117,7 @@ import com.teleflip.app.ui.ConversationRenderState
 import com.teleflip.app.ui.ConversationRenderViewsA
 import com.teleflip.app.ui.ConversationRenderViewsB
 import com.teleflip.app.ui.ConversationRenderViewsC
+import com.teleflip.app.ui.ConversationTopBannerViews
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DialogHost
@@ -229,6 +233,8 @@ import com.teleflip.app.ui.ReplyEditComposeFlow
 import com.teleflip.app.ui.ReplyEditComposeHost
 import com.teleflip.app.ui.ReplyEditComposeViews
 import com.teleflip.app.ui.ReportStatsDialogs
+import com.teleflip.app.ui.SavedMessagesDialogs
+import com.teleflip.app.ui.SavedMessagesHost
 import com.teleflip.app.ui.ScreenBindingHost
 import com.teleflip.app.ui.SelfUpdateReportFlow
 import com.teleflip.app.ui.SendOptionsDialogs
@@ -265,9 +271,15 @@ import com.teleflip.app.ui.TelegramStateStateB
 import com.teleflip.app.ui.TelegramStateStateC
 import com.teleflip.app.ui.TelegramStateStateD
 import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.ui.TranslationBannerFlow
+import com.teleflip.app.ui.TranslationBannerHost
+import com.teleflip.app.ui.TranslationBannerViews
 import com.teleflip.app.ui.UndoFlow
 import com.teleflip.app.ui.UndoHost
 import com.teleflip.app.ui.UndoViews
+import com.teleflip.app.ui.UnreadJumpBarFlow
+import com.teleflip.app.ui.UnreadJumpBarHost
+import com.teleflip.app.ui.UnreadJumpBarViews
 import com.teleflip.app.ui.VoiceModelSettings
 import com.teleflip.app.ui.VoicePlaybackFlow
 import com.teleflip.app.ui.VoicePlaybackHost
@@ -518,6 +530,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     messageAdapter = { messageAdapter },
                     etComposeInput = { etComposeInput },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    layoutTranslationBanner = { layoutTranslationBanner },
                     mainContainer = { mainContainer },
                     profileFocusControls = { profileFocusControls },
                     settingsFocusControls = { settingsFocusControls },
@@ -644,6 +657,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    layoutTranslationBanner = { layoutTranslationBanner },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
+                    layoutSavedFilterBanner = { layoutSavedFilterBanner },
+                    btnJumpToBottom = { btnJumpToBottom },
                 ),
             actions =
                 ConversationDpadActions(
@@ -657,6 +675,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
                     clearFocusedMessageId = { focusedMessageId = null },
+                    focusConversationZoneAboveUnreadJumpBar = { count ->
+                        focusConversationZoneAboveCompose(
+                            count = count,
+                            includeReplyEditBar = false,
+                            includeJumpToBottom = true,
+                            includeInlineDrawer = false,
+                            includeUnreadJumpBar = false,
+                        )
+                    },
                 ),
         )
     }
@@ -675,6 +702,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
                     replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
                     isMediaCaptionEditActive = { replyEditComposeFlow.isCaptionableMedia(activeEditMessage) },
+                    isJumpToBottomVisible = { btnJumpToBottom?.visibility == View.VISIBLE },
                 ),
             actions =
                 ConversationKeypadActions(
@@ -687,6 +715,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
+                    jumpToBottom = { btnJumpToBottom?.performClick() == true },
                 ),
         )
     }
@@ -700,12 +729,19 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ConversationFocusViews(
                     layoutPinnedBanner = { layoutPinnedBanner },
                     btnJumpToBottom = { btnJumpToBottom },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     btnSendMessage = { btnSendMessage },
                     etComposeInput = { etComposeInput },
                     rvMessages = { rvMessages },
                     messageAdapter = { messageAdapter },
+                    topBanners =
+                        ConversationTopBannerViews(
+                            layoutTranslationBanner = { layoutTranslationBanner },
+                            layoutSavedFilterBanner = { layoutSavedFilterBanner },
+                        ),
                 ),
             state =
                 ConversationFocusState(
@@ -725,6 +761,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    isChatTranslationActive = { chatId -> chatTranslationCoordinator.isChatTranslated(chatId) },
+                    showTranslationOptionsMenu = { chat -> translationBannerFlow.showTranslationOptionsMenu(chat) },
+                    clearAllUnreadMentions = { chat -> unreadJumpBarFlow.clearAllMentions(chat) },
+                    clearAllUnreadReactions = { chat -> unreadJumpBarFlow.clearAllReactions(chat) },
+                    clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
                 ),
         )
     }
@@ -929,6 +970,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     chatListAdapter = { chatListAdapter },
                     telegramManager = { telegramManager },
                     forumTopicDialogs = { forumTopicDialogs },
+                    savedMessagesDialogs = { savedMessagesDialogs },
                 ),
             actions =
                 OpenConversationActions(
@@ -1139,6 +1181,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     groupAdminDialogs = { groupAdminDialogs },
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
+                    mediaMessageActions = { mediaMessageActions },
                 ),
         )
     }
@@ -1189,6 +1232,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
                     shareDeepLinkDialogs = { shareDeepLinkDialogs },
+                    savedMessagesDialogs = { savedMessagesDialogs },
                 ),
             constants =
                 ActivityCreateConstants(
@@ -1228,6 +1272,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     setDraftSyncJob = { draftSyncJob = it },
                     audioCaptureMode = { currentAudioCaptureMode() },
                     setComposeInputEngine = { composeInputEngine = it },
+                    activeReplyQuote = { activeReplyQuote },
                 ),
             viewsA =
                 ConversationRenderViewsA(
@@ -1287,6 +1332,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     updatePaidMessageBanner = { chatId ->
                         paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
                     },
+                    translationResolver = { msg -> chatTranslationCoordinator.resolveTranslation(msg) },
+                    updateTranslationBanner = { chat -> translationBannerFlow.updateBanner(chat) },
+                    onConversationScrolledForTranslation = { chat ->
+                        translationBannerFlow.requestVisibleTranslationsIfActive(chat)
+                    },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1311,6 +1361,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     starsTopUpRecovery = { starsTopUpRecovery },
                     softkeyManager = { softkeyManager },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    unreadJumpBarFlow = { unreadJumpBarFlow },
+                    savedMessagesDialogs = { savedMessagesDialogs },
                 ),
         )
     }
@@ -1394,11 +1446,19 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     updateActiveCallOverlay = { updateActiveCallOverlay() },
                     restoreCurrentScreenSoftkeys = { restoreCurrentScreenSoftkeys() },
                     stopVoiceIfExpired = { voicePlaybackFlow.stopIfExpired(it) },
+                    onSavedMessagesFilterChanged = { chat -> refreshActiveSavedMessagesUI(chat) },
                     updatePaidMessageBanner = { chatId ->
                         paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
                     },
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
+                    updateTranslationBanner = { chat -> translationBannerFlow.updateBanner(chat) },
+                    requestVisibleTranslationsIfActive = { chat, list ->
+                        translationBannerFlow.requestVisibleTranslationsIfActive(chat, list)
+                    },
+                    updateUnreadJumpBar = { chat ->
+                        unreadJumpBarFlow.updateUnreadJumpBar(chat)
                     },
                 ),
             siblings =
@@ -1736,6 +1796,31 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
+    private val savedMessagesDialogs by lazy {
+        SavedMessagesDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : SavedMessagesHost {
+                    override fun openConversation(
+                        chat: ChatModel,
+                        forceConversation: Boolean,
+                    ) {
+                        this@MainActivity.openConversation(
+                            chat,
+                            forceConversation = forceConversation,
+                        )
+                    }
+
+                    override fun refreshActiveSavedMessagesUI(chat: ChatModel) {
+                        this@MainActivity.refreshActiveSavedMessagesUI(chat)
+                    }
+                },
+        )
+    }
+
     // CODE-01 slice 6: Attach & Actions menu, extracted into
     // ui/AttachMenuDialogs (same lazy-holder pattern). Every flow
     // the menu starts that still lives here arrives through the
@@ -1778,6 +1863,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
                 },
             chatHost =
+                @Suppress("TooManyFunctions")
                 object : AttachChatHost {
                     override fun showBotCommands(chat: ChatModel) = showBotCommandsMenu(chat)
 
@@ -1788,6 +1874,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun showGroupMembers(chat: ChatModel) = groupAdminDialogs.showGroupMembersMenu(chat)
 
                     override fun showGroupInfoEdit(chat: ChatModel) = groupAdminDialogs.showGroupInfoEditMenu(chat)
+
+                    override fun showRecentActions(chat: ChatModel) = chatEventLogDialogs.showRecentActionsMenu(chat)
 
                     override fun showSelfDestructTimer(chat: ChatModel) = showSelfDestructTimerMenu(chat)
 
@@ -1829,6 +1917,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     forumTopicDialogs = forumTopicDialogs,
                     chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
                     sharedMediaDialogs = sharedMediaDialogs,
+                    savedMessagesDialogs = { savedMessagesDialogs },
                 ),
         )
     }
@@ -1928,6 +2017,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         featureMenus.boosts.openForChat(chat)
                     }
 
+                    override fun showRecentActions(chat: ChatModel) {
+                        chatEventLogDialogs.showRecentActionsMenu(chat)
+                    }
+
                     override fun openConversation(chat: ChatModel) {
                         this@MainActivity.openConversation(chat)
                     }
@@ -1943,6 +2036,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         }
                     }
                 },
+        )
+    }
+
+    private val chatEventLogDialogs by lazy {
+        ChatEventLogDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
         )
     }
 
@@ -2225,6 +2327,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showChecklistMenu = { msg -> showChecklistMenu(msg) },
                 ),
             openDocument = { msg -> mediaMessageActions.openDocument(msg) },
+            savedMessagesDialogs = { savedMessagesDialogs },
         )
     }
 
@@ -2683,6 +2786,64 @@ class MainActivity : AppCompatActivity(), DialogHost {
         }
     private val settingsRenderFlow: SettingsRenderFlow by settingsRenderFlowLazy
 
+    private val chatTranslationCoordinator: ChatTranslationCoordinator by lazy {
+        ChatTranslationCoordinator(
+            translateMessage = { chatId, messageId, language, done ->
+                telegramManager.features.translate(chatId, messageId, language, done)
+            },
+            getTargetLanguage = { telegramManager.translationTargetLanguage },
+            setTargetLanguage = { lang -> telegramManager.translationTargetLanguage = lang },
+            postToMain = { action -> runOnUiThread(action) },
+            onMessageTranslated = { chatId, messageId ->
+                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                    messageAdapter?.notifyTranslationChanged(messageId)
+                }
+            },
+            onChatTranslationStateChanged = { chatId ->
+                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                    messageAdapter?.notifyAllTranslationsChanged()
+                    activeChat?.let { translationBannerFlow.updateBanner(it) }
+                }
+            },
+            onShowToast = { msg, isError -> showToast(msg, isError) },
+        )
+    }
+
+    private val translationBannerFlow: TranslationBannerFlow by lazy {
+        TranslationBannerFlow(
+            activity = this,
+            coordinator = chatTranslationCoordinator,
+            views =
+                TranslationBannerViews(
+                    layoutTranslationBanner = { layoutTranslationBanner },
+                    tvTranslationBannerText = { tvTranslationBannerText },
+                    tvTranslationBannerLang = { tvTranslationBannerLang },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    rvMessages = { rvMessages },
+                    messageAdapter = { messageAdapter },
+                ),
+            host =
+                object : TranslationBannerHost {
+                    override fun restoreFocusAfterBannerHidden() {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+                    }
+
+                    override fun refreshFocusedBannerSoftkeys(chat: ChatModel) {
+                        conversationFocusFlow.updateTranslationBannerSoftkeys(chat)
+                    }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
+                    }
+
+                    override fun keypadTimeoutMs(): Long = telegramManager.keypadTimeoutMs
+                },
+        )
+    }
+
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
     // extracted into ui/PinnedBannerFlow.
@@ -2708,6 +2869,38 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun setPendingTargetMessageId(messageId: Long) {
                         pendingTargetMessageId = messageId
+                    }
+                },
+        )
+    }
+
+    private val unreadJumpBarFlow by lazy {
+        UnreadJumpBarFlow(
+            telegramManager = telegramManager,
+            views =
+                UnreadJumpBarViews(
+                    layoutUnreadJumpBar = { layoutUnreadJumpBar },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
+                    messageAdapter = { messageAdapter },
+                ),
+            host =
+                object : UnreadJumpBarHost {
+                    override fun isActiveConversation(chatId: Long): Boolean = currentScreen == Screen.CONVERSATION && activeChat?.id == chatId
+
+                    override fun focusConversationMessage(messageId: Long) {
+                        this@MainActivity.focusConversationMessage(messageId)
+                    }
+
+                    override fun restoreFocusAfterPillHidden() {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+                    }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
                     }
                 },
         )
@@ -3476,7 +3669,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                 ?.toString()
                                 ?.trim()
                                 .orEmpty()
-                        telegramManager.saveChatDraft(outgoing.chatId, currentDraft)
+                        val replyMsg = activeReplyMessage?.takeIf { it.chatId == outgoing.chatId }
+                        val replyQuote = if (replyMsg != null) activeReplyQuote else null
+                        telegramManager.saveChatDraft(
+                            chatId = outgoing.chatId,
+                            draftText = currentDraft,
+                            replyToMessageId = replyMsg?.id ?: 0L,
+                            quoteText = replyQuote?.text,
+                            quotePosition = replyQuote?.position ?: 0,
+                        )
                     }
                 }
             },
@@ -3580,6 +3781,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.btnCancelReplyEdit
     private val btnJumpToBottom: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnJumpToBottom
+    private val layoutUnreadJumpBar: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutUnreadJumpBar
+    private val btnJumpUnreadMention: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpUnreadMention
+    private val btnJumpUnreadReaction: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpUnreadReaction
     private val btnSendMessage: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnSendMessage
     private var focusedMessageId: Long? = null
@@ -3587,10 +3794,20 @@ class MainActivity : AppCompatActivity(), DialogHost {
     private var lastAutoLoadedOldestMsgId: Long = 0L
     private val tvReplyEditPreview: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvReplyEditPreview
+    private val layoutTranslationBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutTranslationBanner
+    private val tvTranslationBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvTranslationBannerText
+    private val tvTranslationBannerLang: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvTranslationBannerLang
     private val layoutPinnedBanner: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutPinnedBanner
     private val tvPinnedBannerText: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvPinnedBannerText
+    private val layoutSavedFilterBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutSavedFilterBanner
+    private val tvSavedFilterBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvSavedFilterBannerText
     private val layoutSlowModeBanner: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutSlowModeBanner
     private val tvSlowModeBannerText: TextView?
@@ -3720,6 +3937,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_chat_folders to "Open",
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
+                R.id.btn_archive_mute_non_contacts to "Toggle",
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
@@ -3732,6 +3950,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_theme to "Switch",
                 R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
+                R.id.btn_translation_language to "Select",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",
@@ -4621,11 +4840,34 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun isViewVisible(view: View?): Boolean = conversationFocusFlow.isViewVisible(view)
 
+    private fun refreshActiveSavedMessagesUI(chat: ChatModel) {
+        if (currentScreen != Screen.CONVERSATION || activeChat?.id != chat.id) return
+        tvConvSubtitle?.text = conversationPresenceReadFlow.conversationHeaderSubtitle(chat)
+        val bannerText = SavedMessagesPolicy.filterBannerText(telegramManager.activeSavedMessagesFilter.value)
+        if (bannerText != null) {
+            tvSavedFilterBannerText?.text = bannerText
+            layoutSavedFilterBanner?.visibility = View.VISIBLE
+        } else {
+            val hadFocus = layoutSavedFilterBanner?.hasFocus() == true
+            layoutSavedFilterBanner?.visibility = View.GONE
+            if (hadFocus) {
+                conversationFocusFlow.restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+            }
+        }
+    }
+
     private fun requestOlderMessagesFromTop() {
         activeChat?.let { c ->
             val msgs = visibleTopicMessages(c, telegramManager.messages.value[c.id] ?: emptyList())
             if (msgs.isNotEmpty()) {
-                telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
+                val isSavedScoped =
+                    (c.isSavedMessages || telegramManager.isSavedMessagesChat(c.id)) &&
+                        telegramManager.activeSavedMessagesFilter.value.isActive
+                if (isSavedScoped) {
+                    telegramManager.loadOlderSavedMessagesScoped(msgs.first().id)
+                } else {
+                    telegramManager.loadMessages(c.id, fromMessageId = msgs.first().id)
+                }
             }
         }
     }
@@ -4637,12 +4879,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
+        includeUnreadJumpBar: Boolean = includeJumpToBottom,
     ): Boolean =
         conversationFocusFlow.focusConversationZoneAboveCompose(
             count,
             includeReplyEditBar,
             includeJumpToBottom,
             includeInlineDrawer,
+            includeUnreadJumpBar,
         )
 
     private fun handleConversationDpadKey(keyCode: Int): Boolean = conversationDpadFlow.handleConversationDpadKey(keyCode)

@@ -76,6 +76,46 @@
             android:visibility="gone"
             android:accessibilityLiveRegion="polite" />
 
+        <TextView
+            android:id="@+id/tv_viewer_prev_indicator"
+            android:layout_width="24dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="4dp"
+            android:background="?attr/tfSurface"
+            android:gravity="center"
+            android:text="‹"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:contentDescription="Previous photo"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_viewer_next_indicator"
+            android:layout_width="24dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginEnd="4dp"
+            android:background="?attr/tfSurface"
+            android:gravity="center"
+            android:text="›"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:contentDescription="Next photo"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layout_viewer_dots"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:visibility="gone" />
+
     </FrameLayout>
 
     <!-- Caption & Keypad Controls Footer -->

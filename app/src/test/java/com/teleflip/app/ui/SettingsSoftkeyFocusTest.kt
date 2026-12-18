@@ -76,6 +76,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_chat_folders,
                 R.id.btn_star_subscriptions,
                 R.id.btn_telegram_privacy,
+                R.id.btn_archive_mute_non_contacts,
                 R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,
@@ -88,6 +89,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_theme,
                 R.id.btn_night_mode,
                 R.id.btn_font_size,
+                R.id.btn_translation_language,
                 R.id.btn_keypad,
                 R.id.btn_auto_download,
                 R.id.btn_downloads,
@@ -534,5 +536,28 @@ class SettingsSoftkeyFocusTest {
 
         parentDialog.dismiss()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testArchiveMuteNonContactsButtonShowsToggleSoftkeyAndPreservesFocusOnError() {
+        val activity = openSettingsActivity()
+        val btnArchiveMute = activity.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnArchiveMute.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Toggle", tvCenter.text.toString())
+        assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
+        assertEquals(R.id.btn_telegram_privacy, btnArchiveMute.nextFocusUpId)
+        assertEquals(R.id.btn_account_ttl, btnArchiveMute.nextFocusDownId)
+
+        val labelBefore = btnArchiveMute.text.toString()
+        btnArchiveMute.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(labelBefore, btnArchiveMute.text.toString())
+        assertTrue("Focus must remain on btn_archive_mute_non_contacts after click", btnArchiveMute.hasFocus())
     }
 }

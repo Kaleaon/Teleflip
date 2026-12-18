@@ -27,6 +27,8 @@ interface GroupAdminHost {
 
     fun showChatBoost(chat: ChatModel)
 
+    fun showRecentActions(chat: ChatModel)
+
     fun openConversation(chat: ChatModel)
 
     /** False when the system file picker is unavailable. */
@@ -98,6 +100,11 @@ class GroupAdminDialogs(
                     host.showChatBoost(chat)
                 },
             )
+            options.add(
+                MenuOption(8, "📋 Recent Actions") {
+                    host.showRecentActions(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -106,7 +113,7 @@ class GroupAdminDialogs(
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 8, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -123,7 +130,8 @@ class GroupAdminDialogs(
                 !info.canEdit &&
                     !info.canManagePermissions &&
                     !info.canSetSlowMode &&
-                    !info.canSetPaidMessages ->
+                    !info.canSetPaidMessages &&
+                    !info.canToggleAutomaticTranslation ->
                     notify(
                         "You need the Change info permission to edit this chat",
                         true,
@@ -172,6 +180,31 @@ class GroupAdminDialogs(
                     PaidMessageSettingsPolicy.rowLabel(paidStarCount),
                 ) {
                     showGroupPaidMessagesMenu(chat, info)
+                },
+            )
+        }
+        val autoTranslationEnabled = info.hasAutomaticTranslation
+        if (info.canToggleAutomaticTranslation && autoTranslationEnabled != null) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    GroupInfoEditPolicy.automaticTranslationMenuLabel(autoTranslationEnabled),
+                ) {
+                    val targetState = !autoTranslationEnabled
+                    telegramManager.updateChannelAutomaticTranslation(chat.id, targetState) { ok, err ->
+                        if (ok) {
+                            notify(
+                                if (targetState) {
+                                    "Channel auto-translation enabled"
+                                } else {
+                                    "Channel auto-translation disabled"
+                                },
+                                false,
+                            )
+                        } else {
+                            notify(err ?: "Could not update channel auto-translation", true)
+                        }
+                    }
                 },
             )
         }

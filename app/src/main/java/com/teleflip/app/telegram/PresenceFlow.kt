@@ -5,6 +5,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
@@ -78,6 +79,11 @@ class PresenceFlow(
             )
         val paidMessageStarCount =
             supergroup.paidMessageStarCount.coerceAtLeast(0L)
+        val myRoleState =
+            MyRoleLabel.stateOf(
+                isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
+                isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
+            )
         val changedPending =
             applySupergroupStateTo(
                 pendingChats,
@@ -99,6 +105,11 @@ class PresenceFlow(
                 supergroup.signMessages,
                 supergroup.showMessageSender,
                 supergroup.hasForumSidebar,
+                supergroup.isSlowModeEnabled,
+                supergroup.boostLevel.coerceAtLeast(0),
+                supergroup.memberCount.coerceAtLeast(0),
+                supergroup.date.coerceAtLeast(0),
+                myRoleState,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -121,6 +132,11 @@ class PresenceFlow(
                 supergroup.signMessages,
                 supergroup.showMessageSender,
                 supergroup.hasForumSidebar,
+                supergroup.isSlowModeEnabled,
+                supergroup.boostLevel.coerceAtLeast(0),
+                supergroup.memberCount.coerceAtLeast(0),
+                supergroup.date.coerceAtLeast(0),
+                myRoleState,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -147,6 +163,11 @@ class PresenceFlow(
         signMessages: Boolean,
         showMessageSender: Boolean,
         hasForumSidebar: Boolean,
+        isSlowModeEnabled: Boolean,
+        boostLevel: Int,
+        memberCount: Int,
+        supergroupCreatedDate: Int,
+        myRoleState: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -170,6 +191,11 @@ class PresenceFlow(
                         signMessages = signMessages,
                         showMessageSender = showMessageSender,
                         hasForumSidebar = hasForumSidebar,
+                        isSlowModeEnabled = isSlowModeEnabled,
+                        boostLevel = boostLevel,
+                        memberCount = memberCount,
+                        supergroupCreatedDate = supergroupCreatedDate,
+                        myRoleState = myRoleState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

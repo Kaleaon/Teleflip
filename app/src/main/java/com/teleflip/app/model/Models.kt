@@ -387,6 +387,33 @@ data class ChatModel(
     // TdApi.Supergroup.hasForumSidebar, kept
     // live via PresenceFlow. Display only.
     val hasForumSidebar: Boolean = false,
+    // True when this supergroup enforces slow
+    // mode, from
+    // TdApi.Supergroup.isSlowModeEnabled, kept
+    // live via PresenceFlow. Display only.
+    val isSlowModeEnabled: Boolean = false,
+    // Boost level of this supergroup/channel, from
+    // TdApi.Supergroup.boostLevel, kept live via
+    // PresenceFlow. 0 when unboosted. Display only.
+    val boostLevel: Int = 0,
+    // Member count of this supergroup/channel, from
+    // TdApi.Supergroup.memberCount, kept live via
+    // PresenceFlow. 0 when unknown. Display only.
+    val memberCount: Int = 0,
+    // Creation time (Unix seconds) of this
+    // supergroup/channel, from TdApi.Supergroup.date,
+    // kept live via PresenceFlow. 0 when unknown.
+    // Display only.
+    val supergroupCreatedDate: Int = 0,
+    // Joe's own role in this supergroup/channel,
+    // from TdApi.Supergroup.status (0 member or
+    // unknown, 1 administrator, 2 creator), kept
+    // live via PresenceFlow. Only admin/creator
+    // render, so plain membership stays silent.
+    // Display only.
+    val myRoleState: Int = 0,
+    // True when this chat is the user's Saved Messages private chat.
+    val isSavedMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
@@ -432,7 +459,23 @@ data class ChecklistTask(
     val isDone: Boolean = false,
 )
 
-data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
+data class MessageFormatting(
+    val offset: Int,
+    val length: Int,
+    val kind: String,
+    val url: String = "",
+    val userId: Long = 0L,
+)
+
+data class ChatDraft(
+    val text: String = "",
+    val replyToMessageId: Long = 0L,
+    val quoteText: String? = null,
+    val quotePosition: Int = 0,
+) {
+    val isEmpty: Boolean
+        get() = text.isEmpty() && replyToMessageId == 0L
+}
 
 data class MessageReactionSummary(
     val key: String,
@@ -758,6 +801,15 @@ data class SlowModeState(
         get() = remainingSeconds() > 0
 }
 
+data class ProfilePhotoItem(
+    val photoId: Long = 0L,
+    val fileId: Int,
+    val localPath: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val addedDate: Int = 0,
+)
+
 data class ChatProfile(
     val chatId: Long,
     val title: String,
@@ -781,6 +833,7 @@ data class ChatProfile(
     val firstName: String = "",
     val lastName: String = "",
     val isContact: Boolean = false,
+    val profilePhotos: List<ProfilePhotoItem> = emptyList(),
 )
 
 data class StickerItem(

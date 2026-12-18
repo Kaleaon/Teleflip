@@ -249,6 +249,19 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_star_subscriptions"
+            android:nextFocusDown="@id/btn_archive_mute_non_contacts"
+            android:layout_marginBottom="12dp" />
+
+        <Button
+            android:id="@+id/btn_archive_mute_non_contacts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="42dp"
+            android:text="Archive &amp; mute non-contacts"
+            android:textColor="?attr/tfTextPrimary"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_telegram_privacy"
             android:nextFocusDown="@id/btn_account_ttl"
             android:layout_marginBottom="12dp" />
 
@@ -261,7 +274,7 @@
             android:textColor="?attr/tfTextPrimary"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_telegram_privacy"
+            android:nextFocusUp="@id/btn_archive_mute_non_contacts"
             android:nextFocusDown="@id/btn_two_step"
             android:layout_marginBottom="12dp" />
 
@@ -414,6 +427,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_night_mode"
+            android:nextFocusDown="@id/btn_translation_language"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Translation Target Language -->
+        <Button
+            android:id="@+id/btn_translation_language"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🌐 Translation Language: English (EN)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_font_size"
             android:nextFocusDown="@id/btn_keypad"
             android:layout_marginBottom="12dp" />
 
@@ -427,7 +454,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_font_size"
+            android:nextFocusUp="@id/btn_translation_language"
             android:nextFocusDown="@id/btn_auto_download"
             android:layout_marginBottom="12dp" />
 

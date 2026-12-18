@@ -75,6 +75,7 @@ class ReplyEditComposeFlow(
     fun startReplyToMessage(
         msg: MessageModel,
         quote: QuoteChunk? = null,
+        persistDraft: Boolean = true,
     ) {
         host.setActiveReplyMessage(msg)
         host.activeReplyQuote = quote
@@ -88,7 +89,19 @@ class ReplyEditComposeFlow(
                 "↩ Reply to ${msg.senderName}: $snippet"
             }
         views.etComposeInput()?.requestFocus()
-        host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+        host.activeChat()?.let { chat ->
+            host.updateComposeSoftkeys(chat)
+            if (persistDraft) {
+                val currentText = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
+                telegramManager.saveChatDraft(
+                    chatId = chat.id,
+                    draftText = currentText,
+                    replyToMessageId = msg.id,
+                    quoteText = quote?.text,
+                    quotePosition = quote?.position ?: 0,
+                )
+            }
+        }
     }
 
     fun isCaptionableMedia(msg: MessageModel?): Boolean {
@@ -125,8 +138,10 @@ class ReplyEditComposeFlow(
         }
     }
 
-    fun clearReplyOrEditMode() {
+    @JvmOverloads
+    fun clearReplyOrEditMode(persistDraft: Boolean = true) {
         val wasEditing = host.activeEditMessage() != null
+        val wasReplying = host.activeReplyMessage() != null
         host.setActiveReplyMessage(null)
         host.activeReplyQuote = null
         host.setActiveEditMessage(null)
@@ -137,9 +152,13 @@ class ReplyEditComposeFlow(
             views.etComposeInput()?.setText("")
         }
         views.etComposeInput()?.requestFocus()
-        host.activeChat()?.let {
-            host.updateComposeSoftkeys(it)
-            paidMessageSendCoordinator?.invoke()?.updateBannerAndSendButton(it.id)
+        host.activeChat()?.let { chat ->
+            host.updateComposeSoftkeys(chat)
+            paidMessageSendCoordinator?.invoke()?.updateBannerAndSendButton(chat.id)
+            if (wasReplying && !wasEditing && persistDraft) {
+                val currentText = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
+                telegramManager.saveChatDraft(chat.id, currentText)
+            }
         }
     }
 
@@ -231,8 +250,14 @@ class ReplyEditComposeFlow(
             val restoreDraft = {
                 views.etComposeInput()?.setText(rawText)
                 views.etComposeInput()?.setSelection(rawText.length)
-                telegramManager.saveChatDraft(chat.id, text)
-                startReplyToMessage(replying, quote)
+                telegramManager.saveChatDraft(
+                    chatId = chat.id,
+                    draftText = text,
+                    replyToMessageId = replying.id,
+                    quoteText = quote?.text,
+                    quotePosition = quote?.position ?: 0,
+                )
+                startReplyToMessage(replying, quote, persistDraft = false)
             }
             confirmPaidSend(
                 chat = chat,
@@ -327,8 +352,14 @@ class ReplyEditComposeFlow(
                 val restoreDraft = {
                     views.etComposeInput()?.setText(rawText)
                     views.etComposeInput()?.setSelection(rawText.length)
-                    telegramManager.saveChatDraft(chat.id, text)
-                    if (replying != null) startReplyToMessage(replying, quote)
+                    telegramManager.saveChatDraft(
+                        chatId = chat.id,
+                        draftText = text,
+                        replyToMessageId = replying?.id ?: 0L,
+                        quoteText = if (replying != null) quote?.text else null,
+                        quotePosition = if (replying != null) quote?.position ?: 0 else 0,
+                    )
+                    if (replying != null) startReplyToMessage(replying, quote, persistDraft = false)
                 }
                 confirmPaidSend(
                     chat = chat,
@@ -370,7 +401,7 @@ class ReplyEditComposeFlow(
     ) {
         val entities = consumeOutboundEntities(rawText)
         val quote = host.activeReplyQuote
-        clearReplyOrEditMode()
+        clearReplyOrEditMode(persistDraft = false)
         views.etComposeInput()?.setText("")
         telegramManager.sendMessage(
             chatId = chat.id,

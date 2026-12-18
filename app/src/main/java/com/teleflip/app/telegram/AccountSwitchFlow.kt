@@ -50,7 +50,7 @@ class AccountSwitchFlow(
     private val avatarDownloadsInFlight: MutableSet<Int>,
     private val fileDownloadWaiters: MutableMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
     private val missedNotifiedCallIds: BoundedSet<Int>,
-    private val chatDrafts: MutableMap<Long, String>,
+    private val chatDrafts: MutableMap<Long, com.teleflip.app.model.ChatDraft>,
     private val chatIdToUserId: BoundedCache<Long, Long>,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
     private val chatMap: MutableMap<Long, ChatModel>,
@@ -90,6 +90,7 @@ class AccountSwitchFlow(
     private val clearPinnedSeedRequested: () -> Unit,
     private val clearPendingSenderRefs: () -> Unit,
     private val resetChatCacheSavedState: () -> Unit,
+    private val clearSavedMessages: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -194,6 +195,7 @@ class AccountSwitchFlow(
         clearRequestedReplyPreviews()
         clearPinnedSeedRequested()
         clearPendingSenderRefs()
+        clearSavedMessages()
         lastReadOutboxIds.clear()
         replacedMessageIds.clear()
         pollMessageIds.clear()

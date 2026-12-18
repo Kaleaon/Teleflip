@@ -19,6 +19,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
@@ -29,10 +30,13 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
+import com.teleflip.app.telegram.archiveChatListSettings
+import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
 import java.net.URI
 
 /** Session/screen state the settings render reads/writes. */
@@ -135,10 +139,12 @@ class SettingsRenderFlow(
         val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
+        val btnArchiveMuteNonContacts = view.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
         val btnAccountTtl = view.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
+        bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
         bindAccountTtlButton(btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
@@ -151,6 +157,7 @@ class SettingsRenderFlow(
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = view.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
+        val btnTranslationLanguage = view.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnDownloads = view.findViewById<Button>(R.id.btn_downloads)
@@ -374,6 +381,13 @@ class SettingsRenderFlow(
             activity.recreate()
         }
 
+        bindTranslationLanguageButton(
+            activity = activity,
+            btnTranslationLanguage = btnTranslationLanguage,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+
         // Keypad reference (standards gap A11Y-02): the README keypad
         // map, reachable from the phone — read-only dialog, D-pad
         // scrolls the text, RSK/Back closes.
@@ -433,21 +447,21 @@ class SettingsRenderFlow(
         // The label carries the queued count so Joe can see what is
         // waiting without opening anything.
         fun updateBugReportsLabel() {
-            val count = AdbReporter.pendingReportCount()
-            btnSendBugReports?.text =
-                if (count > 0) {
-                    "📧 Send Bug Reports ($count queued)"
-                } else {
-                    "📧 Send Bug Reports"
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                val count = AdbReporter.pendingReportCount()
+                withContext(Dispatchers.Main) {
+                    btnSendBugReports?.text =
+                        if (count > 0) {
+                            "📧 Send Bug Reports ($count queued)"
+                        } else {
+                            "📧 Send Bug Reports"
+                        }
                 }
+            }
         }
         updateBugReportsLabel()
         btnSendBugReports?.setOnClickListener {
-            if (AdbReporter.pendingReportCount() <= 0) {
-                actionsA.showToast("No bug reports queued.", false)
-            } else {
-                dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
-            }
+            dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
 
         fun updateBgPushLabel(enabled: Boolean) {
@@ -609,6 +623,7 @@ class SettingsRenderFlow(
                 btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
+                btnArchiveMuteNonContacts,
                 btnAccountTtl,
                 btnTwoStep,
                 btnActiveSessions,
@@ -621,6 +636,7 @@ class SettingsRenderFlow(
                 btnTheme,
                 btnNightMode,
                 btnFontSize,
+                btnTranslationLanguage,
                 btnKeypad,
                 btnAutoDownload,
                 btnDownloads,
@@ -746,5 +762,143 @@ class SettingsRenderFlow(
                 TIMEOUT_NORMAL_MS to "500 ms (Normal)",
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
+    }
+}
+
+private fun bindTranslationLanguageButton(
+    activity: AppCompatActivity,
+    btnTranslationLanguage: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnTranslationLanguage == null) return
+
+    fun updateLabel() {
+        btnTranslationLanguage.text =
+            TranslationLanguagePolicy.settingsButtonLabel(
+                telegramManager.translationTargetLanguage,
+            )
+    }
+    updateLabel()
+    btnTranslationLanguage.setOnClickListener {
+        showTranslationLanguageDialog(activity, btnTranslationLanguage, telegramManager, showToast) {
+            updateLabel()
+        }
+    }
+}
+
+private fun showTranslationLanguageDialog(
+    activity: AppCompatActivity,
+    btnTranslationLanguage: Button,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val activeCode = telegramManager.translationTargetLanguage
+    val options = mutableListOf<MenuOption>()
+    TranslationLanguagePolicy.COMMON_LANGUAGES.forEachIndexed { idx, lang ->
+        val check = if (lang.code.equals(activeCode, ignoreCase = true)) "✓ " else ""
+        options.add(
+            MenuOption(idx + 1, "$check${lang.displayName} (${TranslationLanguagePolicy.badgeCode(lang.code)})") {
+                telegramManager.translationTargetLanguage = lang.code
+                onChanged()
+                showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(lang.code)}", false)
+                btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() }
+            },
+        )
+    }
+    options.add(
+        MenuOption(options.size + 1, "✏️ Custom language code...") {
+            KeypadTextDialog(
+                context = activity,
+                title = "Target language code (en, es, fr…)",
+                initial = activeCode,
+                timeoutMs = telegramManager.keypadTimeoutMs,
+            ) { raw ->
+                val trimmed = raw.trim()
+                if (!TranslationLanguagePolicy.isValidCode(trimmed)) {
+                    showToast("Use a language code such as en, es or fr", true)
+                } else {
+                    telegramManager.translationTargetLanguage = trimmed
+                    onChanged()
+                    showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(trimmed)}", false)
+                }
+                btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() }
+            }.show()
+        },
+    )
+    OptionsMenuDialog(
+        context = activity,
+        title = "🌐 Translation Language",
+        options = options,
+        onCancel = { btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() } },
+    ).show()
+}
+
+private fun bindArchiveMuteNonContactsButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnArchiveMute: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnArchiveMute == null) return
+    var currentSettings: TdApi.ArchiveChatListSettings? = null
+    var isAvailable: Boolean? = null
+    stateA.telegramManager().features.canArchiveAndMuteNonContacts { canResult ->
+        canResult.onSuccess { available ->
+            if (!available) {
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = false
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+                return@onSuccess
+            }
+            stateA.telegramManager().features.archiveChatListSettings { settingsResult ->
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = true
+                    settingsResult.onSuccess { settings ->
+                        currentSettings = settings
+                        btnArchiveMute.text =
+                            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                                available = true,
+                            )
+                    }
+                }
+            }
+        }
+    }
+    btnArchiveMute.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleArchiveAndMuteNonContacts(
+            cachedSettings = currentSettings,
+            available = isAvailable,
+            onUpdated = { updated ->
+                currentSettings = updated
+                isAvailable = true
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                            enabled = updated.archiveAndMuteNewChatsFromUnknownUsers,
+                            available = true,
+                        )
+                }
+            },
+            onUnavailable = {
+                isAvailable = false
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+            },
+            onDone = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.post { btnArchiveMute.requestFocus() }
+                }
+            },
+        )
     }
 }
