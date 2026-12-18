@@ -65,6 +65,7 @@ import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
+import com.teleflip.app.model.UserAccessLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import com.teleflip.app.model.VideoChatLabel
 import com.teleflip.app.model.ViewAsTopicsLabel
@@ -288,12 +289,7 @@ class ChatListAdapter(
         }
 
         private fun metaSuffix(chat: ChatModel): String {
-            val unreadSuffix =
-                ChatUnreadCountsLabel.metaSuffix(
-                    chat.unreadMentionCount,
-                    chat.unreadReactionCount,
-                    chat.unreadPollVoteCount,
-                )
+            val unreadSuffix = ChatUnreadCountsLabel.metaSuffix(chat.unreadMentionCount, chat.unreadReactionCount, chat.unreadPollVoteCount)
             val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
             // Chat-level protected content reuses the message-level
             // label: hasProtectedContent means content cannot be saved.
@@ -370,9 +366,10 @@ class ChatListAdapter(
             val supportSuffix = SupportAccountLabel.metaSuffix(chat.isSupport)
             val mutualContactSuffix = MutualContactLabel.metaSuffix(chat.isMutualContact)
             val contactSuffix = ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact)
+            val userAccessSuffix = UserAccessLabel.metaSuffix(chat.isInaccessibleUser)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
+                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() + broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
@@ -396,6 +393,7 @@ class ChatListAdapter(
                 RestrictedChatLabel.contentDescription(chat.restrictionState),
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
                 RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats),
+                UserAccessLabel.contentDescription(chat.isInaccessibleUser),
                 AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
                 LinkedChatLabel.contentDescription(chat.hasLinkedChat),
                 JoinByRequestLabel.contentDescription(chat.joinByRequest),

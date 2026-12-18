@@ -358,6 +358,11 @@ data class CachedChat(
     // same cold-start reason. Default false keeps
     // older lines decoding as non-contact.
     val isContact: Boolean = false,
+    // Slice 339 inaccessible-user flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // accessible.
+    val isInaccessibleUser: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -439,6 +444,7 @@ data class CachedChat(
             isSupport = isSupport,
             isMutualContact = isMutualContact,
             isContact = isContact,
+            isInaccessibleUser = isInaccessibleUser,
         )
 
     companion object {
@@ -527,6 +533,7 @@ data class CachedChat(
                 isSupport = model.isSupport,
                 isMutualContact = model.isMutualContact,
                 isContact = model.isContact,
+                isInaccessibleUser = model.isInaccessibleUser,
             )
     }
 }
@@ -1288,6 +1295,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isSupport", chat.isSupport)
         w.trueBooleanField("isMutualContact", chat.isMutualContact)
         w.trueBooleanField("isContact", chat.isContact)
+        w.trueBooleanField("isInaccessibleUser", chat.isInaccessibleUser)
     }
 
     private fun writePermissionFlags(
@@ -1386,6 +1394,7 @@ object ChatCacheCodec {
             isSupport = fieldBoolean(fields, "isSupport", false),
             isMutualContact = fieldBoolean(fields, "isMutualContact", false),
             isContact = fieldBoolean(fields, "isContact", false),
+            isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

@@ -253,6 +253,7 @@ class ChatModelFlow(
                 isSupport = existingModel?.isSupport ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,
                 isContact = existingModel?.isContact ?: false,
+                isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

@@ -475,6 +475,15 @@ data class ChatModel(
     // mutual, so the two markers never stack.
     // Display only.
     val isContact: Boolean = false,
+    // True when this direct chat's user is not
+    // accessible (TdApi.User.haveAccess is
+    // false): only minimal info is available and
+    // no actions can be performed with them.
+    // Kept live via UserCacheFlow (slice 339),
+    // stored inverted so the false default means
+    // accessible. A warning to see before
+    // opening. Display only.
+    val isInaccessibleUser: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
