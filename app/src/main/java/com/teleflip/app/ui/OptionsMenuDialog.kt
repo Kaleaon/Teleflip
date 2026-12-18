@@ -17,13 +17,14 @@ data class MenuOption(
     val id: Int,
     val title: String,
     val isDestructive: Boolean = false,
+    val subtitle: String = "",
     val action: () -> Unit,
 ) {
     constructor(
         id: Int,
         title: String,
         action: () -> Unit,
-    ) : this(id = id, title = title, isDestructive = false, action = action)
+    ) : this(id = id, title = title, isDestructive = false, subtitle = "", action = action)
 }
 
 class OptionsMenuDialog(
@@ -254,7 +255,15 @@ class OptionsMenuDialog(
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
             holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
-            holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
+            if (opt.subtitle.isNotBlank()) {
+                holder.tvSubtitle?.text = opt.subtitle
+                holder.tvSubtitle?.visibility = View.VISIBLE
+                holder.itemView.contentDescription = "${position + 1}. ${opt.title}, ${opt.subtitle}"
+            } else {
+                holder.tvSubtitle?.text = ""
+                holder.tvSubtitle?.visibility = View.GONE
+                holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
+            }
             holder.itemView.setOnClickListener {
                 if (dismissOnSelect) dismiss()
                 opt.action.invoke()
@@ -278,6 +287,7 @@ class OptionsMenuDialog(
         inner class OptionViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val tvShortcut: TextView = view.findViewById(R.id.tv_option_shortcut)
             val tvLabel: TextView = view.findViewById(R.id.tv_option_label)
+            val tvSubtitle: TextView? = view.findViewById(R.id.tv_option_subtitle)
         }
     }
 }

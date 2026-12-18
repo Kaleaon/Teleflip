@@ -387,6 +387,15 @@ data class ChatModel(
     // TdApi.Supergroup.hasForumSidebar, kept
     // live via PresenceFlow. Display only.
     val hasForumSidebar: Boolean = false,
+    // True when this supergroup enforces slow
+    // mode, from
+    // TdApi.Supergroup.isSlowModeEnabled, kept
+    // live via PresenceFlow. Display only.
+    val isSlowModeEnabled: Boolean = false,
+    // Boost level of this supergroup/channel, from
+    // TdApi.Supergroup.boostLevel, kept live via
+    // PresenceFlow. 0 when unboosted. Display only.
+    val boostLevel: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
@@ -434,7 +443,23 @@ data class ChecklistTask(
     val isDone: Boolean = false,
 )
 
-data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
+data class MessageFormatting(
+    val offset: Int,
+    val length: Int,
+    val kind: String,
+    val url: String = "",
+    val userId: Long = 0L,
+)
+
+data class ChatDraft(
+    val text: String = "",
+    val replyToMessageId: Long = 0L,
+    val quoteText: String? = null,
+    val quotePosition: Int = 0,
+) {
+    val isEmpty: Boolean
+        get() = text.isEmpty() && replyToMessageId == 0L
+}
 
 data class MessageReactionSummary(
     val key: String,

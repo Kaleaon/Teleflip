@@ -239,6 +239,54 @@ class ChatOpsFlow(
         mutateChat(chatId) { it.copy(unreadCount = 0) }
     }
 
+    fun readAllChatMentions(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (chatId == 0L) {
+            onResult?.invoke(false)
+            return
+        }
+        mutateChat(chatId) {
+            if (it.unreadMentionCount != 0) it.copy(unreadMentionCount = 0) else it
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult?.invoke(true)
+            return
+        }
+        client.send(TdApi.ReadAllChatMentions(chatId)) { obj ->
+            val ok = obj is TdApi.Ok
+            scope.launch(Dispatchers.Main) {
+                onResult?.invoke(ok)
+            }
+        }
+    }
+
+    fun readAllChatReactions(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (chatId == 0L) {
+            onResult?.invoke(false)
+            return
+        }
+        mutateChat(chatId) {
+            if (it.unreadReactionCount != 0) it.copy(unreadReactionCount = 0) else it
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult?.invoke(true)
+            return
+        }
+        client.send(TdApi.ReadAllChatReactions(chatId)) { obj ->
+            val ok = obj is TdApi.Ok
+            scope.launch(Dispatchers.Main) {
+                onResult?.invoke(ok)
+            }
+        }
+    }
+
     fun loadSponsoredMessages(chatId: Long) {
         try {
             tdClient()?.send(TdApi.GetChatSponsoredMessages(chatId), resultHandler)

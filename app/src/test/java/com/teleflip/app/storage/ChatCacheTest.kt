@@ -184,6 +184,8 @@ class ChatCacheTest {
         assertEquals(false, legacy?.signMessages)
         assertEquals(false, legacy?.showMessageSender)
         assertEquals(false, legacy?.hasForumSidebar)
+        assertEquals(false, legacy?.isSlowModeEnabled)
+        assertEquals(0, legacy?.boostLevel)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -313,6 +315,8 @@ class ChatCacheTest {
                 signMessages = true,
                 showMessageSender = true,
                 hasForumSidebar = true,
+                isSlowModeEnabled = true,
+                boostLevel = 3,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -638,6 +642,7 @@ class ChatCacheTest {
             "hasForumTabs",
             "isAdministeredDirectMessagesGroup",
             "signMessages",
+            "boostLevel",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -736,4 +741,6 @@ private fun sampleChat(id: Long): CachedChat =
         signMessages = true,
         showMessageSender = true,
         hasForumSidebar = true,
+        isSlowModeEnabled = true,
+        boostLevel = 3,
     )

@@ -14,6 +14,7 @@ import com.teleflip.app.model.AdministeredDirectMessagesLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
 import com.teleflip.app.model.BlockedChatLabel
+import com.teleflip.app.model.BoostLevelLabel
 import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
@@ -49,6 +50,7 @@ import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
+import com.teleflip.app.model.SlowModeLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
@@ -349,6 +351,8 @@ class ChatListAdapter(
             val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
             val senderNamesSuffix = ShowMessageSenderLabel.metaSuffix(chat.showMessageSender)
             val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
+            val slowModeSuffix = SlowModeLabel.metaSuffix(chat.isSlowModeEnabled)
+            val boostLevelSuffix = BoostLevelLabel.metaSuffix(chat.boostLevel)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -357,6 +361,7 @@ class ChatListAdapter(
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
                 signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
+                slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -394,6 +399,8 @@ class ChatListAdapter(
                 SignedPostsLabel.contentDescription(chat.signMessages),
                 ShowMessageSenderLabel.contentDescription(chat.showMessageSender),
                 HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
+                SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
+                BoostLevelLabel.contentDescription(chat.boostLevel),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
