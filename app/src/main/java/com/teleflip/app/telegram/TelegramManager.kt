@@ -1529,6 +1529,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = secretChatFlow.startSecretChat(targetQueryOrName, userId, onResult)
 
+    fun getSecretChatKeyHash(
+        secretChatId: Int,
+        onResult: (ByteArray?, String?) -> Unit,
+    ) = secretChatFlow.getSecretChatKeyHash(secretChatId, onResult)
+
     fun setSelfDestructTimer(
         chatId: Long,
         seconds: Int,
