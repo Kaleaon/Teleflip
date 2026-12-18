@@ -520,7 +520,8 @@ class MainActivityConversationDpadTest {
 
         // Row with all three inline controls steps Right and syncs softkeys
         focusMessage(1)
-        assertEquals("Play", tvCenter.text.toString())
+        assertEquals("Play", tvLeft.text.toString())
+        assertEquals("Options", tvCenter.text.toString())
 
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(tvQuote.isFocused)
@@ -546,7 +547,8 @@ class MainActivityConversationDpadTest {
         assertTrue(tvQuote.isFocused)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue(vh1.itemView.isFocused)
-        assertEquals("Play", tvCenter.text.toString())
+        assertEquals("Play", tvLeft.text.toString())
+        assertEquals("Options", tvCenter.text.toString())
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue(vh1.itemView.isFocused)
 

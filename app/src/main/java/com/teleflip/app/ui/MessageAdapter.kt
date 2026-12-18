@@ -31,9 +31,9 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
-import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.EphemeralLabel
 import com.teleflip.app.model.FactCheckLabel

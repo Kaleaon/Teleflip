@@ -342,10 +342,12 @@ class ViewOnceUiTest {
                 isViewOnce = true,
             )
         softkeys.updateSoftkeysForFocusedMessage(chat, viewOncePhoto)
-        assertEquals("View Once", tvCenter.text.toString())
+        assertEquals("View Once", tvLeft.text.toString())
+        assertEquals("Options", tvCenter.text.toString())
 
         val expiredPhoto = viewOncePhoto.copy(id = 1002L, isExpiredMedia = true)
         softkeys.updateSoftkeysForFocusedMessage(chat, expiredPhoto)
-        assertEquals("Compose", tvCenter.text.toString())
+        assertEquals("Compose", tvLeft.text.toString())
+        assertEquals("Options", tvCenter.text.toString())
     }
 }

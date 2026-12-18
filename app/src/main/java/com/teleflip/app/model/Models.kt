@@ -226,6 +226,13 @@ data class ChatModel(
     // about presence). 0 = none reported. Display
     // only.
     val onlineMemberCount: Int = 0,
+    // TdApi.Chat.permissions.canSendBasicMessages
+    // is false in a group chat (restricted or
+    // admin-only posting), kept live by
+    // UpdateChatPermissions. Groups only: channels
+    // would tag every broadcast the user does not
+    // own. Display only.
+    val isReadOnlyGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
