@@ -4140,7 +4140,7 @@ class TelegramManager(
             resultHandler = this,
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
             onChatOpened = { chatId ->
-                if (tdClient != null) {
+                if (tdClient != null && _authState.value == AuthState.Ready) {
                     paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
                 }
             },
