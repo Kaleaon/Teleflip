@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.model.AvailableReactionsLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
@@ -295,6 +296,10 @@ class ChatListAdapter(
                 TextCompositionLabel.metaSuffix(
                     chat.hasTextComposition,
                 )
+            val availableReactionsSuffix =
+                AvailableReactionsLabel.metaSuffix(
+                    chat.availableReactionsState,
+                )
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -307,7 +312,8 @@ class ChatListAdapter(
                 emojiBackgroundSuffix.orEmpty() +
                 businessBotSuffix.orEmpty() +
                 actionBarSuffix.orEmpty() +
-                textCompositionSuffix.orEmpty()
+                textCompositionSuffix.orEmpty() +
+                availableReactionsSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -347,6 +353,9 @@ class ChatListAdapter(
                 ),
                 TextCompositionLabel.contentDescription(
                     chat.hasTextComposition,
+                ),
+                AvailableReactionsLabel.contentDescription(
+                    chat.availableReactionsState,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

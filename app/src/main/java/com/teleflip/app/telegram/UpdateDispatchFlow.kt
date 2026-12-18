@@ -686,6 +686,11 @@ private fun applyChatFlagUpdate(
                 mutateChat,
                 obj as TdApi.UpdateChatTextCompositionParameters,
             )
+        TdApi.UpdateChatAvailableReactions.CONSTRUCTOR ->
+            applyAvailableReactions(
+                mutateChat,
+                obj as TdApi.UpdateChatAvailableReactions,
+            )
         else -> return false
     }
     return true
@@ -929,6 +934,23 @@ private fun applyChatActionBar(
     mutateChat(update.chatId) {
         if (it.actionBarState != actionBarState) {
             it.copy(actionBarState = actionBarState)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyAvailableReactions(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatAvailableReactions,
+) {
+    val availableReactionsState =
+        availableReactionsStateOf(update.availableReactions)
+    mutateChat(update.chatId) {
+        if (it.availableReactionsState != availableReactionsState) {
+            it.copy(
+                availableReactionsState = availableReactionsState,
+            )
         } else {
             it
         }

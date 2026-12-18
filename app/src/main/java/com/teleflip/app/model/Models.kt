@@ -208,6 +208,10 @@ data class ChatModel(
     // UpdateChatTextCompositionParameters.
     // Display only.
     val hasTextComposition: Boolean = false,
+    // TdApi.Chat.availableReactions kind, kept
+    // live by UpdateChatAvailableReactions.
+    // 0 all, 1 limited set, 2 none. Display only.
+    val availableReactionsState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

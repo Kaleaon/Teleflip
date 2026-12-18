@@ -76,6 +76,7 @@ class ChatCacheTest {
             hasBusinessBotManageBar = true,
             actionBarState = 4,
             hasTextComposition = true,
+            availableReactionsState = 2,
         )
 
     private fun sampleMessage(
@@ -198,6 +199,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasBusinessBotManageBar)
         assertEquals(0, legacy?.actionBarState)
         assertEquals(false, legacy?.hasTextComposition)
+        assertEquals(0, legacy?.availableReactionsState)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -299,6 +301,7 @@ class ChatCacheTest {
                 hasBusinessBotManageBar = true,
                 actionBarState = 4,
                 hasTextComposition = true,
+                availableReactionsState = 1,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

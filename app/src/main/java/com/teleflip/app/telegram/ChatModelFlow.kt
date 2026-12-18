@@ -230,6 +230,10 @@ class ChatModelFlow(
                 actionBarState = chatActionBarState(chat.actionBar),
                 hasTextComposition =
                     chat.textCompositionParameters != null,
+                availableReactionsState =
+                    availableReactionsStateOf(
+                        chat.availableReactions,
+                    ),
             )
 
         synchronized(pendingChats) {
@@ -271,5 +275,18 @@ internal fun chatActionBarState(bar: TdApi.ChatActionBar?): Int =
         is TdApi.ChatActionBarInviteMembers -> 5
         is TdApi.ChatActionBarJoinRequest -> 6
         is TdApi.ChatActionBarBotInvite -> 7
+        else -> 0
+    }
+
+/**
+ * Maps TDLib available reactions to the model's
+ * availableReactionsState code (see ChatModel).
+ * Shared by populate and
+ * UpdateChatAvailableReactions dispatch.
+ */
+internal fun availableReactionsStateOf(reactions: TdApi.ChatAvailableReactions?): Int =
+    when (reactions) {
+        is TdApi.ChatAvailableReactionsSome ->
+            if (reactions.reactions.isNullOrEmpty()) 2 else 1
         else -> 0
     }
