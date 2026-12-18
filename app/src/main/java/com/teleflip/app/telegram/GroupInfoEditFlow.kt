@@ -25,6 +25,7 @@ class GroupInfoEditFlow(
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val applyChatTitle: (Long, String) -> Unit,
     private val onPaidMessageStarCountUpdated: (Long, Long) -> Unit = { _, _ -> },
+    private val onAutomaticTranslationUpdated: (Long, Boolean) -> Unit = { _, _ -> },
 ) {
     /**
      * C1 slice 1: current title/description of a group or channel
@@ -56,6 +57,7 @@ class GroupInfoEditFlow(
         var slowModeDelay: Int? = null
         var paidMessageStarCount: Long? = null
         var canEnablePaidMessages = false
+        var hasAutomaticTranslation: Boolean? = null
         val description =
             when (val type = chat.type) {
                 is TdApi.ChatTypeBasicGroup -> {
@@ -74,6 +76,8 @@ class GroupInfoEditFlow(
                         }.getOrNull()
                     if (!type.isChannel) {
                         slowModeDelay = full?.slowModeDelay
+                    } else {
+                        hasAutomaticTranslation = supergroup?.hasAutomaticTranslation ?: false
                     }
                     canEnablePaidMessages = full?.canEnablePaidMessages == true
                     paidMessageStarCount =
@@ -133,6 +137,13 @@ class GroupInfoEditFlow(
                     currentStarCount = paidMessageStarCount ?: 0L,
                 ),
             paidMessageStarCount = paidMessageStarCount,
+            canToggleAutomaticTranslation =
+                GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                    status = status,
+                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
+                    isChannel = isChannel,
+                ),
+            hasAutomaticTranslation = hasAutomaticTranslation,
         )
     }
 
@@ -281,6 +292,40 @@ class GroupInfoEditFlow(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(false, e.message ?: "Could not update paid message price")
+                }
+            }
+        }
+    }
+
+    fun updateChannelAutomaticTranslation(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                if (!groupInfoState(chatId).canToggleAutomaticTranslation) {
+                    error("You need the Change info permission to change channel auto-translation")
+                }
+                val chat = sendQuery(TdApi.GetChat(chatId)) as TdApi.Chat
+                val supergroupType =
+                    (chat.type as? TdApi.ChatTypeSupergroup)?.takeIf { it.isChannel }
+                        ?: error("Automatic translation is only available for channels")
+                sendQuery(
+                    TdApi.ToggleSupergroupHasAutomaticTranslation(
+                        supergroupType.supergroupId,
+                        enabled,
+                    ),
+                )
+                onAutomaticTranslationUpdated(chatId, enabled)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not update channel auto-translation")
                 }
             }
         }

@@ -41,6 +41,7 @@ class OverlaySoftkeyViews(
     val messageAdapter: () -> MessageAdapter?,
     val etComposeInput: () -> EditText?,
     val layoutPinnedBanner: () -> View?,
+    val layoutTranslationBanner: () -> View? = { null },
     val mainContainer: () -> FrameLayout,
     val profileFocusControls: () -> List<View>,
     val settingsFocusControls: () -> List<View>,
@@ -290,6 +291,10 @@ class OverlaySoftkeySync(
     fun focusConversationTopTarget() {
         val count = views.messageAdapter()?.itemCount ?: 0
         when {
+            focusHost.isViewVisible(views.layoutTranslationBanner()) -> {
+                state.setFocusedMessageId(null)
+                views.layoutTranslationBanner()?.requestFocus()
+            }
             focusHost.isViewVisible(views.layoutPinnedBanner()) -> {
                 state.setFocusedMessageId(null)
                 views.layoutPinnedBanner()?.requestFocus()

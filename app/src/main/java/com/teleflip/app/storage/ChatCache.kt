@@ -316,6 +316,18 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as no slow mode.
     val isSlowModeEnabled: Boolean = false,
+    // Slice 327 boost level, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as unboosted.
+    val boostLevel: Int = 0,
+    // Slice 328 member count, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as unknown size.
+    val memberCount: Int = 0,
+    // Slice 329 creation date, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as unknown date.
+    val supergroupCreatedDate: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -387,6 +399,9 @@ data class CachedChat(
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
             isSlowModeEnabled = isSlowModeEnabled,
+            boostLevel = boostLevel,
+            memberCount = memberCount,
+            supergroupCreatedDate = supergroupCreatedDate,
         )
 
     companion object {
@@ -465,6 +480,9 @@ data class CachedChat(
                 showMessageSender = model.showMessageSender,
                 hasForumSidebar = model.hasForumSidebar,
                 isSlowModeEnabled = model.isSlowModeEnabled,
+                boostLevel = model.boostLevel,
+                memberCount = model.memberCount,
+                supergroupCreatedDate = model.supergroupCreatedDate,
             )
     }
 }
@@ -1216,6 +1234,9 @@ object ChatCacheCodec {
         w.trueBooleanField("showMessageSender", chat.showMessageSender)
         w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
         w.trueBooleanField("isSlowModeEnabled", chat.isSlowModeEnabled)
+        w.nonZeroIntField("boostLevel", chat.boostLevel)
+        w.nonZeroIntField("memberCount", chat.memberCount)
+        w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
     }
 
     private fun writePermissionFlags(
@@ -1304,6 +1325,9 @@ object ChatCacheCodec {
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
+            boostLevel = fieldInt(fields, "boostLevel", 0),
+            memberCount = fieldInt(fields, "memberCount", 0),
+            supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

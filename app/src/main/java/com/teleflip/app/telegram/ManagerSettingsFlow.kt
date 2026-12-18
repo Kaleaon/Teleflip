@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.security.CredentialStore
 
 /**
@@ -65,4 +66,21 @@ class ManagerSettingsFlow(
         set(value) {
             prefs.edit()?.putBoolean("bg_push_enabled", value)?.apply()
         }
+
+    var translationTargetLanguage: String
+        get() =
+            try {
+                val stored = prefs.getString(KEY_TRANSLATION_TARGET_LANGUAGE, null)
+                TranslationLanguagePolicy.normalizeCode(stored)
+            } catch (_: Exception) {
+                TranslationLanguagePolicy.defaultSystemLanguage()
+            }
+        set(value) {
+            val normalized = TranslationLanguagePolicy.normalizeCode(value)
+            prefs.edit()?.putString(KEY_TRANSLATION_TARGET_LANGUAGE, normalized)?.apply()
+        }
+
+    companion object {
+        const val KEY_TRANSLATION_TARGET_LANGUAGE = "translation_target_language"
+    }
 }
