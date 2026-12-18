@@ -291,6 +291,10 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as no direct messages group.
     val hasDirectMessagesGroup: Boolean = false,
+    // Slice 321 forum-tabs flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as no forum tabs.
+    val hasForumTabs: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -356,6 +360,7 @@ data class CachedChat(
             isDirectMessagesGroup = isDirectMessagesGroup,
             isBroadcastGroup = isBroadcastGroup,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
+            hasForumTabs = hasForumTabs,
         )
 
     companion object {
@@ -428,6 +433,7 @@ data class CachedChat(
                 isDirectMessagesGroup = model.isDirectMessagesGroup,
                 isBroadcastGroup = model.isBroadcastGroup,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
+                hasForumTabs = model.hasForumTabs,
             )
     }
 }
@@ -1108,6 +1114,7 @@ object ChatCacheCodec {
         w.booleanField("isDirectMessagesGroup", chat.isDirectMessagesGroup)
         w.booleanField("isBroadcastGroup", chat.isBroadcastGroup)
         w.booleanField("hasDirectMessagesGroup", chat.hasDirectMessagesGroup)
+        w.booleanField("hasForumTabs", chat.hasForumTabs)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1237,6 +1244,7 @@ object ChatCacheCodec {
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
+            hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
