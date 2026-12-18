@@ -614,7 +614,7 @@ class CallFlow(
         val discardedReason = (call.state as? TdApi.CallStateDiscarded)?.reason
         if (!call.isOutgoing && discardedReason is TdApi.CallDiscardReasonMissed && missedNotifiedCallIds.add(call.id)) {
             missedCallCount.value += 1
-            NotificationHelper.showMissedCallNotification(context, call.id, userName, call.isVideo)
+            NotificationHelper.showMissedCallNotification(context, call.id, userName, call.isVideo, call.userId)
         }
 
         if (state == CallState.DISCARDED || state == CallState.ERROR) {
