@@ -71,6 +71,7 @@ class PaidMessageUiFlowTest {
 
     @Before
     fun setUp() {
+        TelegramManager.resetInstanceForTesting()
         ShadowToast.reset()
         ShadowDialog.reset()
         controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -93,6 +94,7 @@ class PaidMessageUiFlowTest {
     fun tearDown() {
         controller.pause().stop().destroy()
         ShadowLooper.idleMainLooper()
+        TelegramManager.resetInstanceForTesting()
     }
 
     private fun respondTo(req: TdApi.Function<*>): TdApi.Object =

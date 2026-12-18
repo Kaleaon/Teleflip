@@ -73,3 +73,24 @@ fun TelegramFeatures.setAccountTtl(
     }
     query(TdApi.SetAccountTtl(TdApi.AccountTtl(days)), done)
 }
+
+fun TelegramFeatures.archiveChatListSettings(done: (Result<TdApi.ArchiveChatListSettings>) -> Unit) {
+    query(TdApi.GetArchiveChatListSettings(), done)
+}
+
+fun TelegramFeatures.setArchiveChatListSettings(
+    settings: TdApi.ArchiveChatListSettings,
+    done: (Result<TdApi.Ok>) -> Unit,
+) {
+    query(TdApi.SetArchiveChatListSettings(settings), done)
+}
+
+fun TelegramFeatures.canArchiveAndMuteNonContacts(done: (Result<Boolean>) -> Unit) {
+    query<TdApi.OptionValue>(TdApi.GetOption(PrivacyRulePolicy.OPTION_CAN_ARCHIVE_AND_MUTE_NON_CONTACTS)) { result ->
+        done(
+            result.map { option ->
+                (option as? TdApi.OptionValueBoolean)?.value == true
+            },
+        )
+    }
+}

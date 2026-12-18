@@ -28,6 +28,7 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val layoutSavedFilterBanner: () -> View? = { null },
 )
 
 class ConversationFocusState(
@@ -48,6 +49,7 @@ class ConversationFocusActions(
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
     val focusActionBannerIfVisible: () -> Boolean = { false },
+    val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -69,6 +71,7 @@ class ConversationFocusFlow(
 
     private fun isConversationBannerView(view: View): Boolean =
         view.id == R.id.layout_chat_action_banner ||
+            view.id == R.id.layout_saved_filter_banner ||
             view.id == R.id.layout_pinned_banner ||
             view.id == R.id.layout_reply_edit_bar
 
@@ -87,6 +90,7 @@ class ConversationFocusFlow(
             R.id.btn_action_banner_primary,
             R.id.btn_action_banner_secondary,
             R.id.btn_action_banner_dismiss,
+            R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
             R.id.layout_reply_edit_bar,
@@ -97,6 +101,22 @@ class ConversationFocusFlow(
         }
 
     fun bindConversationControlFocusListeners(chat: ChatModel) {
+        views.layoutSavedFilterBanner()?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
+                state.clearFocusedMessageId()
+                actions.softkeyManager().update(
+                    left = "Clear",
+                    center = "Filter",
+                    right = actions.conversationRightSoftkeyLabel(),
+                    onLeft = { actions.clearSavedMessagesFilter(chat) },
+                    onCenter = {
+                        views.layoutSavedFilterBanner()?.performClick()
+                        Unit
+                    },
+                    onRight = { actions.handleConversationRightSoftkey() },
+                )
+            }
+        }
         views.layoutPinnedBanner()?.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
@@ -250,6 +270,11 @@ class ConversationFocusFlow(
             isViewVisible(views.layoutPinnedBanner()) -> {
                 state.clearFocusedMessageId()
                 views.layoutPinnedBanner()?.requestFocus()
+                true
+            }
+            isViewVisible(views.layoutSavedFilterBanner()) -> {
+                state.clearFocusedMessageId()
+                views.layoutSavedFilterBanner()?.requestFocus()
                 true
             }
             actions.focusActionBannerIfVisible() -> {

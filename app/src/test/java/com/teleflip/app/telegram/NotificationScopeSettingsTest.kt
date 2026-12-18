@@ -14,6 +14,7 @@ import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,6 +65,16 @@ class NotificationScopeSettingsTest {
         `when`(mockEditor.putString(anyString(), anyString())).thenAnswer {
             prefStorage[it.getArgument(0)] = it.getArgument(1)
             mockEditor
+        }
+        `when`(mockPrefs.getString(anyString(), any())).thenAnswer {
+            (prefStorage[it.getArgument(0)] as? String) ?: (it.getArgument(1) as? String)
+        }
+        `when`(mockEditor.remove(anyString())).thenAnswer {
+            prefStorage.remove(it.getArgument(0))
+            mockEditor
+        }
+        `when`(mockPrefs.all).thenAnswer {
+            HashMap(prefStorage)
         }
         `when`(mockEditor.putLong(anyString(), anyLong())).thenAnswer {
             prefStorage[it.getArgument(0)] = it.getArgument(1)
@@ -291,5 +302,210 @@ class NotificationScopeSettingsTest {
         assertEquals(0, restored.muteFor)
         assertTrue(restored.showPreview)
         assertEquals(555L, restored.soundId)
+    }
+
+    @Test
+    fun testGetChatNotificationSettingsExceptions_resolvesCachedAndUncachedChats() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+        manager.setChatsForTesting(
+            listOf(
+                ChatModel(101L, "Family Chat", "", "", 0, ChatType.GROUP, "FC", isMuted = true),
+                ChatModel(102L, "Work Updates", "", "", 0, ChatType.GROUP, "WU", isMuted = false),
+            ),
+        )
+        manager.persistChatSoundMuted(102L, true)
+
+        val fetchedChatIds = mutableListOf<Long>()
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            when (fn) {
+                is TdApi.GetChatNotificationSettingsExceptions -> {
+                    handler?.onResult(TdApi.Chats(3, longArrayOf(101L, 102L, 103L)))
+                }
+                is TdApi.GetChat -> {
+                    fetchedChatIds.add(fn.chatId)
+                    val chat =
+                        TdApi.Chat().apply {
+                            id = fn.chatId
+                            title = "Weekend Trip"
+                            notificationSettings =
+                                TdApi.ChatNotificationSettings().apply {
+                                    useDefaultMuteFor = false
+                                    muteFor = 0
+                                    useDefaultSound = false
+                                    soundId = 99L
+                                }
+                        }
+                    handler?.onResult(chat)
+                }
+            }
+            Unit
+        }
+
+        var resultList: List<NotificationExceptionChat>? = null
+        var resultErr: String? = "unset"
+        manager.getChatNotificationSettingsExceptions(TdApi.NotificationSettingsScopeGroupChats()) { list, err ->
+            resultList = list
+            resultErr = err
+        }
+
+        assertNull(resultErr)
+        assertEquals(listOf(103L), fetchedChatIds)
+        val items = resultList!!
+        assertEquals(3, items.size)
+        assertEquals(101L, items[0].chatId)
+        assertEquals("Family Chat", items[0].title)
+        assertTrue(items[0].isMuted)
+        assertEquals(102L, items[1].chatId)
+        assertEquals("Work Updates", items[1].title)
+        assertFalse(items[1].isMuted)
+        assertTrue(items[1].isSoundMuted)
+        assertEquals(103L, items[2].chatId)
+        assertEquals("Weekend Trip", items[2].title)
+        assertFalse(items[2].isMuted)
+        assertFalse(items[2].isSoundMuted)
+        assertTrue(items[2].hasCustomSound)
+        assertEquals(99L, manager.chatNotificationSettingsCache[103L]?.soundId)
+    }
+
+    @Test
+    fun testGetChatNotificationSettingsExceptions_handlesEmptyAndTdlibError() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler?.onResult(TdApi.Chats(0, LongArray(0)))
+            Unit
+        }
+
+        var emptyResult: List<NotificationExceptionChat>? = null
+        var emptyErr: String? = "unset"
+        manager.getChatNotificationSettingsExceptions(TdApi.NotificationSettingsScopePrivateChats()) { list, err ->
+            emptyResult = list
+            emptyErr = err
+        }
+        assertNull(emptyErr)
+        assertEquals(emptyList<NotificationExceptionChat>(), emptyResult)
+
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler?.onResult(TdApi.Error(500, "SCOPE_FAILED"))
+            Unit
+        }
+
+        var errorResult: List<NotificationExceptionChat>? = null
+        var errorMsg: String? = null
+        manager.getChatNotificationSettingsExceptions(TdApi.NotificationSettingsScopeChannelChats()) { list, err ->
+            errorResult = list
+            errorMsg = err
+        }
+        assertEquals(emptyList<NotificationExceptionChat>(), errorResult)
+        assertEquals("SCOPE_FAILED", errorMsg)
+    }
+
+    @Test
+    fun testResetAllNotificationSettings_clearsCachesFlagsPrefsAndReloadsScopes() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.setChatsForTesting(
+            listOf(ChatModel(40L, "Muted Group", "", "", 0, ChatType.GROUP, "MG", isMuted = true)),
+        )
+        manager.chatNotificationSettingsCache[40L] =
+            TdApi.ChatNotificationSettings().apply {
+                useDefaultMuteFor = false
+                muteFor = TelegramManager.DEFAULT_MUTE_DURATION_SECONDS
+            }
+        manager.persistChatMuted(40L, true)
+        manager.persistChatSoundMuted(40L, true)
+        manager.persistChatSoundUri(40L, "content://media/internal/audio/media/chime")
+        manager.handleScopeNotificationSettingsUpdated(
+            TdApi.NotificationSettingsScopeGroupChats(),
+            TdApi.ScopeNotificationSettings().apply {
+                muteFor = TelegramManager.DEFAULT_MUTE_DURATION_SECONDS
+                showPreview = false
+            },
+        )
+
+        val sentFunctions = mutableListOf<TdApi.Function<*>>()
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            sentFunctions.add(fn)
+            if (fn is TdApi.ResetAllNotificationSettings) {
+                handler?.onResult(TdApi.Ok())
+            }
+            Unit
+        }
+
+        var callbackSuccess: Boolean? = null
+        var callbackErr: String? = "unset"
+        manager.resetAllNotificationSettings { success, err ->
+            callbackSuccess = success
+            callbackErr = err
+        }
+        manager.flushChatListNowForTesting()
+
+        assertEquals(true, callbackSuccess)
+        assertNull(callbackErr)
+        assertEquals(0, manager.chatNotificationSettingsCache.size())
+        assertFalse(manager.scopeGroupChatsMuted)
+        assertTrue(manager.scopeGroupChatsShowPreview)
+        assertTrue(manager.getPersistedMutedChatIds().isEmpty())
+        assertTrue(manager.getPersistedMutedSoundChatIds().isEmpty())
+        assertNull(manager.getChatSoundUri(40L))
+        assertFalse(manager.chats.value.first().isMuted)
+        assertEquals(1, sentFunctions.filterIsInstance<TdApi.ResetAllNotificationSettings>().size)
+        assertEquals(3, sentFunctions.filterIsInstance<TdApi.GetScopeNotificationSettings>().size)
+    }
+
+    @Test
+    fun testResetAllNotificationSettings_preservesLocalCachesOnTdlibError() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.setChatsForTesting(
+            listOf(ChatModel(50L, "Keep Muted", "", "", 0, ChatType.GROUP, "KM", isMuted = true)),
+        )
+        manager.chatNotificationSettingsCache[50L] =
+            TdApi.ChatNotificationSettings().apply {
+                useDefaultMuteFor = false
+                muteFor = TelegramManager.DEFAULT_MUTE_DURATION_SECONDS
+            }
+        manager.persistChatMuted(50L, true)
+        manager.persistChatSoundUri(50L, "content://media/internal/audio/media/beep")
+        manager.handleScopeNotificationSettingsUpdated(
+            TdApi.NotificationSettingsScopeGroupChats(),
+            TdApi.ScopeNotificationSettings().apply {
+                muteFor = TelegramManager.DEFAULT_MUTE_DURATION_SECONDS
+                showPreview = false
+            },
+        )
+
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler?.onResult(TdApi.Error(500, "RESET_FAILED"))
+            Unit
+        }
+
+        var callbackSuccess: Boolean? = null
+        var callbackErr: String? = null
+        manager.resetAllNotificationSettings { success, err ->
+            callbackSuccess = success
+            callbackErr = err
+        }
+        manager.flushChatListNowForTesting()
+
+        assertEquals(false, callbackSuccess)
+        assertEquals("RESET_FAILED", callbackErr)
+        assertEquals(1, manager.chatNotificationSettingsCache.size())
+        assertTrue(manager.scopeGroupChatsMuted)
+        assertFalse(manager.scopeGroupChatsShowPreview)
+        assertTrue(manager.getPersistedMutedChatIds().contains("50"))
+        assertEquals("content://media/internal/audio/media/beep", manager.getChatSoundUri(50L))
+        assertTrue(manager.chats.value.first().isMuted)
     }
 }
