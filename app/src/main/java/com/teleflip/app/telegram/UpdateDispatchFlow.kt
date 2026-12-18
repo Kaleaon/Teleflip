@@ -671,6 +671,11 @@ private fun applyChatFlagUpdate(
             applyReplyMarkup(mutateChat, obj as TdApi.UpdateChatReplyMarkup)
         TdApi.UpdateChatAccentColors.CONSTRUCTOR ->
             applyAccentColors(mutateChat, obj as TdApi.UpdateChatAccentColors)
+        TdApi.UpdateChatBusinessBotManageBar.CONSTRUCTOR ->
+            applyBusinessBotManageBar(
+                mutateChat,
+                obj as TdApi.UpdateChatBusinessBotManageBar,
+            )
         else -> return false
     }
     return true
@@ -882,6 +887,23 @@ private fun applyAccentColors(
             it.copy(
                 hasGiftColors = hasGiftColors,
                 hasEmojiBackground = hasEmojiBackground,
+            )
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyBusinessBotManageBar(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatBusinessBotManageBar,
+) {
+    val hasBusinessBotManageBar =
+        update.businessBotManageBar != null
+    mutateChat(update.chatId) {
+        if (it.hasBusinessBotManageBar != hasBusinessBotManageBar) {
+            it.copy(
+                hasBusinessBotManageBar = hasBusinessBotManageBar,
             )
         } else {
             it

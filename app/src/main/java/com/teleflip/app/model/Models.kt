@@ -191,6 +191,11 @@ data class ChatModel(
     // profileBackgroundCustomEmojiId != 0, kept
     // live by UpdateChatAccentColors. Display only.
     val hasEmojiBackground: Boolean = false,
+    // TdApi.Chat.businessBotManageBar != null,
+    // kept live by
+    // UpdateChatBusinessBotManageBar.
+    // Display only.
+    val hasBusinessBotManageBar: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

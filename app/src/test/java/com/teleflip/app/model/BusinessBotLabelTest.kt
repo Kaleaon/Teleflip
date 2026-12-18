@@ -6,21 +6,20 @@ import org.junit.Test
 
 class BusinessBotLabelTest {
     @Test
-    fun noBusinessBotRendersNothing() {
-        assertNull(BusinessBotLabel.metaSuffix(0L))
-        assertNull(BusinessBotLabel.contentDescription(0L))
-        assertNull(BusinessBotLabel.metaSuffix(-1L))
+    fun noneRendersNothing() {
+        assertNull(BusinessBotLabel.metaSuffix(false))
+        assertNull(BusinessBotLabel.contentDescription(false))
     }
 
     @Test
-    fun businessBotIsNamed() {
+    fun setRendersSuffixAndSpokenForm() {
         assertEquals(
-            " · via business bot",
-            BusinessBotLabel.metaSuffix(123456789L),
+            " · business bot",
+            BusinessBotLabel.metaSuffix(true),
         )
         assertEquals(
-            "sent via a business bot",
-            BusinessBotLabel.contentDescription(123456789L),
+            "has business bot",
+            BusinessBotLabel.contentDescription(true),
         )
     }
 }

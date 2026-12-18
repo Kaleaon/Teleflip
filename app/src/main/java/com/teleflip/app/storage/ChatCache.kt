@@ -163,6 +163,11 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as no emoji background.
     val hasEmojiBackground: Boolean = false,
+    // Slice 291 business-bot marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as no business bot.
+    val hasBusinessBotManageBar: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -202,6 +207,7 @@ data class CachedChat(
             hasReplyKeyboard = hasReplyKeyboard,
             hasGiftColors = hasGiftColors,
             hasEmojiBackground = hasEmojiBackground,
+            hasBusinessBotManageBar = hasBusinessBotManageBar,
         )
 
     companion object {
@@ -245,6 +251,8 @@ data class CachedChat(
                 hasGiftColors = model.hasGiftColors,
                 hasEmojiBackground =
                     model.hasEmojiBackground,
+                hasBusinessBotManageBar =
+                    model.hasBusinessBotManageBar,
             )
     }
 }
@@ -878,6 +886,10 @@ object ChatCacheCodec {
             "hasEmojiBackground",
             chat.hasEmojiBackground,
         )
+        w.booleanField(
+            "hasBusinessBotManageBar",
+            chat.hasBusinessBotManageBar,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -938,6 +950,12 @@ object ChatCacheCodec {
                 fieldBoolean(
                     fields,
                     "hasEmojiBackground",
+                    false,
+                ),
+            hasBusinessBotManageBar =
+                fieldBoolean(
+                    fields,
+                    "hasBusinessBotManageBar",
                     false,
                 ),
             chatType = chatType,

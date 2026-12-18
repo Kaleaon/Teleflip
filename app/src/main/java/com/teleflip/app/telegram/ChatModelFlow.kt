@@ -225,6 +225,8 @@ class ChatModelFlow(
                 hasEmojiBackground =
                     chat.backgroundCustomEmojiId != 0L ||
                         chat.profileBackgroundCustomEmojiId != 0L,
+                hasBusinessBotManageBar =
+                    chat.businessBotManageBar != null,
             )
 
         synchronized(pendingChats) {
