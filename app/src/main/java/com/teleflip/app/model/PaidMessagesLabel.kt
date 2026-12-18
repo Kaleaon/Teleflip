@@ -1,12 +1,15 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup that charges
+ * Display label for a chat that charges
  * Telegram Stars per sent message.
  * `TdApi.Supergroup.paidMessageStarCount` was
  * not read anywhere at chat level, so a keypad
  * user got no cost warning before opening (and
- * sending in) a paid-messages group. Zero or
+ * sending in) a paid-messages group; slice 337
+ * folds the direct-chat twin,
+ * `TdApi.User.paidMessageStarCount`, into the
+ * same chat field. Zero or
  * negative counts render nothing. Display
  * only; rendering it never marks anything
  * read and never pays anything.

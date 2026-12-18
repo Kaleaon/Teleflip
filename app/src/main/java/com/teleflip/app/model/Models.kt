@@ -328,10 +328,12 @@ data class ChatModel(
     val restrictionState: Int = 0,
     // Telegram Stars a general user must pay
     // per message sent here, from
-    // TdApi.Supergroup.paidMessageStarCount,
-    // kept live via PresenceFlow. Supergroups
-    // only; 0 means sending is free. Display
-    // only.
+    // TdApi.Supergroup.paidMessageStarCount
+    // (kept live via PresenceFlow) or, for a
+    // direct chat, TdApi.User
+    // .paidMessageStarCount (kept live via
+    // UserCacheFlow, slice 337). 0 means
+    // sending is free. Display only.
     val paidMessageStarCount: Long = 0L,
     // True when this supergroup/channel auto-
     // translates its messages, from

@@ -93,12 +93,20 @@ class UserCacheFlow(
     ): ChatModel? {
         val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
         if (uId != user.id) return null
+        // Stars this user charges per incoming
+        // message (TdApi.User.paidMessageStarCount,
+        // slice 337); same chat field the supergroup
+        // fold fills, so the paid-messages suffix,
+        // populate carry-over and ChatCache
+        // persistence already cover direct chats.
+        val paidStars = user.paidMessageStarCount.coerceAtLeast(0L)
         val changed =
             chat.isPremium != user.isPremium ||
                 chat.isCloseFriend != user.isCloseFriend ||
                 chat.restrictsNewChats != user.restrictsNewChats ||
                 chat.isSupport != user.isSupport ||
-                chat.isMutualContact != user.isMutualContact
+                chat.isMutualContact != user.isMutualContact ||
+                chat.paidMessageStarCount != paidStars
         if (!changed) return null
         return chat.copy(
             isPremium = user.isPremium,
@@ -106,6 +114,7 @@ class UserCacheFlow(
             restrictsNewChats = user.restrictsNewChats,
             isSupport = user.isSupport,
             isMutualContact = user.isMutualContact,
+            paidMessageStarCount = paidStars,
         )
     }
 
