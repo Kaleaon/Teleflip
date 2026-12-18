@@ -97,7 +97,7 @@
                 android:maxLines="2"
                 android:text="Point rear camera at desktop QR code"
                 android:textColor="?attr/tfTextPrimary"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView

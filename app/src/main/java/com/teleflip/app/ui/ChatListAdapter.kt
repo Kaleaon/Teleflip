@@ -46,6 +46,7 @@ import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
+import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
@@ -285,10 +286,8 @@ class ChatListAdapter(
             val protectedSuffix =
                 ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
             val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
-            val translatableSuffix =
-                TranslatableChatLabel.metaSuffix(chat.isTranslatable)
-            val welcomeSuffix =
-                WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
+            val translatableSuffix = TranslatableChatLabel.metaSuffix(chat.isTranslatable)
+            val welcomeSuffix = WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
             val silentSuffix =
                 DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
             val blockedSuffix =
@@ -351,6 +350,7 @@ class ChatListAdapter(
             val hasForumTabsSuffix = HasForumTabsLabel.metaSuffix(chat.hasForumTabs)
             val administeredSuffix =
                 AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
+            val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -358,6 +358,7 @@ class ChatListAdapter(
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
+                signedPostsSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -398,6 +399,7 @@ class ChatListAdapter(
                 AdministeredDirectMessagesLabel.contentDescription(
                     chat.isAdministeredDirectMessagesGroup,
                 ),
+                SignedPostsLabel.contentDescription(chat.signMessages),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,

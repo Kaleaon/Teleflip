@@ -300,6 +300,10 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as not administered.
     val isAdministeredDirectMessagesGroup: Boolean = false,
+    // Slice 323 signed-posts flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as unsigned.
+    val signMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -367,6 +371,7 @@ data class CachedChat(
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
+            signMessages = signMessages,
         )
 
     companion object {
@@ -441,6 +446,7 @@ data class CachedChat(
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
                 hasForumTabs = model.hasForumTabs,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
+                signMessages = model.signMessages,
             )
     }
 }
@@ -1188,6 +1194,7 @@ object ChatCacheCodec {
             "isAdministeredDirectMessagesGroup",
             chat.isAdministeredDirectMessagesGroup,
         )
+        w.trueBooleanField("signMessages", chat.signMessages)
     }
 
     private fun writePermissionFlags(
@@ -1272,6 +1279,7 @@ object ChatCacheCodec {
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
             isAdministeredDirectMessagesGroup =
                 fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
+            signMessages = fieldBoolean(fields, "signMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

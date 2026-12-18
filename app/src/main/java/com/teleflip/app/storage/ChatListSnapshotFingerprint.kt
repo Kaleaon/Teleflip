@@ -139,6 +139,7 @@ private fun packBooleanFlags(chat: ChatModel): Long {
     bits = packBit(bits, 34, chat.hasDirectMessagesGroup)
     bits = packBit(bits, 35, chat.hasForumTabs)
     bits = packBit(bits, 36, chat.isAdministeredDirectMessagesGroup)
+    bits = packBit(bits, 37, chat.signMessages)
     return bits
 }
 

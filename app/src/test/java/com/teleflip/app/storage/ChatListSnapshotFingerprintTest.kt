@@ -60,6 +60,7 @@ class ChatListSnapshotFingerprintTest {
         assertFalse(
             baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isAdministeredDirectMessagesGroup = true))),
         )
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(signMessages = true))))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(title = "Renamed"))))
     }
 
