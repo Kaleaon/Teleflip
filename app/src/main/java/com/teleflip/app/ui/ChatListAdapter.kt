@@ -23,6 +23,7 @@ import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
+import com.teleflip.app.model.HasDirectMessagesLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.JoinByRequestLabel
@@ -346,12 +347,14 @@ class ChatListAdapter(
                 DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup)
             val broadcastGroupSuffix =
                 BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup)
+            val hasDirectMessagesSuffix =
+                HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
-                broadcastGroupSuffix.orEmpty() +
+                broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -387,6 +390,7 @@ class ChatListAdapter(
                 LocationGroupLabel.contentDescription(chat.hasLocation),
                 DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup),
                 BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup),
+                HasDirectMessagesLabel.contentDescription(chat.hasDirectMessagesGroup),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,

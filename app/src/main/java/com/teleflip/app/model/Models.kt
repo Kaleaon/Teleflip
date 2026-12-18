@@ -358,6 +358,11 @@ data class ChatModel(
     // group, from TdApi.Supergroup.isBroadcastGroup,
     // kept live via PresenceFlow. Display only.
     val isBroadcastGroup: Boolean = false,
+    // True when this supergroup/channel has a
+    // direct messages group, from
+    // TdApi.Supergroup.hasDirectMessagesGroup,
+    // kept live via PresenceFlow. Display only.
+    val hasDirectMessagesGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
