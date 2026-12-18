@@ -125,7 +125,7 @@ class PaidMessageFlowTest {
     }
 
     @Test
-    fun paidMessagePriceFlowRefreshesDirectPriceWithoutGetChatAndKeepsCachedGroupPrice() =
+    fun paidMessagePriceFlowRefreshesDirectPriceAndKeepsCachedGroupPrice() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
@@ -154,7 +154,7 @@ class PaidMessageFlowTest {
                                 paidMessageStarCount = 15L,
                             ),
                     )
-                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
+                val requests = mutableListOf<TdApi.Function<*>>()
 
                 val priceFlow =
                     PaidMessagePriceFlow(
@@ -184,6 +184,9 @@ class PaidMessageFlowTest {
                 assertEquals(30L, priceFlow.getOutgoingPaidMessageStarCount(10L))
                 assertEquals(30L, chatMap[10L]?.paidMessageStarCount)
 
+                // Group prices arrive via full-info/price-changed
+                // updates, never a GetChat round-trip on open:
+                // refresh keeps the cached price and queries nothing.
                 var groupPrice = -1L
                 priceFlow.refreshOutgoingPaidMessageStarCount(20L) { groupPrice = it }
                 advanceUntilIdle()
@@ -191,6 +194,7 @@ class PaidMessageFlowTest {
                 assertEquals(15L, priceFlow.getOutgoingPaidMessageStarCount(20L))
                 assertEquals(15L, chatMap[20L]?.paidMessageStarCount)
                 assertTrue(requests.none { it is TdApi.GetChat })
+                assertEquals(1, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
 
                 priceFlow.clear()
                 assertEquals(0, priceFlow.outgoingPaidMessageStarCounts.value.size)
