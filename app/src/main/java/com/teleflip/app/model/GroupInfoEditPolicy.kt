@@ -93,14 +93,20 @@ object GroupInfoEditPolicy {
         val paidMessageStarCount: Long? = null,
         val isChannel: Boolean = false,
         val canManageGroupSettings: Boolean = false,
+        val canToggleAutomaticTranslation: Boolean = false,
+        /** Current automatic translation setting; null when not a channel. */
+        val hasAutomaticTranslation: Boolean? = null,
     ) {
         val hasAnyEditableControl: Boolean
             get() =
-                canEdit ||
-                    canManagePermissions ||
-                    canSetSlowMode ||
-                    canSetPaidMessages ||
-                    canManageGroupSettings
+                listOf(
+                    canEdit,
+                    canManagePermissions,
+                    canSetSlowMode,
+                    canSetPaidMessages,
+                    canManageGroupSettings,
+                    canToggleAutomaticTranslation,
+                ).any { it }
     }
 
     fun canEdit(
@@ -140,6 +146,23 @@ object GroupInfoEditPolicy {
 
     /** Trimmed description (empty clears it), or null when too long. */
     fun cleanDescription(raw: String): String? = raw.trim().takeIf { it.length <= MAX_DESCRIPTION_LENGTH }
+
+    /** Channel auto-translation needs the change-info right and applies only to channels. */
+    fun canToggleAutomaticTranslation(
+        status: SelfStatus,
+        adminCanChangeInfo: Boolean,
+        isChannel: Boolean,
+    ): Boolean {
+        if (!isChannel) return false
+        return when (status) {
+            SelfStatus.CREATOR -> true
+            SelfStatus.ADMINISTRATOR -> adminCanChangeInfo
+            SelfStatus.MEMBER, SelfStatus.OTHER -> false
+        }
+    }
+
+    /** Edit-info row naming the current channel auto-translation state. */
+    fun automaticTranslationMenuLabel(enabled: Boolean): String = if (enabled) "🌐 Auto-Translate Channel: ON" else "🌐 Auto-Translate Channel: OFF"
 
     /** Photo row: setting a first photo reads differently from replacing one. */
     fun photoMenuLabel(hasPhoto: Boolean): String = if (hasPhoto) "🖼️ Change Photo..." else "🖼️ Set Photo..."

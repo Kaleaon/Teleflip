@@ -198,6 +198,31 @@ class GroupAdminDialogs(
                 },
             )
         }
+        val autoTranslationEnabled = info.hasAutomaticTranslation
+        if (info.canToggleAutomaticTranslation && autoTranslationEnabled != null) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    GroupInfoEditPolicy.automaticTranslationMenuLabel(autoTranslationEnabled),
+                ) {
+                    val targetState = !autoTranslationEnabled
+                    telegramManager.updateChannelAutomaticTranslation(chat.id, targetState) { ok, err ->
+                        if (ok) {
+                            notify(
+                                if (targetState) {
+                                    "Channel auto-translation enabled"
+                                } else {
+                                    "Channel auto-translation disabled"
+                                },
+                                false,
+                            )
+                        } else {
+                            notify(err ?: "Could not update channel auto-translation", true)
+                        }
+                    }
+                },
+            )
+        }
         return options
     }
 
