@@ -42,6 +42,8 @@ import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.DownloadProgressFormatter
+import com.teleflip.app.ui.DialogFocusFlow
+import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.LabeledInputView
@@ -155,13 +157,14 @@ internal fun openExternally(
     }
 }
 
-class BrowserActivity : AppCompatActivity() {
+class BrowserActivity : AppCompatActivity(), DialogHost {
     internal lateinit var webViewContainer: FrameLayout
     internal lateinit var webView: BrowserWebView
     internal lateinit var addressBar: LabeledInputView
     internal lateinit var tvTitle: TextView
     internal lateinit var tvProgress: TextView
-    private lateinit var softkeyManager: SoftkeyManager
+    internal lateinit var softkeyManager: SoftkeyManager
+    override val dialogFocusFlow: DialogFocusFlow by lazy { createBrowserDialogFocusFlow(this) }
 
     private var inputEngine: KeypadInputEngine? = null
     internal val controller = DpadWebViewController()
@@ -810,7 +813,7 @@ class BrowserActivity : AppCompatActivity() {
         focusWebView()
     }
 
-    private fun focusWebView() {
+    internal fun focusWebView() {
         webView.requestFocus()
         updateSoftkeys()
     }
