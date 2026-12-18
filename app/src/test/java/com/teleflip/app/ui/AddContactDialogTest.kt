@@ -76,15 +76,36 @@ class AddContactDialogTest {
 
     @Test
     fun testMultiTapInputAndModeIndicator() {
+        val accessibilityManager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val shadowAm = org.robolectric.Shadows.shadowOf(accessibilityManager)
+        shadowAm.setEnabled(true)
+
         val dialog = AddContactDialog(context) { _, _, _ -> }
         dialog.show()
 
-        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
-        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
-        val tvMode = dialog.findViewById<TextView>(R.id.tv_add_contact_input_mode)
+        val modeAnnouncements =
+            shadowAm.sentAccessibilityEvents
+                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }
+                .flatMap { it.text }
+                .map { it.toString() }
+                .filter { it.startsWith("Input mode ") }
+        assertTrue(
+            "Opening AddContactDialog should emit at most one mode announcement, got $modeAnnouncements",
+            modeAnnouncements.size <= 1,
+        )
 
-        etFirst.requestFocus()
-        assertEquals("[#] Abc", tvMode.text.toString())
+        val livFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name)
+        val livLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name)
+        val livPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
+        val etFirst = livFirst.editText
+        val etPhone = livPhone.editText
+
+        // Initially focused first-name field shows its own badge; other fields remain hidden
+        assertEquals(View.VISIBLE, livFirst.modeView.visibility)
+        assertEquals("[#] Abc", livFirst.modeView.text.toString())
+        assertEquals(View.GONE, livLast.modeView.visibility)
+        assertEquals(View.GONE, livPhone.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
@@ -93,24 +114,29 @@ class AddContactDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
         assertEquals("B", etFirst.text.toString())
 
-        // Toggle mode with #
+        // Toggle mode with # updates only the focused field's badge
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", tvMode.text.toString())
+        assertEquals("[#] abc", livFirst.modeView.text.toString())
+        assertEquals(View.GONE, livLast.modeView.visibility)
 
-        // Phone field stays locked to NUMERIC mode and hides shared mode badge
+        // Phone field stays locked to NUMERIC mode and hides all mode badges
         etPhone.requestFocus()
-        assertEquals(View.GONE, tvMode.visibility)
-        assertEquals("[#] 123", tvMode.text.toString())
+        assertEquals(View.GONE, livFirst.modeView.visibility)
+        assertEquals(View.GONE, livLast.modeView.visibility)
+        assertEquals(View.GONE, livPhone.modeView.visibility)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
         assertEquals("5", etPhone.text.toString())
 
-        // Focusing a text field restores the shared mode badge
+        // Focusing a text field restores its mode badge; moving to a button hides it
         etFirst.requestFocus()
-        assertEquals(View.VISIBLE, tvMode.visibility)
+        assertEquals(View.VISIBLE, livFirst.modeView.visibility)
+        assertEquals("[#] abc", livFirst.modeView.text.toString())
+        btnSave.requestFocus()
+        assertEquals(View.GONE, livFirst.modeView.visibility)
 
         dialog.dismiss()
     }
