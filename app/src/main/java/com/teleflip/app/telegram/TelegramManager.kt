@@ -3866,6 +3866,7 @@ class TelegramManager(
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
+            localFilePath = { file -> localFilePath(file) },
         )
     }
 
