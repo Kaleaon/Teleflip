@@ -269,7 +269,9 @@ class BrowserActivity : AppCompatActivity() {
         super.onResume()
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onResume(webView)
-            if (webView.settings.javaScriptEnabled) resumeBrowserDomObserver(webView)
+            if (webView.settings.javaScriptEnabled && !readerMode && controller.mode == BrowserMode.LINK_JUMP) {
+                resumeBrowserDomObserver(webView)
+            }
             if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
@@ -350,8 +352,16 @@ class BrowserActivity : AppCompatActivity() {
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
         domObserverBridge =
-            BrowserDomObserverBridge(webView) { count ->
-                applyReactiveDomCount(this, controller, webView, lightModeController.isLightMode(), readerMode, count, ::updateSoftkeys)
+            BrowserDomObserverBridge(webView) { count, preservedIndex ->
+                applyReactiveDomCount(
+                    this,
+                    controller,
+                    webView,
+                    lightModeController.isLightMode() || readerMode,
+                    count,
+                    preservedIndex,
+                    ::updateSoftkeys,
+                )
             }.also { it.attach() }
         val forms = BrowserFormController(this, webView, ::focusWebView)
         linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, forms, onReindexed = { updateSoftkeys() })
@@ -880,6 +890,7 @@ class BrowserActivity : AppCompatActivity() {
         if (controller.mode != BrowserMode.SCROLL) {
             modeControllers.invalidateLinkCollect()
             controller.toggleMode()
+            pauseBrowserDomObserver(webView)
             webView.clearNativeTextInput()
             BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
             announce(getString(R.string.browser_scroll_mode))
@@ -888,7 +899,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         val token = modeControllers.beginLinkCollect()
         BrowserFocusIndexer.install(webView)
-        startBrowserDomObserver(webView)
         BrowserFocusIndexer.collect(webView) { count ->
             if (isFinishing || isDestroyed || !modeControllers.isLinkCollectCurrent(token)) return@collect
             if ((::addressBar.isInitialized && addressBar.editText.hasFocus()) || controller.mode != BrowserMode.SCROLL) {
@@ -900,6 +910,7 @@ class BrowserActivity : AppCompatActivity() {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_no_links))
                 return@collect
             }
+            startBrowserDomObserver(webView)
             BrowserFocusIndexer.highlight(webView, controller.currentIndex)
             announceLinkPosition(controller.currentIndex)
             announce(getString(R.string.browser_link_mode))
@@ -917,6 +928,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             readerMode = true
             controller.forceScrollMode()
+            pauseBrowserDomObserver(webView)
             BrowserFocusIndexer.enableReaderMode(webView)
             controller.onPageLoaded(0)
             announce(getString(R.string.browser_reader_on))
@@ -1248,18 +1260,19 @@ private fun applyReactiveDomCount(
     activity: BrowserActivity,
     controller: DpadWebViewController,
     webView: WebView,
-    lightModeOn: Boolean,
-    readerModeOn: Boolean,
+    observerIgnored: Boolean,
     count: Int,
+    preservedIndex: Int,
     onSoftkeysChanged: () -> Unit,
 ) {
     if (activity.isFinishing || activity.isDestroyed) return
-    if (lightModeOn || readerModeOn) return
-    val updatedIndex = controller.onDomReindexed(count)
+    if (observerIgnored) return
+    val updatedIndex = controller.onDomReindexed(count, preservedIndex)
     if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
-        BrowserFocusIndexer.highlight(webView, updatedIndex)
+        BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
     } else if (count == 0) {
-        BrowserFocusIndexer.highlight(webView, -1)
+        pauseBrowserDomObserver(webView)
+        BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
         onSoftkeysChanged()
     }
 }

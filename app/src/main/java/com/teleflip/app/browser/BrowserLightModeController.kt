@@ -86,11 +86,11 @@ class BrowserLightModeController(
         } else {
             val token = beginCollect()
             BrowserFocusIndexer.install(webView)
-            startBrowserDomObserver(webView)
             BrowserFocusIndexer.collect(webView) { count ->
                 if (!shouldApplyCount(token, isLightMode())) return@collect
                 controller.onPageLoaded(count)
                 if (controller.mode == BrowserMode.LINK_JUMP && controller.currentIndex >= 0) {
+                    startBrowserDomObserver(webView)
                     BrowserFocusIndexer.highlight(webView, controller.currentIndex)
                 }
                 onReady()

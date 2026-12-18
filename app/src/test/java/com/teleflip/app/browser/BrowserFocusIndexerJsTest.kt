@@ -276,4 +276,101 @@ class BrowserFocusIndexerJsTest {
             out.contains("Main article body with &lt;tags&gt; &amp; text<br>Line 2"),
         )
     }
+
+    @Test
+    fun testCollectExcludesNegativeTabindexAndAriaHiddenNodesAndAncestors() {
+        val script =
+            """
+            global.window = {};
+            global.getComputedStyle = function () {
+              return { visibility: 'visible', display: 'block' };
+            };
+            function makeNode(id, attrs, hiddenAncestor) {
+              return {
+                id: id,
+                tagName: 'DIV',
+                hidden: false,
+                disabled: false,
+                getAttribute: function (name) {
+                  return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+                },
+                closest: function (sel) {
+                  if (sel === '[aria-hidden="true"]' && hiddenAncestor) return { id: 'hidden-parent' };
+                  return null;
+                },
+                getBoundingClientRect: function () {
+                  return { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 };
+                },
+                scrollIntoView: function () {},
+                style: { outline: '' }
+              };
+            }
+            var nodes = [
+              makeNode('neg-tab', { tabindex: '-1' }, false),
+              makeNode('neg-tab-2', { tabindex: '-2' }, false),
+              makeNode('zero-tab', { tabindex: '0' }, false),
+              makeNode('aria-hidden-self', { 'aria-hidden': 'true' }, false),
+              makeNode('aria-hidden-child', {}, true),
+              makeNode('normal', {}, false)
+            ];
+            global.document = {
+              querySelectorAll: function () { return nodes; }
+            };
+            ${BrowserFocusIndexer.INSTALL_SCRIPT}
+            var count = window.__teleflip.collect();
+            console.log(count);
+            """.trimIndent()
+        assertEquals("2", runNode(script))
+    }
+
+    @Test
+    fun testReindexPreservesFocusIdentityOnPrependAndHighlightRespectsShouldScroll() {
+        val rects =
+            listOf(
+                LinkRect(0, 0, 20, 20),
+                LinkRect(0, 30, 20, 50),
+                LinkRect(0, 60, 20, 80),
+            )
+        val script =
+            """
+            ${jsHarnessHeader(rectsToJson(rects))}
+            window.__teleflip.collect();
+            window.__teleflip.highlight(1);
+            var targetEl = mockEls[1];
+            var scrollBeforeReindex = targetEl.scrolledIntoView;
+
+            // Prepend two new elements before targetEl
+            mockEls.unshift(makeEl([0, 90, 20, 110], 98), makeEl([0, 120, 20, 140], 99));
+            var reindexed = JSON.parse(window.__teleflip.reindex());
+            var scrollAfterReindex = targetEl.scrolledIntoView;
+
+            // Re-highlight at preserved index with shouldScroll = false
+            window.__teleflip.highlight(reindexed.preservedIndex, false);
+            var scrollAfterNoScrollHighlight = targetEl.scrolledIntoView;
+            var outlineStillApplied = targetEl.style.outline === '3px solid #ffcc00';
+
+            // Remove targetEl from DOM and reindex -> preservedIndex should be -1 and outline cleared
+            mockEls.splice(reindexed.preservedIndex, 1);
+            var afterRemoval = JSON.parse(window.__teleflip.reindex());
+            var outlineClearedOnRemoval = targetEl.style.outline === '';
+
+            console.log(JSON.stringify({
+              reindexed: reindexed,
+              scrollBeforeReindex: scrollBeforeReindex,
+              scrollAfterReindex: scrollAfterReindex,
+              scrollAfterNoScrollHighlight: scrollAfterNoScrollHighlight,
+              outlineStillApplied: outlineStillApplied,
+              afterRemoval: afterRemoval,
+              outlineClearedOnRemoval: outlineClearedOnRemoval
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected count=5 and preservedIndex=3, got $out", out.contains("\"reindexed\":{\"count\":5,\"preservedIndex\":3}"))
+        assertTrue("Expected scrollBeforeReindex=1, got $out", out.contains("\"scrollBeforeReindex\":1"))
+        assertTrue("Expected scrollAfterReindex=1, got $out", out.contains("\"scrollAfterReindex\":1"))
+        assertTrue("Expected scrollAfterNoScrollHighlight=1, got $out", out.contains("\"scrollAfterNoScrollHighlight\":1"))
+        assertTrue("Expected outlineStillApplied=true, got $out", out.contains("\"outlineStillApplied\":true"))
+        assertTrue("Expected afterRemoval preservedIndex=-1, got $out", out.contains("\"afterRemoval\":{\"count\":4,\"preservedIndex\":-1}"))
+        assertTrue("Expected outlineClearedOnRemoval=true, got $out", out.contains("\"outlineClearedOnRemoval\":true"))
+    }
 }
