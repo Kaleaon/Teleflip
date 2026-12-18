@@ -85,6 +85,7 @@ class MediaMessageActions(
         playlistPosition: Int = 0,
         onStepAdjacent: ((Int) -> Boolean)? = null,
         onOptions: (() -> Unit)? = null,
+        titleProvider: ((MessageModel, Int, Int) -> String)? = null,
     ): MediaViewerDialog {
         commitInputEngines()
         val effectivePlaylist = if (playlist.isEmpty()) buildPaidMediaPlaylist(msg) else playlist
@@ -119,7 +120,9 @@ class MediaMessageActions(
                     telegramManager.downloadFilePriority(fileId)
                     notify("Prioritizing media download...", false)
                 },
-            )
+            ).apply {
+                this.titleProvider = titleProvider
+            }
         dialog.show()
         return dialog
     }
