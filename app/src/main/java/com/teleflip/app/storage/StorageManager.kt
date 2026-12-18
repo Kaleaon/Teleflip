@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Environment
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -624,21 +626,67 @@ object StorageManager {
     ) {
         val prefs = getPrefs(context)
         prefs.edit().putString(PREF_AUTO_DOWNLOAD, mode.name).apply()
+        AutoDownloadPolicy.writeConfig(prefs, AutoDownloadPolicy.migrateLegacyMode(mode))
+    }
+
+    fun getAutoDownloadConfig(context: Context): AutoDownloadConfig = AutoDownloadPolicy.readConfig(getPrefs(context), PREF_AUTO_DOWNLOAD)
+
+    fun getNetworkAutoDownloadPolicy(
+        context: Context,
+        network: AutoDownloadNetwork,
+    ): NetworkAutoDownloadPolicy = getAutoDownloadConfig(context).policyFor(network)
+
+    fun setNetworkAutoDownloadPolicy(
+        context: Context,
+        network: AutoDownloadNetwork,
+        policy: NetworkAutoDownloadPolicy,
+    ) {
+        AutoDownloadPolicy.writeNetworkPolicy(getPrefs(context), network, policy)
+    }
+
+    fun resetAutoDownloadConfig(context: Context): AutoDownloadConfig {
+        val defaults = AutoDownloadPolicy.defaultConfig()
+        AutoDownloadPolicy.writeConfig(getPrefs(context), defaults)
+        return defaults
     }
 
     fun shouldAutoDownloadMedia(context: Context): Boolean {
-        return when (getAutoDownloadMode(context)) {
-            AutoDownloadMode.NEVER -> false
-            AutoDownloadMode.ALWAYS -> true
-            AutoDownloadMode.WIFI_ONLY -> isConnectedToWifi(context)
-        }
+        val profile = getActiveNetworkType(context).toProfile() ?: return false
+        return getNetworkAutoDownloadPolicy(context, profile).isAnyEnabled()
     }
 
-    private fun isConnectedToWifi(context: Context): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        return caps != null &&
-            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    fun shouldAutoDownloadMedia(
+        context: Context,
+        mediaType: AutoDownloadMediaType,
+        fileBytes: Long,
+    ): Boolean {
+        val profile = getActiveNetworkType(context).toProfile() ?: return false
+        return getNetworkAutoDownloadPolicy(context, profile).shouldAutoDownload(mediaType, fileBytes)
+    }
+
+    fun getActiveNetworkType(context: Context): ActiveNetworkType {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        return if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            ActiveNetworkType.OFFLINE
+        } else if (
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) {
+            ActiveNetworkType.WIFI
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            val isRoamingByCaps =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            if (isRoamingByCaps || tm?.isNetworkRoaming == true) {
+                ActiveNetworkType.ROAMING
+            } else {
+                ActiveNetworkType.MOBILE
+            }
+        } else {
+            ActiveNetworkType.OFFLINE
+        }
     }
 
     fun getKeepMediaDuration(context: Context): KeepMediaDuration {
