@@ -6,6 +6,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.ProfilePhotoItem
 import com.teleflip.app.model.SlowModeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,18 @@ class ChatProfileFlow(
     private val getGroupMembers: (Long) -> List<GroupMember>,
     private val tag: String,
     private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
+    private val localFilePath: (TdApi.File) -> String? = ::defaultLocalFilePath,
 ) {
+    companion object {
+        private const val PROFILE_PHOTOS_LIMIT = 100
+        private const val BIG_AVATAR_DIMENSION_PX = 640
+
+        private fun defaultLocalFilePath(file: TdApi.File): String? {
+            val local = file.local ?: return null
+            return local.path?.takeIf { local.isDownloadingCompleted && it.isNotBlank() }
+        }
+    }
+
     fun loadChatProfile(
         chatId: Long,
         onResult: (ChatProfile) -> Unit,
@@ -71,6 +83,7 @@ class ChatProfileFlow(
                 var firstName = ""
                 var lastName = ""
                 var isContact = false
+                var profilePhotos: List<ProfilePhotoItem> = emptyList()
 
                 val directUserId =
                     when (val type = chatObj?.type) {
@@ -102,6 +115,11 @@ class ChatProfileFlow(
                     if (fullInfo != null) {
                         updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
                     }
+                    val userPhotos =
+                        withTimeoutOrNull(3000L) {
+                            sendQuery(TdApi.GetUserProfilePhotos(directUserId, 0, PROFILE_PHOTOS_LIMIT))
+                        } as? TdApi.ChatPhotos
+                    profilePhotos = extractUserProfilePhotos(userPhotos)
                 } else if (chatObj?.type is TdApi.ChatTypeBasicGroup) {
                     val basicGroupId = (chatObj.type as TdApi.ChatTypeBasicGroup).basicGroupId
                     val groupFull =
@@ -135,6 +153,10 @@ class ChatProfileFlow(
                             supergroupFull.outgoingPaidMessageStarCount,
                         )
                     }
+                }
+
+                if (profilePhotos.isEmpty()) {
+                    profilePhotos = extractBigChatPhoto(chatObj?.photo?.big)
                 }
 
                 val membersList =
@@ -173,6 +195,7 @@ class ChatProfileFlow(
                         firstName = firstName,
                         lastName = lastName,
                         isContact = isContact,
+                        profilePhotos = profilePhotos,
                     )
 
                 try {
@@ -214,5 +237,37 @@ class ChatProfileFlow(
                 }
             }
         }
+    }
+
+    private fun extractUserProfilePhotos(chatPhotos: TdApi.ChatPhotos?): List<ProfilePhotoItem> {
+        val photos = chatPhotos?.photos ?: return emptyList()
+        return photos.mapNotNull { chatPhoto ->
+            val largest =
+                chatPhoto.sizes
+                    ?.filter { it.photo != null && it.photo.id != 0 }
+                    ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                    ?: return@mapNotNull null
+            ProfilePhotoItem(
+                photoId = chatPhoto.id,
+                fileId = largest.photo.id,
+                localPath = localFilePath(largest.photo),
+                width = largest.width,
+                height = largest.height,
+                addedDate = chatPhoto.addedDate,
+            )
+        }
+    }
+
+    private fun extractBigChatPhoto(bigFile: TdApi.File?): List<ProfilePhotoItem> {
+        if (bigFile == null || bigFile.id == 0) return emptyList()
+        return listOf(
+            ProfilePhotoItem(
+                photoId = 0L,
+                fileId = bigFile.id,
+                localPath = localFilePath(bigFile),
+                width = BIG_AVATAR_DIMENSION_PX,
+                height = BIG_AVATAR_DIMENSION_PX,
+            ),
+        )
     }
 }

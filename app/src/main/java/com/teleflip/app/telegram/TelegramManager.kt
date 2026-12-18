@@ -3231,6 +3231,14 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
 
+    fun getChatNotificationSettingsExceptions(
+        scope: TdApi.NotificationSettingsScope,
+        compareSound: Boolean = true,
+        onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+    ) = notificationMuteFlow.getChatNotificationSettingsExceptions(scope, compareSound, onResult)
+
+    fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) = notificationMuteFlow.resetAllNotificationSettings(onResult)
+
     fun isNotificationSettingsShowPreview(
         settings: TdApi.ChatNotificationSettings?,
         chatType: ChatType = ChatType.DIRECT,
@@ -4012,6 +4020,7 @@ class TelegramManager(
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
+            localFilePath = { file -> localFilePath(file) },
         )
     }
 
