@@ -3,12 +3,18 @@ package com.teleflip.app
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -201,5 +207,92 @@ class MainActivityPinMessageTest {
         }
         assertTrue("Screenshot file must exist", file.exists())
         assertTrue("Screenshot file must not be empty", file.length() > 0)
+    }
+
+    @Test
+    fun testPinnedBannerJumpPushesReturnStackAndBackRestoresPriorMessage() {
+        val chatId = 1001L
+        val messages =
+            listOf(
+                MessageModel(
+                    id = 201L,
+                    chatId = chatId,
+                    senderName = "Alice",
+                    text = "Pinned flight itinerary",
+                    time = "09:14",
+                    isOutbound = false,
+                    status = MessageStatus.SENT,
+                    mediaType = MediaType.NONE,
+                    isPinned = true,
+                ),
+                MessageModel(
+                    id = 202L,
+                    chatId = chatId,
+                    senderName = "Bob",
+                    text = "Latest message in thread",
+                    time = "10:30",
+                    isOutbound = true,
+                    status = MessageStatus.SENT,
+                    mediaType = MediaType.NONE,
+                ),
+            )
+        val chat =
+            ChatModel(
+                id = chatId,
+                title = "Alice",
+                lastMessage = "Latest message in thread",
+                time = "10:30",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = "AL",
+                pinnedMessageIds = listOf(201L),
+            )
+
+        val messagesField = TelegramManager::class.java.getDeclaredField("_messages")
+        messagesField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val messagesFlow = messagesField.get(telegramManager) as MutableStateFlow<Map<Long, List<MessageModel>>>
+        messagesFlow.value = mapOf(chatId to messages)
+
+        val renderMethod =
+            MainActivity::class.java.getDeclaredMethod(
+                "renderConversation",
+                ChatModel::class.java,
+                java.lang.Long::class.java,
+            )
+        renderMethod.isAccessible = true
+        renderMethod.invoke(activity, chat, null)
+        ShadowLooper.idleMainLooper()
+
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 320, 640)
+
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_messages)
+        rv.findViewHolderForAdapterPosition(1)?.itemView?.requestFocus()
+        ShadowLooper.idleMainLooper()
+
+        val pinnedBanner = activity.findViewById<View>(R.id.layout_pinned_banner)
+        val btnJumpBack = activity.findViewById<Button>(R.id.btn_jump_back)
+        val tvRightSoftkey = activity.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertTrue(pinnedBanner.performClick())
+        ShadowLooper.idleMainLooper()
+
+        val focusedField = MainActivity::class.java.getDeclaredField("focusedMessageId")
+        focusedField.isAccessible = true
+        assertEquals(201L, focusedField.get(activity))
+        assertEquals(View.VISIBLE, btnJumpBack.visibility)
+        assertEquals("Return", tvRightSoftkey.text.toString())
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(202L, focusedField.get(activity))
+        assertEquals(View.GONE, btnJumpBack.visibility)
+        assertEquals("Back", tvRightSoftkey.text.toString())
     }
 }

@@ -82,7 +82,6 @@ class MessageAdapter(
     private val customEmojiResolver: ((String) -> String?)? = null,
     private val onMessageAccessibilityAction: ((actionId: Int, message: MessageModel) -> Boolean)? = null,
     private val onQuoteClick: ((Long) -> Unit)? = null,
-    private val onReplyQuoteClick: ((MessageModel) -> Unit)? = null,
     private val onReactionsClick: ((MessageModel) -> Unit)? = null,
     private val onInlineControlFocused: ((MessageModel, Int) -> Unit)? = null,
 ) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
@@ -566,7 +565,6 @@ class MessageAdapter(
                 tvReplyQuote?.isClickable = true
                 tvReplyQuote?.setOnClickListener {
                     onQuoteClick?.invoke(message.replyToMessageId)
-                    onReplyQuoteClick?.invoke(message)
                 }
                 bindInlineControlFocus(tvReplyQuote, message, visible = true)
             } else {

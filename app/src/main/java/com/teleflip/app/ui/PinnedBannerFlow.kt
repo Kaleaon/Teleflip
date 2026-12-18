@@ -31,6 +31,11 @@ interface PinnedBannerHost {
     fun focusMessageAt(position: Int)
 
     fun setPendingTargetMessageId(messageId: Long)
+
+    fun recordJumpBackPosition(
+        chatId: Long,
+        targetMessageId: Long,
+    ) {}
 }
 
 /**
@@ -90,6 +95,8 @@ class PinnedBannerFlow(
 
             val activeIdx = (activePinnedIndexMap[chat.id] ?: 0) % currentPinnedIds.size
             val currentTargetId = currentPinnedIds[activeIdx]
+
+            host.recordJumpBackPosition(chat.id, currentTargetId)
 
             val pos = views.messageAdapter()?.getPositionForMessageId(currentTargetId) ?: -1
             if (pos >= 0) {

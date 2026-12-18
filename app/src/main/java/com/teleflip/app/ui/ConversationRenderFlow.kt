@@ -99,6 +99,8 @@ class ConversationRenderActions(
     val showToast: (String) -> Unit,
     val dispatchOutboundMessageWithOptions: (ChatModel) -> Unit,
     val jumpToQuotedMessage: (Long) -> Boolean,
+    val popJumpBackPosition: () -> Boolean = { false },
+    val updateJumpBackUi: () -> Unit = {},
     val onComposeCharCommitted: (ChatModel) -> Unit = {},
     val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
     val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
@@ -229,12 +231,7 @@ class ConversationRenderFlow(
         binding.layoutReplyEditBar?.setOnClickListener {
             val targetId = composeState.activeReplyMessage()?.id ?: composeState.activeEditMessage()?.id
             if (targetId != null) {
-                val pos = binding.messageAdapter?.getPositionForMessageId(targetId) ?: -1
-                if (pos >= 0) {
-                    actions.focusMessageAt(pos)
-                } else {
-                    actions.showToast("Quoted message not found")
-                }
+                actions.jumpToQuotedMessage(targetId)
             }
         }
         binding.layoutPinnedBanner?.isFocusable = true
@@ -248,6 +245,9 @@ class ConversationRenderFlow(
         siblingsA.slowModeResendFlow().startSlowModeTicker(chat.id)
         binding.btnCancelReplyEdit?.setOnClickListener {
             siblingsA.replyEditComposeFlow().clearReplyOrEditMode()
+        }
+        binding.btnJumpBack?.setOnClickListener {
+            actions.popJumpBackPosition()
         }
         binding.btnJumpToBottom?.setOnClickListener {
             val count = binding.messageAdapter?.itemCount ?: 0
@@ -279,9 +279,6 @@ class ConversationRenderFlow(
                 },
                 onQuoteClick = { quotedMessageId ->
                     actions.jumpToQuotedMessage(quotedMessageId)
-                },
-                onReplyQuoteClick = { quoteMsg ->
-                    actions.jumpToQuotedMessage(quoteMsg.replyToMessageId)
                 },
                 onReactionsClick = { rxnMsg ->
                     siblingsA.conversationMenus().showReactionPickerDialog(rxnMsg)
@@ -474,6 +471,7 @@ class ConversationRenderFlow(
         }
 
         siblingsB.conversationFocusFlow().bindConversationControlFocusListeners(chat)
+        actions.updateJumpBackUi()
 
         // Default softkeys
         val useQuickReplies = siblingsB.conversationKeypadSoftkeyFlow().isQuickReplyShortcutActive()

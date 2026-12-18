@@ -49,6 +49,11 @@ class SoftkeyManager(
         applyRightSoftkey()
     }
 
+    fun updateRightLabel(right: String) {
+        baseRightLabel = right
+        applyRightSoftkey()
+    }
+
     private fun applyRightSoftkey() {
         val effectiveRight = rightOverrideLabel ?: baseRightLabel
         tvRight.text = effectiveRight

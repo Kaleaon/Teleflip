@@ -34,6 +34,7 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val btnJumpBack: () -> Button? = { null },
     val btnJumpUnreadMention: () -> Button? = { null },
     val btnJumpUnreadReaction: () -> Button? = { null },
     val topBanners: ConversationTopBannerViews = ConversationTopBannerViews(),
@@ -107,6 +108,7 @@ class ConversationFocusFlow(
             R.id.layout_translation_banner,
             R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
+            R.id.btn_jump_back,
             R.id.btn_jump_to_bottom,
             R.id.btn_jump_unread_mention,
             R.id.btn_jump_unread_reaction,
@@ -171,6 +173,7 @@ class ConversationFocusFlow(
             onLeft = { actions.clearSavedMessagesFilter(chat) },
         )
         bindControlFocusSoftkeys(views.layoutPinnedBanner(), centerLabel = "Jump")
+        bindControlFocusSoftkeys(views.btnJumpBack(), centerLabel = "Return")
         bindControlFocusSoftkeys(views.btnJumpToBottom(), centerLabel = "Bottom")
         bindControlFocusSoftkeys(views.layoutReplyEditBar(), centerLabel = "Jump")
         bindControlFocusSoftkeys(views.btnCancelReplyEdit(), centerLabel = "Cancel")
@@ -237,6 +240,10 @@ class ConversationFocusFlow(
     fun focusConversationZoneBelowMessages(): Boolean {
         state.clearFocusedMessageId()
         return when {
+            isViewVisible(views.btnJumpBack()) -> {
+                views.btnJumpBack()?.requestFocus()
+                true
+            }
             isViewVisible(views.btnJumpToBottom()) -> {
                 views.btnJumpToBottom()?.requestFocus()
                 true
@@ -280,9 +287,12 @@ class ConversationFocusFlow(
                 views.btnJumpToBottom()?.requestFocus()
                 true
             }
-            count > 0 -> {
-                focusLastVisibleOrBottomMessage(count)
+            includeJumpToBottom && isViewVisible(views.btnJumpBack()) -> {
+                state.clearFocusedMessageId()
+                views.btnJumpBack()?.requestFocus()
+                true
             }
+            count > 0 -> focusLastVisibleOrBottomMessage(count)
             else -> focusTopConversationBannerOrCallOverlay()
         }
     }
