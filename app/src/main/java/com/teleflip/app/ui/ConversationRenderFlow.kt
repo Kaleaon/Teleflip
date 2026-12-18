@@ -17,12 +17,14 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Live MainActivity state the conversation render reads/writes. */
+@Suppress("LongParameterList")
 class ConversationRenderState(
     val telegramManager: () -> TelegramManager,
     val activeChat: () -> ChatModel?,
@@ -33,6 +35,8 @@ class ConversationRenderState(
     val setFocusedMessageId: (Long?) -> Unit,
     val setInitialConversationScrollDone: (Boolean) -> Unit,
     val setLastAutoLoadedOldestMsgId: (Long) -> Unit,
+    val setSessionUnreadAnchor: (Long, Int) -> Unit = { _, _ -> },
+    val setPendingUnreadAnchorFetch: (Boolean) -> Unit = {},
 )
 
 /** Compose/recording state the conversation render reads/writes. */
@@ -233,11 +237,7 @@ class ConversationRenderFlow(
             siblingsA.replyEditComposeFlow().clearReplyOrEditMode()
         }
         binding.btnJumpToBottom?.setOnClickListener {
-            val count = binding.messageAdapter?.itemCount ?: 0
-            if (count > 0) {
-                binding.rvMessages?.smoothScrollToPosition(count - 1)
-                actions.focusMessageAt(count - 1)
-            }
+            handleJumpToBottomClick(state.activeChat() ?: chat)
         }
         composeState.setActiveReplyMessage(null)
         composeState.setActiveEditMessage(null)
@@ -247,6 +247,8 @@ class ConversationRenderFlow(
                 onMessageFocused = { focusedMsg ->
                     state.setFocusedMessageId(focusedMsg.id)
                     siblingsA.focusedMessageSoftkeys().updateSoftkeysForFocusedMessage(chat, focusedMsg)
+                    siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+                    updateJumpToBottomButton(state.activeChat() ?: chat)
                 },
                 onMessageAction = { clickedMsg ->
                     siblingsA.focusedMessageSoftkeys().handleMessageActionClick(clickedMsg)
@@ -272,81 +274,91 @@ class ConversationRenderFlow(
                 onInlineControlFocused = { focusedMsg, controlId ->
                     state.setFocusedMessageId(focusedMsg.id)
                     siblingsB.conversationKeypadSoftkeyFlow().updateSoftkeysForInlineControl(focusedMsg, controlId)
+                    siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
                 },
             )
         viewsC.setMessageAdapter(adapter)
         viewsA.rvMessages()?.adapter = adapter
+
+        val shouldAnchorUnread =
+            UnreadDividerPolicy.shouldAnchorToUnread(
+                unreadCount = chat.unreadCount,
+                lastReadInboxMessageId = chat.lastReadInboxMessageId,
+                targetMessageId = targetMessageId,
+                activeTopicId = chat.activeTopicId,
+            )
+        val sessionLastReadId = if (shouldAnchorUnread) chat.lastReadInboxMessageId else 0L
+        val sessionUnreadCount = if (shouldAnchorUnread) chat.unreadCount else 0
+        state.setSessionUnreadAnchor(sessionLastReadId, sessionUnreadCount)
+        state.setPendingUnreadAnchorFetch(false)
+        adapter.setUnreadDividerAnchor(sessionLastReadId, sessionUnreadCount)
 
         val currentMsgs =
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
         // Fresh open: forget the watermark so a chat Joe marked
-        // unread by hand is marked read again on opening.
+        // unread by hand can be marked read again once visible.
         siblingsA.conversationPresenceReadFlow().resetReadMark()
-        siblingsA.conversationPresenceReadFlow().markReadBounded(chat.id, currentMsgs, chat.activeTopicId)
-        var needsTargetHistoryFetch = false
-        if (targetMessageId != null) {
-            val pos = viewsC.messageAdapter()?.getPositionForMessageId(targetMessageId) ?: -1
-            if (pos != -1) {
-                viewsA.rvMessages()?.scrollToPosition(pos)
-                viewsA.rvMessages()?.post {
-                    viewsA.rvMessages()?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
-                }
-                state.setPendingTargetMessageId(null)
-                state.setInitialConversationScrollDone(true)
-            } else {
-                state.setPendingTargetMessageId(targetMessageId)
-                state.setInitialConversationScrollDone(true)
-                needsTargetHistoryFetch = true
-            }
-        } else if (currentMsgs.isNotEmpty()) {
-            viewsA.rvMessages()?.scrollToPosition(currentMsgs.size - 1)
-            state.setInitialConversationScrollDone(true)
-        }
+        anchorAndLoadInitialMessages(
+            chat = chat,
+            targetMessageId = targetMessageId,
+            currentMsgs = currentMsgs,
+            shouldAnchorUnread = shouldAnchorUnread,
+            sessionLastReadId = sessionLastReadId,
+            sessionUnreadCount = sessionUnreadCount,
+        )
 
-        // Fetch live chat history from TDLib (or surrounding window when jumping to an uncached message)
-        if (needsTargetHistoryFetch && targetMessageId != null) {
-            state.telegramManager().jumpToMessage(chat.id, targetMessageId) { found ->
-                if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
-                    state.telegramManager().loadMessages(chat.id)
-                }
-            }
-        } else {
-            state.telegramManager().loadMessages(chat.id)
-        }
-
-        // Lazy load older messages when scrolling up to the top
+        // Lazy load older/newer messages and mark visible messages read on scroll settle
         viewsA.rvMessages()?.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(
+                    recyclerView: RecyclerView,
+                    newState: Int,
+                ) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+                        updateJumpToBottomButton(state.activeChat() ?: chat)
+                    }
+                }
+
                 override fun onScrolled(
                     recyclerView: RecyclerView,
                     dx: Int,
                     dy: Int,
                 ) {
+                    val active = state.activeChat() ?: chat
+                    updateJumpToBottomButton(active)
                     val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                    val lastVisible = lm.findLastVisibleItemPosition()
-                    val totalCount = lm.itemCount
-                    if (totalCount > 0 && lastVisible < totalCount - 2) {
-                        viewsC.btnJumpToBottom()?.visibility = View.VISIBLE
-                    } else {
-                        val hadFocus = viewsC.btnJumpToBottom()?.hasFocus() == true
-                        viewsC.btnJumpToBottom()?.visibility = View.GONE
-                        if (hadFocus) {
-                            siblingsB.conversationFocusFlow().restoreFocusAfterConversationControlHidden(preferTopMessage = false)
-                        }
-                    }
-
                     if (dy < 0) {
                         val firstVisible = lm.findFirstVisibleItemPosition()
                         if (firstVisible <= 1) {
                             val msgs =
                                 siblingsA.conversationPresenceReadFlow().visibleTopicMessages(
-                                    chat,
-                                    state.telegramManager().messages.value[chat.id] ?: emptyList(),
+                                    active,
+                                    state.telegramManager().messages.value[active.id] ?: emptyList(),
                                 )
                             if (msgs.isNotEmpty()) {
-                                state.telegramManager().loadMessages(chat.id, fromMessageId = msgs.first().id)
+                                state.telegramManager().loadMessages(active.id, fromMessageId = msgs.first().id)
+                            }
+                        }
+                    } else if (dy > 0) {
+                        val lastVisible = lm.findLastVisibleItemPosition()
+                        val totalCount = lm.itemCount
+                        if (totalCount > 0 && lastVisible >= totalCount - 2) {
+                            val msgs =
+                                siblingsA.conversationPresenceReadFlow().visibleTopicMessages(
+                                    active,
+                                    state.telegramManager().messages.value[active.id] ?: emptyList(),
+                                )
+                            val newestLoadedId = msgs.lastOrNull()?.id ?: 0L
+                            if (active.lastMessageId > 0L && newestLoadedId in 1L until active.lastMessageId) {
+                                state.telegramManager().loadMessages(
+                                    active.id,
+                                    fromMessageId = newestLoadedId,
+                                    limit = 30,
+                                    offset = -30,
+                                )
                             }
                         }
                     }
@@ -450,5 +462,140 @@ class ConversationRenderFlow(
         viewsC.etComposeInput()?.requestFocus()
         siblingsB.overlaySoftkeySync().updateActiveCallOverlay()
         siblingsB.starsTopUpRecovery().maybePromptRetry(chat)
+    }
+
+    fun updateJumpToBottomButton(chat: ChatModel? = state.activeChat()) {
+        val active = chat ?: return
+        val rv = viewsA.rvMessages() ?: return
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        val totalCount = lm.itemCount
+        val lastVisible = lm.findLastVisibleItemPosition()
+        val lastLoadedId = viewsC.messageAdapter()?.getItemAt(totalCount - 1)?.id ?: 0L
+        val hasUnloadedNewer = active.lastMessageId > 0L && lastLoadedId in 1L until active.lastMessageId
+        val scrolledAboveBottom = totalCount > 0 && lastVisible >= 0 && lastVisible < totalCount - 2
+        val btn = viewsC.btnJumpToBottom() ?: return
+        if (scrolledAboveBottom || hasUnloadedNewer) {
+            btn.text = UnreadDividerPolicy.jumpToBottomLabel(active.unreadCount)
+            btn.visibility = View.VISIBLE
+        } else {
+            val hadFocus = btn.hasFocus()
+            btn.visibility = View.GONE
+            if (hadFocus) {
+                siblingsB.conversationFocusFlow().restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+            }
+        }
+    }
+
+    private fun handleJumpToBottomClick(chat: ChatModel) {
+        val adapter = viewsC.messageAdapter()
+        val count = adapter?.itemCount ?: 0
+        val lastLoadedId = if (count > 0) adapter?.getItemAt(count - 1)?.id ?: 0L else 0L
+        val hasUnloadedNewer = chat.lastMessageId > 0L && lastLoadedId in 1L until chat.lastMessageId
+        if (hasUnloadedNewer) {
+            state.setFocusedMessageId(null)
+            state.setPendingUnreadAnchorFetch(false)
+            state.setInitialConversationScrollDone(false)
+            state.telegramManager().loadMessages(chat.id, fromMessageId = 0L)
+        } else if (count > 0) {
+            viewsA.rvMessages()?.smoothScrollToPosition(count - 1)
+            actions.focusMessageAt(count - 1)
+            siblingsA.conversationPresenceReadFlow().markVisibleConversationReadToBottom()
+            updateJumpToBottomButton(chat)
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private fun anchorAndLoadInitialMessages(
+        chat: ChatModel,
+        targetMessageId: Long?,
+        currentMsgs: List<MessageModel>,
+        shouldAnchorUnread: Boolean,
+        sessionLastReadId: Long,
+        sessionUnreadCount: Int,
+    ) {
+        if (targetMessageId != null) {
+            anchorToTargetMessage(chat, targetMessageId)
+            return
+        }
+        if (shouldAnchorUnread) {
+            anchorToUnreadMessage(chat, currentMsgs, sessionLastReadId, sessionUnreadCount)
+            return
+        }
+        if (currentMsgs.isNotEmpty()) {
+            viewsA.rvMessages()?.scrollToPosition(currentMsgs.size - 1)
+            state.setInitialConversationScrollDone(true)
+            postViewportSync(chat)
+        }
+        state.telegramManager().loadMessages(chat.id)
+    }
+
+    private fun anchorToTargetMessage(
+        chat: ChatModel,
+        targetMessageId: Long,
+    ) {
+        val pos = viewsC.messageAdapter()?.getPositionForMessageId(targetMessageId) ?: -1
+        if (pos != -1) {
+            viewsA.rvMessages()?.scrollToPosition(pos)
+            postFocusAndViewportSync(chat, pos)
+            state.setPendingTargetMessageId(null)
+            state.setInitialConversationScrollDone(true)
+            state.telegramManager().loadMessages(chat.id)
+        } else {
+            state.setPendingTargetMessageId(targetMessageId)
+            state.setInitialConversationScrollDone(true)
+            state.telegramManager().jumpToMessage(chat.id, targetMessageId) { found ->
+                if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
+                    state.telegramManager().loadMessages(chat.id)
+                }
+            }
+        }
+    }
+
+    private fun anchorToUnreadMessage(
+        chat: ChatModel,
+        currentMsgs: List<MessageModel>,
+        sessionLastReadId: Long,
+        sessionUnreadCount: Int,
+    ) {
+        val boundaryLoaded = UnreadDividerPolicy.hasLoadedUnreadBoundary(currentMsgs, sessionLastReadId)
+        val firstUnreadPos =
+            if (boundaryLoaded) {
+                UnreadDividerPolicy.firstUnreadIndex(currentMsgs, sessionLastReadId, sessionUnreadCount)
+            } else {
+                -1
+            }
+        if (firstUnreadPos != -1) {
+            state.setFocusedMessageId(currentMsgs[firstUnreadPos].id)
+            viewsA.rvMessages()?.scrollToPosition(firstUnreadPos)
+            postFocusAndViewportSync(chat, firstUnreadPos)
+            state.setInitialConversationScrollDone(true)
+            state.telegramManager().loadMessages(chat.id)
+        } else {
+            state.setPendingUnreadAnchorFetch(true)
+            state.telegramManager().loadUnreadWindow(chat.id, sessionLastReadId) { found ->
+                if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
+                    state.setPendingUnreadAnchorFetch(false)
+                    state.telegramManager().loadMessages(chat.id)
+                }
+            }
+        }
+    }
+
+    private fun postFocusAndViewportSync(
+        chat: ChatModel,
+        position: Int,
+    ) {
+        viewsA.rvMessages()?.post {
+            viewsA.rvMessages()?.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+            updateJumpToBottomButton(state.activeChat() ?: chat)
+            siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+        }
+    }
+
+    private fun postViewportSync(chat: ChatModel) {
+        viewsA.rvMessages()?.post {
+            updateJumpToBottomButton(state.activeChat() ?: chat)
+            siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+        }
     }
 }

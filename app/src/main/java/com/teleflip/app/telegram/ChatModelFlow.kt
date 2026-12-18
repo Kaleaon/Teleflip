@@ -237,6 +237,7 @@ class ChatModelFlow(
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
+                lastReadInboxMessageId = chat.lastReadInboxMessageId,
                 selfDestructTimerSec = chat.messageAutoDeleteTime,
                 canBeDeletedOnlyForSelf = chat.canBeDeletedOnlyForSelf,
                 canBeDeletedForAllUsers = chat.canBeDeletedForAllUsers,

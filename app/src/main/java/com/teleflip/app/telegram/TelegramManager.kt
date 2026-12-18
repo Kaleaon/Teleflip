@@ -2694,6 +2694,12 @@ class TelegramManager(
         onResult: (Boolean) -> Unit,
     ) = sharedMediaFlow.jumpToMessage(chatId, messageId, onResult)
 
+    fun loadUnreadWindow(
+        chatId: Long,
+        lastReadInboxMessageId: Long,
+        onResult: (Boolean) -> Unit,
+    ) = sharedMediaFlow.loadUnreadWindow(chatId, lastReadInboxMessageId, onResult)
+
     // =========================================================================
     // Chat History Management (Clear History & Delete Chat)
     // =========================================================================
