@@ -16,6 +16,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Stickers and saved GIFs (send by emoji/file/local image,
@@ -181,28 +182,27 @@ class StickerFlow(
         }
         client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
             if (obj is TdApi.StickerSets) {
-                val resultSets = mutableListOf<StickerSetModel>()
-                val count = obj.sets.size
-                if (count == 0) {
+                val setIds = obj.sets.map { it.id }.toLongArray()
+                if (setIds.isEmpty()) {
                     scope.launch(Dispatchers.Main) { onResult(emptyList()) }
                     return@send
                 }
-                var completed = 0
-                for (info in obj.sets) {
-                    client.send(TdApi.GetStickerSet(info.id)) { setObj ->
-                        if (setObj is TdApi.StickerSet) {
-                            synchronized(resultSets) {
-                                resultSets.add(mapStickerSet(setObj))
-                            }
+                val resultSets = mutableListOf<StickerSetModel>()
+                fetchStickerSetsBounded(
+                    client = client,
+                    setIds = setIds,
+                    onSet = { setObj ->
+                        synchronized(resultSets) {
+                            resultSets.add(mapStickerSet(setObj))
                         }
-                        completed++
-                        if (completed >= count) {
-                            scope.launch(Dispatchers.Main) {
-                                onResult(resultSets)
-                            }
+                    },
+                    onComplete = {
+                        val snapshot = synchronized(resultSets) { resultSets.toList() }
+                        scope.launch(Dispatchers.Main) {
+                            onResult(snapshot)
                         }
-                    }
-                }
+                    },
+                )
             } else {
                 scope.launch(Dispatchers.Main) { onResult(emptyList()) }
             }
@@ -221,77 +221,41 @@ class StickerFlow(
         try {
             client.send(TdApi.GetRecentStickers(false)) { obj ->
                 if (obj is TdApi.Stickers) {
+                    var registeredRecent = 0
                     obj.stickers.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }.forEach { st ->
-                        val customEmojiId =
-                            if (st.fullType is TdApi.StickerFullTypeCustomEmoji) {
-                                (st.fullType as TdApi.StickerFullTypeCustomEmoji).customEmojiId
-                            } else {
-                                st.id
-                            }
-                        val item =
-                            StickerItem(
-                                fileId = st.sticker.id,
-                                emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
-                                filePath = if (st.sticker.local.isDownloadingCompleted) st.sticker.local.path else null,
-                                setName = "Custom Emoji $customEmojiId",
-                            )
-                        val key = "custom_emoji_$customEmojiId"
-                        registerCustomEmojiSticker(key, item)
-                        registerCustomEmojiSticker("custom_emoji_${st.sticker.id}", item)
+                        val customEmojiId = customEmojiIdOf(st)
+                        val item = mapCustomEmojiSticker(st, "Custom Emoji $customEmojiId")
+                        if (registeredRecent < MAX_RECENT_CUSTOM_EMOJI_REGISTRATIONS) {
+                            registerCustomEmojiSticker("${ReactionMapper.CUSTOM_EMOJI_PREFIX}$customEmojiId", item)
+                            registeredRecent++
+                        }
                         synchronized(resultList) {
                             resultList.add(item)
-                        }
-                        if (!st.sticker.local.isDownloadingCompleted) {
-                            resolveFile(st.sticker, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
                         }
                     }
                 }
                 client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeCustomEmoji())) { setObj ->
+                    val deliverResult = {
+                        val finalItems = synchronized(resultList) { resultList.distinctBy { it.fileId } }
+                        scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                    }
                     if (setObj is TdApi.StickerSets) {
-                        var pending = setObj.sets.size
-                        if (pending == 0) {
-                            val finalItems = resultList.distinctBy { it.fileId }
-                            scope.launch(Dispatchers.Main) { onResult(finalItems) }
-                        } else {
-                            for (info in setObj.sets) {
-                                client.send(TdApi.GetStickerSet(info.id)) { set ->
-                                    if (set is TdApi.StickerSet) {
-                                        set.stickers.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }.forEach { st ->
-                                            val customEmojiId =
-                                                if (st.fullType is TdApi.StickerFullTypeCustomEmoji) {
-                                                    (st.fullType as TdApi.StickerFullTypeCustomEmoji).customEmojiId
-                                                } else {
-                                                    st.id
-                                                }
-                                            val item =
-                                                StickerItem(
-                                                    fileId = st.sticker.id,
-                                                    emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
-                                                    filePath = if (st.sticker.local.isDownloadingCompleted) st.sticker.local.path else null,
-                                                    setName = set.title,
-                                                )
-                                            val key = "custom_emoji_$customEmojiId"
-                                            registerCustomEmojiSticker(key, item)
-                                            registerCustomEmojiSticker("custom_emoji_${st.sticker.id}", item)
-                                            synchronized(resultList) {
-                                                resultList.add(item)
-                                            }
-                                            if (!st.sticker.local.isDownloadingCompleted) {
-                                                resolveFile(st.sticker, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
-                                            }
-                                        }
-                                    }
-                                    pending--
-                                    if (pending <= 0) {
-                                        val finalItems = resultList.distinctBy { it.fileId }
-                                        scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                        val setIds = setObj.sets.map { it.id }.toLongArray()
+                        fetchStickerSetsBounded(
+                            client = client,
+                            setIds = setIds,
+                            onSet = { set ->
+                                set.stickers.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }.forEach { st ->
+                                    val item = mapCustomEmojiSticker(st, set.title)
+                                    synchronized(resultList) {
+                                        resultList.add(item)
                                     }
                                 }
-                            }
-                        }
+                            },
+                            onComplete = { deliverResult() },
+                        )
                     } else {
-                        val finalItems = resultList.distinctBy { it.fileId }
-                        scope.launch(Dispatchers.Main) { onResult(finalItems) }
+                        deliverResult()
                     }
                 }
             }
@@ -652,6 +616,88 @@ class StickerFlow(
                     emptyList()
                 }
             scope.launch(Dispatchers.Main) { onResult(items) }
+        }
+    }
+}
+
+private const val MAX_CONCURRENT_STICKER_SET_FETCHES = 4
+private const val MAX_RECENT_CUSTOM_EMOJI_REGISTRATIONS = 64
+
+private fun customEmojiIdOf(st: TdApi.Sticker): Long = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: st.id
+
+private fun mapCustomEmojiSticker(
+    st: TdApi.Sticker,
+    setName: String,
+): StickerItem {
+    val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
+    return StickerItem(
+        fileId = st.sticker.id,
+        emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
+        filePath = localPath,
+        setName = setName,
+    )
+}
+
+private fun fetchStickerSetsBounded(
+    client: Client,
+    setIds: LongArray,
+    onSet: (TdApi.StickerSet) -> Unit,
+    onComplete: () -> Unit,
+) {
+    if (setIds.isEmpty()) {
+        onComplete()
+        return
+    }
+    val nextIndex = AtomicInteger(0)
+    val remaining = AtomicInteger(setIds.size)
+    val inFlight = AtomicInteger(0)
+
+    fun pump() {
+        while (inFlight.get() < MAX_CONCURRENT_STICKER_SET_FETCHES) {
+            val current = inFlight.get()
+            if (current >= MAX_CONCURRENT_STICKER_SET_FETCHES) break
+            if (!inFlight.compareAndSet(current, current + 1)) continue
+            val idx = nextIndex.getAndIncrement()
+            if (idx >= setIds.size) {
+                inFlight.decrementAndGet()
+                break
+            }
+            sendBoundedStickerSetRequest(client, setIds[idx], inFlight, remaining, onSet, onComplete, ::pump)
+        }
+    }
+    pump()
+}
+
+private fun sendBoundedStickerSetRequest(
+    client: Client,
+    setId: Long,
+    inFlight: AtomicInteger,
+    remaining: AtomicInteger,
+    onSet: (TdApi.StickerSet) -> Unit,
+    onComplete: () -> Unit,
+    pump: () -> Unit,
+) {
+    val state = AtomicInteger(0)
+    try {
+        client.send(TdApi.GetStickerSet(setId)) { obj ->
+            try {
+                if (obj is TdApi.StickerSet) {
+                    onSet(obj)
+                }
+            } finally {
+                inFlight.decrementAndGet()
+                if (remaining.decrementAndGet() == 0) {
+                    onComplete()
+                } else if (!state.compareAndSet(0, 2)) {
+                    pump()
+                }
+            }
+        }
+        state.compareAndSet(0, 1)
+    } catch (_: Exception) {
+        inFlight.decrementAndGet()
+        if (remaining.decrementAndGet() == 0) {
+            onComplete()
         }
     }
 }

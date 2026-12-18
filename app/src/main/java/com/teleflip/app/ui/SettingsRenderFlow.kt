@@ -29,10 +29,13 @@ import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
+import com.teleflip.app.telegram.archiveChatListSettings
+import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.drinkless.tdlib.TdApi
 import java.net.URI
 
 /** Session/screen state the settings render reads/writes. */
@@ -135,10 +138,12 @@ class SettingsRenderFlow(
         val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
         val btnStarSubscriptions = view.findViewById<Button>(R.id.btn_star_subscriptions)
         val btnTelegramPrivacy = view.findViewById<Button>(R.id.btn_telegram_privacy)
+        val btnArchiveMuteNonContacts = view.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
         val btnAccountTtl = view.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = view.findViewById<Button>(R.id.btn_two_step)
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
+        bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
         bindAccountTtlButton(btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
@@ -609,6 +614,7 @@ class SettingsRenderFlow(
                 btnChatFolders,
                 btnStarSubscriptions,
                 btnTelegramPrivacy,
+                btnArchiveMuteNonContacts,
                 btnAccountTtl,
                 btnTwoStep,
                 btnActiveSessions,
@@ -746,5 +752,73 @@ class SettingsRenderFlow(
                 TIMEOUT_NORMAL_MS to "500 ms (Normal)",
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
+    }
+}
+
+private fun bindArchiveMuteNonContactsButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnArchiveMute: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnArchiveMute == null) return
+    var currentSettings: TdApi.ArchiveChatListSettings? = null
+    var isAvailable: Boolean? = null
+    stateA.telegramManager().features.canArchiveAndMuteNonContacts { canResult ->
+        canResult.onSuccess { available ->
+            if (!available) {
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = false
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+                return@onSuccess
+            }
+            stateA.telegramManager().features.archiveChatListSettings { settingsResult ->
+                activity.runOnUiThread {
+                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                    isAvailable = true
+                    settingsResult.onSuccess { settings ->
+                        currentSettings = settings
+                        btnArchiveMute.text =
+                            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                                available = true,
+                            )
+                    }
+                }
+            }
+        }
+    }
+    btnArchiveMute.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleArchiveAndMuteNonContacts(
+            cachedSettings = currentSettings,
+            available = isAvailable,
+            onUpdated = { updated ->
+                currentSettings = updated
+                isAvailable = true
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                            enabled = updated.archiveAndMuteNewChatsFromUnknownUsers,
+                            available = true,
+                        )
+                }
+            },
+            onUnavailable = {
+                isAvailable = false
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.text =
+                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
+                }
+            },
+            onDone = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnArchiveMute.post { btnArchiveMute.requestFocus() }
+                }
+            },
+        )
     }
 }

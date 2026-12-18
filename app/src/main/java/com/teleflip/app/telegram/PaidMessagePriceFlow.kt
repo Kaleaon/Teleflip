@@ -1,8 +1,8 @@
 package com.teleflip.app.telegram
 
 import android.util.Log
-import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +22,6 @@ class PaidMessagePriceFlow(
     private val scope: CoroutineScope,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val chatMap: MutableMap<Long, ChatModel>,
-    private val supergroupToChatIdMap: BoundedCache<Long, Long>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val tag: String,
 ) {
@@ -72,28 +71,26 @@ class PaidMessagePriceFlow(
     }
 
     private suspend fun fetchOutgoingPrice(chatId: Long): Long {
-        val chat =
-            withTimeoutOrNull(3000L) {
-                sendQuery(TdApi.GetChat(chatId))
-            } as? TdApi.Chat
+        // No GetChat here: refresh runs on every openChat, and a
+        // GetChat round-trip per open both wastes the flip phone's
+        // radio and races the notification gate's own GetChat
+        // lookup (ChatNotificationDismissalTest: an open chat must
+        // never trigger a GetChat). A private/bot chat id is the
+        // user id in TDLib, so known direct chats refresh straight
+        // from GetUserFullInfo. Group/channel prices arrive via
+        // UpdateSupergroupFullInfo and
+        // MessagePaidMessagePriceChanged, already wired; unknown
+        // chats keep the cached price until they are known.
+        val chatType = synchronized(chatMap) { chatMap[chatId]?.chatType }
         val fetched =
-            when (val type = chat?.type) {
-                is TdApi.ChatTypePrivate -> {
-                    val fullInfo =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetUserFullInfo(type.userId))
-                        } as? TdApi.UserFullInfo
-                    fullInfo?.outgoingPaidMessageStarCount
-                }
-                is TdApi.ChatTypeSupergroup -> {
-                    supergroupToChatIdMap[type.supergroupId] = chatId
-                    val fullInfo =
-                        withTimeoutOrNull(3000L) {
-                            sendQuery(TdApi.GetSupergroupFullInfo(type.supergroupId))
-                        } as? TdApi.SupergroupFullInfo
-                    fullInfo?.outgoingPaidMessageStarCount
-                }
-                else -> null
+            if (chatType == ChatType.DIRECT || chatType == ChatType.BOT) {
+                val fullInfo =
+                    withTimeoutOrNull(3000L) {
+                        sendQuery(TdApi.GetUserFullInfo(chatId))
+                    } as? TdApi.UserFullInfo
+                fullInfo?.outgoingPaidMessageStarCount
+            } else {
+                null
             }
         return if (fetched != null) {
             val clamped = fetched.coerceAtLeast(0L)

@@ -27,6 +27,7 @@ data class AccountTtlPreset(
 object PrivacyRulePolicy {
     const val ACCOUNT_TTL_MIN_DAYS = 30
     const val ACCOUNT_TTL_MAX_DAYS = 730
+    const val OPTION_CAN_ARCHIVE_AND_MUTE_NON_CONTACTS = "can_archive_and_mute_new_chats_from_unknown_users"
 
     val ACCOUNT_TTL_PRESETS: List<AccountTtlPreset> =
         listOf(
@@ -68,14 +69,6 @@ object PrivacyRulePolicy {
             preservedOtherRules = preserved,
         )
     }
-
-    private fun audienceForRule(rule: TdApi.UserPrivacySettingRule): TelegramFeatures.Audience? =
-        when (rule) {
-            is TdApi.UserPrivacySettingRuleAllowAll -> TelegramFeatures.Audience.EVERYONE
-            is TdApi.UserPrivacySettingRuleAllowContacts -> TelegramFeatures.Audience.CONTACTS
-            is TdApi.UserPrivacySettingRuleRestrictAll -> TelegramFeatures.Audience.NOBODY
-            else -> null
-        }
 
     fun build(config: PrivacyRuleConfig): TdApi.UserPrivacySettingRules {
         val rules = mutableListOf<TdApi.UserPrivacySettingRule>()
@@ -155,4 +148,30 @@ object PrivacyRulePolicy {
     fun formatTtl(days: Int): String =
         ACCOUNT_TTL_PRESETS.firstOrNull { it.days == days }?.label
             ?: "$days days"
+
+    fun toggleArchiveAndMuteNonContacts(current: TdApi.ArchiveChatListSettings): TdApi.ArchiveChatListSettings =
+        TdApi.ArchiveChatListSettings(
+            !current.archiveAndMuteNewChatsFromUnknownUsers,
+            current.keepUnmutedChatsArchived,
+            current.keepChatsFromFoldersArchived,
+        )
+
+    fun formatArchiveMuteNonContactsLabel(
+        enabled: Boolean?,
+        available: Boolean = true,
+    ): String =
+        when {
+            !available -> "Archive & mute non-contacts: Unavailable"
+            enabled == true -> "Archive & mute non-contacts: ON"
+            enabled == false -> "Archive & mute non-contacts: OFF"
+            else -> "Archive & mute non-contacts"
+        }
 }
+
+private fun audienceForRule(rule: TdApi.UserPrivacySettingRule): TelegramFeatures.Audience? =
+    when (rule) {
+        is TdApi.UserPrivacySettingRuleAllowAll -> TelegramFeatures.Audience.EVERYONE
+        is TdApi.UserPrivacySettingRuleAllowContacts -> TelegramFeatures.Audience.CONTACTS
+        is TdApi.UserPrivacySettingRuleRestrictAll -> TelegramFeatures.Audience.NOBODY
+        else -> null
+    }

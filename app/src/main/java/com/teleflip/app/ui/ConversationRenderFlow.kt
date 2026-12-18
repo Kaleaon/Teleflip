@@ -17,6 +17,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -127,6 +128,7 @@ class ConversationRenderSiblingsB(
     val softkeyManager: () -> SoftkeyManager,
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
     val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
+    val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
 )
 
 /**
@@ -230,6 +232,12 @@ class ConversationRenderFlow(
         }
         binding.layoutPinnedBanner?.isFocusable = true
         binding.layoutPinnedBanner?.isClickable = true
+        binding.layoutSavedFilterBanner?.isFocusable = true
+        binding.layoutSavedFilterBanner?.isClickable = true
+        binding.layoutSavedFilterBanner?.setOnClickListener {
+            siblingsB.savedMessagesDialogs()?.showActiveFilterBannerMenu(chat)
+        }
+        updateSavedFilterBanner(binding, chat)
         siblingsA.slowModeResendFlow().startSlowModeTicker(chat.id)
         binding.btnCancelReplyEdit?.setOnClickListener {
             siblingsA.replyEditComposeFlow().clearReplyOrEditMode()
@@ -310,13 +318,14 @@ class ConversationRenderFlow(
         }
 
         // Fetch live chat history from TDLib (or surrounding window when jumping to an uncached message)
+        val isSavedScoped = isSavedMessagesScoped(chat)
         if (needsTargetHistoryFetch && targetMessageId != null) {
             state.telegramManager().jumpToMessage(chat.id, targetMessageId) { found ->
                 if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
                     state.telegramManager().loadMessages(chat.id)
                 }
             }
-        } else {
+        } else if (!isSavedScoped) {
             state.telegramManager().loadMessages(chat.id)
         }
 
@@ -350,7 +359,11 @@ class ConversationRenderFlow(
                                     state.telegramManager().messages.value[chat.id] ?: emptyList(),
                                 )
                             if (msgs.isNotEmpty()) {
-                                state.telegramManager().loadMessages(chat.id, fromMessageId = msgs.first().id)
+                                if (isSavedMessagesScoped(chat)) {
+                                    state.telegramManager().loadOlderSavedMessagesScoped(msgs.first().id)
+                                } else {
+                                    state.telegramManager().loadMessages(chat.id, fromMessageId = msgs.first().id)
+                                }
                             }
                         }
                     }
@@ -454,5 +467,28 @@ class ConversationRenderFlow(
         viewsC.etComposeInput()?.requestFocus()
         siblingsB.overlaySoftkeySync().updateActiveCallOverlay()
         siblingsB.starsTopUpRecovery().maybePromptRetry(chat)
+    }
+
+    private fun isSavedMessagesScoped(chat: ChatModel): Boolean =
+        (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id)) &&
+            state.telegramManager().activeSavedMessagesFilter.value.isActive
+
+    private fun updateSavedFilterBanner(
+        binding: ConversationBinding,
+        chat: ChatModel,
+    ) {
+        val isSaved = chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id)
+        val bannerText =
+            if (isSaved) {
+                SavedMessagesPolicy.filterBannerText(state.telegramManager().activeSavedMessagesFilter.value)
+            } else {
+                null
+            }
+        if (bannerText != null) {
+            binding.tvSavedFilterBannerText?.text = bannerText
+            binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+        } else {
+            binding.layoutSavedFilterBanner?.visibility = View.GONE
+        }
     }
 }
