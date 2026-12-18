@@ -59,7 +59,8 @@ class PasscodeLockTouchAndRecoveryTest {
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
         val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
         assertEquals("Forgot", tvLeft.text.toString())
-        assertEquals("", tvCenter.text.toString())
+        val expectedIdleCenter = if (PasscodeManager.canAuthenticate(activity)) "Bio" else ""
+        assertEquals(expectedIdleCenter, tvCenter.text.toString())
         assertEquals("Clear", tvRight.text.toString())
 
         // Press physical left softkey to open recovery modal
