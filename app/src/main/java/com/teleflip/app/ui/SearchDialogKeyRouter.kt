@@ -21,6 +21,7 @@ internal class SearchDialogKeyRouter(
         return when {
             engine == null -> null
             dialog.etSearchInput.hasFocus() -> engine
+            isResultShortcutKey(event.keyCode) && isFocusInsideResults() -> null
             !isKeypadKey -> null
             else -> {
                 if (event.action == KeyEvent.ACTION_DOWN) {
@@ -29,6 +30,13 @@ internal class SearchDialogKeyRouter(
                 engine
             }
         }
+    }
+
+    private fun isResultShortcutKey(keyCode: Int): Boolean = keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
+
+    private fun isFocusInsideResults(): Boolean {
+        val focused = dialog.currentFocus ?: return false
+        return dialog.rvResults.findContainingItemView(focused) != null
     }
 
     fun handleKeyDown(
@@ -111,6 +119,11 @@ internal class SearchDialogKeyRouter(
             filters.first().requestFocus()
             return
         }
+        val recentQueries = dialog.recentsHelper.visibleChipViews()
+        if (recentQueries.isNotEmpty()) {
+            recentQueries.first().requestFocus()
+            return
+        }
         val count = dialog.rvResults.adapter?.itemCount ?: 0
         if (count > 0) {
             focusResultAt(0)
@@ -123,6 +136,12 @@ internal class SearchDialogKeyRouter(
         keyCode: Int,
         superCall: () -> Boolean,
     ): Boolean {
+        if (isResultShortcutKey(keyCode) && isFocusInsideResults()) {
+            val index = keyCode - KeyEvent.KEYCODE_1
+            if (dialog.openResultAt(index)) {
+                return true
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
             return handleNonInputHorizontalDpad(if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
         }
@@ -143,11 +162,11 @@ internal class SearchDialogKeyRouter(
     private fun handleNonInputHorizontalDpad(delta: Int): Boolean {
         val focused = dialog.currentFocus
         if (dialog.isFilterView(focused)) {
-            val filters = dialog.visibleFilterViews()
-            val idx = filters.indexOf(focused)
-            if (idx >= 0 && filters.isNotEmpty()) {
-                filters[(idx + delta + filters.size) % filters.size].requestFocus()
-            }
+            moveWithinRow(dialog.visibleFilterViews(), focused, delta)
+            return true
+        }
+        if (dialog.recentsHelper.isChipView(focused)) {
+            moveWithinRow(dialog.recentsHelper.visibleChipViews(), focused, delta)
             return true
         }
         if (!dialog.isChatScoped) {
@@ -159,14 +178,29 @@ internal class SearchDialogKeyRouter(
         return true
     }
 
+    private fun moveWithinRow(
+        views: List<View>,
+        focused: View?,
+        delta: Int,
+    ) {
+        val idx = views.indexOf(focused)
+        if (idx >= 0 && views.isNotEmpty()) {
+            views[(idx + delta + views.size) % views.size].requestFocus()
+        }
+    }
+
     private fun handleNonInputDpadDown() {
         val focused = dialog.currentFocus
         val filters = dialog.visibleFilterViews()
+        val recentQueries = dialog.recentsHelper.visibleChipViews()
         val total = dialog.rvResults.adapter?.itemCount ?: 0
         when {
             dialog.isTabView(focused) && dialog.currentTab == SearchDialog.SearchTab.MESSAGES && filters.isNotEmpty() ->
                 filters.first().requestFocus()
-            dialog.isTabView(focused) || dialog.isFilterView(focused) -> if (total > 0) focusResultAt(0)
+            dialog.isTabView(focused) && recentQueries.isNotEmpty() ->
+                recentQueries.first().requestFocus()
+            dialog.isTabView(focused) || dialog.isFilterView(focused) || dialog.recentsHelper.isChipView(focused) ->
+                if (total > 0) focusResultAt(0)
             else -> moveDownInResults(focused, total)
         }
     }
@@ -216,6 +250,7 @@ internal class SearchDialogKeyRouter(
         when {
             dialog.isTabView(focused) -> dialog.etSearchInput.requestFocus()
             dialog.isFilterView(focused) -> if (dialog.isChatScoped) dialog.etSearchInput.requestFocus() else dialog.focusActiveTab()
+            dialog.recentsHelper.isChipView(focused) -> dialog.focusActiveTab()
             else -> moveUpInResults(focused)
         }
     }
@@ -231,10 +266,11 @@ internal class SearchDialogKeyRouter(
             focusResultAt(pos - 1)
         } else {
             val filters = dialog.visibleFilterViews()
-            if (filters.isNotEmpty()) {
-                filters.first().requestFocus()
-            } else {
-                dialog.focusActiveTab()
+            val recentQueries = dialog.recentsHelper.visibleChipViews()
+            when {
+                filters.isNotEmpty() -> filters.first().requestFocus()
+                recentQueries.isNotEmpty() -> recentQueries.first().requestFocus()
+                else -> dialog.focusActiveTab()
             }
         }
     }

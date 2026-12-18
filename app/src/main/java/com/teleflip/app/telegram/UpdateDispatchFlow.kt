@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatThemePolicy
@@ -64,7 +65,7 @@ class UpdateDispatchFlow(
     private val updateChatLastMessage: (Long, TdApi.Message?, Array<TdApi.ChatPosition>?) -> Unit,
     private val updateChatPosition: (Long, TdApi.ChatPosition) -> Unit,
     private val applyChatTitle: (Long, String) -> Unit,
-    private val handleChatDraftUpdated: (Long, String) -> Unit,
+    private val handleChatDraftUpdated: (Long, ChatDraft) -> Unit,
     private val handleChatActionUpdate: (TdApi.UpdateChatAction) -> Unit,
     private val handleChatMessageAutoDeleteTimeUpdated: (Long, Int) -> Unit,
     private val handleChatNotificationSettingsUpdated: (Long, TdApi.ChatNotificationSettings) -> Unit,
@@ -236,8 +237,7 @@ class UpdateDispatchFlow(
             }
             TdApi.UpdateChatDraftMessage.CONSTRUCTOR -> {
                 val updateDraft = obj as TdApi.UpdateChatDraftMessage
-                val draftText = (updateDraft.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
-                handleChatDraftUpdated(updateDraft.chatId, draftText)
+                handleChatDraftUpdated(updateDraft.chatId, DraftFlow.fromTdDraft(updateDraft.draftMessage))
             }
             TdApi.UpdateChatAction.CONSTRUCTOR -> {
                 handleChatActionUpdate(obj as TdApi.UpdateChatAction)
