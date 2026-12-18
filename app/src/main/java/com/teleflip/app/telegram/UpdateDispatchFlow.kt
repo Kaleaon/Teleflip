@@ -178,6 +178,12 @@ class UpdateDispatchFlow(
                     obj as TdApi.UpdateChatHasWelcomeMessages,
                 )
             }
+            TdApi.UpdateChatDefaultDisableNotification.CONSTRUCTOR -> {
+                applyDefaultDisableNotification(
+                    mutateChat,
+                    obj as TdApi.UpdateChatDefaultDisableNotification,
+                )
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -742,6 +748,21 @@ private fun applyHasWelcomeMessages(
     mutateChat(update.chatId) {
         if (it.hasWelcomeMessages != update.hasWelcomeMessages) {
             it.copy(hasWelcomeMessages = update.hasWelcomeMessages)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyDefaultDisableNotification(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatDefaultDisableNotification,
+) {
+    mutateChat(update.chatId) {
+        if (it.defaultDisableNotification != update.defaultDisableNotification) {
+            it.copy(
+                defaultDisableNotification = update.defaultDisableNotification,
+            )
         } else {
             it
         }

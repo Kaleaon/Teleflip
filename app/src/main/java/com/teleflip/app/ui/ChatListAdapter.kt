@@ -12,6 +12,7 @@ import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
+import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.TranslatableChatLabel
@@ -241,10 +242,13 @@ class ChatListAdapter(
                 TranslatableChatLabel.metaSuffix(chat.isTranslatable)
             val welcomeSuffix =
                 WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
+            val silentSuffix =
+                DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
             val metaSuffix =
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                     protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                    translatableSuffix.orEmpty() + welcomeSuffix.orEmpty()
+                    translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
+                    silentSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -260,6 +264,9 @@ class ChatListAdapter(
                     ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
                     TranslatableChatLabel.contentDescription(chat.isTranslatable),
                     WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),
+                    DefaultSilentLabel.contentDescription(
+                        chat.defaultDisableNotification,
+                    ),
                 ).joinToString(", ").ifEmpty { null }
         }
 

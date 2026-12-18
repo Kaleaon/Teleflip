@@ -126,6 +126,10 @@ data class CachedChat(
     // the same cold-start reason. Default false keeps
     // older cache lines decoding as no welcome messages.
     val hasWelcomeMessages: Boolean = false,
+    // Slice 281 silent-by-default marker, persisted
+    // for the same cold-start reason. Default false
+    // keeps older lines decoding as not silent.
+    val defaultDisableNotification: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -157,6 +161,7 @@ data class CachedChat(
             viewAsTopics = viewAsTopics,
             isTranslatable = isTranslatable,
             hasWelcomeMessages = hasWelcomeMessages,
+            defaultDisableNotification = defaultDisableNotification,
         )
 
     companion object {
@@ -190,6 +195,7 @@ data class CachedChat(
                 viewAsTopics = model.viewAsTopics,
                 isTranslatable = model.isTranslatable,
                 hasWelcomeMessages = model.hasWelcomeMessages,
+                defaultDisableNotification = model.defaultDisableNotification,
             )
     }
 }
@@ -803,6 +809,10 @@ object ChatCacheCodec {
         w.booleanField("viewAsTopics", chat.viewAsTopics)
         w.booleanField("isTranslatable", chat.isTranslatable)
         w.booleanField("hasWelcomeMessages", chat.hasWelcomeMessages)
+        w.booleanField(
+            "defaultDisableNotification",
+            chat.defaultDisableNotification,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -847,6 +857,8 @@ object ChatCacheCodec {
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
+            defaultDisableNotification =
+                fieldBoolean(fields, "defaultDisableNotification", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

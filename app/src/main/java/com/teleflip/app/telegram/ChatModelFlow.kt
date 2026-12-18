@@ -210,6 +210,7 @@ class ChatModelFlow(
                 viewAsTopics = chat.viewAsTopics,
                 isTranslatable = chat.isTranslatable,
                 hasWelcomeMessages = chat.hasWelcomeMessages,
+                defaultDisableNotification = chat.defaultDisableNotification,
             )
 
         synchronized(pendingChats) {

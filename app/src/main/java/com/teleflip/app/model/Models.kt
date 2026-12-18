@@ -160,6 +160,10 @@ data class ChatModel(
     // UpdateChatHasWelcomeMessages. Display only: this
     // chat carries welcome messages for new members.
     val hasWelcomeMessages: Boolean = false,
+    // TdApi.Chat.defaultDisableNotification, kept live
+    // by UpdateChatDefaultDisableNotification. Display
+    // only: notifications are off by default here.
+    val defaultDisableNotification: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

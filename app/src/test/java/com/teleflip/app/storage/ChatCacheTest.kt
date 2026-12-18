@@ -65,6 +65,7 @@ class ChatCacheTest {
             viewAsTopics = true,
             isTranslatable = true,
             hasWelcomeMessages = true,
+            defaultDisableNotification = true,
         )
 
     private fun sampleMessage(
@@ -176,6 +177,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.viewAsTopics)
         assertEquals(false, legacy?.isTranslatable)
         assertEquals(false, legacy?.hasWelcomeMessages)
+        assertEquals(false, legacy?.defaultDisableNotification)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -266,6 +268,7 @@ class ChatCacheTest {
                 viewAsTopics = true,
                 isTranslatable = true,
                 hasWelcomeMessages = true,
+                defaultDisableNotification = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
