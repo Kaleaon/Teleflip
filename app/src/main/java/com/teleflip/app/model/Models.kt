@@ -372,6 +372,11 @@ data class ChatModel(
     // .isAdministeredDirectMessagesGroup, kept
     // live via PresenceFlow. Display only.
     val isAdministeredDirectMessagesGroup: Boolean = false,
+    // True when posts in this channel/group are
+    // signed with the sender's name, from
+    // TdApi.Supergroup.signMessages, kept live
+    // via PresenceFlow. Display only.
+    val signMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

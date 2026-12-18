@@ -119,6 +119,9 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_sticker_pack_preview.xml",
             "app/src/main/res/layout/dialog_encryption_key.xml",
             "app/src/main/res/layout/dialog_create_checklist.xml",
+            // QR scanner dialog (CI #1746 drift): badge/hint raised
+            // to the 12sp metadata floor, status to 14sp primary.
+            "app/src/main/res/layout/dialog_qr_scanner.xml",
         )
 
     /**
