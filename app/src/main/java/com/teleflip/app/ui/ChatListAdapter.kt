@@ -15,6 +15,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.EmojiStatusLabel
+import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
@@ -263,6 +264,8 @@ class ChatListAdapter(
                 ReplyKeyboardLabel.metaSuffix(
                     chat.hasReplyKeyboard,
                 )
+            val giftColorsSuffix =
+                GiftColorsLabel.metaSuffix(chat.hasGiftColors)
             val metaSuffix =
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                     protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
@@ -271,7 +274,8 @@ class ChatListAdapter(
                     videoChatSuffix.orEmpty() +
                     joinRequestsSuffix.orEmpty() +
                     emojiStatusSuffix.orEmpty() +
-                    replyKeyboardSuffix.orEmpty()
+                    replyKeyboardSuffix.orEmpty() +
+                    giftColorsSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -300,6 +304,9 @@ class ChatListAdapter(
                     ),
                     ReplyKeyboardLabel.contentDescription(
                         chat.hasReplyKeyboard,
+                    ),
+                    GiftColorsLabel.contentDescription(
+                        chat.hasGiftColors,
                     ),
                 ).joinToString(", ").ifEmpty { null }
         }

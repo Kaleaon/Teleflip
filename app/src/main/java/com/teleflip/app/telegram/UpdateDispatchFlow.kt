@@ -669,6 +669,8 @@ private fun applyChatFlagUpdate(
             applyEmojiStatus(mutateChat, obj as TdApi.UpdateChatEmojiStatus)
         TdApi.UpdateChatReplyMarkup.CONSTRUCTOR ->
             applyReplyMarkup(mutateChat, obj as TdApi.UpdateChatReplyMarkup)
+        TdApi.UpdateChatAccentColors.CONSTRUCTOR ->
+            applyAccentColors(mutateChat, obj as TdApi.UpdateChatAccentColors)
         else -> return false
     }
     return true
@@ -858,6 +860,21 @@ private fun applyReplyMarkup(
     mutateChat(update.chatId) {
         if (it.hasReplyKeyboard != hasReplyKeyboard) {
             it.copy(hasReplyKeyboard = hasReplyKeyboard)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyAccentColors(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatAccentColors,
+) {
+    val hasGiftColors =
+        update.upgradedGiftColors != null
+    mutateChat(update.chatId) {
+        if (it.hasGiftColors != hasGiftColors) {
+            it.copy(hasGiftColors = hasGiftColors)
         } else {
             it
         }

@@ -184,6 +184,9 @@ data class ChatModel(
     // TdApi.Chat.replyMarkupMessageId != 0, kept
     // live by UpdateChatReplyMarkup. Display only.
     val hasReplyKeyboard: Boolean = false,
+    // TdApi.Chat.upgradedGiftColors != null, kept
+    // live by UpdateChatAccentColors. Display only.
+    val hasGiftColors: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

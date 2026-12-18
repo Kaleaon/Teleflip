@@ -220,6 +220,8 @@ class ChatModelFlow(
                 hasEmojiStatus = chat.emojiStatus != null,
                 hasReplyKeyboard =
                     chat.replyMarkupMessageId != 0L,
+                hasGiftColors =
+                    chat.upgradedGiftColors != null,
             )
 
         synchronized(pendingChats) {

@@ -153,6 +153,11 @@ data class CachedChat(
     // false keeps older lines decoding as no
     // reply keyboard.
     val hasReplyKeyboard: Boolean = false,
+    // Slice 288 gift-colors marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as no
+    // gift colors.
+    val hasGiftColors: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -190,6 +195,7 @@ data class CachedChat(
             pendingJoinRequestCount = pendingJoinRequestCount,
             hasEmojiStatus = hasEmojiStatus,
             hasReplyKeyboard = hasReplyKeyboard,
+            hasGiftColors = hasGiftColors,
         )
 
     companion object {
@@ -230,6 +236,7 @@ data class CachedChat(
                     model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
+                hasGiftColors = model.hasGiftColors,
             )
     }
 }
@@ -858,6 +865,7 @@ object ChatCacheCodec {
             "hasReplyKeyboard",
             chat.hasReplyKeyboard,
         )
+        w.booleanField("hasGiftColors", chat.hasGiftColors)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -912,6 +920,8 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "hasEmojiStatus", false),
             hasReplyKeyboard =
                 fieldBoolean(fields, "hasReplyKeyboard", false),
+            hasGiftColors =
+                fieldBoolean(fields, "hasGiftColors", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
