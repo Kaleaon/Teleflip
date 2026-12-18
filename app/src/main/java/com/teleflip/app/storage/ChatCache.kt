@@ -281,6 +281,11 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as an ordinary group.
     val isDirectMessagesGroup: Boolean = false,
+    // Slice 318 broadcast-group flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as an
+    // ordinary group.
+    val isBroadcastGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -344,6 +349,7 @@ data class CachedChat(
             joinToSendMessages = joinToSendMessages,
             hasLocation = hasLocation,
             isDirectMessagesGroup = isDirectMessagesGroup,
+            isBroadcastGroup = isBroadcastGroup,
         )
 
     companion object {
@@ -414,6 +420,7 @@ data class CachedChat(
                 joinToSendMessages = model.joinToSendMessages,
                 hasLocation = model.hasLocation,
                 isDirectMessagesGroup = model.isDirectMessagesGroup,
+                isBroadcastGroup = model.isBroadcastGroup,
             )
     }
 }
@@ -1092,6 +1099,7 @@ object ChatCacheCodec {
         w.booleanField("joinToSendMessages", chat.joinToSendMessages)
         w.booleanField("hasLocation", chat.hasLocation)
         w.booleanField("isDirectMessagesGroup", chat.isDirectMessagesGroup)
+        w.booleanField("isBroadcastGroup", chat.isBroadcastGroup)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1219,6 +1227,7 @@ object ChatCacheCodec {
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false),
             hasLocation = fieldBoolean(fields, "hasLocation", false),
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
+            isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

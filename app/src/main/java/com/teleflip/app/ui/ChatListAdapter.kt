@@ -13,6 +13,7 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
 import com.teleflip.app.model.BlockedChatLabel
+import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
 import com.teleflip.app.model.ChatModel
@@ -343,11 +344,14 @@ class ChatListAdapter(
             val locationGroupSuffix = LocationGroupLabel.metaSuffix(chat.hasLocation)
             val directMessagesSuffix =
                 DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup)
+            val broadcastGroupSuffix =
+                BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
+                broadcastGroupSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -382,6 +386,7 @@ class ChatListAdapter(
                 ),
                 LocationGroupLabel.contentDescription(chat.hasLocation),
                 DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup),
+                BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
