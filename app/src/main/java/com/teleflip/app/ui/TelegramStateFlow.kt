@@ -113,6 +113,7 @@ class TelegramStateActionsC(
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val requestVisibleTranslationsIfActive: (ChatModel, List<MessageModel>) -> Unit = { _, _ -> },
+    val updateUnreadJumpBar: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
@@ -408,6 +409,7 @@ class TelegramStateFlow(
                 stateB.setActiveChat(updatedActive)
                 activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
                 actionsC.updateTranslationBanner(updatedActive)
+                actionsC.updateUnreadJumpBar(updatedActive)
             }
         }
         if (stateA.currentScreen() != Screen.CHAT_LIST) return

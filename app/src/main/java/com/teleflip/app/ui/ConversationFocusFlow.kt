@@ -24,6 +24,7 @@ class ConversationTopBannerViews(
     val layoutSavedFilterBanner: () -> View? = { null },
 )
 
+@Suppress("LongParameterList")
 class ConversationFocusViews(
     val layoutPinnedBanner: () -> View?,
     val btnJumpToBottom: () -> Button?,
@@ -33,6 +34,8 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val btnJumpUnreadMention: () -> Button? = { null },
+    val btnJumpUnreadReaction: () -> Button? = { null },
     val topBanners: ConversationTopBannerViews = ConversationTopBannerViews(),
 )
 
@@ -46,6 +49,7 @@ class ConversationFocusState(
     val clearFocusedMessageId: () -> Unit,
 )
 
+@Suppress("LongParameterList")
 class ConversationFocusActions(
     val softkeyManager: () -> SoftkeyManager,
     val conversationRightSoftkeyLabel: () -> String,
@@ -55,6 +59,8 @@ class ConversationFocusActions(
     val focusActiveCallOverlayIfVisible: () -> Boolean,
     val isChatTranslationActive: (Long) -> Boolean = { false },
     val showTranslationOptionsMenu: (ChatModel) -> Unit = {},
+    val clearAllUnreadMentions: (ChatModel) -> Unit = {},
+    val clearAllUnreadReactions: (ChatModel) -> Unit = {},
     val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
 )
 
@@ -96,6 +102,8 @@ class ConversationFocusFlow(
             R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
+            R.id.btn_jump_unread_mention,
+            R.id.btn_jump_unread_reaction,
             R.id.layout_reply_edit_bar,
             R.id.btn_cancel_reply_edit,
             R.id.btn_send,
@@ -166,6 +174,18 @@ class ConversationFocusFlow(
             leftLabel = "Attach",
             onLeft = { actions.showAttachMenu(chat) },
         )
+        bindControlFocusSoftkeys(
+            view = views.btnJumpUnreadMention(),
+            centerLabel = "Jump",
+            leftLabel = "Clear all",
+            onLeft = { actions.clearAllUnreadMentions(chat) },
+        )
+        bindControlFocusSoftkeys(
+            view = views.btnJumpUnreadReaction(),
+            centerLabel = "Jump",
+            leftLabel = "Clear all",
+            onLeft = { actions.clearAllUnreadReactions(chat) },
+        )
     }
 
     fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
@@ -192,6 +212,17 @@ class ConversationFocusFlow(
         return true
     }
 
+    fun focusFirstVisibleUnreadJumpPill(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.btnJumpUnreadMention()) -> views.btnJumpUnreadMention()
+                isViewVisible(views.btnJumpUnreadReaction()) -> views.btnJumpUnreadReaction()
+                else -> null
+            }
+        target?.requestFocus()
+        return target != null
+    }
+
     fun focusConversationZoneBelowMessages(): Boolean {
         state.clearFocusedMessageId()
         return when {
@@ -199,6 +230,7 @@ class ConversationFocusFlow(
                 views.btnJumpToBottom()?.requestFocus()
                 true
             }
+            focusFirstVisibleUnreadJumpPill() -> true
             isViewVisible(views.layoutReplyEditBar()) -> {
                 views.layoutReplyEditBar()?.requestFocus()
                 true
@@ -216,6 +248,7 @@ class ConversationFocusFlow(
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
+        includeUnreadJumpBar: Boolean = includeJumpToBottom,
     ): Boolean {
         return when {
             includeInlineDrawer && state.drawerFocusFromCompose() -> {
@@ -227,6 +260,10 @@ class ConversationFocusFlow(
                 views.layoutReplyEditBar()?.requestFocus()
                 true
             }
+            includeUnreadJumpBar && focusFirstVisibleUnreadJumpPill() -> {
+                state.clearFocusedMessageId()
+                true
+            }
             includeJumpToBottom && isViewVisible(views.btnJumpToBottom()) -> {
                 state.clearFocusedMessageId()
                 views.btnJumpToBottom()?.requestFocus()
@@ -235,26 +272,28 @@ class ConversationFocusFlow(
             count > 0 -> {
                 focusLastVisibleOrBottomMessage(count)
             }
-            isViewVisible(views.layoutPinnedBanner()) -> {
-                state.clearFocusedMessageId()
-                views.layoutPinnedBanner()?.requestFocus()
-                true
+            else -> focusTopConversationBannerOrCallOverlay()
+        }
+    }
+
+    private fun focusTopConversationBannerOrCallOverlay(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.layoutPinnedBanner()) -> views.layoutPinnedBanner()
+                isViewVisible(views.topBanners.layoutSavedFilterBanner()) -> views.topBanners.layoutSavedFilterBanner()
+                isViewVisible(views.topBanners.layoutTranslationBanner()) -> views.topBanners.layoutTranslationBanner()
+                else -> null
             }
-            isViewVisible(views.topBanners.layoutSavedFilterBanner()) -> {
-                state.clearFocusedMessageId()
-                views.topBanners.layoutSavedFilterBanner()?.requestFocus()
-                true
-            }
-            isViewVisible(views.topBanners.layoutTranslationBanner()) -> {
-                state.clearFocusedMessageId()
-                views.topBanners.layoutTranslationBanner()?.requestFocus()
-                true
-            }
-            actions.focusActiveCallOverlayIfVisible() -> {
-                state.clearFocusedMessageId()
-                true
-            }
-            else -> false
+        if (target != null) {
+            state.clearFocusedMessageId()
+            target.requestFocus()
+            return true
+        }
+        return if (actions.focusActiveCallOverlayIfVisible()) {
+            state.clearFocusedMessageId()
+            true
+        } else {
+            false
         }
     }
 }

@@ -9,7 +9,6 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
-import com.teleflip.app.browser.MessageLinks
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
@@ -33,6 +32,7 @@ class TelegramFeatureMenus(
 
     var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
     var currentChatProvider: () -> ChatModel? = { null }
+    var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -73,6 +73,22 @@ class TelegramFeatureMenus(
 
     // Sticker and custom emoji pack preview & install/uninstall flows.
     val stickerPacks by lazy { StickerPackDialogs(activity, manager, notify) { currentChatProvider() } }
+
+    // Unified message-entity picker & dispatch (@mention, #hashtag, /botcommand, phone, email, url).
+    private val entityMenus by lazy {
+        MessageEntityMenus(
+            activity = activity,
+            manager = manager,
+            menu = ::menu,
+            confirm = ::confirm,
+            notify = notify,
+            browse = ::browse,
+            openChat = openChat,
+            openMessage = openMessage,
+            currentChatProvider = { currentChatProvider() },
+            hashtagSearchLauncher = { hashtagSearchLauncher },
+        )
+    }
 
     private fun <T> display(
         result: Result<T>,
@@ -499,20 +515,9 @@ class TelegramFeatureMenus(
         }
     }
 
-    fun links(message: MessageModel) {
-        val urls = MessageLinks.extract(message)
-        if (urls.size == 1) {
-            // One link in the message: open it straight from the
-            // message-options entry instead of a one-row submenu
-            // (Joe-reported t.me bug, Dec 2 — two menus + a confirm
-            // stood between the tap and the channel). The confirm
-            // stays: one keypress, and it guards against opening a
-            // link by accident.
-            confirm("Open link?", urls[0]) { browse(urls[0]) }
-            return
-        }
-        menu("Message links", urls.mapIndexed { i, url -> MenuOption(i + 1, url) { confirm("Open link?", url) { browse(url) } } })
-    }
+    fun links(message: MessageModel) = entityMenus.show(message)
+
+    fun entities(message: MessageModel) = entityMenus.show(message)
 
     fun reveal(message: MessageModel) {
         input("Message with spoilers revealed", message.text, submitLabel = "Copy") { copy(it) }

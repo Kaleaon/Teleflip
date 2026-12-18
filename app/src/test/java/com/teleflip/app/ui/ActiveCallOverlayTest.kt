@@ -381,6 +381,7 @@ class ActiveCallOverlayTest {
         val profileChild = mainContainer.getChildAt(0)
         val firstVisible =
             listOf(
+                R.id.layout_profile_avatar_container,
                 R.id.layout_profile_phone_row,
                 R.id.layout_profile_username_row,
                 R.id.layout_profile_bio_row,
