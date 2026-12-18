@@ -39,6 +39,7 @@ class AdbReporterApi27StartupTest {
         // so the SystemExit report path (enqueue + flush trigger)
         // runs as well.
         AdbReporter.inspectPreviousRun(context)
+        AdbReporter.awaitWorkerForTest()
         assertTrue(
             "the second inspection files the marker report",
             AdbReporter.pendingReports().isNotEmpty(),
