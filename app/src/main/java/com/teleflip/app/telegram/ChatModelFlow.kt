@@ -241,6 +241,8 @@ class ChatModelFlow(
                 // the last reported count.
                 onlineMemberCount =
                     existingModel?.onlineMemberCount ?: 0,
+                isReadOnlyGroup =
+                    readOnlyGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -297,3 +299,18 @@ internal fun availableReactionsStateOf(reactions: TdApi.ChatAvailableReactions?)
             if (reactions.reactions.isNullOrEmpty()) 2 else 1
         else -> 0
     }
+
+/**
+ * True when a group chat's permissions bar the
+ * signed-in user from sending basic messages
+ * (see ChatModel.isReadOnlyGroup). Channels are
+ * excluded: they would tag every broadcast the
+ * user does not own. Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun readOnlyGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions?.canSendBasicMessages == false

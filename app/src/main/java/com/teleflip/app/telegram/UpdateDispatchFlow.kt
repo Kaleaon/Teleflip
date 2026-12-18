@@ -744,6 +744,11 @@ private fun applyChatFlagUpdateMore(
                 mutateChat,
                 obj as TdApi.UpdateChatOnlineMemberCount,
             )
+        TdApi.UpdateChatPermissions.CONSTRUCTOR ->
+            applyChatPermissions(
+                mutateChat,
+                obj as TdApi.UpdateChatPermissions,
+            )
         else -> return false
     }
     return true
@@ -1051,6 +1056,21 @@ private fun applyOnlineMemberCount(
             it.copy(
                 onlineMemberCount = update.onlineMemberCount,
             )
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyChatPermissions(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatPermissions,
+) {
+    mutateChat(update.chatId) {
+        val isReadOnlyGroup =
+            readOnlyGroupOf(it.chatType, update.permissions)
+        if (it.isReadOnlyGroup != isReadOnlyGroup) {
+            it.copy(isReadOnlyGroup = isReadOnlyGroup)
         } else {
             it
         }

@@ -187,6 +187,10 @@ data class CachedChat(
     // keeps older lines decoding as no send-as
     // choice.
     val hasMessageSenderChoice: Boolean = false,
+    // Slice 299 read-only-group marker, persisted
+    // for the same cold-start reason. Default false
+    // keeps older lines decoding as writable.
+    val isReadOnlyGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -231,6 +235,7 @@ data class CachedChat(
             hasTextComposition = hasTextComposition,
             availableReactionsState = availableReactionsState,
             hasMessageSenderChoice = hasMessageSenderChoice,
+            isReadOnlyGroup = isReadOnlyGroup,
         )
 
     companion object {
@@ -282,6 +287,7 @@ data class CachedChat(
                     model.availableReactionsState,
                 hasMessageSenderChoice =
                     model.hasMessageSenderChoice,
+                isReadOnlyGroup = model.isReadOnlyGroup,
             )
     }
 }
@@ -932,6 +938,10 @@ object ChatCacheCodec {
             "hasMessageSenderChoice",
             chat.hasMessageSenderChoice,
         )
+        w.booleanField(
+            "isReadOnlyGroup",
+            chat.isReadOnlyGroup,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1013,6 +1023,12 @@ object ChatCacheCodec {
                 fieldBoolean(
                     fields,
                     "hasMessageSenderChoice",
+                    false,
+                ),
+            isReadOnlyGroup =
+                fieldBoolean(
+                    fields,
+                    "isReadOnlyGroup",
                     false,
                 ),
             chatType = chatType,
