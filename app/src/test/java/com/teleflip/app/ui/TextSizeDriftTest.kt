@@ -277,9 +277,12 @@ class TextSizeDriftTest {
                     "@+id/btn_folder_included_chats" to minPrimarySp,
                     "@+id/btn_folder_excluded_chats" to minPrimarySp,
                     "@+id/btn_folder_save" to minPrimarySp,
+                    "@+id/btn_folder_share_links" to minPrimarySp,
                     "@+id/btn_folder_delete" to minPrimarySp,
                     "@+id/btn_folder_cancel" to minPrimarySp,
                     "@+id/btn_chat_picker_done" to minPrimarySp,
+                    "@+id/btn_share_link_create" to minPrimarySp,
+                    "@+id/btn_share_links_back" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_destructive_action.xml" to
                 listOf(

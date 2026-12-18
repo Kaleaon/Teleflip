@@ -64,7 +64,7 @@ object DeepLinkRouter {
                 .lowercase()
         if (scheme == "tg") {
             if (host == "proxy" || host == "socks") return DeepLinkDestination.Proxy
-            if (host == "resolve" || host == "boost") return DeepLinkDestination.TelegramInternal
+            if (host == "resolve" || host == "boost" || host == "addlist") return DeepLinkDestination.TelegramInternal
             return DeepLinkDestination.Other
         }
         if (scheme != "http" && scheme != "https") return DeepLinkDestination.Other

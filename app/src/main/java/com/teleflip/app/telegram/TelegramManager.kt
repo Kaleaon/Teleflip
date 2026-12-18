@@ -1523,6 +1523,53 @@ class TelegramManager(
         onComplete: (() -> Unit)? = null,
     ) = chatFoldersFlow.loadFolderChats(folderId, limit, onComplete)
 
+    fun checkChatFolderInviteLink(
+        inviteLink: String,
+        onResult: (Result<TdApi.ChatFolderInviteLinkInfo>) -> Unit,
+    ) = chatFoldersFlow.checkChatFolderInviteLink(inviteLink, onResult)
+
+    fun addChatFolderByInviteLink(
+        inviteLink: String,
+        chatIds: LongArray,
+        onResult: (Result<Unit>) -> Unit,
+    ) = chatFoldersFlow.addChatFolderByInviteLink(inviteLink, chatIds, onResult)
+
+    fun getChatFolderNewChats(
+        folderId: Int,
+        onResult: (Result<List<Long>>) -> Unit,
+    ) = chatFoldersFlow.getChatFolderNewChats(folderId, onResult)
+
+    fun getChatsForChatFolderInviteLink(
+        folderId: Int,
+        onResult: (Result<List<Long>>) -> Unit,
+    ) = chatFoldersFlow.getChatsForChatFolderInviteLink(folderId, onResult)
+
+    fun createChatFolderInviteLink(
+        folderId: Int,
+        name: String,
+        chatIds: LongArray,
+        onResult: (Result<TdApi.ChatFolderInviteLink>) -> Unit,
+    ) = chatFoldersFlow.createChatFolderInviteLink(folderId, name, chatIds, onResult)
+
+    fun getChatFolderInviteLinks(
+        folderId: Int,
+        onResult: (Result<List<TdApi.ChatFolderInviteLink>>) -> Unit,
+    ) = chatFoldersFlow.getChatFolderInviteLinks(folderId, onResult)
+
+    fun editChatFolderInviteLink(
+        folderId: Int,
+        inviteLink: String,
+        name: String,
+        chatIds: LongArray,
+        onResult: (Result<TdApi.ChatFolderInviteLink>) -> Unit,
+    ) = chatFoldersFlow.editChatFolderInviteLink(folderId, inviteLink, name, chatIds, onResult)
+
+    fun deleteChatFolderInviteLink(
+        folderId: Int,
+        inviteLink: String,
+        onResult: (Result<Unit>) -> Unit,
+    ) = chatFoldersFlow.deleteChatFolderInviteLink(folderId, inviteLink, onResult)
+
     fun startSecretChat(
         targetQueryOrName: String,
         userId: Long = 0L,
