@@ -35,12 +35,14 @@ class OverlaySoftkeyState(
 /** Live view getters for [OverlaySoftkeySync]; the views are
  * re-bound on every screen render, so they are read through
  * lambdas rather than captured once. */
+@Suppress("LongParameterList")
 class OverlaySoftkeyViews(
     val rvChats: () -> RecyclerView?,
     val chatListAdapter: () -> ChatListAdapter?,
     val messageAdapter: () -> MessageAdapter?,
     val etComposeInput: () -> EditText?,
     val layoutPinnedBanner: () -> View?,
+    val layoutTranslationBanner: () -> View? = { null },
     val mainContainer: () -> FrameLayout,
     val profileFocusControls: () -> List<View>,
     val settingsFocusControls: () -> List<View>,
@@ -293,6 +295,10 @@ class OverlaySoftkeySync(
         when {
             views.focusActionBannerIfVisible() -> {
                 state.setFocusedMessageId(null)
+            }
+            focusHost.isViewVisible(views.layoutTranslationBanner()) -> {
+                state.setFocusedMessageId(null)
+                views.layoutTranslationBanner()?.requestFocus()
             }
             focusHost.isViewVisible(views.layoutPinnedBanner()) -> {
                 state.setFocusedMessageId(null)

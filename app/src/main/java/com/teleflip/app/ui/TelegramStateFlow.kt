@@ -104,6 +104,7 @@ class TelegramStateActionsB(
 )
 
 /** MainActivity actions the Telegram-state collectors call (overlay). */
+@Suppress("LongParameterList")
 class TelegramStateActionsC(
     val updateActiveCallOverlay: () -> Unit,
     val restoreCurrentScreenSoftkeys: () -> Unit,
@@ -112,6 +113,8 @@ class TelegramStateActionsC(
     val updatePaidMessageBanner: (Long) -> Unit = {},
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
     val updateChatActionBanner: (ChatModel) -> Unit = {},
+    val updateTranslationBanner: (ChatModel) -> Unit = {},
+    val requestVisibleTranslationsIfActive: (ChatModel, List<MessageModel>) -> Unit = { _, _ -> },
     val updateUnreadJumpBar: (ChatModel) -> Unit = {},
 )
 
@@ -408,6 +411,7 @@ class TelegramStateFlow(
                 stateB.setActiveChat(updatedActive)
                 activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
                 actionsC.updateChatActionBanner(updatedActive)
+                actionsC.updateTranslationBanner(updatedActive)
                 actionsC.updateUnreadJumpBar(updatedActive)
             }
         }
@@ -667,6 +671,7 @@ class TelegramStateFlow(
             )
         }
         actionsB.updatePinnedMessageBanner(chat, list)
+        actionsC.requestVisibleTranslationsIfActive(chat, list)
         actionsB.markVisibleConversationRead()
         if (!savedFilter.isActive) {
             maybeAutoLoadOlderMessages(chat.id, list)
