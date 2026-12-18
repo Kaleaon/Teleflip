@@ -58,6 +58,7 @@ class ConversationFocusActions(
     val showAttachMenu: (ChatModel) -> Unit,
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
+    val focusActionBannerIfVisible: () -> Boolean = { false },
     val isChatTranslationActive: (Long) -> Boolean = { false },
     val showTranslationOptionsMenu: (ChatModel) -> Unit = {},
     val clearAllUnreadMentions: (ChatModel) -> Unit = {},
@@ -83,7 +84,8 @@ class ConversationFocusFlow(
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
     private fun isConversationBannerView(view: View): Boolean =
-        view.id == R.id.layout_translation_banner ||
+        view.id == R.id.layout_chat_action_banner ||
+            view.id == R.id.layout_translation_banner ||
             view.id == R.id.layout_saved_filter_banner ||
             view.id == R.id.layout_pinned_banner ||
             view.id == R.id.layout_reply_edit_bar
@@ -99,6 +101,10 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.layout_chat_action_banner,
+            R.id.btn_action_banner_primary,
+            R.id.btn_action_banner_secondary,
+            R.id.btn_action_banner_dismiss,
             R.id.layout_translation_banner,
             R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
@@ -192,6 +198,11 @@ class ConversationFocusFlow(
     }
 
     fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
+        if (preferTopMessage && isViewVisible(views.layoutPinnedBanner())) {
+            state.clearFocusedMessageId()
+            views.layoutPinnedBanner()?.requestFocus()
+            return
+        }
         val count = views.messageAdapter()?.itemCount ?: 0
         if (count > 0) {
             if (preferTopMessage) {
@@ -294,16 +305,17 @@ class ConversationFocusFlow(
                 isViewVisible(views.topBanners.layoutTranslationBanner()) -> views.topBanners.layoutTranslationBanner()
                 else -> null
             }
-        if (target != null) {
-            state.clearFocusedMessageId()
-            target.requestFocus()
-            return true
-        }
-        return if (actions.focusActiveCallOverlayIfVisible()) {
-            state.clearFocusedMessageId()
-            true
-        } else {
-            false
+        return when {
+            target != null -> {
+                state.clearFocusedMessageId()
+                target.requestFocus()
+                true
+            }
+            actions.focusActionBannerIfVisible() || actions.focusActiveCallOverlayIfVisible() -> {
+                state.clearFocusedMessageId()
+                true
+            }
+            else -> false
         }
     }
 }

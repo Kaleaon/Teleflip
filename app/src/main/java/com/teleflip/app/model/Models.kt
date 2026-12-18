@@ -102,6 +102,16 @@ data class ChatFolderModel(
     val isShareable: Boolean = false,
 )
 
+data class ChatActionBarInfo(
+    val state: Int = 0,
+    val canUnarchive: Boolean = false,
+    val joinRequestTitle: String = "",
+    val joinRequestIsChannel: Boolean = false,
+    val joinRequestDate: Int = 0,
+    val botInviterUserId: Long = 0L,
+    val botOwnerUserId: Long = 0L,
+)
+
 data class ChatModel(
     val id: Long,
     val title: String,
@@ -204,8 +214,12 @@ data class ChatModel(
     // UpdateChatActionBar. 0 none, 1 report spam,
     // 2 add contact, 3 share phone number,
     // 4 report/add/block, 5 invite members,
-    // 6 join request, 7 bot invite. Display only.
+    // 6 join request, 7 bot invite.
     val actionBarState: Int = 0,
+    // Structured TdApi.ChatActionBar metadata
+    // (canUnarchive, join-request details, bot
+    // invite ids), kept live by UpdateChatActionBar.
+    val actionBarInfo: ChatActionBarInfo? = null,
     // TdApi.Chat.textCompositionParameters != null
     // (AI text-composition settings set for this
     // chat), kept live by
@@ -400,6 +414,34 @@ data class ChatModel(
     // TdApi.Supergroup.memberCount, kept live via
     // PresenceFlow. 0 when unknown. Display only.
     val memberCount: Int = 0,
+    // Creation time (Unix seconds) of this
+    // supergroup/channel, from TdApi.Supergroup.date,
+    // kept live via PresenceFlow. 0 when unknown.
+    // Display only.
+    val supergroupCreatedDate: Int = 0,
+    // Joe's own role in this supergroup/channel,
+    // from TdApi.Supergroup.status (0 member or
+    // unknown, 1 administrator, 2 creator), kept
+    // live via PresenceFlow. Only admin/creator
+    // render, so plain membership stays silent.
+    // Display only.
+    val myRoleState: Int = 0,
+    // Public @username of this supergroup/channel,
+    // from TdApi.Supergroup.usernames
+    // .activeUsernames (first active name, no @),
+    // kept live via PresenceFlow. Empty for
+    // private groups/chats. Display only.
+    val publicUsername: String = "",
+    // Active-story state, from TdApi.Supergroup
+    // .activeStoryState and kept live by
+    // UpdateChatActiveStories. 0 none, 1 unread,
+    // 2 read, 3 live. Live-only: populate carries
+    // it over a refresh and it is deliberately not
+    // persisted in ChatCache (a persisted unread
+    // flag would go stale once the story is read
+    // or expires). Display only; rendering it
+    // never marks a story or message read.
+    val activeStoryState: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

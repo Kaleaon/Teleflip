@@ -1,0 +1,33 @@
+package com.teleflip.app.model
+
+/**
+ * Display label for a supergroup/channel's
+ * public @username. `TdApi.Supergroup.usernames`
+ * was not read anywhere, so the chat list showed
+ * only the title and Joe had no hint which public
+ * handle a group or channel answers to. Only the
+ * first active username renders; private chats
+ * stay silent. Display only; rendering it never
+ * marks anything read.
+ */
+object PublicUsernameLabel {
+    /** First usable active username, without @, or "". */
+    fun normalize(activeUsernames: Array<String>?): String =
+        activeUsernames
+            ?.asSequence()
+            ?.map { it.trim().removePrefix("@") }
+            ?.firstOrNull { it.isNotEmpty() && it.none(Char::isWhitespace) }
+            ?: ""
+
+    /** Meta-line suffix after the chat-list time, or null. */
+    fun metaSuffix(publicUsername: String): String? =
+        normalize(arrayOf(publicUsername))
+            .takeIf { it.isNotEmpty() }
+            ?.let { " \u00b7 @$it" }
+
+    /** Spoken form for accessibility, or null when private. */
+    fun contentDescription(publicUsername: String): String? =
+        normalize(arrayOf(publicUsername))
+            .takeIf { it.isNotEmpty() }
+            ?.let { "public username @$it" }
+}
