@@ -13,11 +13,14 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyInt
@@ -70,6 +73,16 @@ class TelegramManagerCacheBoundsTest {
         val field = MessageLoadFlow::class.java.getDeclaredField("pinnedSeedRequested")
         field.isAccessible = true
         return field.get(flow) as BoundedSet<Long>
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun pendingSenderUserIdsCache(): BoundedCache<Long, MutableSet<Pair<Long, Long>>> {
+        val method = TelegramManager::class.java.getDeclaredMethod("getMessageLoadFlow")
+        method.isAccessible = true
+        val flow = method.invoke(manager) as MessageLoadFlow
+        val field = MessageLoadFlow::class.java.getDeclaredField("pendingSenderUserIds")
+        field.isAccessible = true
+        return field.get(flow) as BoundedCache<Long, MutableSet<Pair<Long, Long>>>
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -154,6 +167,18 @@ class TelegramManagerCacheBoundsTest {
             pinnedSeedRequested.add(i)
         }
         assertEquals(TelegramManager.PINNED_SEED_CACHE_LIMIT, pinnedSeedRequested.size())
+
+        val missedNotifiedCallIds = getPrivateField<BoundedSet<Int>>("missedNotifiedCallIds")
+        for (i in 1..(TelegramManager.MISSED_CALL_NOTIFY_CACHE_LIMIT + 10)) {
+            missedNotifiedCallIds.add(i)
+        }
+        assertEquals(TelegramManager.MISSED_CALL_NOTIFY_CACHE_LIMIT, missedNotifiedCallIds.size())
+
+        val pendingSenderUserIds = pendingSenderUserIdsCache()
+        for (i in 1L..(TelegramManager.PENDING_SENDER_CACHE_LIMIT + 10L)) {
+            pendingSenderUserIds[i] = mutableSetOf(1L to i)
+        }
+        assertEquals(TelegramManager.PENDING_SENDER_CACHE_LIMIT, pendingSenderUserIds.size())
     }
 
     @Test
@@ -199,6 +224,45 @@ class TelegramManagerCacheBoundsTest {
         assertNotNull(TelegramManager.getCustomEmojiSticker("custom_emoji_1001"))
     }
 
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `clearAccountScopedState clears tracking maps drafts user mappings and completes download waiters with null`() {
+        val downloadProgressSizes = getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")
+        val lastProgressEmittedAtMs = getPrivateField<ConcurrentHashMap<Int, Long>>("lastProgressEmittedAtMs")
+        val lastProgressEmittedPercent = getPrivateField<ConcurrentHashMap<Int, Int>>("lastProgressEmittedPercent")
+        val pausedDownloadIds = getPrivateField<MutableSet<Int>>("pausedDownloadIds")
+        val avatarDownloadsInFlight = getPrivateField<MutableSet<Int>>("avatarDownloadsInFlight")
+        val missedNotifiedCallIds = getPrivateField<BoundedSet<Int>>("missedNotifiedCallIds")
+        val pendingSenderUserIds = pendingSenderUserIdsCache()
+        val waiter = CompletableDeferred<String?>()
+
+        downloadProgressSizes[101] = 2048L
+        lastProgressEmittedAtMs[101] = 123456L
+        lastProgressEmittedPercent[101] = 50
+        pausedDownloadIds.add(101)
+        avatarDownloadsInFlight.add(102)
+        manager.fileDownloadWaiters[101] = CopyOnWriteArrayList(listOf(waiter))
+        missedNotifiedCallIds.add(77)
+        manager.chatDrafts[10L] = "secret draft"
+        manager.chatIdToUserId[10L] = 500L
+        pendingSenderUserIds[500L] = mutableSetOf(10L to 1L)
+
+        invokeClearAccountScopedState()
+
+        assertTrue(downloadProgressSizes.isEmpty())
+        assertTrue(lastProgressEmittedAtMs.isEmpty())
+        assertTrue(lastProgressEmittedPercent.isEmpty())
+        assertTrue(pausedDownloadIds.isEmpty())
+        assertTrue(avatarDownloadsInFlight.isEmpty())
+        assertTrue(manager.fileDownloadWaiters.isEmpty())
+        assertTrue(waiter.isCompleted)
+        assertNull(waiter.getCompleted())
+        assertEquals(0, missedNotifiedCallIds.size())
+        assertTrue(manager.chatDrafts.isEmpty())
+        assertEquals(0, manager.chatIdToUserId.size())
+        assertEquals(0, pendingSenderUserIds.size())
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun seedAllTrimTestCaches(target: TelegramManager) {
         target.forumTopicsCache[1L] = listOf(ForumTopicModel(topicId = 1L, name = "Topic"))
@@ -225,11 +289,24 @@ class TelegramManagerCacheBoundsTest {
         getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds")[1L to 3L] = 777L
         pinnedSeedRequestedSet().add(1L)
         requestedReplyPreviewsSet().add(1L to 5L)
+        getPrivateField<ConcurrentHashMap<Int, Long>>("lastProgressEmittedAtMs")[42] = 1000L
+        getPrivateField<ConcurrentHashMap<Int, Int>>("lastProgressEmittedPercent")[42] = 50
+        getPrivateField<MutableSet<Int>>("avatarDownloadsInFlight").add(88)
+        getPrivateField<BoundedSet<Int>>("missedNotifiedCallIds").add(77)
+        pendingSenderUserIdsCache()[55L] = mutableSetOf(1L to 2L)
+        getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[999] = 4096L
 
         // Preserved state across all trim levels
         target.chatDrafts[1L] = "keep this draft"
         target.fileDownloadWaiters[42] = CopyOnWriteArrayList()
+        getPrivateField<MutableSet<Int>>("pausedDownloadIds").add(43)
+        getPrivateField<MutableStateFlow<Map<Int, DownloadProgress>>>("_downloadProgress").value =
+            mapOf(
+                44 to DownloadProgress(fileId = 44, downloadedBytes = 512L, totalBytes = 1024L, isActive = true),
+            )
         getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[42] = 1024L
+        getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[43] = 2048L
+        getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[44] = 512L
         getPrivateField<BoundedCache<Long, Long>>("supergroupToChatIdMap")[99L] = -10099L
         getPrivateField<BoundedCache<Long, Long>>("lastReadOutboxIds")[1L] = 500L
     }
@@ -265,12 +342,25 @@ class TelegramManagerCacheBoundsTest {
         assertEquals(expectedSize, getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds").size())
         assertEquals(expectedSize, pinnedSeedRequestedSet().size())
         assertEquals(expectedSize, requestedReplyPreviewsSet().size())
+        assertEquals(expectedSize, getPrivateField<ConcurrentHashMap<Int, Long>>("lastProgressEmittedAtMs").size)
+        assertEquals(expectedSize, getPrivateField<ConcurrentHashMap<Int, Int>>("lastProgressEmittedPercent").size)
+        assertEquals(expectedSize, getPrivateField<MutableSet<Int>>("avatarDownloadsInFlight").size)
+        assertEquals(expectedSize, getPrivateField<BoundedSet<Int>>("missedNotifiedCallIds").size())
+        assertEquals(expectedSize, pendingSenderUserIdsCache().size())
+        assertEquals(
+            expectedSize == 1,
+            getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes").containsKey(999),
+        )
     }
 
     private fun assertPreservedStateIntact(target: TelegramManager) {
         assertEquals("keep this draft", target.chatDrafts[1L])
         assertEquals(1, target.fileDownloadWaiters.size)
+        assertTrue(getPrivateField<MutableSet<Int>>("pausedDownloadIds").contains(43))
+        assertEquals(1, target.downloadProgress.value.size)
         assertEquals(1024L, getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[42])
+        assertEquals(2048L, getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[43])
+        assertEquals(512L, getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[44])
         assertEquals(-10099L, getPrivateField<BoundedCache<Long, Long>>("supergroupToChatIdMap")[99L])
         assertEquals(500L, getPrivateField<BoundedCache<Long, Long>>("lastReadOutboxIds")[1L])
     }

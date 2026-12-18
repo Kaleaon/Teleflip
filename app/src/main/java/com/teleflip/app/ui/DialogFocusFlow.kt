@@ -3,7 +3,6 @@ package com.teleflip.app.ui
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
-import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -20,10 +19,10 @@ import androidx.appcompat.app.AppCompatActivity
 class DialogFocusFlow(
     private val activity: AppCompatActivity,
     private val softkeyManager: () -> SoftkeyManager,
-    private val mainContainer: () -> FrameLayout,
+    private val mainContainer: () -> ViewGroup,
     private val focusCurrentScreenTopTarget: () -> Unit,
-    private val updateActiveCallOverlay: () -> Unit,
-    private val updateUndoBannerAndSoftkey: () -> Unit,
+    private val updateActiveCallOverlay: () -> Unit = {},
+    private val updateUndoBannerAndSoftkey: () -> Unit = {},
 ) {
     var activeDialogCount = 0
 

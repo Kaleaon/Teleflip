@@ -42,6 +42,8 @@ import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.DownloadProgressFormatter
+import com.teleflip.app.ui.DialogFocusFlow
+import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.EdgeToEdge
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.LabeledInputView
@@ -155,13 +157,14 @@ internal fun openExternally(
     }
 }
 
-class BrowserActivity : AppCompatActivity() {
+class BrowserActivity : AppCompatActivity(), DialogHost {
     internal lateinit var webViewContainer: FrameLayout
     internal lateinit var webView: BrowserWebView
     internal lateinit var addressBar: LabeledInputView
     internal lateinit var tvTitle: TextView
     internal lateinit var tvProgress: TextView
-    private lateinit var softkeyManager: SoftkeyManager
+    internal lateinit var softkeyManager: SoftkeyManager
+    override val dialogFocusFlow: DialogFocusFlow by lazy { createBrowserDialogFocusFlow(this) }
 
     private var inputEngine: KeypadInputEngine? = null
     internal val controller = DpadWebViewController()
@@ -169,12 +172,13 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var zoomController: BrowserZoomController
     private lateinit var findController: BrowserFindController
     private lateinit var lightModeController: BrowserLightModeController
-    private lateinit var modeControllers: BrowserModeControllers
+    internal lateinit var modeControllers: BrowserModeControllers
     private lateinit var renderRecovery: BrowserRenderRecoveryController
     internal lateinit var miniAppBridge: MiniAppBridgeController
     internal lateinit var scrollController: BrowserScrollController
-    private var domObserverBridge: BrowserDomObserverBridge? = null
+    internal var domObserverBridge: BrowserDomObserverBridge? = null
     internal var readerMode = false
+    internal var activityResumed = false
     internal val currentTitle: String get() = if (::modeControllers.isInitialized) modeControllers.currentTitle else ""
 
     /**
@@ -257,6 +261,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        activityResumed = false
         if (::webView.isInitialized) {
             if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
             BrowserWebViewLifecycle.onPause(webView)
@@ -267,10 +272,14 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onResume(webView)
-            if (webView.settings.javaScriptEnabled) resumeBrowserDomObserver(webView)
-            if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
+            if (canObserveDom()) resumeBrowserDomObserver(webView)
+            if (::modeControllers.isInitialized) {
+                modeControllers.refreshNetworkAvailability()
+                modeControllers.memoryTrim.onResume()
+            }
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
     }
@@ -284,6 +293,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onTrimMemory(level)
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onTrimMemory(webView, level)
+            if (::modeControllers.isInitialized) modeControllers.memoryTrim.onTrimMemory(level)
         }
     }
 
@@ -297,9 +307,7 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
-            if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = true)
-            domObserverBridge?.detach()
-            if (::modeControllers.isInitialized) modeControllers.destroy()
+            detachWebViewControllers(true)
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
@@ -341,11 +349,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     internal fun setupWebView() {
-        // Renderer-death rebuild: tear down all previous
-        // interactive controllers before building a fresh WebView.
-        if (::miniAppBridge.isInitialized) miniAppBridge.detach()
-        domObserverBridge?.detach()
-        if (::modeControllers.isInitialized) modeControllers.destroy()
+        // Callers tearing down an existing WebView detach bridges and
+        // controllers before destroying the old view, so setupWebView()
+        // only constructs and wires the fresh WebView instance.
         webView = BrowserWebView(this)
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
@@ -360,6 +366,7 @@ class BrowserActivity : AppCompatActivity() {
         lightModeController =
             BrowserLightModeController(webView, this, ::announce, forceJavaScript = miniAppSession) {
                 if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
+                if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
                 scrollController.onModeReset()
                 readerMode = false
                 controller.forceScrollMode()
@@ -517,9 +524,15 @@ class BrowserActivity : AppCompatActivity() {
                     renderRecovery.onPageFinished()
                     scrollController.onPageFinished()
                     modeControllers.invalidateLinkCollect()
-                    lightModeController.onPageFinished(controller, ::updateSoftkeys, modeControllers.beginLinkCollect) { token, lightModeOn ->
-                        modeControllers.shouldApplyPageCount(token, lightModeOn, isFinishing || isDestroyed)
-                    }
+                    lightModeController.onPageFinished(
+                        controller,
+                        ::updateSoftkeys,
+                        modeControllers.beginLinkCollect,
+                        { token, lightModeOn ->
+                            modeControllers.shouldApplyPageCount(token, lightModeOn, isFinishing || isDestroyed)
+                        },
+                        ::canObserveDom,
+                    )
                     if (modeControllers.onPageFinished(miniAppSession, url)) recordHistory(url)
                 }
 
@@ -810,17 +823,31 @@ class BrowserActivity : AppCompatActivity() {
         focusWebView()
     }
 
-    private fun focusWebView() {
+    internal fun focusWebView() {
         webView.requestFocus()
+        if (canObserveDom()) resumeBrowserDomObserver(webView)
         updateSoftkeys()
     }
 
     private fun focusAddressBar() {
         if (miniAppSession) return
         modeControllers.invalidateLinkCollect()
+        if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
         addressBar.editText.requestFocus()
         updateSoftkeys()
     }
+
+    private fun canObserveDom(): Boolean =
+        ::webView.isInitialized &&
+            ::lightModeController.isInitialized &&
+            shouldObserveBrowserDom(
+                javaScriptEnabled = webView.settings.javaScriptEnabled,
+                lightModeOn = lightModeController.isLightMode(),
+                readerModeOn = readerMode,
+                mode = controller.mode,
+                activityResumed = activityResumed,
+                addressBarHasFocus = ::addressBar.isInitialized && addressBar.editText.hasFocus(),
+            )
 
     private fun handleBrowserKey(
         keyCode: Int,
@@ -881,6 +908,7 @@ class BrowserActivity : AppCompatActivity() {
             modeControllers.invalidateLinkCollect()
             controller.toggleMode()
             webView.clearNativeTextInput()
+            if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
             BrowserFocusIndexer.highlight(webView, CLEAR_HIGHLIGHT_INDEX)
             announce(getString(R.string.browser_scroll_mode))
             updateSoftkeys()
@@ -888,7 +916,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         val token = modeControllers.beginLinkCollect()
         BrowserFocusIndexer.install(webView)
-        startBrowserDomObserver(webView)
         BrowserFocusIndexer.collect(webView) { count ->
             if (isFinishing || isDestroyed || !modeControllers.isLinkCollectCurrent(token)) return@collect
             if ((::addressBar.isInitialized && addressBar.editText.hasFocus()) || controller.mode != BrowserMode.SCROLL) {
@@ -900,6 +927,7 @@ class BrowserActivity : AppCompatActivity() {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_no_links))
                 return@collect
             }
+            if (canObserveDom()) startBrowserDomObserver(webView)
             BrowserFocusIndexer.highlight(webView, controller.currentIndex)
             announceLinkPosition(controller.currentIndex)
             announce(getString(R.string.browser_link_mode))
@@ -907,7 +935,7 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleReaderMode() {
+    internal fun toggleReaderMode() {
         if (!lightModeController.readerModeAllowed(readerMode)) return
         modeControllers.invalidateLinkCollect()
         if (readerMode) {
@@ -917,6 +945,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             readerMode = true
             controller.forceScrollMode()
+            if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
             BrowserFocusIndexer.enableReaderMode(webView)
             controller.onPageLoaded(0)
             announce(getString(R.string.browser_reader_on))
@@ -1087,6 +1116,13 @@ class BrowserActivity : AppCompatActivity() {
         OptionsMenuDialog(this, getString(R.string.browser_clear_history_confirm), options).show()
     }
 
+    internal val detachWebViewControllers: (Boolean) -> Unit = { closingActivity ->
+        if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = closingActivity)
+        domObserverBridge?.detach()
+        domObserverBridge = null
+        if (::modeControllers.isInitialized) modeControllers.destroy()
+    }
+
     companion object {
         const val EXTRA_URL = "com.teleflip.app.browser.EXTRA_URL"
         const val EXTRA_MINI_APP = "com.teleflip.app.browser.EXTRA_MINI_APP"
@@ -1222,7 +1258,7 @@ private fun createMiniAppBridge(
 ): MiniAppBridgeController {
     val ipcSession =
         if (miniAppSession) {
-            MiniAppIpcSession(readMiniAppLaunchSession(activity.intent), MiniAppBridgeClient(activity))
+            MiniAppIpcSession(readMiniAppLaunchSession(activity.intent), MiniAppBridgeClient(activity.applicationContext))
         } else {
             null
         }
@@ -1239,12 +1275,13 @@ private fun focusAddressBarForEdit(
     addressBar: LabeledInputView,
     webView: WebView,
 ) {
+    if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
     addressBar.text = webView.url ?: ""
     addressBar.editText.setSelection(addressBar.text.length)
     addressBar.editText.requestFocus()
 }
 
-private fun applyReactiveDomCount(
+internal fun applyReactiveDomCount(
     activity: BrowserActivity,
     controller: DpadWebViewController,
     webView: WebView,
@@ -1254,11 +1291,12 @@ private fun applyReactiveDomCount(
     onSoftkeysChanged: () -> Unit,
 ) {
     if (activity.isFinishing || activity.isDestroyed) return
-    if (lightModeOn || readerModeOn) return
+    if (lightModeOn || readerModeOn || controller.mode != BrowserMode.LINK_JUMP) return
     val updatedIndex = controller.onDomReindexed(count)
     if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
         BrowserFocusIndexer.highlight(webView, updatedIndex)
     } else if (count == 0) {
+        if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
         BrowserFocusIndexer.highlight(webView, -1)
         onSoftkeysChanged()
     }

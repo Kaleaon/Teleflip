@@ -101,9 +101,19 @@ class PasscodeLockDialogs(
         get() = binding?.btnPasscodeForgot
     private var isUnlockInFlight: Boolean = false
     private var isPasscodeUpdateInFlight: Boolean = false
+    private var canUseBiometric: Boolean = false
 
     internal var mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
     internal var validationDispatcher: CoroutineDispatcher = Dispatchers.Default
+    internal var canAuthenticateBiometric: (Context) -> Boolean = PasscodeManager::canAuthenticate
+    internal var promptBiometricUnlock: (AppCompatActivity, () -> Unit, (String) -> Unit) -> Unit =
+        { targetActivity, onSuccess, onError ->
+            PasscodeManager.promptBiometricUnlock(
+                activity = targetActivity,
+                onSuccess = onSuccess,
+                onError = onError,
+            )
+        }
 
     fun showPasscodeUnlockScreen() {
         host.navigateToPasscode {
@@ -124,7 +134,7 @@ class PasscodeLockDialogs(
         btnForgot?.setOnClickListener { showForgotPasscodeDialog() }
         btnForgot?.setOnFocusChangeListener { _, _ -> updateLockScreenSoftkeys() }
 
-        val canUseBiometric = PasscodeManager.canAuthenticate(activity)
+        canUseBiometric = canAuthenticateBiometric(activity)
         bindLockScreenKeypad(view, canUseBiometric)
         updatePasscodeDotsDisplay()
         focusPasscodeDots()
@@ -168,14 +178,17 @@ class PasscodeLockDialogs(
         }
     }
 
-    private fun triggerBiometricUnlock() {
-        PasscodeManager.promptBiometricUnlock(
-            activity = activity,
-            onSuccess = {
+    fun isBiometricAvailable(): Boolean = canUseBiometric
+
+    fun triggerBiometricUnlock() {
+        if (isUnlockInFlight || !canUseBiometric) return
+        promptBiometricUnlock(
+            activity,
+            {
                 tvPasscodeError?.text = ""
                 host.showMainOrLogin()
             },
-            onError = { err ->
+            { err ->
                 if (err.isNotBlank()) {
                     tvPasscodeError?.text = err
                 }
@@ -203,10 +216,12 @@ class PasscodeLockDialogs(
 
     private fun updateLockScreenSoftkeys() {
         val isForgotFocused = isForgotButtonFocused()
+        val entryLength = getPasscodeEntry().length
         val centerLabel =
             when {
                 isForgotFocused -> "Log Out"
-                getPasscodeEntry().length == passcodePinLength -> "Unlock"
+                entryLength == passcodePinLength -> "Unlock"
+                canUseBiometric && entryLength == 0 -> "Bio"
                 else -> ""
             }
         softkeyManager.update(
@@ -215,12 +230,11 @@ class PasscodeLockDialogs(
             right = "Clear",
             onLeft = { showForgotPasscodeDialog() },
             onCenter = {
-                if (isUnlockInFlight) {
-                    // Ignore softkey confirmations while an async unlock is in flight.
-                } else if (isForgotButtonFocused()) {
-                    performForgotClick()
-                } else if (getPasscodeEntry().length == passcodePinLength) {
-                    attemptPasscodeUnlock()
+                when {
+                    isUnlockInFlight -> Unit
+                    isForgotButtonFocused() -> performForgotClick()
+                    getPasscodeEntry().length == passcodePinLength -> attemptPasscodeUnlock()
+                    canUseBiometric && getPasscodeEntry().isEmpty() -> triggerBiometricUnlock()
                 }
             },
             onRight = { onBackspacePressed() },

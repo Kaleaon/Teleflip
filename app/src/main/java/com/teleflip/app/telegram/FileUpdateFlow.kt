@@ -98,6 +98,10 @@ class FileUpdateFlow(
                 }
             }
             if (file.local?.isDownloadingActive == true || file.id in pausedDownloadIds) return
+            downloadProgressSizes.remove(file.id)
+            lastProgressEmittedAtMs.remove(file.id)
+            lastProgressEmittedPercent.remove(file.id)
+            avatarDownloadsInFlight.remove(file.id)
         }
         updateCustomEmojiFilePath(file.id, path)
         updateIndexedChatAvatars(file.id, path)

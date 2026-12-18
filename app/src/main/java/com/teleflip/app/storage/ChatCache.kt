@@ -271,6 +271,16 @@ data class CachedChat(
     // false keeps older lines decoding as
     // send-without-joining.
     val joinToSendMessages: Boolean = false,
+    // Slice 316 location-group flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as an
+    // ordinary group.
+    val hasLocation: Boolean = false,
+    // Slice 317 direct-messages-group flag,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as an ordinary group.
+    val isDirectMessagesGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -332,6 +342,8 @@ data class CachedChat(
             hasLinkedChat = hasLinkedChat,
             joinByRequest = joinByRequest,
             joinToSendMessages = joinToSendMessages,
+            hasLocation = hasLocation,
+            isDirectMessagesGroup = isDirectMessagesGroup,
         )
 
     companion object {
@@ -400,6 +412,8 @@ data class CachedChat(
                 hasLinkedChat = model.hasLinkedChat,
                 joinByRequest = model.joinByRequest,
                 joinToSendMessages = model.joinToSendMessages,
+                hasLocation = model.hasLocation,
+                isDirectMessagesGroup = model.isDirectMessagesGroup,
             )
     }
 }
@@ -1138,6 +1152,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasLinkedChat", chat.hasLinkedChat)
         w.trueBooleanField("joinByRequest", chat.joinByRequest)
         w.trueBooleanField("joinToSendMessages", chat.joinToSendMessages)
+        w.trueBooleanField("hasLocation", chat.hasLocation)
+        w.trueBooleanField("isDirectMessagesGroup", chat.isDirectMessagesGroup)
     }
 
     private fun writePermissionFlags(
@@ -1215,6 +1231,8 @@ object ChatCacheCodec {
             hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false),
             joinByRequest = fieldBoolean(fields, "joinByRequest", false),
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false),
+            hasLocation = fieldBoolean(fields, "hasLocation", false),
+            isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

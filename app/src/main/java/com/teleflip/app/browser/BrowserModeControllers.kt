@@ -232,6 +232,14 @@ class BrowserModeControllers(
     private val pageTitleController = BrowserPageTitleController(titleView)
     private val progressController = BrowserProgressController(progressView)
     private val linkCollectController = BrowserLinkCollectController()
+    internal val memoryTrim =
+        BrowserMemoryTrimCoordinator(
+            newWindowController,
+            pageErrorsController,
+            offscreenPreRasterController,
+            faviconController,
+            softwareRenderingController,
+        )
 
     init {
         // Registration is process-global and the
@@ -445,6 +453,9 @@ class BrowserModeControllers(
         geolocationController.destroy()
         mediaPermissionController.destroy()
         fileChooserController.destroy()
+        safeBrowsingHitController.destroy()
+        formResubmissionController.destroy()
+        clientCertController.destroy()
         faviconController.clear()
     }
 
@@ -488,6 +499,7 @@ class BrowserModeControllers(
         pageErrorsController.onPageStarted()
         stopLoadingController.onPageStarted()
         progressController.onPageStarted()
+        pageJumpController.onPageStarted()
     }
 
     /** Browser-owned key: fullscreen video handles playback keys, else run [handle] when [shouldDispatch]. */
@@ -526,6 +538,7 @@ class BrowserModeControllers(
         stopLoadingController.onPageFinished()
         progressController.onLoadEnded()
         cookieFlushController.onPageFinished()
+        pageJumpController.onPageFinished()
         return shouldRecordHistory(miniAppSession, url)
     }
 

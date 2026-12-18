@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
@@ -24,9 +26,15 @@ class NewChatDialog(
     private var livInput: LabeledInputView? = null
     private var etInput: EditText? = null
     private var btnDirect: Button? = null
+    private var scrollView: ScrollView? = null
     private var keypadEngine: KeypadInputEngine? = null
 
     override fun getErrorTextView(): TextView? = livInput?.errorView
+
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +56,7 @@ class NewChatDialog(
             },
         )
 
+        val scrollView = findViewById<ScrollView>(R.id.scroll_new_chat)
         val livInput = findViewById<LabeledInputView>(R.id.liv_new_chat_input)
         val input = livInput?.editText
         val tvMode = livInput?.modeView
@@ -67,6 +76,7 @@ class NewChatDialog(
             softkeyManager = SoftkeyManager(softkeyBar, tvLeft, tvCenter, tvRight)
         }
 
+        this.scrollView = scrollView
         this.livInput = livInput
         etInput = input
         this.btnDirect = btnDirect
@@ -241,6 +251,7 @@ class NewChatDialog(
         if (value.isBlank()) {
             input?.error = errorMessage
             showDialogError(errorMessage, input)
+            scrollView?.scrollTo(0, 0)
             Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
             updateSoftkeys()
             return

@@ -4,19 +4,26 @@ package com.teleflip.app.browser
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.View
+import android.webkit.ClientCertRequest
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SafeBrowsingResponse
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,17 +38,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowWebView
 
 @RunWith(AndroidJUnit4::class)
 class BrowserRenderRecoveryTeardownTest {
+    @Implements(WebView::class)
+    class OrderingShadowWebView : ShadowWebView() {
+        val events = mutableListOf<String>()
+
+        @Implementation
+        override fun removeJavascriptInterface(name: String) {
+            events.add("removeJavascriptInterface:$name")
+            super.removeJavascriptInterface(name)
+        }
+
+        @Implementation
+        override fun setLayerType(
+            layerType: Int,
+            paint: Paint?,
+        ) {
+            events.add("setLayerType:$layerType")
+            super.setLayerType(layerType, paint)
+        }
+
+        @Implementation
+        override fun destroy() {
+            events.add("destroy")
+            super.destroy()
+        }
+    }
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
@@ -172,5 +210,132 @@ class BrowserRenderRecoveryTeardownTest {
         assertNull(tvTitle.compoundDrawablesRelative[0])
         assertTrue(ShadowDialog.getShownDialogs().none { it.isShowing })
         verify(promptResult3, times(1)).cancel()
+    }
+
+    @Test
+    fun testSafeBrowsingFormResubmissionAndClientCertDialogsTearDownOnRecoveryAndDestroy() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val detail =
+            object : RenderProcessGoneDetail() {
+                override fun didCrash(): Boolean = false
+
+                override fun rendererPriorityAtExit(): Int = 0
+            }
+
+        // First active session: open Safe Browsing, form resubmission, and client cert dialogs.
+        val firstWebView = activity.webView
+        val firstClient = requireNotNull(Shadows.shadowOf(firstWebView).webViewClient)
+        val safeRequest1 =
+            mock(WebResourceRequest::class.java).apply {
+                `when`(url).thenReturn(Uri.parse("https://malware.example.com"))
+            }
+        val safeResponse1 = mock(SafeBrowsingResponse::class.java)
+        val dontResend1 = mock(Message::class.java)
+        val resend1 = mock(Message::class.java)
+        val certRequest1 =
+            mock(ClientCertRequest::class.java).apply {
+                `when`(host).thenReturn("cert.example.com")
+            }
+
+        firstClient.onSafeBrowsingHit(firstWebView, safeRequest1, 1, safeResponse1)
+        firstClient.onFormResubmission(firstWebView, dontResend1, resend1)
+        firstClient.onReceivedClientCertRequest(firstWebView, certRequest1)
+        assertEquals(3, ShadowDialog.getShownDialogs().count { it.isShowing })
+
+        assertTrue(firstClient.onRenderProcessGone(firstWebView, detail))
+
+        assertTrue(ShadowDialog.getShownDialogs().none { it.isShowing })
+        verify(safeResponse1, times(1)).backToSafety(false)
+        verify(dontResend1, times(1)).sendToTarget()
+        verify(resend1, times(0)).sendToTarget()
+        verify(certRequest1, times(1)).cancel()
+
+        // Second active session: verify onDestroy() dismisses all three dialogs and answers each once.
+        val secondWebView = activity.webView
+        assertNotSame(firstWebView, secondWebView)
+        val secondClient = requireNotNull(Shadows.shadowOf(secondWebView).webViewClient)
+        val safeRequest2 =
+            mock(WebResourceRequest::class.java).apply {
+                `when`(url).thenReturn(Uri.parse("https://phishing.example.com"))
+            }
+        val safeResponse2 = mock(SafeBrowsingResponse::class.java)
+        val dontResend2 = mock(Message::class.java)
+        val resend2 = mock(Message::class.java)
+        val certRequest2 =
+            mock(ClientCertRequest::class.java).apply {
+                `when`(host).thenReturn("cert2.example.com")
+            }
+
+        secondClient.onSafeBrowsingHit(secondWebView, safeRequest2, 2, safeResponse2)
+        secondClient.onFormResubmission(secondWebView, dontResend2, resend2)
+        secondClient.onReceivedClientCertRequest(secondWebView, certRequest2)
+        assertEquals(3, ShadowDialog.getShownDialogs().count { it.isShowing })
+
+        activityController.pause().stop().destroy()
+
+        assertTrue(ShadowDialog.getShownDialogs().none { it.isShowing })
+        verify(safeResponse2, times(1)).backToSafety(false)
+        verify(dontResend2, times(1)).sendToTarget()
+        verify(resend2, times(0)).sendToTarget()
+        verify(certRequest2, times(1)).cancel()
+    }
+
+    @Test
+    @Config(shadows = [OrderingShadowWebView::class])
+    fun testRendererRecoveryDetachesBridgesAndControllersBeforeDestroyingDeadWebView() {
+        val intent =
+            Intent(context, BrowserActivity::class.java).apply {
+                putExtra(BrowserActivity.EXTRA_MINI_APP, true)
+                putExtra(BrowserActivity.EXTRA_URL, "https://miniapp.example.com")
+            }
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java, intent).setup()
+        val activity = activityController.get()
+        val deadView = activity.webView
+        val deadShadow = Shadow.extract<OrderingShadowWebView>(deadView)
+        val deadClient = requireNotNull(Shadows.shadowOf(deadView).webViewClient)
+        val deadChrome = requireNotNull(Shadows.shadowOf(deadView).webChromeClient)
+
+        // Open a JS prompt and enter fullscreen so modeControllers.destroy() runs both dialog and fullscreen teardown.
+        val promptResult = mock(JsPromptResult::class.java)
+        doAnswer {
+            deadShadow.events.add("modeControllers.destroy")
+            null
+        }.`when`(promptResult).cancel()
+        deadChrome.onJsPrompt(deadView, "https://miniapp.example.com", "Prompt?", "", promptResult)
+        val customView = View(activity)
+        val customCallback = mock(WebChromeClient.CustomViewCallback::class.java)
+        deadChrome.onShowCustomView(customView, customCallback)
+        deadShadow.events.clear()
+
+        val detail =
+            object : RenderProcessGoneDetail() {
+                override fun didCrash(): Boolean = true
+
+                override fun rendererPriorityAtExit(): Int = 0
+            }
+        assertTrue(deadClient.onRenderProcessGone(deadView, detail))
+
+        val events = deadShadow.events
+        val destroyIndex = events.indexOf("destroy")
+        val miniAppDetachIndex = events.indexOf("removeJavascriptInterface:${MiniAppBridge.JS_INTERFACE_NAME}")
+        val domDetachIndex = events.indexOf("removeJavascriptInterface:${BrowserFocusIndexer.DOM_BRIDGE_NAME}")
+        val modeDestroyIndex = events.indexOf("modeControllers.destroy")
+        val layerResetIndex = events.indexOf("setLayerType:${View.LAYER_TYPE_NONE}")
+
+        assertTrue("destroy must be called on deadView", destroyIndex >= 0)
+        assertTrue("miniAppBridge.detach() must run before deadView.destroy()", miniAppDetachIndex in 0 until destroyIndex)
+        assertTrue("domObserverBridge.detach() must run before deadView.destroy()", domDetachIndex in 0 until destroyIndex)
+        assertTrue("modeControllers.destroy() must run before deadView.destroy()", modeDestroyIndex in 0 until destroyIndex)
+        assertTrue("setLayerType(LAYER_TYPE_NONE) must run before deadView.destroy()", layerResetIndex in 0 until destroyIndex)
+        assertEquals(View.VISIBLE, deadView.visibility)
+        assertEquals(
+            "No bridge detach or layer mutation may occur after deadView.destroy()",
+            destroyIndex,
+            events.lastIndex,
+        )
+
+        activityController.pause().stop().destroy()
+        assertTrue(ShadowDialog.getShownDialogs().none { it.isShowing })
     }
 }

@@ -36,67 +36,6 @@ class ChatCacheTest {
         root.deleteRecursively()
     }
 
-    private fun sampleChat(id: Long): CachedChat =
-        CachedChat(
-            id = id,
-            title = "Family \"Group\" \n Chat ☃",
-            lastMessage = "hello \"world\" \\ backslash\ttab",
-            time = "06:20",
-            unreadCount = 3,
-            chatType = ChatType.GROUP,
-            avatarLetters = "FG",
-            isPinned = true,
-            avatarFileId = 42,
-            isMuted = true,
-            draftText = "draft…",
-            pinnedMessageIds = listOf(7L, 9L),
-            isArchived = false,
-            folderName = "Work",
-            order = 123456789L,
-            lastMessageDate = 1_700_000_000L,
-            lastMessageId = 99L,
-            isMarkedUnread = true,
-            avatarPath = "/tmp/avatar-1.jpg",
-            unreadMentionCount = 2,
-            unreadReactionCount = 1,
-            unreadPollVoteCount = 4,
-            hasScheduledMessages = true,
-            hasProtectedContent = true,
-            viewAsTopics = true,
-            isTranslatable = true,
-            hasWelcomeMessages = true,
-            defaultDisableNotification = true,
-            blockListState = 1,
-            videoChatState = 2,
-            pendingJoinRequestCount = 3,
-            hasEmojiStatus = true,
-            hasReplyKeyboard = true,
-            hasGiftColors = true,
-            hasEmojiBackground = true,
-            hasBusinessBotManageBar = true,
-            actionBarState = 4,
-            hasTextComposition = true,
-            availableReactionsState = 2,
-            hasMessageSenderChoice = true,
-            isReadOnlyGroup = true,
-            isTextOnlyGroup = true,
-            isReactionsOffGroup = true,
-            isLinkPreviewsOffGroup = true,
-            isPinningOffGroup = true,
-            isInvitesOffGroup = true,
-            isOtherMessagesOffGroup = true,
-            isPollsOffGroup = true,
-            isInfoLockedGroup = true,
-            isTopicsLockedGroup = true,
-            verificationWarningState = 1,
-            restrictionState = 2,
-            paidMessageStarCount = 25L,
-            hasAutomaticTranslation = true,
-            hasLinkedChat = true,
-            joinByRequest = true,
-            joinToSendMessages = true,
-        )
-
     private fun sampleMessage(
         id: Long,
         chatId: Long,
@@ -236,6 +175,8 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasLinkedChat)
         assertEquals(false, legacy?.joinByRequest)
         assertEquals(false, legacy?.joinToSendMessages)
+        assertEquals(false, legacy?.hasLocation)
+        assertEquals(false, legacy?.isDirectMessagesGroup)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -356,6 +297,8 @@ class ChatCacheTest {
                 hasLinkedChat = true,
                 joinByRequest = true,
                 joinToSendMessages = true,
+                hasLocation = true,
+                isDirectMessagesGroup = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -674,6 +617,8 @@ class ChatCacheTest {
             "paidMessageStarCount",
             "joinByRequest",
             "joinToSendMessages",
+            "hasLocation",
+            "isDirectMessagesGroup",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -702,4 +647,67 @@ private fun defaultCachedChat(id: Long): CachedChat =
         lastMessageDate = 0L,
         lastMessageId = 0L,
         isMarkedUnread = false,
+    )
+
+private fun sampleChat(id: Long): CachedChat =
+    CachedChat(
+        id = id,
+        title = "Family \"Group\" \n Chat ☃",
+        lastMessage = "hello \"world\" \\ backslash\ttab",
+        time = "06:20",
+        unreadCount = 3,
+        chatType = ChatType.GROUP,
+        avatarLetters = "FG",
+        isPinned = true,
+        avatarFileId = 42,
+        isMuted = true,
+        draftText = "draft…",
+        pinnedMessageIds = listOf(7L, 9L),
+        isArchived = false,
+        folderName = "Work",
+        order = 123456789L,
+        lastMessageDate = 1_700_000_000L,
+        lastMessageId = 99L,
+        isMarkedUnread = true,
+        avatarPath = "/tmp/avatar-1.jpg",
+        unreadMentionCount = 2,
+        unreadReactionCount = 1,
+        unreadPollVoteCount = 4,
+        hasScheduledMessages = true,
+        hasProtectedContent = true,
+        viewAsTopics = true,
+        isTranslatable = true,
+        hasWelcomeMessages = true,
+        defaultDisableNotification = true,
+        blockListState = 1,
+        videoChatState = 2,
+        pendingJoinRequestCount = 3,
+        hasEmojiStatus = true,
+        hasReplyKeyboard = true,
+        hasGiftColors = true,
+        hasEmojiBackground = true,
+        hasBusinessBotManageBar = true,
+        actionBarState = 4,
+        hasTextComposition = true,
+        availableReactionsState = 2,
+        hasMessageSenderChoice = true,
+        isReadOnlyGroup = true,
+        isTextOnlyGroup = true,
+        isReactionsOffGroup = true,
+        isLinkPreviewsOffGroup = true,
+        isPinningOffGroup = true,
+        isInvitesOffGroup = true,
+        isOtherMessagesOffGroup = true,
+        isPollsOffGroup = true,
+        isInfoLockedGroup = true,
+        isTopicsLockedGroup = true,
+        verificationWarningState = 1,
+        restrictionState = 2,
+        paidMessageStarCount = 25L,
+        hasAutomaticTranslation = true,
+        hasLinkedChat = true,
+        joinByRequest = true,
+        joinToSendMessages = true,
+        hasLocation = true,
+        isDirectMessagesGroup = true,
     )

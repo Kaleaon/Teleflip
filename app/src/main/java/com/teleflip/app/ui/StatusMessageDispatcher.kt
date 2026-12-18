@@ -29,7 +29,7 @@ object StatusMessageDispatcher {
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
     ) {
-        val activity = context.findMainActivity()
+        val activity = context.findActivity()
         if (activity != null) {
             showStatus(activity, message, isError, actionLabel, onAction)
         } else {
