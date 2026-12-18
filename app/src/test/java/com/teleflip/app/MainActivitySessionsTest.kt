@@ -14,6 +14,7 @@ import com.teleflip.app.ui.ShareDeepLinkDialogs
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -27,25 +28,36 @@ import org.mockito.Mockito.timeout
 import org.mockito.Mockito.verify
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivitySessionsTest {
+    private lateinit var controller: ActivityController<MainActivity>
     private lateinit var activity: MainActivity
     private lateinit var telegramManager: TelegramManager
     private lateinit var mockClient: Client
 
     @Before
     fun setUp() {
-        activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        TelegramManager.resetInstanceForTesting()
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        activity = controller.get()
         mockClient = mock(Client::class.java)
 
         val tgField = MainActivity::class.java.getDeclaredField("telegramManager")
         tgField.isAccessible = true
         telegramManager = tgField.get(activity) as TelegramManager
         telegramManager.setTdClientForTesting(mockClient)
+    }
+
+    @After
+    fun tearDown() {
+        controller.pause().stop().destroy()
+        ShadowLooper.idleMainLooper()
+        TelegramManager.resetInstanceForTesting()
     }
 
     private fun sampleSessionsResponse(ttlDays: Int = 90): TdApi.Sessions {
