@@ -295,6 +295,15 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as no forum tabs.
     val hasForumTabs: Boolean = false,
+    // Slice 322 administered-direct-messages
+    // flag, persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as not administered.
+    val isAdministeredDirectMessagesGroup: Boolean = false,
+    // Slice 323 signed-posts flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as unsigned.
+    val signMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -361,6 +370,8 @@ data class CachedChat(
             isBroadcastGroup = isBroadcastGroup,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
+            isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
+            signMessages = signMessages,
         )
 
     companion object {
@@ -434,6 +445,8 @@ data class CachedChat(
                 isBroadcastGroup = model.isBroadcastGroup,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
                 hasForumTabs = model.hasForumTabs,
+                isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
+                signMessages = model.signMessages,
             )
     }
 }
@@ -1100,10 +1113,7 @@ object ChatCacheCodec {
             "paidMessageStarCount",
             chat.paidMessageStarCount,
         )
-        w.booleanField(
-            "hasAutomaticTranslation",
-            chat.hasAutomaticTranslation,
-        )
+        w.booleanField("hasAutomaticTranslation", chat.hasAutomaticTranslation)
         w.booleanField(
             "hasLinkedChat",
             chat.hasLinkedChat,
@@ -1115,6 +1125,8 @@ object ChatCacheCodec {
         w.booleanField("isBroadcastGroup", chat.isBroadcastGroup)
         w.booleanField("hasDirectMessagesGroup", chat.hasDirectMessagesGroup)
         w.booleanField("hasForumTabs", chat.hasForumTabs)
+        w.booleanField("isAdministeredDirectMessagesGroup", chat.isAdministeredDirectMessagesGroup)
+        w.booleanField("signMessages", chat.signMessages)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1245,6 +1257,9 @@ object ChatCacheCodec {
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
+            isAdministeredDirectMessagesGroup =
+                fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
+            signMessages = fieldBoolean(fields, "signMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

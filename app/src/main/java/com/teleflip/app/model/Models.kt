@@ -367,6 +367,16 @@ data class ChatModel(
     // tabs, from TdApi.Supergroup.hasForumTabs,
     // kept live via PresenceFlow. Display only.
     val hasForumTabs: Boolean = false,
+    // True when this direct-messages group is one
+    // Joe administers, from TdApi.Supergroup
+    // .isAdministeredDirectMessagesGroup, kept
+    // live via PresenceFlow. Display only.
+    val isAdministeredDirectMessagesGroup: Boolean = false,
+    // True when posts in this channel/group are
+    // signed with the sender's name, from
+    // TdApi.Supergroup.signMessages, kept live
+    // via PresenceFlow. Display only.
+    val signMessages: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
