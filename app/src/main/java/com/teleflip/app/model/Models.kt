@@ -333,6 +333,8 @@ data class ChatModel(
     // via PresenceFlow. Supergroups only.
     // Display only.
     val joinByRequest: Boolean = false,
+    // True when this chat is the user's Saved Messages private chat.
+    val isSavedMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

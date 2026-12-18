@@ -77,6 +77,7 @@ class AccountSwitchFlow(
     private val clearRequestedReplyPreviews: () -> Unit,
     private val clearPinnedSeedRequested: () -> Unit,
     private val resetChatCacheSavedState: () -> Unit,
+    private val clearSavedMessages: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -167,6 +168,7 @@ class AccountSwitchFlow(
         clearCustomEmojiCache()
         clearRequestedReplyPreviews()
         clearPinnedSeedRequested()
+        clearSavedMessages()
         lastReadOutboxIds.clear()
         replacedMessageIds.clear()
         pollMessageIds.clear()

@@ -182,6 +182,21 @@ class TelegramManager(
     val storyPosters: StateFlow<List<StorySummary.PosterSummary>>
         get() = storiesFlow.storyPosters
 
+    val savedMessagesTopics: StateFlow<List<com.teleflip.app.model.SavedMessagesTopicModel>>
+        get() = savedMessagesFlow.topics
+
+    val savedMessagesTopicCount: StateFlow<Int>
+        get() = savedMessagesFlow.topicCount
+
+    val savedMessagesTags: StateFlow<Map<Long, List<com.teleflip.app.model.SavedMessagesTagModel>>>
+        get() = savedMessagesFlow.tagsByTopic
+
+    val activeSavedMessagesFilter: StateFlow<com.teleflip.app.model.SavedMessagesFilter>
+        get() = savedMessagesFlow.activeFilter
+
+    val savedMessagesScopedMessages: StateFlow<List<MessageModel>>
+        get() = savedMessagesFlow.scopedMessages
+
     private val _missedCallCount = MutableStateFlow(0)
     val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
     private val missedNotifiedCallIds = java.util.Collections.synchronizedSet(HashSet<Int>())
@@ -837,6 +852,7 @@ class TelegramManager(
             clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
             clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
+            clearSavedMessages = { savedMessagesFlow.clear() },
         )
     }
 
@@ -1591,6 +1607,54 @@ class TelegramManager(
         topicId: Long,
         topicName: String,
     ) = forumTopicsFlow.selectForumTopic(chatId, topicId, topicName)
+
+    fun isSavedMessagesChat(chatId: Long): Boolean = savedMessagesFlow.isSavedMessagesChat(chatId, _currentUser.value?.userId)
+
+    fun loadSavedMessagesTopics(
+        limit: Int = 100,
+        onResult: ((List<com.teleflip.app.model.SavedMessagesTopicModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTopics(limit, onResult)
+
+    fun loadSavedMessagesTags(
+        topicId: Long = 0L,
+        onResult: ((List<com.teleflip.app.model.SavedMessagesTagModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTags(topicId, onResult)
+
+    fun setSavedMessagesTagLabel(
+        reactionKey: String,
+        label: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) = savedMessagesFlow.setTagLabel(reactionKey, label, onResult)
+
+    fun toggleSavedMessagesTopicPin(
+        topicId: Long,
+        currentPinned: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = savedMessagesFlow.toggleTopicPin(topicId, currentPinned, onResult)
+
+    fun loadSavedMessagesTopicHistory(
+        topicId: Long,
+        fromMessageId: Long = 0L,
+        limit: Int = 30,
+        onResult: ((List<MessageModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTopicHistory(topicId, fromMessageId, limit, onResult)
+
+    fun searchSavedMessages(
+        topicId: Long = 0L,
+        tagKey: String? = null,
+        query: String = "",
+        fromMessageId: Long = 0L,
+        limit: Int = 30,
+        onResult: ((List<MessageModel>, Long, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.searchSavedMessages(topicId, tagKey, query, fromMessageId, limit, onResult)
+
+    fun setActiveSavedMessagesFilter(filter: com.teleflip.app.model.SavedMessagesFilter) = savedMessagesFlow.setActiveFilter(filter)
+
+    fun clearActiveSavedMessagesFilter() = savedMessagesFlow.clearActiveFilter()
+
+    fun clearSavedMessagesTagAndQueryFilter(): com.teleflip.app.model.SavedMessagesFilter = savedMessagesFlow.clearTagAndQueryFilter()
+
+    fun loadOlderSavedMessagesScoped(oldestMessageId: Long) = savedMessagesFlow.loadOlderScopedMessages(oldestMessageId)
 
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
@@ -2888,6 +2952,13 @@ class TelegramManager(
                     else -> ""
                 }
             },
+            applySavedMessagesTopic = { update -> savedMessagesFlow.applyTopicUpdate(update) },
+            applySavedMessagesTopicCount = { update -> savedMessagesFlow.applyTopicCountUpdate(update) },
+            applySavedMessagesTags = { update -> savedMessagesFlow.applyTagsUpdate(update) },
+            syncSavedMessageReactions = { msgId, reactions, canGetAdded ->
+                savedMessagesFlow.updateScopedMessageReactions(msgId, reactions, canGetAdded)
+            },
+            removeSavedMessagesDeleted = { deletedIds -> savedMessagesFlow.removeDeletedScopedMessages(deletedIds) },
         )
     }
 
@@ -3381,6 +3452,19 @@ class TelegramManager(
         )
     }
 
+    private val savedMessagesFlow by lazy {
+        SavedMessagesFlow(
+            scope = scope,
+            hasClient = { tdClient != null },
+            sendQuery = { query -> sendQuery(query) },
+            chatMap = chatMap,
+            toMessageModel = { msg -> toMessageModel(msg) },
+            extractMessageText = { msg -> extractMessageTextForMessage(msg) },
+            formatTime = { millis -> formatTime(millis) },
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
     private val reactionsFlow by lazy {
         ReactionsFlow(
             scope = scope,
@@ -3390,6 +3474,14 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
             reportOperationError = { message -> reportOperationError(message) },
+            findFallbackMessage = { chatId, messageId ->
+                if (isSavedMessagesChat(chatId)) savedMessagesFlow.findScopedMessage(messageId) else null
+            },
+            onOptimisticReactionsChanged = { chatId, messageId, updatedReactions ->
+                if (isSavedMessagesChat(chatId)) {
+                    savedMessagesFlow.updateScopedMessageReactions(messageId, updatedReactions)
+                }
+            },
         )
     }
 
@@ -3962,6 +4054,7 @@ class TelegramManager(
             chats = _chats,
             sendQuery = { query -> sendQuery(query) },
             cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
+            onSavedMessagesResolved = { chatId -> savedMessagesFlow.recordSavedMessagesChatId(chatId) },
         )
     }
 
