@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.telegram
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.ChatModel
@@ -22,6 +23,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Chat-cache wiring (Joe-reported 1.0.7 bug (b), Dec 3 2026): the
@@ -282,5 +284,131 @@ class ChatCacheWiringTest {
         val manager = manager()
         manager.restoreChatCache()
         assertEquals(tailLoaded.map { it.toModel() }, manager.messages.value[101L])
+    }
+
+    private class CountingChatCacheStore(
+        rootDir: File,
+    ) : ChatCacheStore(rootDir) {
+        val saveChatsCalls = AtomicInteger(0)
+        val enforceLimitCalls = AtomicInteger(0)
+
+        override fun saveChats(chats: Sequence<CachedChat>) {
+            saveChatsCalls.incrementAndGet()
+            super.saveChats(chats)
+        }
+
+        override fun enforceLimit(): Long {
+            enforceLimitCalls.incrementAndGet()
+            return super.enforceLimit()
+        }
+    }
+
+    @Test
+    fun snapshotChatsNeverInvokesEnforceLimitWhileSnapshotMessagesDoesOnWrite() {
+        val countingStore = CountingChatCacheStore(cacheDir)
+        val manager = TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> countingStore })
+
+        // Seed an unpinned chat's messages file and set a tiny cap so enforceLimit would evict it.
+        val unpinnedChat = ChatModel(201L, "Old", "Hi", "09:00", 0, ChatType.DIRECT, "O", isPinned = false)
+        val pinnedChat = ChatModel(202L, "Pinned", "Yo", "10:00", 0, ChatType.DIRECT, "P", isPinned = true)
+        countingStore.saveMessages(201L, seedMessages(201L).map { CachedMessage.fromModel(it) })
+        File(cacheDir, "messages/201.jsonl").setLastModified(1_000L)
+        countingStore.setMaxBytes(1L)
+
+        // snapshotChats must write chats.jsonl without invoking enforceLimit or evicting messages.
+        manager.setChatsForTesting(listOf(unpinnedChat, pinnedChat))
+        manager.snapshotChatsForTesting()
+        assertEquals(1, countingStore.saveChatsCalls.get())
+        assertEquals(0, countingStore.enforceLimitCalls.get())
+        assertTrue(File(cacheDir, "messages/201.jsonl").isFile)
+
+        // snapshotMessages with no changed message files must not invoke enforceLimit.
+        manager.snapshotMessagesForTesting()
+        assertEquals(0, countingStore.enforceLimitCalls.get())
+
+        // snapshotMessages after writing a new message file must invoke enforceLimit and evict unpinned 201.
+        manager.setMessagesForTesting(mapOf(202L to seedMessages(202L)))
+        manager.snapshotMessagesForTesting()
+        assertEquals(1, countingStore.enforceLimitCalls.get())
+        assertFalse(File(cacheDir, "messages/201.jsonl").isFile)
+        assertTrue(File(cacheDir, "messages/202.jsonl").isFile)
+        assertTrue(File(cacheDir, "chats.jsonl").isFile)
+    }
+
+    @Test
+    fun snapshotChatsSkipsUncachedFieldChangesAndHoldsNoChatModelReferencesAcrossTrim() {
+        val countingStore = CountingChatCacheStore(cacheDir)
+        val manager = TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> countingStore })
+
+        val base = ChatModel(101L, "Group", "Hi", "10:00", 1, ChatType.GROUP, "G")
+        manager.setChatsForTesting(listOf(base))
+        manager.snapshotChatsForTesting()
+        assertEquals(1, countingStore.saveChatsCalls.get())
+
+        // Changing uncached fields (typing indicator, online member count, detail flags) must not rewrite.
+        manager.setChatsForTesting(
+            listOf(
+                base.copy(
+                    activeChatAction = "Bob is typing...",
+                    onlineMemberCount = 19,
+                    isPremium = true,
+                ),
+            ),
+        )
+        manager.snapshotChatsForTesting()
+        assertEquals(1, countingStore.saveChatsCalls.get())
+
+        // Changing a cached metadata field must trigger a write.
+        manager.setChatsForTesting(listOf(base.copy(unreadMentionCount = 2)))
+        manager.snapshotChatsForTesting()
+        assertEquals(2, countingStore.saveChatsCalls.get())
+
+        // Verify ChatCacheFlow holds no List<ChatModel> field before or after onTrimMemory.
+        val legacyChatListFields =
+            ChatCacheFlow::class.java.declaredFields.filter { field ->
+                field.name == "lastSavedChats" || List::class.java.isAssignableFrom(field.type)
+            }
+        assertTrue("ChatCacheFlow must not retain a List<ChatModel> field", legacyChatListFields.isEmpty())
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        // Re-snapshotting unchanged chats after trim still skips redundant disk writes.
+        manager.snapshotChatsForTesting()
+        assertEquals(2, countingStore.saveChatsCalls.get())
+    }
+
+    @Test
+    fun burstChatMetadataUpdatesCoalesceWithinThrottleWindow() {
+        val countingStore = CountingChatCacheStore(cacheDir)
+        val manager = TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> countingStore })
+        manager.chatListSnapshotDebounceMs = 30L
+        manager.chatListSnapshotThrottleMs = 400L
+        manager.startChatCacheSnapshotCollectors()
+
+        val initial =
+            (1..20).map { i ->
+                ChatModel(i.toLong(), "Chat $i", "Last $i", "10:00", 0, ChatType.GROUP, "C")
+            }
+        manager.setChatsForTesting(initial)
+        // Wait for initial debounced write.
+        Thread.sleep(150)
+        assertEquals(1, countingStore.saveChatsCalls.get())
+
+        // Emit a rapid burst of 16 cached metadata mutations over ~160ms (< 400ms throttle window).
+        var current = initial
+        for (step in 1..16) {
+            current =
+                current.mapIndexed { idx, chat ->
+                    if (idx == 0) chat.copy(unreadMentionCount = step) else chat
+                }
+            manager.setChatsForTesting(current)
+            Thread.sleep(10)
+        }
+        // Still inside the 400ms throttle window: must not have rewritten yet.
+        assertEquals(1, countingStore.saveChatsCalls.get())
+
+        // After the throttle window expires, the entire 16-update burst coalesces into a single write.
+        Thread.sleep(450)
+        assertEquals(2, countingStore.saveChatsCalls.get())
+        assertEquals(16, countingStore.loadChats().first().unreadMentionCount)
     }
 }

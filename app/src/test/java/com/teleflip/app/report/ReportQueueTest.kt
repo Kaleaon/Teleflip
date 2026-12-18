@@ -216,4 +216,29 @@ class ReportQueueTest {
         assertFalse(queue.enqueue(sample("r1")))
         assertTrue(queue.pending().isEmpty())
     }
+
+    @Test
+    fun testSinglePassDedupAndCapEnforcementTogether() {
+        val (queue, dir) = newQueue()
+        val file = File(dir, ReportQueue.QUEUE_FILE_NAME)
+        // Seed the file directly above MAX_REPORTS with a known fingerprint near the tail.
+        val totalSeeded = ReportQueue.MAX_REPORTS + 4
+        for (i in 1..totalSeeded) {
+            val fp = if (i == totalSeeded) "dup-fp-001" else "unique-fp-$i"
+            file.appendText(
+                BugReportJson.encode(sample("r$i").copy(fingerprint = fp, epochMs = 1_764_834_000_000L + i)) + "\n",
+                Charsets.UTF_8,
+            )
+        }
+        // One enqueue should bump the matching fingerprint AND enforce MAX_REPORTS in a single pass.
+        assertTrue(queue.enqueue(sample("r-new").copy(fingerprint = "dup-fp-001", epochMs = 1_764_834_999_000L)))
+        val pending = queue.pending()
+        assertEquals(ReportQueue.MAX_REPORTS, pending.size)
+        assertEquals("r5", pending.first().id)
+        val bumped = pending.last()
+        assertEquals("r$totalSeeded", bumped.id)
+        assertEquals(2, bumped.occurrenceCount)
+        assertEquals(1_764_834_999_000L, bumped.epochMs)
+        assertFalse(File(dir, "${ReportQueue.QUEUE_FILE_NAME}.tmp").exists())
+    }
 }

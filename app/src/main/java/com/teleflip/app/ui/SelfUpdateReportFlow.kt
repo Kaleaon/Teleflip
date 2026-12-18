@@ -211,38 +211,47 @@ class SelfUpdateReportFlow(
      * same as "Not yet" — nothing is dropped unless he taps "Yes, sent".
      */
     fun sendOldestQueuedReport(onDone: (() -> Unit)? = null) {
-        val report = AdbReporter.oldestPendingReport()
-        if (report == null) {
-            notify("No bug reports queued.", false)
-            onDone?.invoke()
-            return
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val report = AdbReporter.oldestPendingReport()
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                if (report == null) {
+                    notify("No bug reports queued.", false)
+                    onDone?.invoke()
+                    return@withContext
+                }
+                if (!ReportMailSender.sendReport(activity, report)) {
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Bug reports",
+                            message = "No email app found on this phone — the report stays queued.",
+                        ),
+                    ).show()
+                    onDone?.invoke()
+                    return@withContext
+                }
+                PromptDialog(
+                    activity,
+                    PromptSpec(
+                        title = "Bug reports",
+                        message = "Did the email send?",
+                        positive =
+                            PromptAction("Yes, sent") {
+                                activity.lifecycleScope.launch(Dispatchers.IO) {
+                                    AdbReporter.dropReport(report.id)
+                                    withContext(Dispatchers.Main) {
+                                        notify("Bug report sent — thanks.", false)
+                                        onDone?.invoke()
+                                    }
+                                }
+                            },
+                        negative = PromptAction("Not yet") { onDone?.invoke() },
+                        onCancel = { onDone?.invoke() },
+                    ),
+                ).show()
+            }
         }
-        if (!ReportMailSender.sendReport(activity, report)) {
-            PromptDialog(
-                activity,
-                PromptSpec(
-                    title = "Bug reports",
-                    message = "No email app found on this phone — the report stays queued.",
-                ),
-            ).show()
-            onDone?.invoke()
-            return
-        }
-        PromptDialog(
-            activity,
-            PromptSpec(
-                title = "Bug reports",
-                message = "Did the email send?",
-                positive =
-                    PromptAction("Yes, sent") {
-                        AdbReporter.dropReport(report.id)
-                        notify("Bug report sent — thanks.", false)
-                        onDone?.invoke()
-                    },
-                negative = PromptAction("Not yet") { onDone?.invoke() },
-                onCancel = { onDone?.invoke() },
-            ),
-        ).show()
     }
 
     /**

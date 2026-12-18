@@ -62,6 +62,13 @@ class ProfileFocusAndSoftkeysTest {
         return File("app/$path")
     }
 
+    private fun getDrawableFile(filename: String): File {
+        val path = "src/main/res/drawable/$filename"
+        val file = File(path)
+        if (file.exists()) return file
+        return File("app/$path")
+    }
+
     @Test
     fun testProfileLayoutFocusAttributesPresent() {
         val file = getLayoutFile("view_profile.xml")
@@ -69,6 +76,7 @@ class ProfileFocusAndSoftkeysTest {
 
         val expectedFocusChain =
             listOf(
+                "@+id/layout_profile_avatar_container",
                 "@+id/layout_profile_phone_row",
                 "@+id/layout_profile_username_row",
                 "@+id/layout_profile_bio_row",
@@ -99,8 +107,16 @@ class ProfileFocusAndSoftkeysTest {
         }
 
         // Verify specific sequential link between controls
+        val avatarContainer = findNodeById(doc, "@+id/layout_profile_avatar_container")
+        assertEquals("true", avatarContainer?.attributes?.getNamedItemNS(androidNs, "focusable")?.nodeValue)
+        assertEquals("true", avatarContainer?.attributes?.getNamedItemNS(androidNs, "focusableInTouchMode")?.nodeValue)
+        assertEquals("true", avatarContainer?.attributes?.getNamedItemNS(androidNs, "clickable")?.nodeValue)
+        assertEquals("@drawable/bg_avatar_focus_selector", avatarContainer?.attributes?.getNamedItemNS(androidNs, "background")?.nodeValue)
+        assertEquals("@id/layout_profile_avatar_container", avatarContainer?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/layout_profile_phone_row", avatarContainer?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+
         val phoneRow = findNodeById(doc, "@+id/layout_profile_phone_row")
-        assertEquals("@id/layout_profile_phone_row", phoneRow?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/layout_profile_avatar_container", phoneRow?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
         assertEquals("@id/layout_profile_username_row", phoneRow?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
 
         val tgCall = findNodeById(doc, "@+id/btn_profile_tg_call")
@@ -294,6 +310,62 @@ class ProfileFocusAndSoftkeysTest {
         val handledCenter = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue(handledCenter)
         assertTrue(verifyTriggered)
+    }
+
+    @Test
+    fun testAvatarFocusSelectorDrawableDefinesCircularFocusRing() {
+        val file = getDrawableFile("bg_avatar_focus_selector.xml")
+        assertTrue("bg_avatar_focus_selector.xml should exist", file.exists())
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+        val items = doc.getElementsByTagName("item")
+        assertTrue("Selector should define focused, selected, and default states", items.length >= 3)
+
+        var hasFocusedRing = false
+        var hasSelectedRing = false
+        for (i in 0 until items.length) {
+            val item = items.item(i) as org.w3c.dom.Element
+            val focused = item.getAttributeNS(androidNs, "state_focused") == "true"
+            val selected = item.getAttributeNS(androidNs, "state_selected") == "true"
+            if (focused || selected) {
+                val shape = item.getElementsByTagName("shape").item(0) as? org.w3c.dom.Element
+                val stroke = item.getElementsByTagName("stroke").item(0) as? org.w3c.dom.Element
+                assertEquals("oval", shape?.getAttributeNS(androidNs, "shape"))
+                assertEquals("3dp", stroke?.getAttributeNS(androidNs, "width"))
+                assertEquals("?attr/tfFocus", stroke?.getAttributeNS(androidNs, "color"))
+                if (focused) hasFocusedRing = true
+                if (selected) hasSelectedRing = true
+            }
+        }
+        assertTrue("Selector must define a focused ring", hasFocusedRing)
+        assertTrue("Selector must define a selected ring", hasSelectedRing)
+    }
+
+    @Test
+    fun testSoftkeyUpdatesOnAvatarFocus() {
+        var viewTriggered = false
+        val viewAction = { viewTriggered = true }
+
+        softkeyManager.update(
+            left = "View",
+            center = "View",
+            right = "Back",
+            onLeft = viewAction,
+            onCenter = viewAction,
+            onRight = {},
+        )
+
+        assertEquals("View", leftText)
+        assertEquals("View", centerText)
+        assertEquals("Back", rightText)
+
+        val handledLeft = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertTrue(handledLeft)
+        assertTrue(viewTriggered)
+
+        viewTriggered = false
+        val handledCenter = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(handledCenter)
+        assertTrue(viewTriggered)
     }
 
     private fun findNodeById(

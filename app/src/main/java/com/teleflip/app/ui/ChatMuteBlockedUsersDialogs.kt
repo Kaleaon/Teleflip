@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 
@@ -44,8 +45,41 @@ class ChatMuteBlockedUsersDialogs(
                 MenuOption(index + 1, "${entry.label} ($muteLabel, Previews: $previewLabel)") {
                     showScopeDetailMenu(entry)
                 }
-            }
+            } +
+                MenuOption(
+                    id = NotificationScopeEntry.values().size + 1,
+                    title = "Reset All Notifications",
+                    isDestructive = true,
+                ) {
+                    confirmResetAllNotifications()
+                }
         OptionsMenuDialog(activity, "Notifications & Sounds", options).show()
+    }
+
+    private fun confirmResetAllNotifications() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Reset All Notifications",
+                message = "Reset all custom notification settings for all chats and scopes to their defaults?",
+                positive =
+                    PromptAction("Reset") {
+                        telegramManager.resetAllNotificationSettings { success, err ->
+                            if (activity.isFinishing || activity.isDestroyed) return@resetAllNotificationSettings
+                            if (success) {
+                                notify("Notification settings reset to defaults", false)
+                            } else {
+                                notify(err ?: "Failed to reset notification settings", true)
+                            }
+                            showNotificationScopesMenu()
+                        }
+                    },
+                negative = PromptAction("Cancel") { showNotificationScopesMenu() },
+                destructive = true,
+                onCancel = { showNotificationScopesMenu() },
+            ),
+        ).show()
     }
 
     private fun buildScopeDetailOptions(entry: NotificationScopeEntry): List<MenuOption> {
@@ -59,8 +93,57 @@ class ChatMuteBlockedUsersDialogs(
             MenuOption(2, "Message Previews: ${if (showPreview) "ON" else "OFF"}") {
                 toggleScopeSetting(entry, newMuted = muted, newShowPreview = !showPreview)
             },
+            MenuOption(3, "Exceptions") {
+                showScopeExceptionsMenu(entry)
+            },
         )
     }
+
+    private fun showScopeExceptionsMenu(entry: NotificationScopeEntry) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        telegramManager.getChatNotificationSettingsExceptions(entry.toTdScope()) { exceptions, err ->
+            if (activity.isFinishing || activity.isDestroyed) return@getChatNotificationSettingsExceptions
+            if (err != null) {
+                notify(err, true)
+                showScopeDetailMenu(entry)
+                return@getChatNotificationSettingsExceptions
+            }
+            if (exceptions.isEmpty()) {
+                notify("No notification exceptions for ${entry.label}", false)
+                showScopeDetailMenu(entry)
+                return@getChatNotificationSettingsExceptions
+            }
+            val options =
+                exceptions.mapIndexed { index, exception ->
+                    val status = formatExceptionStatus(exception)
+                    MenuOption(index + 1, "${exception.title} ($status)") {
+                        showChatMuteDialog(
+                            chatId = exception.chatId,
+                            isCurrentlyMuted = exception.isMuted,
+                            chatTitle = exception.title,
+                        ) {
+                            if (!activity.isFinishing && !activity.isDestroyed) {
+                                showScopeExceptionsMenu(entry)
+                            }
+                        }
+                    }
+                }
+            OptionsMenuDialog(
+                context = activity,
+                title = "Exceptions: ${entry.label} (${exceptions.size})",
+                options = options,
+                onCancel = { showScopeDetailMenu(entry) },
+            ).show()
+        }
+    }
+
+    private fun formatExceptionStatus(exception: NotificationExceptionChat): String =
+        when {
+            exception.isMuted -> "Muted"
+            exception.isSoundMuted -> "Sound Off"
+            exception.hasCustomSound -> "Custom Tone"
+            else -> "Unmuted"
+        }
 
     private fun showScopeDetailMenu(entry: NotificationScopeEntry): OptionsMenuDialog? {
         if (activity.isFinishing || activity.isDestroyed) return null

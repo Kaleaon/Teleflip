@@ -28,6 +28,8 @@ interface GroupAdminHost {
 
     fun showChatBoost(chat: ChatModel)
 
+    fun showRecentActions(chat: ChatModel)
+
     fun openConversation(chat: ChatModel)
 
     /** False when the system file picker is unavailable. */
@@ -107,6 +109,11 @@ class GroupAdminDialogs(
                     host.showChatBoost(chat)
                 },
             )
+            options.add(
+                MenuOption(8, "📋 Recent Actions") {
+                    host.showRecentActions(chat)
+                },
+            )
             members.forEachIndexed { idx, member ->
                 val badge =
                     when {
@@ -115,7 +122,7 @@ class GroupAdminDialogs(
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 8, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
