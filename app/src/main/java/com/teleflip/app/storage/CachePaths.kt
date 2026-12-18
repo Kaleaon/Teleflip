@@ -3,7 +3,7 @@ package com.teleflip.app.storage
 import java.io.File
 
 /** Internal-cache subdirectories that migrate to the SD cache dir on first use. */
-internal val CACHE_MIGRATION_SUBDIRS = listOf("voice_recordings", "tts", "vision", "image_cache")
+internal val CACHE_MIGRATION_SUBDIRS = listOf("voice_recordings", "video_notes", "tts", "vision", "image_cache")
 
 /**
  * Derive the SD app cache dir from the SD app files dir: a trailing `files`

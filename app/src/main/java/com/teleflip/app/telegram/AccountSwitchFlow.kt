@@ -11,8 +11,10 @@ import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.UserProfileModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Account-slot switching and the account-scoped state reset:
@@ -41,6 +43,15 @@ class AccountSwitchFlow(
     private val activeLiveShares: MutableStateFlow<List<com.teleflip.app.model.ActiveLiveShare>>,
     private val emojiChatThemes: MutableStateFlow<List<ChatThemeOption>>,
     private val downloadProgress: MutableStateFlow<Map<Int, DownloadProgress>>,
+    private val downloadProgressSizes: MutableMap<Int, Long>,
+    private val lastProgressEmittedAtMs: MutableMap<Int, Long>,
+    private val lastProgressEmittedPercent: MutableMap<Int, Int>,
+    private val pausedDownloadIds: MutableSet<Int>,
+    private val avatarDownloadsInFlight: MutableSet<Int>,
+    private val fileDownloadWaiters: MutableMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
+    private val missedNotifiedCallIds: BoundedSet<Int>,
+    private val chatDrafts: MutableMap<Long, String>,
+    private val chatIdToUserId: BoundedCache<Long, Long>,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val pendingChats: MutableMap<Long, ChatModel>,
@@ -76,6 +87,7 @@ class AccountSwitchFlow(
     private val clearSlowModeStates: () -> Unit,
     private val clearRequestedReplyPreviews: () -> Unit,
     private val clearPinnedSeedRequested: () -> Unit,
+    private val clearPendingSenderRefs: () -> Unit,
     private val resetChatCacheSavedState: () -> Unit,
 ) {
     /**
@@ -150,6 +162,18 @@ class AccountSwitchFlow(
         clearAllChatActions()
         clearSlowModeStates()
         downloadProgress.value = emptyMap()
+        downloadProgressSizes.clear()
+        lastProgressEmittedAtMs.clear()
+        lastProgressEmittedPercent.clear()
+        pausedDownloadIds.clear()
+        avatarDownloadsInFlight.clear()
+        val waiterFileIds = fileDownloadWaiters.keys.toList()
+        for (fileId in waiterFileIds) {
+            fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+        }
+        missedNotifiedCallIds.clear()
+        chatDrafts.clear()
+        chatIdToUserId.clear()
         userCache.clear()
         userPhoneCache.clear()
         subscriberCache.clear()
@@ -167,6 +191,7 @@ class AccountSwitchFlow(
         clearCustomEmojiCache()
         clearRequestedReplyPreviews()
         clearPinnedSeedRequested()
+        clearPendingSenderRefs()
         lastReadOutboxIds.clear()
         replacedMessageIds.clear()
         pollMessageIds.clear()

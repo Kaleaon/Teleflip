@@ -488,6 +488,7 @@ class BrowserModeControllers(
         pageErrorsController.onPageStarted()
         stopLoadingController.onPageStarted()
         progressController.onPageStarted()
+        pageJumpController.onPageStarted()
     }
 
     /** Browser-owned key: fullscreen video handles playback keys, else run [handle] when [shouldDispatch]. */
@@ -526,6 +527,7 @@ class BrowserModeControllers(
         stopLoadingController.onPageFinished()
         progressController.onLoadEnded()
         cookieFlushController.onPageFinished()
+        pageJumpController.onPageFinished()
         return shouldRecordHistory(miniAppSession, url)
     }
 

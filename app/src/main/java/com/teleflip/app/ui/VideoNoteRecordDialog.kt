@@ -34,11 +34,22 @@ class VideoNoteRecordDialog(
     private val canSendViewOnce: Boolean = false,
     private val onSendViewOnce: ((VideoNoteRecording) -> Unit)? = null,
 ) : BaseDialog(context) {
+    internal enum class RecordingState {
+        IDLE,
+        STARTING,
+        RECORDING,
+        STOPPING,
+        FINISHED,
+    }
+
     private val recorder = VideoNoteRecorder(context)
     private lateinit var statusLabel: TextView
     private lateinit var timerLabel: TextView
+    private var previewSurfaceView: SurfaceView? = null
     private var surfaceHolder: SurfaceHolder? = null
-    private var finished = false
+    private var surfaceCallback: SurfaceHolder.Callback? = null
+    internal var state: RecordingState = RecordingState.IDLE
+        private set
     private var recordingActionActive = false
     internal var isViewOnce: Boolean = false
         private set
@@ -53,7 +64,8 @@ class VideoNoteRecordDialog(
 
         findViewById<TextView>(R.id.tv_video_note_title)?.text = "⭕ Video note to $chatTitle"
         val preview = findViewById<SurfaceView>(R.id.sv_video_note_preview)
-        preview.holder.addCallback(
+        previewSurfaceView = preview
+        val callback =
             object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) {
                     surfaceHolder = holder
@@ -70,10 +82,13 @@ class VideoNoteRecordDialog(
 
                 override fun surfaceDestroyed(holder: SurfaceHolder) {
                     surfaceHolder = null
-                    if (recorder.isRecording()) cancelAndClose()
+                    if (state == RecordingState.STARTING || state == RecordingState.RECORDING || recorder.isRecording()) {
+                        cancelAndClose()
+                    }
                 }
-            },
-        )
+            }
+        surfaceCallback = callback
+        preview.holder.addCallback(callback)
         timerLabel = findViewById(R.id.tv_video_note_timer)
         timerLabel.text = timerText(0)
         statusLabel = findViewById(R.id.tv_video_note_status)
@@ -96,11 +111,38 @@ class VideoNoteRecordDialog(
         cancelAndClose()
     }
 
+    override fun onStop() {
+        teardownResources()
+        super.onStop()
+    }
+
     override fun dismiss() {
-        if (recorder.isRecording()) recorder.cancelRecording()
-        cancelRecordingActionIfNeeded()
+        teardownResources()
         super.dismiss()
     }
+
+    private fun teardownResources() {
+        detachSurfaceCallback()
+        if (state != RecordingState.FINISHED && (isSessionActive() || recorder.isRecording())) {
+            state = RecordingState.FINISHED
+            recorder.cancelRecording()
+        }
+        cancelRecordingActionIfNeeded()
+    }
+
+    private fun detachSurfaceCallback() {
+        val callback = surfaceCallback
+        if (callback != null) {
+            surfaceCallback = null
+            previewSurfaceView?.holder?.removeCallback(callback)
+        }
+        surfaceHolder = null
+    }
+
+    private fun isSessionActive(): Boolean =
+        state == RecordingState.STARTING ||
+            state == RecordingState.RECORDING ||
+            state == RecordingState.STOPPING
 
     private fun cancelRecordingActionIfNeeded() {
         if (recordingActionActive) {
@@ -110,11 +152,13 @@ class VideoNoteRecordDialog(
     }
 
     private fun onCenterPressed() {
-        if (finished) return
-        if (recorder.isRecording()) {
-            finishWith(recorder.stopRecording())
-        } else {
-            startRecording()
+        when (state) {
+            RecordingState.IDLE -> startRecording()
+            RecordingState.RECORDING -> stopRecording()
+            RecordingState.STARTING,
+            RecordingState.STOPPING,
+            RecordingState.FINISHED,
+            -> Unit
         }
     }
 
@@ -124,23 +168,31 @@ class VideoNoteRecordDialog(
             onStatus("Camera is still starting — try again in a moment", true)
             return
         }
-        val started =
-            recorder.startRecording(
-                preview = surface,
-                onTick = { elapsedMs ->
+        state = RecordingState.STARTING
+        recorder.startRecording(
+            preview = surface,
+            onTick = { elapsedMs ->
+                if (state == RecordingState.RECORDING) {
                     timerLabel.text = timerText(elapsedMs)
                     if (recordingActionActive) {
                         onChatAction(TdApi.ChatActionRecordingVideoNote())
                     }
-                },
-                onAutoStop = { recording -> finishWith(recording) },
-            )
+                }
+            },
+            onAutoStop = { recording -> finishWith(recording) },
+            onStarted = { started -> handleStartResult(started) },
+        )
+    }
+
+    private fun handleStartResult(started: Boolean) {
+        if (state != RecordingState.STARTING) return
         if (!started) {
+            state = RecordingState.FINISHED
             onStatus("Could not start the camera — it may be busy, missing, or offer no square video size", true)
-            finished = true
             dismiss()
             return
         }
+        state = RecordingState.RECORDING
         recordingActionActive = true
         onChatAction(TdApi.ChatActionRecordingVideoNote())
         statusLabel.text = recordingStatusText()
@@ -148,9 +200,16 @@ class VideoNoteRecordDialog(
         statusLabel.announceForAccessibility("Video note recording started")
     }
 
+    private fun stopRecording() {
+        state = RecordingState.STOPPING
+        recorder.stopRecording { recording ->
+            finishWith(recording)
+        }
+    }
+
     private fun toggleViewOnce() {
         isViewOnce = !isViewOnce
-        val isRecording = recorder.isRecording()
+        val isRecording = state == RecordingState.RECORDING || recorder.isRecording()
         statusLabel.text = if (isRecording) recordingStatusText() else idleStatusText()
         updateSoftkeys(recording = isRecording)
         statusLabel.announceForAccessibility(if (isViewOnce) "View once enabled" else "View once disabled")
@@ -189,11 +248,12 @@ class VideoNoteRecordDialog(
         }
 
     private fun finishWith(recording: VideoNoteRecording?) {
-        if (finished) return
-        finished = true
+        if (state == RecordingState.FINISHED) return
+        state = RecordingState.FINISHED
+        detachSurfaceCallback()
         cancelRecordingActionIfNeeded()
         dismiss()
-        if (recording != null && recording.file.exists()) {
+        if (recording != null) {
             if (canSendViewOnce && isViewOnce && onSendViewOnce != null) {
                 onSendViewOnce.invoke(recording)
             } else {
@@ -205,9 +265,11 @@ class VideoNoteRecordDialog(
     }
 
     private fun cancelAndClose() {
-        if (finished) return
-        finished = true
-        if (recorder.isRecording()) recorder.cancelRecording()
+        if (state == RecordingState.FINISHED) return
+        val shouldCancel = isSessionActive() || recorder.isRecording()
+        state = RecordingState.FINISHED
+        detachSurfaceCallback()
+        if (shouldCancel) recorder.cancelRecording()
         cancelRecordingActionIfNeeded()
         dismiss()
         onStatus("Video note discarded", false)

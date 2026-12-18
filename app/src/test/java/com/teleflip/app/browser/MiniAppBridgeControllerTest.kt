@@ -369,6 +369,107 @@ class MiniAppBridgeControllerTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun testConcurrentPopupAndCloseConfirmationDoNotStackAndClearOnDismiss() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                onClose = {},
+                urlProvider = { "https://miniapp.example/" },
+            )
+
+        assertTrue(bridge.handlePostEventOnUiThread("web_app_setup_closing_behavior", """{"need_confirmation":true}"""))
+
+        // First popup opens
+        assertTrue(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"First","message":"Hello","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        val firstPopup = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(firstPopup)
+        assertTrue(firstPopup!!.isShowing)
+        assertEquals(1, ShadowDialog.getShownDialogs().size)
+
+        // Second concurrent popup and requestUserClose() do not stack a second window
+        assertFalse(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Second","message":"Spam","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        bridge.requestUserClose()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, ShadowDialog.getShownDialogs().size)
+        assertEquals(firstPopup, ShadowDialog.getLatestDialog())
+
+        // Dismissing the first popup clears tracking so requestUserClose() can show
+        firstPopup.findViewById<View>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.idleMainLooper()
+        assertFalse(firstPopup.isShowing)
+
+        bridge.requestUserClose()
+        ShadowLooper.idleMainLooper()
+        val closeDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(closeDialog)
+        assertTrue(closeDialog!!.isShowing)
+        assertEquals(2, ShadowDialog.getShownDialogs().size)
+
+        // Popup while close confirmation is visible is rejected
+        assertFalse(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Blocked","message":"Wait","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        assertEquals(2, ShadowDialog.getShownDialogs().size)
+
+        closeDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testDetachDismissesOpenPromptDialog() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                onClose = {},
+                urlProvider = { "https://miniapp.example/" },
+            )
+
+        assertTrue(
+            bridge.handlePostEventOnUiThread(
+                "web_app_open_popup",
+                """{"title":"Alert","message":"Open during rebuild","buttons":[{"id":"ok","type":"default","text":"OK"}]}""",
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        val popup = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull(popup)
+        assertTrue(popup!!.isShowing)
+
+        bridge.detach()
+        ShadowLooper.idleMainLooper()
+        assertFalse(popup.isShowing)
+
+        controller.pause().stop().destroy()
+    }
+
     private fun getWebView(activity: BrowserActivity): WebView {
         val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
         return container.getChildAt(0) as WebView

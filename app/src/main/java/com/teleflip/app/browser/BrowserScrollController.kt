@@ -5,6 +5,7 @@ package com.teleflip.app.browser
 import android.view.KeyEvent
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import kotlin.math.abs
 
 /**
  * DOM-aware scroll controller for D-pad navigation and number keys `2`/`8`.
@@ -45,22 +46,30 @@ class BrowserScrollController(
         keyCode: Int,
         focusAddressBarAtTop: Boolean = true,
     ) {
-        val step = pageStep()
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> scroll(dx = 0, dy = -step, focusAddressBarAtTop = focusAddressBarAtTop)
-            KeyEvent.KEYCODE_DPAD_DOWN -> scroll(dx = 0, dy = step, focusAddressBarAtTop = false)
-            KeyEvent.KEYCODE_DPAD_LEFT -> scroll(dx = -step, dy = 0, focusAddressBarAtTop = false)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> scroll(dx = step, dy = 0, focusAddressBarAtTop = false)
+            KeyEvent.KEYCODE_DPAD_UP -> scroll(dx = 0, dy = -verticalStep(), focusAddressBarAtTop = focusAddressBarAtTop)
+            KeyEvent.KEYCODE_DPAD_DOWN -> scroll(dx = 0, dy = verticalStep(), focusAddressBarAtTop = false)
+            KeyEvent.KEYCODE_DPAD_LEFT -> scroll(dx = -horizontalStep(), dy = 0, focusAddressBarAtTop = false)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> scroll(dx = horizontalStep(), dy = 0, focusAddressBarAtTop = false)
         }
     }
 
     /** Handles number keys `2` (page up) and `8` (page down) in scroll mode. */
     fun scrollPage(up: Boolean) {
-        val step = pageStep()
+        val step = verticalStep()
         scroll(dx = 0, dy = if (up) -step else step, focusAddressBarAtTop = false)
     }
 
-    private fun pageStep(): Int = webView.height.coerceAtLeast(1)
+    private fun verticalStep(): Int = webView.height.coerceAtLeast(1)
+
+    private fun horizontalStep(): Int = webView.width.coerceAtLeast(1)
+
+    private fun toCssPixels(physicalPx: Int): Int {
+        if (physicalPx == 0) return 0
+        val density = webView.resources.displayMetrics.density.coerceAtLeast(1f)
+        val magnitude = (abs(physicalPx) / density).toInt().coerceAtLeast(1)
+        return if (physicalPx < 0) -magnitude else magnitude
+    }
 
     private fun scroll(
         dx: Int,
@@ -71,8 +80,10 @@ class BrowserScrollController(
             fallbackScroll(dx, dy, focusAddressBarAtTop)
             return
         }
+        val cssDx = toCssPixels(dx)
+        val cssDy = toCssPixels(dy)
         webView.evaluateJavascript(
-            buildScrollScript(dx, dy),
+            buildScrollScript(cssDx, cssDy),
             ValueCallback { raw ->
                 handleScrollResult(raw, dx, dy, focusAddressBarAtTop)
             },

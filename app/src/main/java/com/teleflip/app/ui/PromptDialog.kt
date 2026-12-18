@@ -30,6 +30,7 @@ data class PromptSpec(
     val onStepLeft: (() -> Boolean)? = null,
     val onStepRight: (() -> Boolean)? = null,
     val onMenu: (() -> Unit)? = null,
+    val menuLabel: String = "Actions",
 )
 
 class PromptDialog(
@@ -62,6 +63,7 @@ class PromptDialog(
         configureButtons()
         configureFocusNavigation()
         configureSoftkeys()
+        configureCenterSoftkeyFocusSync()
         applyInitialFocus()
     }
 
@@ -113,16 +115,22 @@ class PromptDialog(
         }
     }
 
+    private fun resolveLeftSoftkey(fallbackAction: PromptAction?): Pair<String, (() -> Unit)?> =
+        when {
+            spec.onMenu != null -> spec.menuLabel to { if (!completed) spec.onMenu.invoke() }
+            fallbackAction != null -> fallbackAction.label to { triggerAction(fallbackAction.onClick) }
+            else -> "" to null
+        }
+
     private fun configureSoftkeys() {
+        val rightLabel = spec.negative?.label ?: "Back"
         if (hasHorizontalStepping()) {
-            val leftLabel = spec.neutral?.label.orEmpty()
-            val centerLabel = spec.positive?.label ?: visibleButtons().firstOrNull()?.text?.toString().orEmpty()
-            val rightLabel = spec.negative?.label ?: "Back"
+            val (leftLabel, onLeft) = resolveLeftSoftkey(spec.neutral)
             setupSoftkeys(
                 left = leftLabel,
-                center = centerLabel,
+                center = centerTargetButton()?.text?.toString().orEmpty(),
                 right = rightLabel,
-                onLeft = if (spec.neutral != null) ({ triggerAction(spec.neutral.onClick) }) else null,
+                onLeft = onLeft,
                 onCenter = { triggerFocusedOrFallback(defaultFocusButton()) },
                 onRight = { triggerNegative() },
             )
@@ -131,26 +139,47 @@ class PromptDialog(
 
         val hasNegative = spec.negative != null
         val positiveLabel = spec.positive?.label.orEmpty()
-        val negativeLabel = spec.negative?.label ?: "Back"
 
         if (spec.destructive && hasNegative) {
             setupSoftkeys(
                 left = "",
                 center = "Select",
-                right = negativeLabel,
+                right = rightLabel,
                 onLeft = null,
                 onCenter = { triggerFocusedOrFallback(btnNegative) },
                 onRight = { triggerNegative() },
             )
         } else {
+            val (leftLabel, onLeft) = resolveLeftSoftkey(spec.positive)
             setupSoftkeys(
-                left = positiveLabel,
+                left = leftLabel,
                 center = if (hasNegative) "Select" else positiveLabel,
-                right = negativeLabel,
-                onLeft = if (spec.positive != null) ({ triggerAction(spec.positive.onClick) }) else null,
+                right = rightLabel,
+                onLeft = onLeft,
                 onCenter = { triggerFocusedOrFallback(defaultFocusButton()) },
                 onRight = { triggerNegative() },
             )
+        }
+    }
+
+    private fun configureCenterSoftkeyFocusSync() {
+        if (!hasHorizontalStepping()) return
+        val listener =
+            View.OnFocusChangeListener { _, _ ->
+                configureSoftkeys()
+            }
+        btnPositive.onFocusChangeListener = listener
+        btnNeutral.onFocusChangeListener = listener
+        btnNegative.onFocusChangeListener = listener
+        findViewById<ScrollView>(R.id.scroll_prompt_body)?.onFocusChangeListener = listener
+    }
+
+    private fun centerTargetButton(): Button? {
+        val focused = focusedView()
+        return if (focused is Button && focused.visibility == View.VISIBLE) {
+            focused
+        } else {
+            defaultFocusButton()
         }
     }
 
@@ -174,7 +203,7 @@ class PromptDialog(
     }
 
     private fun triggerFocusedOrFallback(fallback: Button?) {
-        val focused = currentFocus
+        val focused = focusedView()
         if (focused is Button && focused.visibility == View.VISIBLE) {
             focused.performClick()
         } else {
@@ -247,13 +276,6 @@ class PromptDialog(
 
     private fun handlePromptKeyDown(keyCode: Int): Boolean =
         when (keyCode) {
-            KeyEvent.KEYCODE_MENU ->
-                if (spec.onMenu != null) {
-                    spec.onMenu.invoke()
-                    true
-                } else {
-                    false
-                }
             KeyEvent.KEYCODE_DPAD_LEFT -> spec.onStepLeft != null && handleStepLeft()
             KeyEvent.KEYCODE_DPAD_RIGHT -> spec.onStepRight != null && handleStepRight()
             KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()

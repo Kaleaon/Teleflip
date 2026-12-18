@@ -126,6 +126,8 @@ object BrowserFocusIndexer {
             observerPaused = true;
             if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
             if (observer) { observer.disconnect(); observer = null; }
+            clearHighlight();
+            items = [];
           }
           function resumeObserver() {
             return startObserver();
@@ -509,6 +511,25 @@ internal fun clearBrowserFormTarget(
 ) {
     if (targetToken.isBlank()) return
     webView.evaluateJavascript(BrowserFormParser.buildClearTargetScript(targetToken), null)
+}
+
+/**
+ * Single lifecycle predicate gating the injected DOM `MutationObserver`.
+ * Returns true only when JavaScript is enabled, light and reader modes are
+ * off, link-jump mode is active, the activity is resumed, and the address
+ * bar does not hold focus.
+ */
+internal fun shouldObserveBrowserDom(
+    javaScriptEnabled: Boolean,
+    lightModeOn: Boolean,
+    readerModeOn: Boolean,
+    mode: BrowserMode,
+    activityResumed: Boolean,
+    addressBarHasFocus: Boolean,
+): Boolean {
+    val jsEligible = javaScriptEnabled && !lightModeOn && !readerModeOn
+    val linkJumpEligible = mode == BrowserMode.LINK_JUMP && activityResumed && !addressBarHasFocus
+    return jsEligible && linkJumpEligible
 }
 
 /** Starts the debounced DOM MutationObserver on [webView]. */

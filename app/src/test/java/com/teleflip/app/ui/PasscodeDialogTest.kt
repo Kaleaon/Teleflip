@@ -528,6 +528,44 @@ class PasscodeDialogTest {
         println("BENCHMARK: Lock-screen async unlock main-thread dispatch=%.3fms".format(mainThreadDispatchMs))
     }
 
+    @Test
+    fun testPasscodeDialogIgnoresRepeatedDigitsAndDeletesAndConsumesActionUp() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        var confirmed: String? = null
+
+        val dialog =
+            PasscodeDialog(
+                context = activity,
+                title = "Set 4-Digit Passcode",
+                subtitle = "Enter a new 4-digit PIN",
+                confirmLabel = "Next",
+                onConfirmed = { confirmed = it },
+            )
+        dialog.show()
+
+        val tvDots = dialog.findViewById<TextView>(R.id.tv_passcode_dialog_dots)!!
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1, 0)))
+        assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0)))
+        assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+        for (key in listOf(KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_7)) {
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, key, 0)))
+            assertTrue(dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, key, 0)))
+        }
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals("1357", confirmed)
+        assertFalse(dialog.isShowing)
+    }
+
     private fun waitUntil(
         timeoutMs: Long = 2_000L,
         predicate: () -> Boolean,

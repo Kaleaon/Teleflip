@@ -119,6 +119,128 @@ class BrowserScrollControllerTest {
         activityController.pause().stop().destroy()
     }
 
+    @Test
+    fun testHiDpiDensityScalesDomStepsAndUsesWidthForHorizontalMoves() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+        webView.settings.javaScriptEnabled = true
+        val originalDensity = webView.resources.displayMetrics.density
+        webView.resources.displayMetrics.density = 2.0f
+        try {
+            webView.webViewClient.onPageFinished(webView, "https://spa.example/")
+            layoutWebView(webView, width = 360, height = 640)
+            assertEquals(360, webView.width)
+            assertEquals(640, webView.height)
+            RecordingShadowWebView.evaluatedScripts.clear()
+            RecordingShadowWebView.pendingCallbacks.clear()
+            RecordingShadowWebView.deferCallbacks = true
+
+            // Vertical moves scale height (640 / 2.0 = 320 CSS px)
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, 320), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, -320), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            // Horizontal moves use width, not height (360 / 2.0 = 180 CSS px)
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            assertEquals(BrowserScrollController.buildScrollScript(180, 0), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+            assertEquals(BrowserScrollController.buildScrollScript(-180, 0), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            // Number keys 8 and 2 use vertical CSS step
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, 320), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, -320), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+        } finally {
+            webView.resources.displayMetrics.density = originalDensity
+            activityController.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun testNarrowViewportClampsNonZeroCssDeltaToAtLeastOnePixel() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+        webView.settings.javaScriptEnabled = true
+        val originalDensity = webView.resources.displayMetrics.density
+        webView.resources.displayMetrics.density = 3.0f
+        try {
+            webView.webViewClient.onPageFinished(webView, "https://spa.example/")
+            layoutWebView(webView, width = 2, height = 2)
+            assertEquals(2, webView.width)
+            assertEquals(2, webView.height)
+            RecordingShadowWebView.pendingCallbacks.clear()
+            RecordingShadowWebView.deferCallbacks = true
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, 1), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+            assertEquals(BrowserScrollController.buildScrollScript(0, -1), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            assertEquals(BrowserScrollController.buildScrollScript(1, 0), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+            assertEquals(BrowserScrollController.buildScrollScript(-1, 0), RecordingShadowWebView.pendingCallbacks.removeAt(0).first)
+        } finally {
+            webView.resources.displayMetrics.density = originalDensity
+            activityController.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun testFallbackScrollPreservesPhysicalPixelsForVerticalAndHorizontalMoves() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+        webView.settings.javaScriptEnabled = true
+        val originalDensity = webView.resources.displayMetrics.density
+        webView.resources.displayMetrics.density = 2.0f
+        try {
+            webView.webViewClient.onPageFinished(webView, "https://spa.example/")
+            layoutWebView(webView, width = 360, height = 640)
+            assertEquals(360, webView.width)
+            assertEquals(640, webView.height)
+            RecordingShadowWebView.pendingCallbacks.clear()
+            RecordingShadowWebView.deferCallbacks = true
+
+            val startY = webView.scrollY
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+            val downEntry = RecordingShadowWebView.pendingCallbacks.removeAt(0)
+            assertEquals(BrowserScrollController.buildScrollScript(0, 320), downEntry.first)
+            downEntry.second.onReceiveValue("\"fallback\"")
+            assertEquals(startY + 640, webView.scrollY)
+
+            val startX = webView.scrollX
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            val rightEntry = RecordingShadowWebView.pendingCallbacks.removeAt(0)
+            assertEquals(BrowserScrollController.buildScrollScript(180, 0), rightEntry.first)
+            rightEntry.second.onReceiveValue("\"fallback\"")
+            assertEquals(startX + 360, webView.scrollX)
+        } finally {
+            webView.resources.displayMetrics.density = originalDensity
+            activityController.pause().stop().destroy()
+        }
+    }
+
+    private fun layoutWebView(
+        webView: WebView,
+        width: Int,
+        height: Int,
+    ) {
+        webView.left = 0
+        webView.top = 0
+        webView.right = width
+        webView.bottom = height
+    }
+
     private fun focusWebViewContainer(activity: BrowserActivity): WebView {
         val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
         container.isFocusable = true
