@@ -308,6 +308,10 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as unnamed.
     val showMessageSender: Boolean = false,
+    // Slice 325 forum-sidebar flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as no sidebar.
+    val hasForumSidebar: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -377,6 +381,7 @@ data class CachedChat(
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
             signMessages = signMessages,
             showMessageSender = showMessageSender,
+            hasForumSidebar = hasForumSidebar,
         )
 
     companion object {
@@ -453,6 +458,7 @@ data class CachedChat(
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
                 signMessages = model.signMessages,
                 showMessageSender = model.showMessageSender,
+                hasForumSidebar = model.hasForumSidebar,
             )
     }
 }
@@ -1120,10 +1126,7 @@ object ChatCacheCodec {
             chat.paidMessageStarCount,
         )
         w.booleanField("hasAutomaticTranslation", chat.hasAutomaticTranslation)
-        w.booleanField(
-            "hasLinkedChat",
-            chat.hasLinkedChat,
-        )
+        w.booleanField("hasLinkedChat", chat.hasLinkedChat)
         w.booleanField("joinByRequest", chat.joinByRequest)
         w.booleanField("joinToSendMessages", chat.joinToSendMessages)
         w.booleanField("hasLocation", chat.hasLocation)
@@ -1134,6 +1137,7 @@ object ChatCacheCodec {
         w.booleanField("isAdministeredDirectMessagesGroup", chat.isAdministeredDirectMessagesGroup)
         w.booleanField("signMessages", chat.signMessages)
         w.booleanField("showMessageSender", chat.showMessageSender)
+        w.booleanField("hasForumSidebar", chat.hasForumSidebar)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1268,6 +1272,7 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
+            hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
