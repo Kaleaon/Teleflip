@@ -101,6 +101,16 @@ class UpdateDispatchFlow(
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
 
+        // Chat-level unread counts and chat-flag updates sync live
+        // via the file-level dispatchers below (keeps this class
+        // under detekt's LargeClass limit). Reflects TDLib state
+        // only; never marks anything read itself.
+        if (applyChatCountUpdate(mutateChat, obj) ||
+            applyChatFlagUpdate(mutateChat, obj)
+        ) {
+            return
+        }
+
         when (obj.constructor) {
             TdApi.UpdateSupergroup.CONSTRUCTOR -> {
                 applySupergroupForumState((obj as TdApi.UpdateSupergroup).supergroup)
@@ -146,67 +156,6 @@ class UpdateDispatchFlow(
                         it
                     }
                 }
-            }
-            // Chat-level unread mention/reaction/poll-vote counts
-            // moved: sync them live instead of leaving the stale
-            // counts until the next chat-list reload. Reflects
-            // TDLib state only; never marks anything read itself.
-            TdApi.UpdateChatUnreadMentionCount.CONSTRUCTOR -> {
-                applyUnreadMentionCount(mutateChat, obj as TdApi.UpdateChatUnreadMentionCount)
-            }
-            TdApi.UpdateChatUnreadReactionCount.CONSTRUCTOR -> {
-                applyUnreadReactionCount(mutateChat, obj as TdApi.UpdateChatUnreadReactionCount)
-            }
-            TdApi.UpdateChatUnreadPollVoteCount.CONSTRUCTOR -> {
-                applyUnreadPollVoteCount(mutateChat, obj as TdApi.UpdateChatUnreadPollVoteCount)
-            }
-            TdApi.UpdateChatHasScheduledMessages.CONSTRUCTOR -> {
-                applyHasScheduledMessages(mutateChat, obj as TdApi.UpdateChatHasScheduledMessages)
-            }
-            TdApi.UpdateChatHasProtectedContent.CONSTRUCTOR -> {
-                applyHasProtectedContent(mutateChat, obj as TdApi.UpdateChatHasProtectedContent)
-            }
-            TdApi.UpdateChatViewAsTopics.CONSTRUCTOR -> {
-                applyViewAsTopics(mutateChat, obj as TdApi.UpdateChatViewAsTopics)
-            }
-            TdApi.UpdateChatIsTranslatable.CONSTRUCTOR -> {
-                applyIsTranslatable(mutateChat, obj as TdApi.UpdateChatIsTranslatable)
-            }
-            TdApi.UpdateChatHasWelcomeMessages.CONSTRUCTOR -> {
-                applyHasWelcomeMessages(
-                    mutateChat,
-                    obj as TdApi.UpdateChatHasWelcomeMessages,
-                )
-            }
-            TdApi.UpdateChatDefaultDisableNotification.CONSTRUCTOR -> {
-                applyDefaultDisableNotification(
-                    mutateChat,
-                    obj as TdApi.UpdateChatDefaultDisableNotification,
-                )
-            }
-            TdApi.UpdateChatBlockList.CONSTRUCTOR -> {
-                applyBlockList(mutateChat, obj as TdApi.UpdateChatBlockList)
-            }
-            TdApi.UpdateChatVideoChat.CONSTRUCTOR -> {
-                applyVideoChat(mutateChat, obj as TdApi.UpdateChatVideoChat)
-            }
-            TdApi.UpdateChatPendingJoinRequests.CONSTRUCTOR -> {
-                applyPendingJoinRequests(
-                    mutateChat,
-                    obj as TdApi.UpdateChatPendingJoinRequests,
-                )
-            }
-            TdApi.UpdateChatEmojiStatus.CONSTRUCTOR -> {
-                applyEmojiStatus(
-                    mutateChat,
-                    obj as TdApi.UpdateChatEmojiStatus,
-                )
-            }
-            TdApi.UpdateChatReplyMarkup.CONSTRUCTOR -> {
-                applyReplyMarkup(
-                    mutateChat,
-                    obj as TdApi.UpdateChatReplyMarkup,
-                )
             }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
@@ -672,6 +621,57 @@ class UpdateDispatchFlow(
             }
         }
     }
+}
+
+private fun applyChatCountUpdate(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    obj: TdApi.Object,
+): Boolean {
+    when (obj.constructor) {
+        TdApi.UpdateChatUnreadMentionCount.CONSTRUCTOR ->
+            applyUnreadMentionCount(mutateChat, obj as TdApi.UpdateChatUnreadMentionCount)
+        TdApi.UpdateChatUnreadReactionCount.CONSTRUCTOR ->
+            applyUnreadReactionCount(mutateChat, obj as TdApi.UpdateChatUnreadReactionCount)
+        TdApi.UpdateChatUnreadPollVoteCount.CONSTRUCTOR ->
+            applyUnreadPollVoteCount(mutateChat, obj as TdApi.UpdateChatUnreadPollVoteCount)
+        TdApi.UpdateChatHasScheduledMessages.CONSTRUCTOR ->
+            applyHasScheduledMessages(mutateChat, obj as TdApi.UpdateChatHasScheduledMessages)
+        TdApi.UpdateChatHasProtectedContent.CONSTRUCTOR ->
+            applyHasProtectedContent(mutateChat, obj as TdApi.UpdateChatHasProtectedContent)
+        TdApi.UpdateChatViewAsTopics.CONSTRUCTOR ->
+            applyViewAsTopics(mutateChat, obj as TdApi.UpdateChatViewAsTopics)
+        TdApi.UpdateChatIsTranslatable.CONSTRUCTOR ->
+            applyIsTranslatable(mutateChat, obj as TdApi.UpdateChatIsTranslatable)
+        else -> return false
+    }
+    return true
+}
+
+private fun applyChatFlagUpdate(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    obj: TdApi.Object,
+): Boolean {
+    when (obj.constructor) {
+        TdApi.UpdateChatHasWelcomeMessages.CONSTRUCTOR ->
+            applyHasWelcomeMessages(mutateChat, obj as TdApi.UpdateChatHasWelcomeMessages)
+        TdApi.UpdateChatDefaultDisableNotification.CONSTRUCTOR ->
+            applyDefaultDisableNotification(
+                mutateChat,
+                obj as TdApi.UpdateChatDefaultDisableNotification,
+            )
+        TdApi.UpdateChatBlockList.CONSTRUCTOR ->
+            applyBlockList(mutateChat, obj as TdApi.UpdateChatBlockList)
+        TdApi.UpdateChatVideoChat.CONSTRUCTOR ->
+            applyVideoChat(mutateChat, obj as TdApi.UpdateChatVideoChat)
+        TdApi.UpdateChatPendingJoinRequests.CONSTRUCTOR ->
+            applyPendingJoinRequests(mutateChat, obj as TdApi.UpdateChatPendingJoinRequests)
+        TdApi.UpdateChatEmojiStatus.CONSTRUCTOR ->
+            applyEmojiStatus(mutateChat, obj as TdApi.UpdateChatEmojiStatus)
+        TdApi.UpdateChatReplyMarkup.CONSTRUCTOR ->
+            applyReplyMarkup(mutateChat, obj as TdApi.UpdateChatReplyMarkup)
+        else -> return false
+    }
+    return true
 }
 
 private fun applyUnreadMentionCount(
