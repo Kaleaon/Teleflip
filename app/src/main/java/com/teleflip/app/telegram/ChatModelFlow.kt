@@ -239,6 +239,7 @@ class ChatModelFlow(
                 memberCount = existingModel?.memberCount ?: 0,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0,
+                publicUsername = existingModel?.publicUsername ?: "",
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

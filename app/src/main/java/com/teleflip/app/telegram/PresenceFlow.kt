@@ -6,6 +6,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.MyRoleLabel
+import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
@@ -84,6 +85,8 @@ class PresenceFlow(
                 isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        val publicUsername =
+            PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
         val changedPending =
             applySupergroupStateTo(
                 pendingChats,
@@ -110,6 +113,7 @@ class PresenceFlow(
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
+                publicUsername,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -137,6 +141,7 @@ class PresenceFlow(
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
+                publicUsername,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -168,6 +173,7 @@ class PresenceFlow(
         memberCount: Int,
         supergroupCreatedDate: Int,
         myRoleState: Int,
+        publicUsername: String,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -196,6 +202,7 @@ class PresenceFlow(
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
+                        publicUsername = publicUsername,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

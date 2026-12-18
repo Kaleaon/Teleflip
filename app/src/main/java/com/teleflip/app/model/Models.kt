@@ -412,6 +412,12 @@ data class ChatModel(
     // render, so plain membership stays silent.
     // Display only.
     val myRoleState: Int = 0,
+    // Public @username of this supergroup/channel,
+    // from TdApi.Supergroup.usernames
+    // .activeUsernames (first active name, no @),
+    // kept live via PresenceFlow. Empty for
+    // private groups/chats. Display only.
+    val publicUsername: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
