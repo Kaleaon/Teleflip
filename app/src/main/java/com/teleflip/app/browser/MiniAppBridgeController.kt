@@ -71,6 +71,7 @@ class MiniAppBridgeController(
         private set
 
     private var closeWebAppSent: Boolean = false
+    private var activeDialog: PromptDialog? = null
 
     private var lastDispatchedViewportHeightDp: Int = 0
 
@@ -107,6 +108,7 @@ class MiniAppBridgeController(
      * main-process service.
      */
     fun detach(closingActivity: Boolean = false) {
+        dismissActiveDialog()
         if (!miniAppSession) return
         if (closingActivity) {
             sendCloseWebAppOnce()
@@ -138,7 +140,7 @@ class MiniAppBridgeController(
                 negative = PromptAction("Cancel") {},
                 destructive = true,
             )
-        PromptDialog(activity, spec).show()
+        showTrackedDialog(spec)
     }
 
     /**
@@ -224,10 +226,7 @@ class MiniAppBridgeController(
                 true
             }
             is MiniAppEvent.DataSend -> handleDataSend(event.data)
-            is MiniAppEvent.OpenPopup -> {
-                showPopup(event.params)
-                true
-            }
+            is MiniAppEvent.OpenPopup -> showPopup(event.params)
             is MiniAppEvent.Invalid -> false
             is MiniAppEvent.Unsupported -> {
                 handleUnsupportedEvent(event)
@@ -427,7 +426,7 @@ class MiniAppBridgeController(
         onOpenLink(url)
     }
 
-    private fun showPopup(params: MiniAppPopupParams) {
+    private fun showPopup(params: MiniAppPopupParams): Boolean {
         val buttons = params.buttons
         val positiveBtn = buttons.getOrNull(0)
         val neutralBtn = if (buttons.size == 3) buttons[1] else null
@@ -447,7 +446,34 @@ class MiniAppBridgeController(
                 destructive = positiveBtn?.type == "destructive",
                 onCancel = { dispatchPopupClosed(null) },
             )
-        PromptDialog(activity, spec).show()
+        return showTrackedDialog(spec)
+    }
+
+    private fun showTrackedDialog(spec: PromptSpec): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        if (activeDialog?.isShowing == true) return false
+        val dialog = PromptDialog(activity, spec)
+        activeDialog = dialog
+        dialog.setOnDismissListener {
+            if (activeDialog == dialog) {
+                activeDialog = null
+            }
+        }
+        dialog.setOnCancelListener {
+            if (activeDialog == dialog) {
+                activeDialog = null
+            }
+        }
+        dialog.show()
+        return true
+    }
+
+    private fun dismissActiveDialog() {
+        val dialog = activeDialog
+        activeDialog = null
+        if (dialog?.isShowing == true) {
+            dialog.dismiss()
+        }
     }
 
     private fun dispatchPopupClosed(buttonId: String?) {

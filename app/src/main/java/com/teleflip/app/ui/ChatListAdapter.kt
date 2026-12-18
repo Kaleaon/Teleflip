@@ -23,6 +23,8 @@ import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
+import com.teleflip.app.model.JoinByRequestLabel
+import com.teleflip.app.model.JoinToSendLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.MessageSenderLabel
@@ -334,38 +336,27 @@ class ChatListAdapter(
             val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
             val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
             val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
-            // Scam/fake warning first, restriction
-            // second, paid-message cost third: the
-            // suffixes a user must see before opening.
-            return verificationWarningSuffix.orEmpty() +
-                restrictionSuffix.orEmpty() + paidMessagesSuffix.orEmpty() +
-                autoTranslationSuffix.orEmpty() + linkedChatSuffix.orEmpty() +
+            val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
+            val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
+            // Warnings/costs first: see before opening.
+            return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
+                paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
+                linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
                 silentSuffix.orEmpty() + blockedSuffix.orEmpty() +
-                videoChatSuffix.orEmpty() +
-                joinRequestsSuffix.orEmpty() +
-                emojiStatusSuffix.orEmpty() +
-                replyKeyboardSuffix.orEmpty() +
-                giftColorsSuffix.orEmpty() +
-                emojiBackgroundSuffix.orEmpty() +
-                businessBotSuffix.orEmpty() +
-                actionBarSuffix.orEmpty() +
-                textCompositionSuffix.orEmpty() +
-                availableReactionsSuffix.orEmpty() +
-                messageSenderSuffix.orEmpty() +
-                onlineMembersSuffix.orEmpty() +
-                readOnlyGroupSuffix.orEmpty() +
-                textOnlyGroupSuffix.orEmpty() +
-                reactionsOffSuffix.orEmpty() +
-                linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty() +
-                invitesOffSuffix.orEmpty() +
-                otherMessagesOffSuffix.orEmpty() +
-                pollsOffSuffix.orEmpty() +
-                infoLockedSuffix.orEmpty() +
-                topicsLockedSuffix.orEmpty()
+                videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
+                emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() +
+                giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
+                businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() +
+                textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
+                messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() +
+                readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
+                reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
+                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() +
+                otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
+                infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -384,6 +375,12 @@ class ChatListAdapter(
                 ),
                 LinkedChatLabel.contentDescription(
                     chat.hasLinkedChat,
+                ),
+                JoinByRequestLabel.contentDescription(
+                    chat.joinByRequest,
+                ),
+                JoinToSendLabel.contentDescription(
+                    chat.joinToSendMessages,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
