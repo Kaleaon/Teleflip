@@ -50,6 +50,8 @@ class ChatListSnapshotFingerprintTest {
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasScheduledMessages = true))))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isReadOnlyGroup = true))))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(paidMessageStarCount = 10L))))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(joinByRequest = true))))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(joinToSendMessages = true))))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(title = "Renamed"))))
     }
 

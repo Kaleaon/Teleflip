@@ -143,12 +143,15 @@ class StoriesDialogsTest {
         assertNotNull(middleDialog)
         assertTrue(middleDialog!!.isShowing)
         assertEquals("📖 Alice (2/3)", middleDialog.findViewById<TextView>(R.id.tv_prompt_title).text.toString())
-        assertEquals("◀ Previous", middleDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Actions", middleDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
         assertEquals("Next ▶", middleDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
         assertEquals("Back", middleDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
 
-        // LSK steps to previous story (1/3)
-        middleDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        // Focusing Previous updates Center softkey label and Center steps to previous story (1/3)
+        val btnPrevious = middleDialog.findViewById<Button>(R.id.btn_prompt_neutral)
+        assertTrue(btnPrevious.requestFocus())
+        assertEquals("◀ Previous", middleDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        middleDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         assertFalse(middleDialog.isShowing)
@@ -231,8 +234,9 @@ class StoriesDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val textDialog = ShadowDialog.getLatestDialog() as PromptDialog
-        // Pressing Menu key opens Story Actions menu even on middle story (2/3)
-        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
+        assertEquals("Actions", textDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        // Pressing Left Softkey opens Story Actions menu even on middle story (2/3)
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val actionsMenu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
@@ -259,6 +263,56 @@ class StoriesDialogsTest {
         assertEquals(42L to 2, deletedArgs)
         assertTrue(notifications.any { it.first == "Story deleted" && !it.second })
         assertFalse(textDialog.isShowing)
+    }
+
+    @Test
+    fun middleStoryLeftSoftkeyCodesAllOpenStoryActions() {
+        val poster = samplePoster()
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.LIVE,
+                caption = "Middle story",
+                dateSeconds = 2000,
+                canBeDeleted = true,
+                canBeEdited = true,
+                canGetInteractions = true,
+                viewCount = 5,
+            )
+        val showMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryTextDialog",
+                StorySummary.PosterSummary::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+            )
+        showMethod.isAccessible = true
+
+        val leftSoftkeyCodes =
+            listOf(
+                KeyEvent.KEYCODE_SOFT_LEFT,
+                KeyEvent.KEYCODE_MENU,
+                132,
+                60,
+                228,
+            )
+        for (keyCode in leftSoftkeyCodes) {
+            showMethod.invoke(dialogs, poster, "Me", 1, detail)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+            val textDialog = ShadowDialog.getLatestDialog() as PromptDialog
+            assertEquals("Actions", textDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+
+            textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+            val actionsMenu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            assertNotNull("Expected Story Actions OptionsMenuDialog for keyCode=$keyCode", actionsMenu)
+            assertTrue("Expected Story Actions dialog to be showing for keyCode=$keyCode", actionsMenu!!.isShowing)
+            actionsMenu.dismiss()
+            textDialog.dismiss()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
     }
 
     @Test

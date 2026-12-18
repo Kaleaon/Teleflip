@@ -261,6 +261,16 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as no linked chat.
     val hasLinkedChat: Boolean = false,
+    // Slice 314 join-by-request flag,
+    // persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as instant join.
+    val joinByRequest: Boolean = false,
+    // Slice 315 join-to-send flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // send-without-joining.
+    val joinToSendMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -320,6 +330,8 @@ data class CachedChat(
             paidMessageStarCount = paidMessageStarCount,
             hasAutomaticTranslation = hasAutomaticTranslation,
             hasLinkedChat = hasLinkedChat,
+            joinByRequest = joinByRequest,
+            joinToSendMessages = joinToSendMessages,
         )
 
     companion object {
@@ -386,6 +398,8 @@ data class CachedChat(
                 paidMessageStarCount = model.paidMessageStarCount,
                 hasAutomaticTranslation = model.hasAutomaticTranslation,
                 hasLinkedChat = model.hasLinkedChat,
+                joinByRequest = model.joinByRequest,
+                joinToSendMessages = model.joinToSendMessages,
             )
     }
 }
@@ -1122,6 +1136,8 @@ object ChatCacheCodec {
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
         w.trueBooleanField("hasAutomaticTranslation", chat.hasAutomaticTranslation)
         w.trueBooleanField("hasLinkedChat", chat.hasLinkedChat)
+        w.trueBooleanField("joinByRequest", chat.joinByRequest)
+        w.trueBooleanField("joinToSendMessages", chat.joinToSendMessages)
     }
 
     private fun writePermissionFlags(
@@ -1164,8 +1180,7 @@ object ChatCacheCodec {
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
-            defaultDisableNotification =
-                fieldBoolean(fields, "defaultDisableNotification", false),
+            defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0),
             videoChatState = fieldInt(fields, "videoChatState", 0),
             pendingJoinRequestCount =
@@ -1176,33 +1191,13 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "hasReplyKeyboard", false),
             hasGiftColors =
                 fieldBoolean(fields, "hasGiftColors", false),
-            hasEmojiBackground =
-                fieldBoolean(
-                    fields,
-                    "hasEmojiBackground",
-                    false,
-                ),
-            hasBusinessBotManageBar =
-                fieldBoolean(
-                    fields,
-                    "hasBusinessBotManageBar",
-                    false,
-                ),
+            hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
+            hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0),
-            hasTextComposition =
-                fieldBoolean(
-                    fields,
-                    "hasTextComposition",
-                    false,
-                ),
+            hasTextComposition = fieldBoolean(fields, "hasTextComposition", false),
             availableReactionsState =
                 fieldInt(fields, "availableReactionsState", 0),
-            hasMessageSenderChoice =
-                fieldBoolean(
-                    fields,
-                    "hasMessageSenderChoice",
-                    false,
-                ),
+            hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false),
             isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
@@ -1213,16 +1208,13 @@ object ChatCacheCodec {
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
-            verificationWarningState =
-                fieldInt(fields, "verificationWarningState", 0),
-            restrictionState =
-                fieldInt(fields, "restrictionState", 0),
-            paidMessageStarCount =
-                fieldLong(fields, "paidMessageStarCount", 0L),
-            hasAutomaticTranslation =
-                fieldBoolean(fields, "hasAutomaticTranslation", false),
-            hasLinkedChat =
-                fieldBoolean(fields, "hasLinkedChat", false),
+            verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
+            restrictionState = fieldInt(fields, "restrictionState", 0),
+            paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
+            hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false),
+            hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false),
+            joinByRequest = fieldBoolean(fields, "joinByRequest", false),
+            joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

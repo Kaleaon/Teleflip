@@ -34,6 +34,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
+@Suppress("LargeClass")
 @RunWith(RobolectricTestRunner::class)
 class ActiveCallOverlayTest {
     private val androidNs = "http://schemas.android.com/apk/res/android"
@@ -345,14 +346,24 @@ class ActiveCallOverlayTest {
         val tabAll = activity.findViewById<View>(R.id.tab_all)
         assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
 
+        val status = activity.findViewById<View>(R.id.tv_connection_status)
         val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(status.hasFocus())
+        assertSoftkeys(activity, "Options", "Status", "Exit")
+
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
         assertTrue(overlay.hasFocus())
         assertSoftkeys(activity, "Return to Call", "Mute", "End Call")
 
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
         assertFalse(overlay.hasFocus())
+        assertTrue(status.hasFocus())
         assertSame("Chat list view must not be re-inflated on focus exit", chatListChild, mainContainer.getChildAt(0))
+        assertSoftkeys(activity, "Options", "Status", "Exit")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(tabAll.hasFocus())
         assertSoftkeys(activity, "Options", "Open", "Exit")
 
         // Call ending while on CHAT_LIST also must not re-inflate

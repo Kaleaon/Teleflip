@@ -131,6 +131,8 @@ private fun packBooleanFlags(chat: ChatModel): Long {
     bits = packBit(bits, 26, chat.isTopicsLockedGroup)
     bits = packBit(bits, 27, chat.hasAutomaticTranslation)
     bits = packBit(bits, 28, chat.hasLinkedChat)
+    bits = packBit(bits, 29, chat.joinByRequest)
+    bits = packBit(bits, 30, chat.joinToSendMessages)
     return bits
 }
 
