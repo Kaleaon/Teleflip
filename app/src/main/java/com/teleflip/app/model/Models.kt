@@ -429,6 +429,7 @@ data class MessageModel(
     val venueAddress: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
+    val stickerSetId: Long = 0L,
     val replyToMessageId: Long = 0L,
     val replyToPreview: String = "",
     val isEdited: Boolean = false,
@@ -726,6 +727,10 @@ data class StickerSetModel(
     val id: Long,
     val title: String,
     val stickers: List<StickerItem> = emptyList(),
+    val name: String = "",
+    val isInstalled: Boolean = false,
+    val isCustomEmoji: Boolean = false,
+    val isMask: Boolean = false,
 )
 
 data class SavedGifItem(

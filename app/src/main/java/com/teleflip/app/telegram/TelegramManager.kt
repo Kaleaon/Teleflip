@@ -1265,6 +1265,36 @@ class TelegramManager(
         onResult: ((Boolean) -> Unit)? = null,
     ) = stickerFlow.saveGif(fileId, duration, caption, filePath, onResult)
 
+    fun removeFavoriteSticker(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = stickerFlow.removeFavoriteSticker(fileId, onResult)
+
+    fun removeSavedGif(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = stickerFlow.removeSavedGif(fileId, onResult)
+
+    fun getStickerSet(
+        setId: Long,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) = stickerFlow.getStickerSet(setId, onResult)
+
+    fun searchStickerSet(
+        name: String,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) = stickerFlow.searchStickerSet(name, onResult)
+
+    fun installStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = stickerFlow.installStickerSet(setId, onResult)
+
+    fun uninstallStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = stickerFlow.uninstallStickerSet(setId, onResult)
+
     fun loadSavedStickers(onResult: (List<StickerItem>) -> Unit) = stickerFlow.loadSavedStickers(onResult)
 
     fun loadSavedGifs(onResult: (List<SavedGifItem>) -> Unit) = stickerFlow.loadSavedGifs(onResult)
@@ -2955,7 +2985,7 @@ class TelegramManager(
     internal fun sortChatList(chats: List<ChatModel>): List<ChatModel> = chatListFlushFlow.sortChatList(chats)
 
     @androidx.annotation.VisibleForTesting
-    internal fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> = messageExtractFlow.extractStickerInfo(content)
+    internal fun extractStickerInfo(content: TdApi.MessageContent?): Triple<String, Boolean, Long> = messageExtractFlow.extractStickerInfo(content)
 
     private fun extractVoiceTranscript(content: TdApi.MessageContent?): String = messageExtractFlow.extractVoiceTranscript(content)
 

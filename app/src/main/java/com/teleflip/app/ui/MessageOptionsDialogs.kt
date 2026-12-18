@@ -356,6 +356,13 @@ class MessageOptionsDialogs(
                     }
                 },
             )
+            if (msg.stickerSetId != 0L) {
+                options.add(
+                    MenuOption(options.size + 1, "📦 View Sticker Pack") {
+                        featureMenus.stickerPacks.openBySetId(msg.stickerSetId)
+                    },
+                )
+            }
         }
         if (msg.mediaType == MediaType.ANIMATION) {
             options.add(

@@ -179,23 +179,8 @@ class StickerFlow(
                 for (info in obj.sets) {
                     client.send(TdApi.GetStickerSet(info.id)) { setObj ->
                         if (setObj is TdApi.StickerSet) {
-                            val items =
-                                setObj.stickers.map { st ->
-                                    val localPath =
-                                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
-                                            st.sticker.local.path
-                                        } else {
-                                            null
-                                        }
-                                    StickerItem(
-                                        fileId = st.sticker.id,
-                                        emoji = st.emoji,
-                                        filePath = localPath,
-                                        setName = setObj.title,
-                                    )
-                                }
                             synchronized(resultSets) {
-                                resultSets.add(StickerSetModel(setObj.id, setObj.title, items))
+                                resultSets.add(mapStickerSet(setObj))
                             }
                         }
                         completed++
@@ -327,6 +312,16 @@ class StickerFlow(
         prefs.edit().putStringSet(prefSavedStickersKey, currentSet).apply()
     }
 
+    fun removeLocalSavedSticker(fileId: Int) {
+        localSavedStickers.removeAll { it.fileId == fileId }
+        val updatedSet =
+            prefs
+                .getStringSet(prefSavedStickersKey, emptySet())
+                ?.filterTo(mutableSetOf()) { it.substringBefore("::").toIntOrNull() != fileId }
+                ?: mutableSetOf()
+        prefs.edit().putStringSet(prefSavedStickersKey, updatedSet).apply()
+    }
+
     fun getLocalSavedGifs(): List<SavedGifItem> {
         val set = prefs.getStringSet(prefSavedGifsKey, emptySet()) ?: emptySet()
         val list =
@@ -348,6 +343,16 @@ class StickerFlow(
         val currentSet = prefs.getStringSet(prefSavedGifsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
         currentSet.add("${item.fileId}::${item.filePath.orEmpty()}::${item.durationSeconds}::${item.caption}")
         prefs.edit().putStringSet(prefSavedGifsKey, currentSet).apply()
+    }
+
+    fun removeLocalSavedGif(fileId: Int) {
+        localSavedGifs.removeAll { it.fileId == fileId }
+        val updatedSet =
+            prefs
+                .getStringSet(prefSavedGifsKey, emptySet())
+                ?.filterTo(mutableSetOf()) { it.substringBefore("::").toIntOrNull() != fileId }
+                ?: mutableSetOf()
+        prefs.edit().putStringSet(prefSavedGifsKey, updatedSet).apply()
     }
 
     fun saveSticker(
@@ -457,6 +462,137 @@ class StickerFlow(
                 onResult(merged)
             }
         }
+    }
+
+    fun removeFavoriteSticker(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        removeLocalSavedSticker(fileId)
+        val client = tdClient()
+        if (client != null && fileId > 0) {
+            client.send(TdApi.RemoveFavoriteSticker(TdApi.InputFileId(fileId))) { result ->
+                val success = result is TdApi.Ok
+                scope.launch(Dispatchers.Main) { onResult?.invoke(success) }
+            }
+        } else {
+            onResult?.invoke(true)
+        }
+    }
+
+    fun removeSavedGif(
+        fileId: Int,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        removeLocalSavedGif(fileId)
+        val client = tdClient()
+        if (client != null && fileId > 0) {
+            client.send(TdApi.RemoveSavedAnimation(TdApi.InputFileId(fileId))) { result ->
+                val success = result is TdApi.Ok
+                scope.launch(Dispatchers.Main) { onResult?.invoke(success) }
+            }
+        } else {
+            onResult?.invoke(true)
+        }
+    }
+
+    fun getStickerSet(
+        setId: Long,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null || setId == 0L) {
+            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            onResult(Result.failure(IllegalStateException(message)))
+            return
+        }
+        client.send(TdApi.GetStickerSet(setId)) { obj ->
+            val outcome =
+                if (obj is TdApi.StickerSet) {
+                    Result.success(mapStickerSet(obj))
+                } else {
+                    Result.failure(IllegalStateException((obj as? TdApi.Error)?.message ?: "Could not load sticker pack"))
+                }
+            scope.launch(Dispatchers.Main) { onResult(outcome) }
+        }
+    }
+
+    fun searchStickerSet(
+        name: String,
+        onResult: (Result<StickerSetModel>) -> Unit,
+    ) {
+        val client = tdClient()
+        val slug = name.trim()
+        if (client == null || slug.isEmpty()) {
+            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            onResult(Result.failure(IllegalStateException(message)))
+            return
+        }
+        client.send(TdApi.SearchStickerSet(slug, false)) { obj ->
+            val outcome =
+                if (obj is TdApi.StickerSet) {
+                    Result.success(mapStickerSet(obj))
+                } else {
+                    Result.failure(IllegalStateException((obj as? TdApi.Error)?.message ?: "Sticker pack not found"))
+                }
+            scope.launch(Dispatchers.Main) { onResult(outcome) }
+        }
+    }
+
+    fun installStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = changeStickerSet(setId, isInstalled = true, onResult = onResult)
+
+    fun uninstallStickerSet(
+        setId: Long,
+        onResult: (Result<Unit>) -> Unit,
+    ) = changeStickerSet(setId, isInstalled = false, onResult = onResult)
+
+    private fun changeStickerSet(
+        setId: Long,
+        isInstalled: Boolean,
+        onResult: (Result<Unit>) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null || setId == 0L) {
+            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            onResult(Result.failure(IllegalStateException(message)))
+            return
+        }
+        client.send(TdApi.ChangeStickerSet(setId, isInstalled, false)) { obj ->
+            val outcome =
+                if (obj is TdApi.Ok) {
+                    Result.success(Unit)
+                } else {
+                    val fallback = if (isInstalled) "Could not install sticker pack" else "Could not uninstall sticker pack"
+                    Result.failure(IllegalStateException((obj as? TdApi.Error)?.message ?: fallback))
+                }
+            scope.launch(Dispatchers.Main) { onResult(outcome) }
+        }
+    }
+
+    private fun mapStickerSet(setObj: TdApi.StickerSet): StickerSetModel {
+        val title = setObj.title.orEmpty()
+        val items =
+            setObj.stickers.orEmpty().map { st ->
+                val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
+                StickerItem(
+                    fileId = st.sticker?.id ?: 0,
+                    emoji = st.emoji.orEmpty(),
+                    filePath = localPath,
+                    setName = title,
+                )
+            }
+        return StickerSetModel(
+            id = setObj.id,
+            title = title,
+            stickers = items,
+            name = setObj.name.orEmpty(),
+            isInstalled = setObj.isInstalled,
+            isCustomEmoji = setObj.stickerType is TdApi.StickerTypeCustomEmoji,
+            isMask = setObj.stickerType is TdApi.StickerTypeMask,
+        )
     }
 
     /**

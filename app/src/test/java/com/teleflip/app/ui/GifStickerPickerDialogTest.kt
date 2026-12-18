@@ -102,7 +102,7 @@ class GifStickerPickerDialogTest {
     }
 
     @Test
-    fun testLskAndPoundCyclePacksWithWrapAround() {
+    fun testZeroKeyAndPoundCyclePacksWithWrapAround() {
         val dialog =
             GifStickerPickerDialog(
                 context = context,
@@ -115,8 +115,8 @@ class GifStickerPickerDialogTest {
 
         assertEquals(0, dialog.currentPackIndex)
 
-        // LSK advances forward
-        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        // Keypad 0 advances forward
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
         assertEquals(1, dialog.currentPackIndex)
 
         // # goes backward
@@ -127,8 +127,8 @@ class GifStickerPickerDialogTest {
         dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_POUND))
         assertEquals(dialog.packCount - 1, dialog.currentPackIndex)
 
-        // LSK at last pack wraps to first pack
-        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        // Keypad 0 at last pack wraps to first pack
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
         assertEquals(0, dialog.currentPackIndex)
 
         dialog.dismiss()
@@ -267,7 +267,7 @@ class GifStickerPickerDialogTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         // Advance from Saved GIFs to Reaction GIFs (items have null filePath)
-        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Reaction GIFs", dialog.currentPack?.title)
         assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text)
@@ -298,12 +298,101 @@ class GifStickerPickerDialogTest {
         dialog.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals("Next", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text)
+        assertEquals("Options", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text)
         assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text)
         assertEquals("Back", dialog.findViewById<TextView>(R.id.tv_softkey_right)?.text)
         val hintText = dialog.findViewById<TextView>(R.id.tv_picker_hint)?.text?.toString().orEmpty()
+        assertTrue("Hint should mention 0 Next", hintText.contains("0 Next"))
         assertTrue("Hint should mention * Search", hintText.contains("* Search"))
         assertTrue("Hint should mention # Prev", hintText.contains("# Prev"))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testOptionsMenuUninstallsInstalledPackAndRemovesSavedFavorites() {
+        val mockClient = org.mockito.Mockito.mock(org.drinkless.tdlib.Client::class.java)
+        var uninstalledSetId = 0L
+        var removedStickerId = 0
+        var removedGifId = 0
+        org.mockito.Mockito.doAnswer { invocation ->
+            val query = invocation.getArgument<org.drinkless.tdlib.TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<org.drinkless.tdlib.Client.ResultHandler>(1)
+            when (query) {
+                is org.drinkless.tdlib.TdApi.ChangeStickerSet -> {
+                    if (!query.isInstalled) uninstalledSetId = query.setId
+                    handler.onResult(org.drinkless.tdlib.TdApi.Ok())
+                }
+                is org.drinkless.tdlib.TdApi.RemoveFavoriteSticker -> {
+                    removedStickerId = (query.sticker as org.drinkless.tdlib.TdApi.InputFileId).id
+                    handler.onResult(org.drinkless.tdlib.TdApi.Ok())
+                }
+                is org.drinkless.tdlib.TdApi.RemoveSavedAnimation -> {
+                    removedGifId = (query.animation as org.drinkless.tdlib.TdApi.InputFileId).id
+                    handler.onResult(org.drinkless.tdlib.TdApi.Ok())
+                }
+            }
+            null
+        }.`when`(mockClient).send(org.mockito.Mockito.any(), org.mockito.Mockito.any())
+        telegramManager.setTdClientForTesting(mockClient)
+        telegramManager.addLocalSavedGif(SavedGifItem(fileId = 5501, durationSeconds = 2, caption = "Wave"))
+        telegramManager.addLocalSavedSticker(StickerItem(fileId = 6601, emoji = "😺", setName = "Favs"))
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // LSK on Saved GIFs offers Remove Saved GIF
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val gifMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        gifMenu.dispatchKeyEvent(key(KeyEvent.KEYCODE_3))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val gifConfirm = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        gifConfirm.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(5501, removedGifId)
+        assertTrue(dialog.currentPack?.items.orEmpty().isEmpty())
+
+        // Navigate to Saved Stickers and remove saved sticker
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Saved Stickers", dialog.currentPack?.title)
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val stickerMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        stickerMenu.dispatchKeyEvent(key(KeyEvent.KEYCODE_3))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val stickerConfirm = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        stickerConfirm.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(6601, removedStickerId)
+        assertTrue(dialog.currentPack?.items.orEmpty().isEmpty())
+
+        // Load an installed sticker pack, move to it, and uninstall via Options
+        dialog.onInstalledStickersLoaded(
+            listOf(StickerSetModel(id = 88L, title = "Cats", stickers = listOf(StickerItem(7701, "🐱", null, "Cats")), isInstalled = true)),
+        )
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_0))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(88L, dialog.currentPack?.setId)
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val packMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        packMenu.dispatchKeyEvent(key(KeyEvent.KEYCODE_3))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val packConfirm = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        packConfirm.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(88L, uninstalledSetId)
+        assertTrue(dialog.packs.none { it.setId == 88L })
 
         dialog.dismiss()
     }
