@@ -261,6 +261,11 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as no linked chat.
     val hasLinkedChat: Boolean = false,
+    // Slice 314 join-by-request flag,
+    // persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as instant join.
+    val joinByRequest: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -320,6 +325,7 @@ data class CachedChat(
             paidMessageStarCount = paidMessageStarCount,
             hasAutomaticTranslation = hasAutomaticTranslation,
             hasLinkedChat = hasLinkedChat,
+            joinByRequest = joinByRequest,
         )
 
     companion object {
@@ -386,6 +392,7 @@ data class CachedChat(
                 paidMessageStarCount = model.paidMessageStarCount,
                 hasAutomaticTranslation = model.hasAutomaticTranslation,
                 hasLinkedChat = model.hasLinkedChat,
+                joinByRequest = model.joinByRequest,
             )
     }
 }
@@ -1060,6 +1067,10 @@ object ChatCacheCodec {
             "hasLinkedChat",
             chat.hasLinkedChat,
         )
+        w.booleanField(
+            "joinByRequest",
+            chat.joinByRequest,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1162,33 +1173,13 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "hasReplyKeyboard", false),
             hasGiftColors =
                 fieldBoolean(fields, "hasGiftColors", false),
-            hasEmojiBackground =
-                fieldBoolean(
-                    fields,
-                    "hasEmojiBackground",
-                    false,
-                ),
-            hasBusinessBotManageBar =
-                fieldBoolean(
-                    fields,
-                    "hasBusinessBotManageBar",
-                    false,
-                ),
+            hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
+            hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0),
-            hasTextComposition =
-                fieldBoolean(
-                    fields,
-                    "hasTextComposition",
-                    false,
-                ),
+            hasTextComposition = fieldBoolean(fields, "hasTextComposition", false),
             availableReactionsState =
                 fieldInt(fields, "availableReactionsState", 0),
-            hasMessageSenderChoice =
-                fieldBoolean(
-                    fields,
-                    "hasMessageSenderChoice",
-                    false,
-                ),
+            hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false),
             isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
@@ -1199,16 +1190,12 @@ object ChatCacheCodec {
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
-            verificationWarningState =
-                fieldInt(fields, "verificationWarningState", 0),
-            restrictionState =
-                fieldInt(fields, "restrictionState", 0),
-            paidMessageStarCount =
-                fieldLong(fields, "paidMessageStarCount", 0L),
-            hasAutomaticTranslation =
-                fieldBoolean(fields, "hasAutomaticTranslation", false),
-            hasLinkedChat =
-                fieldBoolean(fields, "hasLinkedChat", false),
+            verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
+            restrictionState = fieldInt(fields, "restrictionState", 0),
+            paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
+            hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false),
+            hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false),
+            joinByRequest = fieldBoolean(fields, "joinByRequest", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

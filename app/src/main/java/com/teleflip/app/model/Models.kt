@@ -327,6 +327,12 @@ data class ChatModel(
     // via PresenceFlow. Supergroups only.
     // Display only.
     val hasLinkedChat: Boolean = false,
+    // True when joining this supergroup/channel
+    // needs admin approval, from
+    // TdApi.Supergroup.joinByRequest, kept live
+    // via PresenceFlow. Supergroups only.
+    // Display only.
+    val joinByRequest: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
