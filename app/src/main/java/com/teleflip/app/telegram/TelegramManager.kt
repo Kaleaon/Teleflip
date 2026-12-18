@@ -2897,6 +2897,11 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = contactManagementFlow.removeContact(userId, onResult)
 
+    fun sharePhoneNumber(
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = contactManagementFlow.sharePhoneNumber(userId, onResult)
+
     // =========================================================================
     // User Profile Management (View & Edit Profile)
     // =========================================================================
@@ -2966,6 +2971,11 @@ class TelegramManager(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = chatOpsFlow.addChatMember(chatId, userId, onResult)
+
+    fun removeChatActionBar(
+        chatId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = chatOpsFlow.removeChatActionBar(chatId, onResult)
 
     // =========================================================================
     // Active Sessions & Devices Security

@@ -107,6 +107,7 @@ class ConversationRenderActions(
     val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
     val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
+    val updateChatActionBanner: (ChatModel) -> Unit = {},
     val translationResolver: (MessageModel) -> Pair<String, String>? = { null },
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
@@ -312,6 +313,7 @@ class ConversationRenderFlow(
         val currentMsgs =
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
+        actions.updateChatActionBanner(chat)
         actions.updateTranslationBanner(chat)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
         siblingsB.unreadJumpBarFlow().bindClickListeners(chat)

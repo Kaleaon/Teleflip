@@ -70,6 +70,34 @@ class ChatOpsFlow(
         }
     }
 
+    fun removeChatActionBar(
+        chatId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Not connected")
+            return
+        }
+        val req = TdApi.RemoveChatActionBar(chatId)
+        client.send(req) { obj ->
+            if (obj is TdApi.Ok) {
+                mutateChat(chatId) {
+                    it.copy(actionBarState = 0, actionBarInfo = null)
+                }
+            }
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    onResult(true, null)
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Unable to dismiss banner")
+                }
+            }
+        }
+    }
+
     fun clearMediaCache(
         ttlDays: Int = 0,
         onResult: (Boolean, Long) -> Unit,

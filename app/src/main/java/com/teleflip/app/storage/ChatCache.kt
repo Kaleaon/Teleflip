@@ -324,6 +324,18 @@ data class CachedChat(
     // same cold-start reason. Default 0 keeps
     // older lines decoding as unknown size.
     val memberCount: Int = 0,
+    // Slice 329 creation date, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as unknown date.
+    val supergroupCreatedDate: Int = 0,
+    // Slice 330 own-role state, persisted for the
+    // same cold-start reason. Default 0 keeps
+    // older lines decoding as plain member.
+    val myRoleState: Int = 0,
+    // Slice 331 public username, persisted for
+    // the same cold-start reason. Default ""
+    // keeps older lines decoding as private.
+    val publicUsername: String = "",
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -397,6 +409,9 @@ data class CachedChat(
             isSlowModeEnabled = isSlowModeEnabled,
             boostLevel = boostLevel,
             memberCount = memberCount,
+            supergroupCreatedDate = supergroupCreatedDate,
+            myRoleState = myRoleState,
+            publicUsername = publicUsername,
         )
 
     companion object {
@@ -477,6 +492,9 @@ data class CachedChat(
                 isSlowModeEnabled = model.isSlowModeEnabled,
                 boostLevel = model.boostLevel,
                 memberCount = model.memberCount,
+                supergroupCreatedDate = model.supergroupCreatedDate,
+                myRoleState = model.myRoleState,
+                publicUsername = model.publicUsername,
             )
     }
 }
@@ -1230,6 +1248,9 @@ object ChatCacheCodec {
         w.trueBooleanField("isSlowModeEnabled", chat.isSlowModeEnabled)
         w.nonZeroIntField("boostLevel", chat.boostLevel)
         w.nonZeroIntField("memberCount", chat.memberCount)
+        w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
+        w.nonZeroIntField("myRoleState", chat.myRoleState)
+        w.nonEmptyStringField("publicUsername", chat.publicUsername)
     }
 
     private fun writePermissionFlags(
@@ -1320,6 +1341,9 @@ object ChatCacheCodec {
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
             boostLevel = fieldInt(fields, "boostLevel", 0),
             memberCount = fieldInt(fields, "memberCount", 0),
+            supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
+            myRoleState = fieldInt(fields, "myRoleState", 0),
+            publicUsername = fieldString(fields, "publicUsername", ""),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
