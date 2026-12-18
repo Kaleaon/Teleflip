@@ -433,21 +433,21 @@ class SettingsRenderFlow(
         // The label carries the queued count so Joe can see what is
         // waiting without opening anything.
         fun updateBugReportsLabel() {
-            val count = AdbReporter.pendingReportCount()
-            btnSendBugReports?.text =
-                if (count > 0) {
-                    "📧 Send Bug Reports ($count queued)"
-                } else {
-                    "📧 Send Bug Reports"
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                val count = AdbReporter.pendingReportCount()
+                withContext(Dispatchers.Main) {
+                    btnSendBugReports?.text =
+                        if (count > 0) {
+                            "📧 Send Bug Reports ($count queued)"
+                        } else {
+                            "📧 Send Bug Reports"
+                        }
                 }
+            }
         }
         updateBugReportsLabel()
         btnSendBugReports?.setOnClickListener {
-            if (AdbReporter.pendingReportCount() <= 0) {
-                actionsA.showToast("No bug reports queued.", false)
-            } else {
-                dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
-            }
+            dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
 
         fun updateBgPushLabel(enabled: Boolean) {

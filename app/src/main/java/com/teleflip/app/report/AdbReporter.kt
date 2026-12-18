@@ -18,7 +18,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 object AdbReporter {
@@ -39,9 +41,11 @@ object AdbReporter {
     private val fileLock = Any()
     private var writer: BufferedWriter? = null
 
+    private const val WORKER_THREAD_NAME = "AdbReporter-Worker"
+
     private val workerExecutor =
         Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "AdbReporter-Worker").apply { isDaemon = true }
+            Thread(runnable, WORKER_THREAD_NAME).apply { isDaemon = true }
         }
     private val workerScope =
         CoroutineScope(
@@ -84,24 +88,6 @@ object AdbReporter {
      * a breadcrumb recorded before [init] still lands.
      */
     private val breadcrumbs = Breadcrumbs()
-
-    /**
-     * The uncaught handler itself (Linkpoint's CrashUncaughtHandler
-     * shape): capture the crash, then chain to the handler that was
-     * default before the install, so the process still dies the way
-     * the platform expects.
-     */
-    private class CrashUncaughtHandler(
-        val previous: Thread.UncaughtExceptionHandler?,
-    ) : Thread.UncaughtExceptionHandler {
-        override fun uncaughtException(
-            thread: Thread,
-            throwable: Throwable,
-        ) {
-            AdbReporter.reportCrash("Thread: ${thread.name}", throwable)
-            previous?.uncaughtException(thread, throwable)
-        }
-    }
 
     /**
      * Installs the global uncaught handler exactly once per process
@@ -192,74 +178,32 @@ object AdbReporter {
     @JvmStatic
     fun inspectPreviousRun(context: Context) {
         if (!inspectionArmed()) return
-        try {
-            val covering =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    inspectApi30Exits(context)
-                } else {
-                    emptyList()
+        val appContext = context.applicationContext ?: context
+        postToWorker {
+            if (!inspectionArmed()) return@postToWorker
+            try {
+                val covering =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        inspectApi30Exits(appContext)
+                    } else {
+                        emptyList()
+                    }
+                val finding = CleanShutdownMarker.inspect(appContext.filesDir, covering)
+                if (finding != null && finding.reportOwed) {
+                    enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
                 }
-            val finding = CleanShutdownMarker.inspect(context.filesDir, covering)
-            if (finding != null && finding.reportOwed) {
-                enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
+                CleanShutdownMarker.write(appContext.filesDir)
+            } catch (_: Throwable) {
+                // Throwable, not Exception (1.1.4): a linkage Error in
+                // this path must never take the app down with it — the
+                // reporter is a witness, never a cause.
+                Log.e(TAG, "Failed to inspect previous run exit")
             }
-            CleanShutdownMarker.write(context.filesDir)
-        } catch (_: Throwable) {
-            // Throwable, not Exception (1.1.4): a linkage Error in
-            // this path must never take the app down with it — the
-            // reporter is a witness, never a cause.
-            Log.e(TAG, "Failed to inspect previous run exit")
         }
     }
 
     /** Whether [inspectPreviousRun] may run: a queue is attached and no test reset disabled it. */
     internal fun inspectionArmed(): Boolean = reportQueue != null && !inspectionDisabledForTest
-
-    /**
-     * API-30+ exit inspection (crash-report port P-02, spec §5.4):
-     * reads the platform's historical exit reasons for this
-     * package, files a CRASH report per interesting new record
-     * ([ProcessExitInspector.decide]), and advances the
-     * `pref_last_exit_timestamp_ms` watermark in `teleflip_prefs`
-     * past every record seen, so a second inspection never
-     * re-files them. Returns the record timestamps of the reports
-     * filed, so the marker check can suppress its own report for
-     * the same run. Never throws; an empty list on any failure
-     * (a failed inspection simply files nothing this launch).
-     *
-     * The platform reads themselves live in [Api30ExitInspector]
-     * (1.1.4): that class is the only one naming API 30 types, so
-     * this file — and, after R8, the Application class it inlines
-     * into — carries no API 30 references for a pre-30 device to
-     * trip over. The [RequiresApi] annotation stays as the lint
-     * guard for the delegation; the runtime guard is the
-     * `SDK_INT >= R` check in [inspectPreviousRun], the only caller.
-     */
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun inspectApi30Exits(context: Context): List<Long> {
-        return try {
-            val records = Api30ExitInspector.fetchHistoricalRecords(context)
-            if (records.isEmpty()) return emptyList()
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val watermark = prefs.getLong(PREF_LAST_EXIT_TIMESTAMP_MS, 0L)
-            val recentJvmCrashes =
-                pendingReports()
-                    .filter { it.kind == ReportKind.CRASH }
-                    .map { it.epochMs }
-            val decisions = ProcessExitInspector.decide(records, watermark, recentJvmCrashes)
-            for (decision in decisions) {
-                enqueueSystemExitReport(decision.message, decision.stackTrace)
-            }
-            val maxSeen = records.maxOfOrNull { it.timestampMs } ?: watermark
-            if (maxSeen > watermark) {
-                prefs.edit().putLong(PREF_LAST_EXIT_TIMESTAMP_MS, maxSeen).apply()
-            }
-            decisions.map { it.timestampMs }
-        } catch (_: Throwable) {
-            Log.e(TAG, "Failed to inspect previous process exits")
-            emptyList()
-        }
-    }
 
     /**
      * Enqueues a previous-run exit report (crash-report port
@@ -281,31 +225,57 @@ object AdbReporter {
 
     @JvmStatic
     fun setLogFile(file: File) {
-        synchronized(fileLock) {
-            closeWriterQuietly()
-            logFile = file
-            // The structured-report queue lives next to the log file,
-            // so a queued report and its log tail share one dir.
-            reportQueue = file.parentFile?.let { ReportQueue(it) }
-            trimLogFileIfNeeded()
+        val targetPath = file.absolutePath
+        val attached =
+            synchronized(fileLock) {
+                if (logFile?.absolutePath == targetPath && reportQueue != null) {
+                    return
+                }
+                closeWriterQuietly()
+                logFile = file
+                // The structured-report queue lives next to the log file,
+                // so a queued report and its log tail share one dir.
+                reportQueue = file.parentFile?.let { ReportQueue(it) }
+                true
+            }
+        if (attached) {
+            postToWorker {
+                synchronized(fileLock) {
+                    if (logFile?.absolutePath == targetPath) {
+                        trimLogFileIfNeeded()
+                    }
+                }
+            }
         }
     }
 
     /**
      * Trims the report log back to [LogFileCap.MAX_LOG_FILE_BYTES]
-     * when it grew past the cap (SEC-08). Runs with the writer closed
-     * and under [fileLock], so no write can race the rewrite; the
+     * when it grew past [thresholdBytes] (SEC-08). Runs with the writer
+     * closed and under [fileLock], so no write can race the rewrite; the
      * next write reopens the writer in append mode.
      */
-    private fun trimLogFileIfNeeded() {
+    private fun trimLogFileIfNeeded(thresholdBytes: Long = LogFileCap.MAX_LOG_FILE_BYTES.toLong()) {
         val file = logFile ?: return
         try {
-            if (!file.exists() || !LogFileCap.needsTrim(file.length())) {
+            if (!file.exists() || file.length() <= thresholdBytes) {
                 return
             }
-            file.writeBytes(LogFileCap.trimTail(file.readBytes()))
+            closeWriterQuietly()
+            LogFileCap.trimFileInPlace(file, LogFileCap.MAX_LOG_FILE_BYTES)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to trim report log file: ${e.message}")
+        } catch (_: OutOfMemoryError) {
+            Log.e(TAG, "Failed to trim report log file: out of memory")
+        }
+    }
+
+    private fun trimLogFileIfRuntimeThresholdExceeded() {
+        synchronized(fileLock) {
+            val file = logFile ?: return
+            if (LogFileCap.needsRuntimeTrim(file.length())) {
+                trimLogFileIfNeeded(LogFileCap.RUNTIME_TRIM_THRESHOLD_BYTES.toLong())
+            }
         }
     }
 
@@ -329,35 +299,9 @@ object AdbReporter {
         bannerChar: Char? = null,
         syncFlush: Boolean = false,
     ) {
-        // Item 6: every queued line and stack trace is redacted first —
-        // a report must never carry a credential, a session key, or a
-        // phone number, whatever the caller passed (ReportRedactor).
         val safeMessage = ReportRedactor.redact(message)
         val logLine = formatLogLine(level, component, safeMessage)
-
-        if (bannerChar != null) {
-            val banner = bannerChar.toString().repeat(50)
-            Log.e(TAG, banner)
-            Log.e(TAG, logLine)
-            throwable?.let {
-                Log.e(TAG, Log.getStackTraceString(it))
-            }
-            Log.e(TAG, banner)
-        } else {
-            when (level) {
-                "WARN" -> Log.w(TAG, logLine)
-                "INFO", "INFO_POPUP" -> Log.i(TAG, logLine)
-                else -> Log.e(TAG, logLine)
-            }
-        }
-
-        val fileContent =
-            if (throwable != null) {
-                val stackTrace = getStackTraceString(throwable)
-                if (stackTrace.isNotEmpty()) "$logLine\n$stackTrace\n" else "$logLine\n"
-            } else {
-                "$logLine\n"
-            }
+        val fileContent = emitLogcatAndFormatContent(TAG, level, logLine, throwable, bannerChar)
         writeToFile(fileContent, syncFlush = syncFlush)
     }
 
@@ -380,9 +324,26 @@ object AdbReporter {
         message: String,
         throwable: Throwable? = null,
     ) {
-        writeLog("ERROR", component, message, throwable = throwable, bannerChar = '=', syncFlush = true)
-        enqueueReport(ReportKind.ERROR, component, message, throwable)
-        afterCaptureFlush()
+        val stackTrace = throwable?.let { formatRedactedStackTrace(it) }
+        val safeMessage = ReportRedactor.redact(message)
+        val logLine = formatLogLine("ERROR", component, safeMessage)
+        val fileContent =
+            emitLogcatAndFormatContent(
+                tag = TAG,
+                level = "ERROR",
+                logLine = logLine,
+                throwable = throwable,
+                bannerChar = '=',
+                precomputedStackTrace = stackTrace,
+            )
+        recordBreadcrumb("capture", "${ReportKind.ERROR} in $component")
+        val capturedBreadcrumbs = breadcrumbsSnapshot()
+        postToWorker {
+            flushSync(fileContent)
+            enqueueReport(ReportKind.ERROR, component, message, stackTrace, capturedBreadcrumbs)
+            afterCaptureFlush()
+            trimLogFileIfRuntimeThresholdExceeded()
+        }
     }
 
     @JvmStatic
@@ -417,7 +378,7 @@ object AdbReporter {
         message: String,
         throwable: Throwable?,
     ) {
-        enqueueReport(kind, component, message, throwable?.let { getStackTraceString(it) })
+        enqueueReport(kind, component, message, throwable?.let { formatRedactedStackTrace(it) })
     }
 
     /**
@@ -433,6 +394,7 @@ object AdbReporter {
         component: String,
         message: String,
         stackTrace: String?,
+        preCapturedBreadcrumbs: List<String>? = null,
     ) {
         try {
             val queue = reportQueue ?: return
@@ -447,7 +409,11 @@ object AdbReporter {
             // itself is the last breadcrumb, recorded before the
             // snapshot is taken — the report carries its own
             // capture as the trail's final line.
-            recordBreadcrumb("capture", "$kind in $component")
+            val trail =
+                preCapturedBreadcrumbs ?: run {
+                    recordBreadcrumb("capture", "$kind in $component")
+                    breadcrumbsSnapshot()
+                }
             val report =
                 BugReport.create(
                     BugReportDetails(
@@ -460,12 +426,14 @@ object AdbReporter {
                         appVersionCode = BuildConfig.VERSION_CODE,
                         deviceModel = Build.MODEL ?: "unknown",
                         deviceApi = Build.VERSION.SDK_INT,
-                        breadcrumbs = breadcrumbsSnapshot(),
+                        breadcrumbs = trail,
                     ),
                 )
             queue.enqueue(report)
         } catch (_: Exception) {
             Log.e(TAG, "Failed to enqueue bug report")
+        } catch (_: OutOfMemoryError) {
+            Log.e(TAG, "Failed to enqueue bug report: out of memory")
         }
     }
 
@@ -660,12 +628,6 @@ object AdbReporter {
     /** Log lines attached to a queued report (same as the default tail). */
     private const val REPORT_LOG_TAIL_LINES = 30
 
-    /** SharedPreferences file holding the exit-inspection watermark (spec §5.4). */
-    private const val PREFS_NAME: String = "teleflip_prefs"
-
-    /** Watermark key: newest exit timestamp already inspected (spec §5.4). */
-    private const val PREF_LAST_EXIT_TIMESTAMP_MS: String = "pref_last_exit_timestamp_ms"
-
     /** Component for previous-run exit reports (spec §3). */
     private const val SYSTEM_EXIT_COMPONENT: String = "SystemExit"
 
@@ -811,6 +773,29 @@ object AdbReporter {
                 previousHandler = null
             }
         }
+        if (Thread.currentThread().name != WORKER_THREAD_NAME) {
+            awaitWorkerForTest()
+        }
+    }
+
+    /**
+     * Barrier for unit tests that assert on async work posted to [workerExecutor]
+     * (startup trim, previous-run inspection, [reportError], or queued flushes).
+     */
+    internal fun awaitWorkerForTest(timeoutMs: Long = 5_000L) {
+        val latch = CountDownLatch(1)
+        postToWorker { latch.countDown() }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    private fun postToWorker(task: () -> Unit) {
+        try {
+            workerExecutor.execute(task)
+        } catch (_: Exception) {
+            Log.e(TAG, "Failed to post task to AdbReporter worker")
+        } catch (_: OutOfMemoryError) {
+            Log.e(TAG, "Failed to post task to AdbReporter worker: out of memory")
+        }
     }
 
     private fun writeToFile(
@@ -870,9 +855,15 @@ object AdbReporter {
                 }
                 if (writtenAny) {
                     activeWriter.flush()
+                    if (LogFileCap.needsRuntimeTrim(file.length())) {
+                        trimLogFileIfNeeded(LogFileCap.RUNTIME_TRIM_THRESHOLD_BYTES.toLong())
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to write report to file: ${e.message}")
+                closeWriterQuietly()
+            } catch (_: OutOfMemoryError) {
+                Log.e(TAG, "Failed to write report to file: out of memory")
                 closeWriterQuietly()
             }
         }
@@ -885,17 +876,91 @@ object AdbReporter {
         }
         writer = null
     }
+}
 
-    private fun getStackTraceString(throwable: Throwable): String {
-        val str: String? =
-            try {
-                Log.getStackTraceString(throwable)
-            } catch (_: Throwable) {
-                null
-            }
-        val trace = if (!str.isNullOrEmpty()) str else throwable.stackTraceToString()
-        // Stack traces can carry values (e.g. a failing call's
-        // arguments): redact them like every other queued line.
-        return ReportRedactor.redact(trace)
+private const val PREFS_NAME: String = "teleflip_prefs"
+private const val PREF_LAST_EXIT_TIMESTAMP_MS: String = "pref_last_exit_timestamp_ms"
+
+@RequiresApi(Build.VERSION_CODES.R)
+private fun inspectApi30Exits(context: Context): List<Long> {
+    return try {
+        val records = Api30ExitInspector.fetchHistoricalRecords(context)
+        if (records.isEmpty()) return emptyList()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val watermark = prefs.getLong(PREF_LAST_EXIT_TIMESTAMP_MS, 0L)
+        val recentJvmCrashes =
+            AdbReporter
+                .pendingReports()
+                .filter { it.kind == ReportKind.CRASH }
+                .map { it.epochMs }
+        val decisions = ProcessExitInspector.decide(records, watermark, recentJvmCrashes)
+        for (decision in decisions) {
+            AdbReporter.enqueueSystemExitReport(decision.message, decision.stackTrace)
+        }
+        val maxSeen = records.maxOfOrNull { it.timestampMs } ?: watermark
+        if (maxSeen > watermark) {
+            prefs.edit().putLong(PREF_LAST_EXIT_TIMESTAMP_MS, maxSeen).apply()
+        }
+        decisions.map { it.timestampMs }
+    } catch (_: Throwable) {
+        Log.e(AdbReporter.TAG, "Failed to inspect previous process exits")
+        emptyList()
     }
+}
+
+private class CrashUncaughtHandler(
+    val previous: Thread.UncaughtExceptionHandler?,
+) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(
+        thread: Thread,
+        throwable: Throwable,
+    ) {
+        AdbReporter.reportCrash("Thread: ${thread.name}", throwable)
+        previous?.uncaughtException(thread, throwable)
+    }
+}
+
+private fun emitLogcatAndFormatContent(
+    tag: String,
+    level: String,
+    logLine: String,
+    throwable: Throwable? = null,
+    bannerChar: Char? = null,
+    precomputedStackTrace: String? = null,
+): String {
+    if (bannerChar != null) {
+        val banner = bannerChar.toString().repeat(50)
+        Log.e(tag, banner)
+        Log.e(tag, logLine)
+        throwable?.let {
+            Log.e(tag, Log.getStackTraceString(it))
+        }
+        Log.e(tag, banner)
+    } else {
+        when (level) {
+            "WARN" -> Log.w(tag, logLine)
+            "INFO", "INFO_POPUP" -> Log.i(tag, logLine)
+            else -> Log.e(tag, logLine)
+        }
+    }
+
+    return if (throwable != null) {
+        val stackTrace = precomputedStackTrace ?: formatRedactedStackTrace(throwable)
+        if (stackTrace.isNotEmpty()) "$logLine\n$stackTrace\n" else "$logLine\n"
+    } else {
+        "$logLine\n"
+    }
+}
+
+private fun formatRedactedStackTrace(throwable: Throwable): String {
+    val str: String? =
+        try {
+            Log.getStackTraceString(throwable)
+        } catch (_: Throwable) {
+            null
+        }
+    val trace = if (!str.isNullOrEmpty()) str else throwable.stackTraceToString()
+    // Stack traces can carry values (e.g. a failing call's
+    // arguments): redact them like every other queued line.
+    return ReportRedactor.redact(trace)
 }
