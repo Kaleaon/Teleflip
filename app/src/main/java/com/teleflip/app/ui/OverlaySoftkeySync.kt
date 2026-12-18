@@ -159,6 +159,13 @@ class OverlaySoftkeySync(
             (overlayView.requestFocus() || overlayView.requestFocusFromTouch())
     }
 
+    fun focusConnectionStatusIfVisible(): Boolean {
+        val statusView = activity.findViewById<View>(R.id.tv_connection_status) ?: return false
+        return statusView.visibility == View.VISIBLE &&
+            statusView.isFocusable &&
+            (statusView.requestFocus() || statusView.requestFocusFromTouch())
+    }
+
     fun applyActiveCallOverlaySoftkeys(call: ActiveCall) {
         val isIncomingPending = !call.isOutgoing && call.state == CallState.PENDING
         if (isIncomingPending) {
@@ -183,32 +190,36 @@ class OverlaySoftkeySync(
     }
 
     fun applyChatListSoftkeys() {
+        val currentFocused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
+        val centerLabel = if (currentFocused?.id == R.id.tv_connection_status) "Status" else "Open"
         siblings.softkeyManager().update(
             left = "Options",
-            center = "Open",
+            center = centerLabel,
             right = "Exit",
             onLeft = { host.showChatListOptionsMenu() },
-            onCenter = {
-                val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus()
-                val rv = views.rvChats()
-                if (focusedView != null && (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status)) {
-                    focusedView.performClick()
-                } else if (focusedView != null && rv != null) {
-                    val itemView = rv.findContainingItemView(focusedView)
-                    if (itemView != null) {
-                        val pos = rv.getChildAdapterPosition(itemView)
-                        if (pos != RecyclerView.NO_POSITION) {
-                            val item = views.chatListAdapter()?.getItemAt(pos)
-                            if (item != null) host.openConversation(item)
-                        }
-                    } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                        val item = views.chatListAdapter()?.getItemAt(0)
-                        if (item != null) host.openConversation(item)
-                    }
-                }
-            },
+            onCenter = { handleChatListCenterSoftkey() },
             onRight = { activity.finish() },
         )
+    }
+
+    private fun handleChatListCenterSoftkey() {
+        val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return
+        val rv = views.rvChats()
+        if (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status) {
+            focusedView.performClick()
+        } else if (rv != null) {
+            val itemView = rv.findContainingItemView(focusedView)
+            if (itemView != null) {
+                val pos = rv.getChildAdapterPosition(itemView)
+                if (pos != RecyclerView.NO_POSITION) {
+                    val item = views.chatListAdapter()?.getItemAt(pos)
+                    if (item != null) host.openConversation(item)
+                }
+            } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                val item = views.chatListAdapter()?.getItemAt(0)
+                if (item != null) host.openConversation(item)
+            }
+        }
     }
 
     fun syncConversationSoftkeys(chat: ChatModel) {
@@ -253,9 +264,11 @@ class OverlaySoftkeySync(
     fun focusCurrentScreenTopTarget() {
         when (state.currentScreen()) {
             Screen.CHAT_LIST -> {
-                focusHost.focusSelectedTabView()
-                if (!focusHost.isTabViewFocused() && (views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                    focusHost.focusChatAt(0)
+                if (!focusConnectionStatusIfVisible()) {
+                    focusHost.focusSelectedTabView()
+                    if (!focusHost.isTabViewFocused() && (views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                        focusHost.focusChatAt(0)
+                    }
                 }
             }
             Screen.CALLS -> siblings.callsScreen?.invoke()?.focusTopTarget()
