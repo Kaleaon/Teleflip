@@ -74,6 +74,7 @@ class ChatCacheTest {
             hasGiftColors = true,
             hasEmojiBackground = true,
             hasBusinessBotManageBar = true,
+            actionBarState = 4,
         )
 
     private fun sampleMessage(
@@ -194,6 +195,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasGiftColors)
         assertEquals(false, legacy?.hasEmojiBackground)
         assertEquals(false, legacy?.hasBusinessBotManageBar)
+        assertEquals(0, legacy?.actionBarState)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -293,6 +295,7 @@ class ChatCacheTest {
                 hasGiftColors = true,
                 hasEmojiBackground = true,
                 hasBusinessBotManageBar = true,
+                actionBarState = 4,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

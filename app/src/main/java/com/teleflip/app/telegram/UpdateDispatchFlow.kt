@@ -676,6 +676,11 @@ private fun applyChatFlagUpdate(
                 mutateChat,
                 obj as TdApi.UpdateChatBusinessBotManageBar,
             )
+        TdApi.UpdateChatActionBar.CONSTRUCTOR ->
+            applyChatActionBar(
+                mutateChat,
+                obj as TdApi.UpdateChatActionBar,
+            )
         else -> return false
     }
     return true
@@ -905,6 +910,20 @@ private fun applyBusinessBotManageBar(
             it.copy(
                 hasBusinessBotManageBar = hasBusinessBotManageBar,
             )
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyChatActionBar(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatActionBar,
+) {
+    val actionBarState = chatActionBarState(update.actionBar)
+    mutateChat(update.chatId) {
+        if (it.actionBarState != actionBarState) {
+            it.copy(actionBarState = actionBarState)
         } else {
             it
         }

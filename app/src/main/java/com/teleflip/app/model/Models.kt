@@ -196,6 +196,12 @@ data class ChatModel(
     // UpdateChatBusinessBotManageBar.
     // Display only.
     val hasBusinessBotManageBar: Boolean = false,
+    // TdApi.Chat.actionBar kind, kept live by
+    // UpdateChatActionBar. 0 none, 1 report spam,
+    // 2 add contact, 3 share phone number,
+    // 4 report/add/block, 5 invite members,
+    // 6 join request, 7 bot invite. Display only.
+    val actionBarState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

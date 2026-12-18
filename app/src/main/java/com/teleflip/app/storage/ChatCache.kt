@@ -168,6 +168,10 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as no business bot.
     val hasBusinessBotManageBar: Boolean = false,
+    // Slice 293 action-bar marker, persisted
+    // for the same cold-start reason. Default 0
+    // keeps older lines decoding as no action bar.
+    val actionBarState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -208,6 +212,7 @@ data class CachedChat(
             hasGiftColors = hasGiftColors,
             hasEmojiBackground = hasEmojiBackground,
             hasBusinessBotManageBar = hasBusinessBotManageBar,
+            actionBarState = actionBarState,
         )
 
     companion object {
@@ -253,6 +258,7 @@ data class CachedChat(
                     model.hasEmojiBackground,
                 hasBusinessBotManageBar =
                     model.hasBusinessBotManageBar,
+                actionBarState = model.actionBarState,
             )
     }
 }
@@ -890,6 +896,7 @@ object ChatCacheCodec {
             "hasBusinessBotManageBar",
             chat.hasBusinessBotManageBar,
         )
+        w.intField("actionBarState", chat.actionBarState)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -958,6 +965,7 @@ object ChatCacheCodec {
                     "hasBusinessBotManageBar",
                     false,
                 ),
+            actionBarState = fieldInt(fields, "actionBarState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

@@ -227,6 +227,7 @@ class ChatModelFlow(
                         chat.profileBackgroundCustomEmojiId != 0L,
                 hasBusinessBotManageBar =
                     chat.businessBotManageBar != null,
+                actionBarState = chatActionBarState(chat.actionBar),
             )
 
         synchronized(pendingChats) {
@@ -252,4 +253,21 @@ internal fun videoChatStateOf(videoChat: TdApi.VideoChat?): Int =
             VideoChatLabel.NONE
         videoChat.hasParticipants -> VideoChatLabel.LIVE
         else -> VideoChatLabel.EMPTY
+    }
+
+/**
+ * Maps a TDLib chat action bar to the model's
+ * actionBarState code (see ChatModel). Shared by
+ * populate and UpdateChatActionBar dispatch.
+ */
+internal fun chatActionBarState(bar: TdApi.ChatActionBar?): Int =
+    when (bar) {
+        is TdApi.ChatActionBarReportSpam -> 1
+        is TdApi.ChatActionBarAddContact -> 2
+        is TdApi.ChatActionBarSharePhoneNumber -> 3
+        is TdApi.ChatActionBarReportAddBlock -> 4
+        is TdApi.ChatActionBarInviteMembers -> 5
+        is TdApi.ChatActionBarJoinRequest -> 6
+        is TdApi.ChatActionBarBotInvite -> 7
+        else -> 0
     }
