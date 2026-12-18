@@ -27,6 +27,7 @@ import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.PinningOffLabel
+import com.teleflip.app.model.PollsOffLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
@@ -324,6 +325,7 @@ class ChatListAdapter(
             val pinningOffSuffix = PinningOffLabel.metaSuffix(chat.isPinningOffGroup)
             val invitesOffSuffix = InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup)
             val otherMessagesOffSuffix = OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup)
+            val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -346,7 +348,8 @@ class ChatListAdapter(
                 linkPreviewsOffSuffix.orEmpty() +
                 pinningOffSuffix.orEmpty() +
                 invitesOffSuffix.orEmpty() +
-                otherMessagesOffSuffix.orEmpty()
+                otherMessagesOffSuffix.orEmpty() +
+                pollsOffSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -416,6 +419,9 @@ class ChatListAdapter(
                 ),
                 OtherMessagesOffLabel.contentDescription(
                     chat.isOtherMessagesOffGroup,
+                ),
+                PollsOffLabel.contentDescription(
+                    chat.isPollsOffGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

@@ -221,6 +221,11 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as other messages allowed.
     val isOtherMessagesOffGroup: Boolean = false,
+    // Slice 306 polls-off marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // polls allowed.
+    val isPollsOffGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -272,6 +277,7 @@ data class CachedChat(
             isPinningOffGroup = isPinningOffGroup,
             isInvitesOffGroup = isInvitesOffGroup,
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
+            isPollsOffGroup = isPollsOffGroup,
         )
 
     companion object {
@@ -330,6 +336,7 @@ data class CachedChat(
                 isPinningOffGroup = model.isPinningOffGroup,
                 isInvitesOffGroup = model.isInvitesOffGroup,
                 isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
+                isPollsOffGroup = model.isPollsOffGroup,
             )
     }
 }
@@ -983,6 +990,31 @@ object ChatCacheCodec {
             "hasMessageSenderChoice",
             chat.hasMessageSenderChoice,
         )
+        writePermissionFlags(w, chat)
+        w.stringField("chatType", chat.chatType.name)
+        w.stringField("avatarLetters", chat.avatarLetters)
+        w.booleanField("isPinned", chat.isPinned)
+        w.intField("avatarFileId", chat.avatarFileId)
+        w.booleanField("isMuted", chat.isMuted)
+        w.stringField("draftText", chat.draftText)
+        w.longListField("pinnedMessageIds", chat.pinnedMessageIds)
+        w.booleanField("isArchived", chat.isArchived)
+        w.stringField("folderName", chat.folderName)
+        w.longField("order", chat.order)
+        w.longField("lastMessageDate", chat.lastMessageDate)
+        w.longField("lastMessageId", chat.lastMessageId)
+        w.booleanField("isMarkedUnread", chat.isMarkedUnread)
+        w.stringField("avatarPath", chat.avatarPath ?: "")
+        if (chat.folderPositions.isNotEmpty()) {
+            w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
+        }
+        return w.build()
+    }
+
+    private fun writePermissionFlags(
+        w: JsonObjectWriter,
+        chat: CachedChat,
+    ) {
         w.booleanField(
             "isReadOnlyGroup",
             chat.isReadOnlyGroup,
@@ -1011,24 +1043,10 @@ object ChatCacheCodec {
             "isOtherMessagesOffGroup",
             chat.isOtherMessagesOffGroup,
         )
-        w.stringField("chatType", chat.chatType.name)
-        w.stringField("avatarLetters", chat.avatarLetters)
-        w.booleanField("isPinned", chat.isPinned)
-        w.intField("avatarFileId", chat.avatarFileId)
-        w.booleanField("isMuted", chat.isMuted)
-        w.stringField("draftText", chat.draftText)
-        w.longListField("pinnedMessageIds", chat.pinnedMessageIds)
-        w.booleanField("isArchived", chat.isArchived)
-        w.stringField("folderName", chat.folderName)
-        w.longField("order", chat.order)
-        w.longField("lastMessageDate", chat.lastMessageDate)
-        w.longField("lastMessageId", chat.lastMessageId)
-        w.booleanField("isMarkedUnread", chat.isMarkedUnread)
-        w.stringField("avatarPath", chat.avatarPath ?: "")
-        if (chat.folderPositions.isNotEmpty()) {
-            w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
-        }
-        return w.build()
+        w.booleanField(
+            "isPollsOffGroup",
+            chat.isPollsOffGroup,
+        )
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1101,6 +1119,7 @@ object ChatCacheCodec {
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false),
             isInvitesOffGroup = fieldBoolean(fields, "isInvitesOffGroup", false),
             isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
+            isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

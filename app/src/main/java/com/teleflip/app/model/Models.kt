@@ -272,6 +272,12 @@ data class ChatModel(
     // UpdateChatPermissions. Groups only.
     // Display only.
     val isOtherMessagesOffGroup: Boolean = false,
+    // Group permissions bar sending polls
+    // (canSendPolls false) while basic
+    // messages are allowed, kept live by
+    // UpdateChatPermissions. Groups only.
+    // Display only.
+    val isPollsOffGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
