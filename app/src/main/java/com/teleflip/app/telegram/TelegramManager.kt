@@ -2423,6 +2423,18 @@ class TelegramManager(
     // =========================================================================
     fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) = accountSecurityFlow.loadActiveSessions(onResult)
 
+    fun loadActiveSessionsWithTtl(onResult: (AccountSecurityFlow.ActiveSessionsResult) -> Unit) = accountSecurityFlow.loadActiveSessionsWithTtl(onResult)
+
+    fun confirmQrCodeAuthentication(
+        link: String,
+        onResult: (SessionModel?, String?) -> Unit,
+    ) = accountSecurityFlow.confirmQrCodeAuthentication(link, onResult)
+
+    fun setInactiveSessionTtl(
+        days: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = accountSecurityFlow.setInactiveSessionTtl(days, onResult)
+
     fun terminateAllOtherSessions(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.terminateAllOtherSessions(onResult)
 
     fun terminateSession(
