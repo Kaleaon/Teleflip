@@ -228,6 +228,8 @@ class ChatModelFlow(
                 hasBusinessBotManageBar =
                     chat.businessBotManageBar != null,
                 actionBarState = chatActionBarState(chat.actionBar),
+                hasTextComposition =
+                    chat.textCompositionParameters != null,
             )
 
         synchronized(pendingChats) {

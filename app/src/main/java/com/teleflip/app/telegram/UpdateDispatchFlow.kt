@@ -681,6 +681,11 @@ private fun applyChatFlagUpdate(
                 mutateChat,
                 obj as TdApi.UpdateChatActionBar,
             )
+        TdApi.UpdateChatTextCompositionParameters.CONSTRUCTOR ->
+            applyTextCompositionParameters(
+                mutateChat,
+                obj as TdApi.UpdateChatTextCompositionParameters,
+            )
         else -> return false
     }
     return true
@@ -924,6 +929,21 @@ private fun applyChatActionBar(
     mutateChat(update.chatId) {
         if (it.actionBarState != actionBarState) {
             it.copy(actionBarState = actionBarState)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyTextCompositionParameters(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatTextCompositionParameters,
+) {
+    val hasTextComposition =
+        update.textCompositionParameters != null
+    mutateChat(update.chatId) {
+        if (it.hasTextComposition != hasTextComposition) {
+            it.copy(hasTextComposition = hasTextComposition)
         } else {
             it
         }

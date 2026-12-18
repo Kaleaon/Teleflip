@@ -202,6 +202,12 @@ data class ChatModel(
     // 4 report/add/block, 5 invite members,
     // 6 join request, 7 bot invite. Display only.
     val actionBarState: Int = 0,
+    // TdApi.Chat.textCompositionParameters != null
+    // (AI text-composition settings set for this
+    // chat), kept live by
+    // UpdateChatTextCompositionParameters.
+    // Display only.
+    val hasTextComposition: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

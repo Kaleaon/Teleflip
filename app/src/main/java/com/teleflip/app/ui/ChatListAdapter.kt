@@ -23,6 +23,7 @@ import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
+import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TranslatableChatLabel
 import com.teleflip.app.model.VideoChatLabel
 import com.teleflip.app.model.ViewAsTopicsLabel
@@ -279,6 +280,10 @@ class ChatListAdapter(
                 )
             val actionBarSuffix =
                 ChatActionBarLabel.metaSuffix(chat.actionBarState)
+            val textCompositionSuffix =
+                TextCompositionLabel.metaSuffix(
+                    chat.hasTextComposition,
+                )
             val metaSuffix =
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                     protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
@@ -291,7 +296,8 @@ class ChatListAdapter(
                     giftColorsSuffix.orEmpty() +
                     emojiBackgroundSuffix.orEmpty() +
                     businessBotSuffix.orEmpty() +
-                    actionBarSuffix.orEmpty()
+                    actionBarSuffix.orEmpty() +
+                    textCompositionSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -332,6 +338,9 @@ class ChatListAdapter(
                     ),
                     ChatActionBarLabel.contentDescription(
                         chat.actionBarState,
+                    ),
+                    TextCompositionLabel.contentDescription(
+                        chat.hasTextComposition,
                     ),
                 ).joinToString(", ").ifEmpty { null }
         }

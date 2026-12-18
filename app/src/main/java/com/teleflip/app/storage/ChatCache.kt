@@ -172,6 +172,11 @@ data class CachedChat(
     // for the same cold-start reason. Default 0
     // keeps older lines decoding as no action bar.
     val actionBarState: Int = 0,
+    // Slice 294 text-composition marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as no AI text composition.
+    val hasTextComposition: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -213,6 +218,7 @@ data class CachedChat(
             hasEmojiBackground = hasEmojiBackground,
             hasBusinessBotManageBar = hasBusinessBotManageBar,
             actionBarState = actionBarState,
+            hasTextComposition = hasTextComposition,
         )
 
     companion object {
@@ -259,6 +265,7 @@ data class CachedChat(
                 hasBusinessBotManageBar =
                     model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
+                hasTextComposition = model.hasTextComposition,
             )
     }
 }
@@ -897,6 +904,10 @@ object ChatCacheCodec {
             chat.hasBusinessBotManageBar,
         )
         w.intField("actionBarState", chat.actionBarState)
+        w.booleanField(
+            "hasTextComposition",
+            chat.hasTextComposition,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -966,6 +977,12 @@ object ChatCacheCodec {
                     false,
                 ),
             actionBarState = fieldInt(fields, "actionBarState", 0),
+            hasTextComposition =
+                fieldBoolean(
+                    fields,
+                    "hasTextComposition",
+                    false,
+                ),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
