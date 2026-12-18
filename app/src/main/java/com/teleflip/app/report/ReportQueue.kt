@@ -49,6 +49,8 @@ import java.io.File
 class ReportQueue(
     private val queueDir: File,
 ) {
+    private val queueLock = Any()
+
     companion object {
         /** Queue file name inside [queueDir]. */
         const val QUEUE_FILE_NAME: String = "bug_reports_queue.jsonl"
@@ -63,36 +65,21 @@ class ReportQueue(
     private fun queueFile(): File = File(queueDir, QUEUE_FILE_NAME)
 
     /**
-     * Redacts and appends [report] to the queue, then enforces the
-     * caps — unless a report with the same non-empty fingerprint
-     * is already queued (crash-report port P-03, spec §5.5), in
-     * which case that line's occurrence count and timestamp are
-     * bumped in place and nothing is appended. Returns false when
-     * the report could not be queued.
+     * Redacts and appends [report] to the queue in a single synchronized
+     * pass while enforcing [MAX_REPORTS] and [MAX_QUEUE_BYTES] — unless
+     * a report with the same non-empty fingerprint is already queued
+     * (crash-report port P-03, spec §5.5), in which case that line's
+     * occurrence count and timestamp are bumped in place and nothing is
+     * appended. Returns false when the report could not be queued.
      */
     fun enqueue(report: BugReport): Boolean =
         try {
-            if (!queueDir.exists()) {
-                queueDir.mkdirs()
-            }
-            val redacted =
-                report.copy(
-                    message = ReportRedactor.redact(report.message),
-                    stackTrace = report.stackTrace?.let { ReportRedactor.redact(it) },
-                    logTail = report.logTail.map { ReportRedactor.redact(it) },
-                    // Crash-report port (P-04): breadcrumbs are
-                    // already sanitized at record time; the queue
-                    // is the last gate before disk, so they are
-                    // redacted here too, like every other field.
-                    breadcrumbs = report.breadcrumbs.map { ReportRedactor.redact(it) },
-                )
-            if (redacted.fingerprint.isNotEmpty() && bumpDuplicate(redacted)) {
-                enforceCaps()
-                true
-            } else {
-                queueFile().appendText(BugReportJson.encode(redacted) + "\n", Charsets.UTF_8)
-                enforceCaps()
-                true
+            val redacted = redactReport(report)
+            synchronized(queueLock) {
+                if (!queueDir.exists()) {
+                    queueDir.mkdirs()
+                }
+                enqueueLocked(redacted)
             }
         } catch (_: Exception) {
             false
@@ -100,40 +87,117 @@ class ReportQueue(
             false
         }
 
-    /**
-     * Bumps the queued report with the same fingerprint as
-     * [report]: its [BugReport.occurrenceCount] goes up by one
-     * and its [BugReport.epochMs] moves to the new occurrence's
-     * time, rewritten in place at the same line position — the
-     * first occurrence's id, message, and stack trace are kept.
-     * Returns true when a line was bumped, false when no queued
-     * report carries that fingerprint (or the file is absent).
-     * An empty fingerprint never matches: queue lines written
-     * before the port carry none and must not collapse together.
-     */
-    private fun bumpDuplicate(report: BugReport): Boolean {
+    private fun redactReport(report: BugReport): BugReport =
+        report.copy(
+            message = ReportRedactor.redact(report.message),
+            stackTrace = report.stackTrace?.let { ReportRedactor.redact(it) },
+            logTail = report.logTail.map { ReportRedactor.redact(it) },
+            // Crash-report port (P-04): breadcrumbs are
+            // already sanitized at record time; the queue
+            // is the last gate before disk, so they are
+            // redacted here too, like every other field.
+            breadcrumbs = report.breadcrumbs.map { ReportRedactor.redact(it) },
+        )
+
+    private class ScannedQueue(
+        val lines: MutableList<String>,
+        var totalBytes: Long,
+        val matchedDuplicate: Boolean,
+    )
+
+    private fun enqueueLocked(redacted: BugReport): Boolean {
         val file = queueFile()
-        if (!file.exists()) return false
-        val lines = file.readLines(Charsets.UTF_8).toMutableList()
-        for (index in lines.indices) {
-            val decoded = BugReportJson.decode(lines[index]) ?: continue
-            if (decoded.fingerprint != report.fingerprint) continue
-            lines[index] =
-                BugReportJson.encode(
-                    decoded.copy(
-                        occurrenceCount = decoded.occurrenceCount + 1,
-                        epochMs = report.epochMs,
-                    ),
-                )
-            writeLines(file, lines)
+        if (!file.exists()) {
+            writeInitialReport(file, redacted)
             return true
         }
-        return false
+
+        val scanned = scanAndBumpDuplicate(file, redacted)
+        if (!scanned.matchedDuplicate) {
+            val encodedNew = BugReportJson.encode(redacted)
+            val newLineBytes = encodedNew.toByteArray(Charsets.UTF_8).size + 1L
+            if (scanned.lines.size + 1 <= MAX_REPORTS && scanned.totalBytes + newLineBytes <= MAX_QUEUE_BYTES) {
+                file.appendText(encodedNew + "\n", Charsets.UTF_8)
+                return true
+            }
+            scanned.lines.add(encodedNew)
+            scanned.totalBytes += newLineBytes
+        }
+
+        writeLines(file, trimToCaps(scanned.lines, scanned.totalBytes))
+        return true
+    }
+
+    private fun writeInitialReport(
+        file: File,
+        redacted: BugReport,
+    ) {
+        val encodedNew = BugReportJson.encode(redacted)
+        val newBytes = encodedNew.toByteArray(Charsets.UTF_8).size + 1L
+        if (newBytes <= MAX_QUEUE_BYTES) {
+            file.appendText(encodedNew + "\n", Charsets.UTF_8)
+        } else {
+            writeLines(file, emptyList())
+        }
+    }
+
+    private fun scanAndBumpDuplicate(
+        file: File,
+        redacted: BugReport,
+    ): ScannedQueue {
+        val lines = mutableListOf<String>()
+        var totalBytes = 0L
+        var matchedDuplicate = false
+        val fingerprint = redacted.fingerprint
+        file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+            for (line in seq) {
+                val bumped = if (!matchedDuplicate) bumpLineIfMatch(line, fingerprint, redacted.epochMs) else null
+                if (bumped != null) {
+                    matchedDuplicate = true
+                }
+                val keptLine = bumped ?: line
+                lines.add(keptLine)
+                totalBytes += keptLine.toByteArray(Charsets.UTF_8).size + 1L
+            }
+        }
+        return ScannedQueue(lines, totalBytes, matchedDuplicate)
+    }
+
+    private fun bumpLineIfMatch(
+        line: String,
+        fingerprint: String,
+        epochMs: Long,
+    ): String? {
+        if (fingerprint.isEmpty()) return null
+        val decoded = BugReportJson.decode(line) ?: return null
+        if (decoded.fingerprint != fingerprint) return null
+        return BugReportJson.encode(
+            decoded.copy(
+                occurrenceCount = decoded.occurrenceCount + 1,
+                epochMs = epochMs,
+            ),
+        )
+    }
+
+    private fun trimToCaps(
+        lines: List<String>,
+        initialBytes: Long,
+    ): List<String> {
+        var bytes = initialBytes
+        var drop = 0
+        while (
+            drop < lines.size &&
+            (lines.size - drop > MAX_REPORTS || bytes > MAX_QUEUE_BYTES)
+        ) {
+            bytes -= lines[drop].toByteArray(Charsets.UTF_8).size + 1L
+            drop++
+        }
+        return if (drop > 0) lines.subList(drop, lines.size) else lines
     }
 
     /**
      * All queued reports, oldest first, at most [MAX_REPORTS] —
-     * the cap [enforceCaps] maintains, re-applied here so a queue
+     * the cap [enqueue] maintains, re-applied here so a queue
      * file that somehow grew past it cannot make the reporter
      * allocate without bound. Corrupt lines are skipped. The
      * file is streamed line by line: only one raw line is alive
@@ -141,16 +205,18 @@ class ReportQueue(
      */
     fun pending(): List<BugReport> {
         return try {
-            val file = queueFile()
-            if (!file.exists()) return emptyList()
-            val reports = mutableListOf<BugReport>()
-            file.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                for (line in lines) {
-                    if (reports.size >= MAX_REPORTS) break
-                    BugReportJson.decode(line)?.let { reports.add(it) }
+            synchronized(queueLock) {
+                val file = queueFile()
+                if (!file.exists()) return emptyList()
+                val reports = mutableListOf<BugReport>()
+                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    for (line in lines) {
+                        if (reports.size >= MAX_REPORTS) break
+                        BugReportJson.decode(line)?.let { reports.add(it) }
+                    }
                 }
+                reports
             }
-            reports
         } catch (_: Exception) {
             emptyList()
         } catch (_: OutOfMemoryError) {
@@ -179,18 +245,20 @@ class ReportQueue(
      */
     fun remove(ids: Set<String>): Boolean {
         return try {
-            val file = queueFile()
-            if (!file.exists()) return true
-            val kept =
-                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                    lines
-                        .filter { line ->
-                            val decoded = BugReportJson.decode(line)
-                            decoded == null || decoded.id !in ids
-                        }.toList()
-                }
-            writeLines(file, kept)
-            true
+            synchronized(queueLock) {
+                val file = queueFile()
+                if (!file.exists()) return true
+                val kept =
+                    file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines
+                            .filter { line ->
+                                val decoded = BugReportJson.decode(line)
+                                decoded == null || decoded.id !in ids
+                            }.toList()
+                    }
+                writeLines(file, kept)
+                true
+            }
         } catch (_: Exception) {
             false
         } catch (_: OutOfMemoryError) {
@@ -201,45 +269,38 @@ class ReportQueue(
     /** Drops every queued report. Returns false only on an I/O error. */
     fun clear(): Boolean =
         try {
-            val file = queueFile()
-            if (file.exists()) file.delete()
-            true
-        } catch (_: Exception) {
-            false
-        } catch (_: OutOfMemoryError) {
-            false
-        }
-
-    private fun enforceCaps() {
-        try {
-            val file = queueFile()
-            if (!file.exists()) return
-            // One pass, one rewrite: the old loop dropped one
-            // line and rewrote the whole file per excess report,
-            // multiplying allocation and I/O on the crash path
-            // exactly when the heap is saturated.
-            val lines = file.readLines(Charsets.UTF_8)
-            var bytes = file.length()
-            var drop = 0
-            while (
-                drop < lines.size &&
-                (lines.size - drop > MAX_REPORTS || bytes > MAX_QUEUE_BYTES)
-            ) {
-                bytes -= lines[drop].toByteArray(Charsets.UTF_8).size + 1L
-                drop++
+            synchronized(queueLock) {
+                val file = queueFile()
+                if (file.exists()) file.delete()
+                true
             }
-            if (drop > 0) writeLines(file, lines.drop(drop))
         } catch (_: Exception) {
-            // Caps are best-effort; a failed trim never fails enqueue.
+            false
         } catch (_: OutOfMemoryError) {
-            // Same: never let cap enforcement kill the app.
+            false
         }
-    }
 
     private fun writeLines(
         file: File,
         lines: List<String>,
     ) {
-        file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n") + "\n", Charsets.UTF_8)
+        val content = if (lines.isEmpty()) "" else lines.joinToString("\n") + "\n"
+        val parent = file.parentFile
+        val tmpFile = if (parent != null) File(parent, "${file.name}.tmp") else File("${file.path}.tmp")
+        var replaced = false
+        try {
+            tmpFile.writeText(content, Charsets.UTF_8)
+            replaced = tmpFile.renameTo(file)
+            if (!replaced && file.delete()) {
+                replaced = tmpFile.renameTo(file)
+            }
+            if (!replaced) {
+                file.writeText(content, Charsets.UTF_8)
+            }
+        } finally {
+            if (!replaced && tmpFile.exists()) {
+                tmpFile.delete()
+            }
+        }
     }
 }

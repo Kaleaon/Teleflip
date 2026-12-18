@@ -28,6 +28,7 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val layoutSavedFilterBanner: () -> View? = { null },
 )
 
 class ConversationFocusState(
@@ -47,6 +48,7 @@ class ConversationFocusActions(
     val showAttachMenu: (ChatModel) -> Unit,
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
+    val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -66,7 +68,10 @@ class ConversationFocusFlow(
 
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+    private fun isConversationBannerView(view: View): Boolean =
+        view.id == R.id.layout_saved_filter_banner ||
+            view.id == R.id.layout_pinned_banner ||
+            view.id == R.id.layout_reply_edit_bar
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
@@ -79,6 +84,7 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.layout_saved_filter_banner,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
             R.id.layout_reply_edit_bar,
@@ -89,6 +95,22 @@ class ConversationFocusFlow(
         }
 
     fun bindConversationControlFocusListeners(chat: ChatModel) {
+        views.layoutSavedFilterBanner()?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
+                state.clearFocusedMessageId()
+                actions.softkeyManager().update(
+                    left = "Clear",
+                    center = "Filter",
+                    right = actions.conversationRightSoftkeyLabel(),
+                    onLeft = { actions.clearSavedMessagesFilter(chat) },
+                    onCenter = {
+                        views.layoutSavedFilterBanner()?.performClick()
+                        Unit
+                    },
+                    onRight = { actions.handleConversationRightSoftkey() },
+                )
+            }
+        }
         views.layoutPinnedBanner()?.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
@@ -237,6 +259,11 @@ class ConversationFocusFlow(
             isViewVisible(views.layoutPinnedBanner()) -> {
                 state.clearFocusedMessageId()
                 views.layoutPinnedBanner()?.requestFocus()
+                true
+            }
+            isViewVisible(views.layoutSavedFilterBanner()) -> {
+                state.clearFocusedMessageId()
+                views.layoutSavedFilterBanner()?.requestFocus()
                 true
             }
             actions.focusActiveCallOverlayIfVisible() -> {
