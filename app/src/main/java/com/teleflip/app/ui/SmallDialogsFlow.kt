@@ -12,6 +12,7 @@ class SmallDialogsState(
 /** MainActivity actions the small-dialogs flow calls back into. */
 class SmallDialogsActions(
     val commitActiveInputEngines: () -> Unit,
+    val confirmPaidSend: (ChatModel, (Long) -> Unit) -> Unit = { _, onConfirm -> onConfirm(0L) },
 )
 
 /**
@@ -40,7 +41,9 @@ class SmallDialogsFlow(
         val options =
             quicks.mapIndexed { index, text ->
                 MenuOption(index + 1, text) {
-                    state.telegramManager().sendMessage(chat.id, text)
+                    actions.confirmPaidSend(chat) { paidStarCount ->
+                        state.telegramManager().sendMessage(chat.id, text, paidMessageStarCount = paidStarCount)
+                    }
                 }
             }
         OptionsMenuDialog(activity, "Quick Replies", options).show()

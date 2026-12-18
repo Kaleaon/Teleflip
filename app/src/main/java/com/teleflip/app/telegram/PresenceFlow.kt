@@ -92,6 +92,8 @@ class PresenceFlow(
                 supergroup.joinToSendMessages,
                 supergroup.hasLocation,
                 supergroup.isDirectMessagesGroup,
+                supergroup.isBroadcastGroup,
+                supergroup.hasDirectMessagesGroup,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -107,6 +109,8 @@ class PresenceFlow(
                 supergroup.joinToSendMessages,
                 supergroup.hasLocation,
                 supergroup.isDirectMessagesGroup,
+                supergroup.isBroadcastGroup,
+                supergroup.hasDirectMessagesGroup,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -126,6 +130,8 @@ class PresenceFlow(
         joinToSendMessages: Boolean,
         hasLocation: Boolean,
         isDirectMessagesGroup: Boolean,
+        isBroadcastGroup: Boolean,
+        hasDirectMessagesGroup: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -142,6 +148,8 @@ class PresenceFlow(
                         joinToSendMessages = joinToSendMessages,
                         hasLocation = hasLocation,
                         isDirectMessagesGroup = isDirectMessagesGroup,
+                        isBroadcastGroup = isBroadcastGroup,
+                        hasDirectMessagesGroup = hasDirectMessagesGroup,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

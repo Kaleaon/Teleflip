@@ -32,8 +32,10 @@ class OptionsMenuDialog(
     options: List<MenuOption>,
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
-    private val centerSoftkeyLabel: String = "Select",
     private val dismissOnSelect: Boolean = true,
+    private val centerSoftkeyLabel: String = if (dismissOnSelect) "Select" else "Toggle",
+    private val leftLabel: String = "",
+    private val onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
     private var recyclerView: RecyclerView? = null
@@ -81,7 +83,10 @@ class OptionsMenuDialog(
         if (resetHeaderScroll) {
             headerScrollController?.resetScroll()
         }
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = if (pageCount > 1) "◄/►: Pages • 1–9: Select • RSK: Back" else "1–9: Select • RSK: Back"
+        val actionHint = if (dismissOnSelect) "Select" else "Toggle"
+        val leftHint = if (leftLabel.isNotBlank()) " • LSK: $leftLabel" else ""
+        val pageHint = if (pageCount > 1) "◄/►: Pages • " else ""
+        findViewById<TextView>(R.id.tv_menu_hint)?.text = "${pageHint}1–9: $actionHint$leftHint • RSK: Back"
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
             val targetPos = (focusPosition ?: 0).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
@@ -111,9 +116,10 @@ class OptionsMenuDialog(
 
         updatePage()
         setupSoftkeys(
-            left = "",
+            left = leftLabel,
             center = centerSoftkeyLabel,
             right = "Back",
+            onLeft = onLeft,
             onCenter = {
                 val focused = currentFocus
                 val vh = focused?.let { rv?.findContainingViewHolder(it) }

@@ -69,6 +69,7 @@ class ReplyEditComposeFlow(
     private val views: ReplyEditComposeViews,
     private val host: ReplyEditComposeHost,
     private val mentionDraftTracker: MentionDraftTracker? = null,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     @JvmOverloads
     fun startReplyToMessage(
@@ -118,7 +119,10 @@ class ReplyEditComposeFlow(
             views.etComposeInput()?.setSelection(editableText.length)
         }
         views.etComposeInput()?.requestFocus()
-        host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+        host.activeChat()?.let {
+            host.updateComposeSoftkeys(it)
+            paidMessageSendCoordinator?.invoke()?.updateBannerAndSendButton(it.id)
+        }
     }
 
     fun clearReplyOrEditMode() {
@@ -133,7 +137,10 @@ class ReplyEditComposeFlow(
             views.etComposeInput()?.setText("")
         }
         views.etComposeInput()?.requestFocus()
-        host.activeChat()?.let { host.updateComposeSoftkeys(it) }
+        host.activeChat()?.let {
+            host.updateComposeSoftkeys(it)
+            paidMessageSendCoordinator?.invoke()?.updateBannerAndSendButton(it.id)
+        }
     }
 
     fun showFormattingMenu() {
@@ -218,31 +225,64 @@ class ReplyEditComposeFlow(
             mentionDraftTracker?.clear()
             clearReplyOrEditMode()
             views.etComposeInput()?.setText("")
+            notifySendOptions(disableNotification, schedulingState, effectId)
         } else if (replying != null) {
-            dispatchReplyMessage(
+            val quote = host.activeReplyQuote
+            val restoreDraft = {
+                views.etComposeInput()?.setText(rawText)
+                views.etComposeInput()?.setSelection(rawText.length)
+                telegramManager.saveChatDraft(chat.id, text)
+                startReplyToMessage(replying, quote)
+            }
+            confirmPaidSend(
                 chat = chat,
-                rawText = rawText,
-                text = text,
-                replying = replying,
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                disableLinkPreview = disableLinkPreview,
-                effectId = effectId,
-            )
+                onRestoreDraft = restoreDraft,
+            ) { paidStarCount ->
+                dispatchReplyMessage(
+                    chat = chat,
+                    rawText = rawText,
+                    text = text,
+                    replying = replying,
+                    disableNotification = disableNotification,
+                    schedulingState = schedulingState,
+                    disableLinkPreview = disableLinkPreview,
+                    effectId = effectId,
+                    paidMessageStarCount = paidStarCount,
+                )
+                notifySendOptions(disableNotification, schedulingState, effectId)
+            }
         } else {
-            val entities = consumeOutboundEntities(rawText)
-            telegramManager.sendMessage(
-                chatId = chat.id,
-                text = text,
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                disableLinkPreview = disableLinkPreview,
-                effectId = effectId,
-                entities = entities,
-            )
-            views.etComposeInput()?.setText("")
+            val restoreDraft = {
+                views.etComposeInput()?.setText(rawText)
+                views.etComposeInput()?.setSelection(rawText.length)
+                telegramManager.saveChatDraft(chat.id, text)
+            }
+            confirmPaidSend(
+                chat = chat,
+                onRestoreDraft = restoreDraft,
+            ) { paidStarCount ->
+                val entities = consumeOutboundEntities(rawText)
+                views.etComposeInput()?.setText("")
+                telegramManager.sendMessage(
+                    chatId = chat.id,
+                    text = text,
+                    disableNotification = disableNotification,
+                    schedulingState = schedulingState,
+                    disableLinkPreview = disableLinkPreview,
+                    effectId = effectId,
+                    entities = entities,
+                    paidMessageStarCount = paidStarCount,
+                )
+                notifySendOptions(disableNotification, schedulingState, effectId)
+            }
         }
+    }
 
+    private fun notifySendOptions(
+        disableNotification: Boolean,
+        schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
+        effectId: Long,
+    ) {
         if (disableNotification && schedulingState != null) {
             notify("Message scheduled silently", false)
         } else if (disableNotification) {
@@ -283,18 +323,31 @@ class ReplyEditComposeFlow(
         host.showLargePasteOptions(
             charCount = text.length,
             onSendAsTxt = {
-                telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
-                telegramManager.sendTextAsDocument(
-                    chatId = chat.id,
-                    text = rawText,
-                    replyToMessageId = replying?.id ?: 0L,
-                    disableNotification = disableNotification,
-                    schedulingState = schedulingState,
-                )
-                mentionDraftTracker?.clear()
-                clearReplyOrEditMode()
-                views.etComposeInput()?.setText("")
-                notify("Sending paste as .txt file…", false)
+                val quote = host.activeReplyQuote
+                val restoreDraft = {
+                    views.etComposeInput()?.setText(rawText)
+                    views.etComposeInput()?.setSelection(rawText.length)
+                    telegramManager.saveChatDraft(chat.id, text)
+                    if (replying != null) startReplyToMessage(replying, quote)
+                }
+                confirmPaidSend(
+                    chat = chat,
+                    onRestoreDraft = restoreDraft,
+                ) { paidStarCount ->
+                    telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
+                    mentionDraftTracker?.clear()
+                    clearReplyOrEditMode()
+                    views.etComposeInput()?.setText("")
+                    telegramManager.sendTextAsDocument(
+                        chatId = chat.id,
+                        text = rawText,
+                        replyToMessageId = replying?.id ?: 0L,
+                        disableNotification = disableNotification,
+                        schedulingState = schedulingState,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                    notify("Sending paste as .txt file…", false)
+                }
             },
             onKeepEditing = {
                 views.etComposeInput()?.requestFocus()
@@ -313,9 +366,12 @@ class ReplyEditComposeFlow(
         schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
         disableLinkPreview: Boolean,
         effectId: Long,
+        paidMessageStarCount: Long = 0L,
     ) {
         val entities = consumeOutboundEntities(rawText)
         val quote = host.activeReplyQuote
+        clearReplyOrEditMode()
+        views.etComposeInput()?.setText("")
         telegramManager.sendMessage(
             chatId = chat.id,
             text = text,
@@ -327,9 +383,27 @@ class ReplyEditComposeFlow(
             entities = entities,
             quoteText = quote?.text,
             quotePosition = quote?.position ?: 0,
+            paidMessageStarCount = paidMessageStarCount,
         )
-        clearReplyOrEditMode()
-        views.etComposeInput()?.setText("")
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        onRestoreDraft: (() -> Unit)?,
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(
+                chat = chat,
+                messageCount = 1,
+                isEditing = false,
+                onRestoreDraft = onRestoreDraft,
+                onConfirm = onConfirm,
+            )
+        } else {
+            onConfirm(0L)
+        }
     }
 
     private fun consumeOutboundEntities(rawText: String): List<org.drinkless.tdlib.TdApi.TextEntity> {

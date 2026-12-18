@@ -88,6 +88,7 @@ class ConversationRenderViewsC(
 )
 
 /** MainActivity actions the conversation render calls back into. */
+@Suppress("LongParameterList")
 class ConversationRenderActions(
     val commitActiveInputEngines: () -> Unit,
     val showProfileScreen: (ChatModel) -> Unit,
@@ -98,6 +99,7 @@ class ConversationRenderActions(
     val onComposeCharCommitted: (ChatModel) -> Unit = {},
     val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
     val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
+    val updatePaidMessageBanner: (Long) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -390,6 +392,7 @@ class ConversationRenderFlow(
         }
 
         viewsC.btnSendMessage()?.setOnClickListener { doSend() }
+        actions.updatePaidMessageBanner(chat.id)
 
         viewsC.etComposeInput()?.addTextChangedListener(
             object : android.text.TextWatcher {

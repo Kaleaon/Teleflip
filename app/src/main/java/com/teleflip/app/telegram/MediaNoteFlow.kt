@@ -22,11 +22,13 @@ class MediaNoteFlow(
     private val createSendOptions: (
         Boolean,
         TdApi.MessageSchedulingState?,
+        Long,
     ) -> TdApi.MessageSendOptions,
     private val sendChatAction: (Long, TdApi.ChatAction) -> Unit,
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
     private val reportOperationError: (String) -> Unit,
 ) {
+    @Suppress("LongParameterList")
     fun sendVoiceNote(
         chatId: Long,
         filePath: String,
@@ -35,6 +37,7 @@ class MediaNoteFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) {
         // Live TDLib Send Voice Note
         try {
@@ -55,7 +58,7 @@ class MediaNoteFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = voiceContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVoiceNote(0))
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))
@@ -75,6 +78,7 @@ class MediaNoteFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) {
         // Live TDLib Send Video Note (parity queue A3, step 1; shapes
         // verified by javap against tdlib-android core 0.1.3).
@@ -97,7 +101,7 @@ class MediaNoteFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = videoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVideoNote(0))
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))

@@ -97,6 +97,8 @@ class ChatCacheTest {
             joinToSendMessages = true,
             hasLocation = true,
             isDirectMessagesGroup = true,
+            isBroadcastGroup = true,
+            hasDirectMessagesGroup = true,
         )
 
     private fun sampleMessage(
@@ -240,6 +242,8 @@ class ChatCacheTest {
         assertEquals(false, legacy?.joinToSendMessages)
         assertEquals(false, legacy?.hasLocation)
         assertEquals(false, legacy?.isDirectMessagesGroup)
+        assertEquals(false, legacy?.isBroadcastGroup)
+        assertEquals(false, legacy?.hasDirectMessagesGroup)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -362,6 +366,8 @@ class ChatCacheTest {
                 joinToSendMessages = true,
                 hasLocation = true,
                 isDirectMessagesGroup = true,
+                isBroadcastGroup = true,
+                hasDirectMessagesGroup = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

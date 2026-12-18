@@ -42,7 +42,7 @@
             android:paddingBottom="2dp"
             android:text="SCANNER"
             android:textColor="?attr/tfFocus"
-            android:textSize="10sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -110,7 +110,7 @@
                 android:maxLines="2"
                 android:text="Or press Left softkey to paste a tg://login link"
                 android:textColor="?attr/tfTextSecondary"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
