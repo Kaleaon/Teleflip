@@ -285,6 +285,13 @@ data class ChatModel(
     // UpdateChatPermissions. Groups only.
     // Display only.
     val isInfoLockedGroup: Boolean = false,
+    // Forum-group permissions bar creating new
+    // topics (canCreateTopics false) while
+    // basic messages are allowed, kept live by
+    // UpdateChatPermissions. Forum groups only
+    // (isForum or viewAsTopics), so a plain
+    // group never shows it. Display only.
+    val isTopicsLockedGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

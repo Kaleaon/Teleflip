@@ -231,6 +231,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // info editable.
     val isInfoLockedGroup: Boolean = false,
+    // Slice 308 topics-locked marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // topics allowed.
+    val isTopicsLockedGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -284,6 +289,7 @@ data class CachedChat(
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
             isPollsOffGroup = isPollsOffGroup,
             isInfoLockedGroup = isInfoLockedGroup,
+            isTopicsLockedGroup = isTopicsLockedGroup,
         )
 
     companion object {
@@ -344,6 +350,7 @@ data class CachedChat(
                 isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup,
                 isInfoLockedGroup = model.isInfoLockedGroup,
+                isTopicsLockedGroup = model.isTopicsLockedGroup,
             )
     }
 }
@@ -1058,6 +1065,10 @@ object ChatCacheCodec {
             "isInfoLockedGroup",
             chat.isInfoLockedGroup,
         )
+        w.booleanField(
+            "isTopicsLockedGroup",
+            chat.isTopicsLockedGroup,
+        )
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1132,6 +1143,7 @@ object ChatCacheCodec {
             isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
+            isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

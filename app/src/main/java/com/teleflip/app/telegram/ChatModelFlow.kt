@@ -259,6 +259,13 @@ class ChatModelFlow(
                     pollsOffGroupOf(type, chat.permissions),
                 isInfoLockedGroup =
                     infoLockedGroupOf(type, chat.permissions),
+                isTopicsLockedGroup =
+                    topicsLockedGroupOf(
+                        type,
+                        (existingModel?.isForum ?: false) ||
+                            chat.viewAsTopics,
+                        chat.permissions,
+                    ),
             )
 
         synchronized(pendingChats) {
@@ -497,3 +504,28 @@ internal fun infoLockedGroupOf(
         permissions != null &&
         permissions.canSendBasicMessages &&
         !permissions.canChangeInfo
+
+/**
+ * True when a forum group's permissions bar
+ * creating new topics while basic messages
+ * are allowed (see ChatModel.isTopicsLockedGroup).
+ * Forum state gates it: a plain group has no
+ * topics, so canCreateTopics false there is
+ * not a restriction worth marking. A read-only
+ * group is not topics-locked: basic messages
+ * must be allowed, so the marker never piles
+ * onto the read-only one. Channels are
+ * excluded for the same reason as
+ * readOnlyGroupOf. Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun topicsLockedGroupOf(
+    type: ChatType,
+    isForum: Boolean,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        isForum &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canCreateTopics
