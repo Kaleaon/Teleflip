@@ -1147,6 +1147,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     groupAdminDialogs = { groupAdminDialogs },
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
+                    mediaMessageActions = { mediaMessageActions },
                 ),
         )
     }

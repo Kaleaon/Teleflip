@@ -774,6 +774,15 @@ data class SlowModeState(
         get() = remainingSeconds() > 0
 }
 
+data class ProfilePhotoItem(
+    val photoId: Long = 0L,
+    val fileId: Int,
+    val localPath: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val addedDate: Int = 0,
+)
+
 data class ChatProfile(
     val chatId: Long,
     val title: String,
@@ -797,6 +806,7 @@ data class ChatProfile(
     val firstName: String = "",
     val lastName: String = "",
     val isContact: Boolean = false,
+    val profilePhotos: List<ProfilePhotoItem> = emptyList(),
 )
 
 data class StickerItem(
