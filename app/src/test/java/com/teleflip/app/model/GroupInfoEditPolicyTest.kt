@@ -213,4 +213,55 @@ class GroupInfoEditPolicyTest {
             SlowModePolicy.rowLabel(60),
         )
     }
+
+    @Test
+    fun automaticTranslationNeedsChangeInfoRightAndChannel() {
+        val creator = GroupInfoEditPolicy.SelfStatus.CREATOR
+        val admin = GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+        val member = GroupInfoEditPolicy.SelfStatus.MEMBER
+
+        assertTrue(
+            GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                status = creator,
+                adminCanChangeInfo = false,
+                isChannel = true,
+            ),
+        )
+        assertTrue(
+            GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                status = admin,
+                adminCanChangeInfo = true,
+                isChannel = true,
+            ),
+        )
+        assertFalse(
+            GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                status = admin,
+                adminCanChangeInfo = false,
+                isChannel = true,
+            ),
+        )
+        assertFalse(
+            GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                status = member,
+                adminCanChangeInfo = true,
+                isChannel = true,
+            ),
+        )
+        assertFalse(
+            GroupInfoEditPolicy.canToggleAutomaticTranslation(
+                status = creator,
+                adminCanChangeInfo = true,
+                isChannel = false,
+            ),
+        )
+        assertEquals(
+            "🌐 Auto-Translate Channel: ON",
+            GroupInfoEditPolicy.automaticTranslationMenuLabel(enabled = true),
+        )
+        assertEquals(
+            "🌐 Auto-Translate Channel: OFF",
+            GroupInfoEditPolicy.automaticTranslationMenuLabel(enabled = false),
+        )
+    }
 }

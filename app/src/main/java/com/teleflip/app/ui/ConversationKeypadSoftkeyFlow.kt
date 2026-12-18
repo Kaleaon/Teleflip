@@ -25,6 +25,7 @@ class ConversationKeypadState(
     val inlineDrawerVisible: () -> Boolean,
     val replyOrEditActive: () -> Boolean,
     val hasJumpBackHistory: () -> Boolean = { false },
+    val isJumpToBottomVisible: () -> Boolean = { false },
 )
 
 class ConversationKeypadActions(
@@ -36,6 +37,7 @@ class ConversationKeypadActions(
     val handleTranscribeVoiceMessage: (MessageModel) -> Unit,
     val showReactionPickerDialog: (MessageModel) -> Unit,
     val showMessageOptionsMenu: (MessageModel) -> Unit,
+    val jumpToBottom: () -> Boolean = { false },
 )
 
 class ConversationKeypadSoftkeyFlow(
@@ -44,6 +46,7 @@ class ConversationKeypadSoftkeyFlow(
     private val actions: ConversationKeypadActions,
 ) {
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
+    private var activeJumpToBottomKey: Boolean = false
 
     private fun isVoiceCaptureOrReviewActive(): Boolean = state.audioCaptureMode() != AudioCaptureMode.NONE
 
@@ -68,6 +71,25 @@ class ConversationKeypadSoftkeyFlow(
         return event.action == KeyEvent.ACTION_UP && activeVoiceSeekKeys.remove(keyCode)
     }
 
+    private fun handleJumpToBottomKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_0) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (state.etComposeInput()?.hasFocus() != true && state.isJumpToBottomVisible() && actions.jumpToBottom()) {
+                activeJumpToBottomKey = true
+                return true
+            }
+            return false
+        }
+        val wasActive = event.action == KeyEvent.ACTION_UP && activeJumpToBottomKey
+        if (wasActive) {
+            activeJumpToBottomKey = false
+        }
+        return wasActive
+    }
+
     fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
@@ -75,6 +97,7 @@ class ConversationKeypadSoftkeyFlow(
         val isKeypadKey = isConversationKeypadKey(keyCode)
         if (isVoiceCaptureOrReviewActive()) {
             activeVoiceSeekKeys.clear()
+            activeJumpToBottomKey = false
             return isKeypadKey
         }
 
@@ -83,6 +106,10 @@ class ConversationKeypadSoftkeyFlow(
         // compose engine below, which owns the digits as T9 input while
         // typing; when no seek runs, the keys fall through unchanged.
         if (handleVoiceSeekKey(keyCode, event)) return true
+
+        // In Conversation: `0` triggers Jump to Bottom when scrolled up
+        // and the compose input is not focused.
+        if (handleJumpToBottomKey(keyCode, event)) return true
 
         val isFocusedComposeEditKey =
             state.etComposeInput()?.hasFocus() == true &&

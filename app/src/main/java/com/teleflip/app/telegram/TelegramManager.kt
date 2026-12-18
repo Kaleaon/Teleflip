@@ -779,6 +779,12 @@ class TelegramManager(
             managerSettingsFlow.backgroundPushEnabled = value
         }
 
+    var translationTargetLanguage: String
+        get() = managerSettingsFlow.translationTargetLanguage
+        set(value) {
+            managerSettingsFlow.translationTargetLanguage = value
+        }
+
     init {
         if (instance == null) {
             instance = this
@@ -2252,6 +2258,12 @@ class TelegramManager(
         starCount: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.updateGroupPaidMessageStarCount(chatId, starCount, onResult)
+
+    fun updateChannelAutomaticTranslation(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupInfoEditFlow.updateChannelAutomaticTranslation(chatId, enabled, onResult)
 
     fun updateGroupTitle(
         chatId: Long,
@@ -4416,6 +4428,15 @@ class TelegramManager(
             onPaidMessageStarCountUpdated = { chatId, starCount ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.paidMessageStarCount != starCount) it.copy(paidMessageStarCount = starCount) else it
+                }
+            },
+            onAutomaticTranslationUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasAutomaticTranslation != enabled) {
+                        it.copy(hasAutomaticTranslation = enabled)
+                    } else {
+                        it
+                    }
                 }
             },
         )
