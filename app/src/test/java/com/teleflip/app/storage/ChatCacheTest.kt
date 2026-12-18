@@ -180,6 +180,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isBroadcastGroup)
         assertEquals(false, legacy?.hasDirectMessagesGroup)
         assertEquals(false, legacy?.hasForumTabs)
+        assertEquals(false, legacy?.isAdministeredDirectMessagesGroup)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -305,6 +306,7 @@ class ChatCacheTest {
                 isBroadcastGroup = true,
                 hasDirectMessagesGroup = true,
                 hasForumTabs = true,
+                isAdministeredDirectMessagesGroup = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -628,6 +630,7 @@ class ChatCacheTest {
             "isBroadcastGroup",
             "hasDirectMessagesGroup",
             "hasForumTabs",
+            "isAdministeredDirectMessagesGroup",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -722,4 +725,5 @@ private fun sampleChat(id: Long): CachedChat =
         isBroadcastGroup = true,
         hasDirectMessagesGroup = true,
         hasForumTabs = true,
+        isAdministeredDirectMessagesGroup = true,
     )

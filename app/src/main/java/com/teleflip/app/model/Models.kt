@@ -367,6 +367,11 @@ data class ChatModel(
     // tabs, from TdApi.Supergroup.hasForumTabs,
     // kept live via PresenceFlow. Display only.
     val hasForumTabs: Boolean = false,
+    // True when this direct-messages group is one
+    // Joe administers, from TdApi.Supergroup
+    // .isAdministeredDirectMessagesGroup, kept
+    // live via PresenceFlow. Display only.
+    val isAdministeredDirectMessagesGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

@@ -295,6 +295,11 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as no forum tabs.
     val hasForumTabs: Boolean = false,
+    // Slice 322 administered-direct-messages
+    // flag, persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as not administered.
+    val isAdministeredDirectMessagesGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -361,6 +366,7 @@ data class CachedChat(
             isBroadcastGroup = isBroadcastGroup,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
+            isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
         )
 
     companion object {
@@ -434,6 +440,7 @@ data class CachedChat(
                 isBroadcastGroup = model.isBroadcastGroup,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
                 hasForumTabs = model.hasForumTabs,
+                isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
             )
     }
 }
@@ -1177,6 +1184,10 @@ object ChatCacheCodec {
         w.trueBooleanField("isBroadcastGroup", chat.isBroadcastGroup)
         w.trueBooleanField("hasDirectMessagesGroup", chat.hasDirectMessagesGroup)
         w.trueBooleanField("hasForumTabs", chat.hasForumTabs)
+        w.trueBooleanField(
+            "isAdministeredDirectMessagesGroup",
+            chat.isAdministeredDirectMessagesGroup,
+        )
     }
 
     private fun writePermissionFlags(
@@ -1259,6 +1270,8 @@ object ChatCacheCodec {
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
+            isAdministeredDirectMessagesGroup =
+                fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
