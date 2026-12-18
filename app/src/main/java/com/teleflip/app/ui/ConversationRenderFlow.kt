@@ -99,6 +99,7 @@ class ConversationRenderActions(
     val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
     val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
+    val updateChatActionBanner: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -280,6 +281,7 @@ class ConversationRenderFlow(
         val currentMsgs =
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
+        actions.updateChatActionBanner(chat)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.

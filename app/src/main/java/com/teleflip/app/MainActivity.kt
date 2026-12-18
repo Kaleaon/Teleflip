@@ -60,6 +60,9 @@ import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsBinding
 import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.CallsScreenHost
+import com.teleflip.app.ui.ChatActionBannerActions
+import com.teleflip.app.ui.ChatActionBannerFlow
+import com.teleflip.app.ui.ChatActionBannerViews
 import com.teleflip.app.ui.ChatDeleteRefreshActions
 import com.teleflip.app.ui.ChatDeleteRefreshFlow
 import com.teleflip.app.ui.ChatDeleteRefreshState
@@ -521,6 +524,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     mainContainer = { mainContainer },
                     profileFocusControls = { profileFocusControls },
                     settingsFocusControls = { settingsFocusControls },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                 ),
             host =
                 object : OverlaySoftkeyHost {
@@ -644,6 +648,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    actionBannerButtons = { chatActionBannerFlow.visibleButtons() },
                 ),
             actions =
                 ConversationDpadActions(
@@ -657,6 +662,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
                     clearFocusedMessageId = { focusedMessageId = null },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                 ),
         )
     }
@@ -723,6 +729,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                 ),
         )
     }
@@ -1280,6 +1287,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     updatePaidMessageBanner = { chatId ->
                         paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
                     },
+                    updateChatActionBanner = { chat ->
+                        chatActionBannerFlow.updateActionBanner(chat)
+                    },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1392,6 +1402,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
+                    updateChatActionBanner = { chat ->
+                        chatActionBannerFlow.updateActionBanner(chat)
                     },
                 ),
             siblings =
@@ -2676,6 +2689,43 @@ class MainActivity : AppCompatActivity(), DialogHost {
         }
     private val settingsRenderFlow: SettingsRenderFlow by settingsRenderFlowLazy
 
+    private val chatActionBannerFlow by lazy {
+        ChatActionBannerFlow(
+            activity = this,
+            telegramManager = { telegramManager },
+            views =
+                ChatActionBannerViews(
+                    layoutActionBanner = { layoutChatActionBanner },
+                    tvActionBannerText = { tvActionBannerText },
+                    btnPrimary = { btnActionBannerPrimary },
+                    btnSecondary = { btnActionBannerSecondary },
+                    btnDismiss = { btnActionBannerDismiss },
+                ),
+            actions =
+                ChatActionBannerActions(
+                    audioCaptureMode = { currentAudioCaptureMode() },
+                    softkeyManager = { softkeyManager },
+                    conversationRightSoftkeyLabel = { conversationRightSoftkeyLabel() },
+                    handleConversationRightSoftkey = { handleConversationRightSoftkey() },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                    restoreFocusAfterBannerHidden = {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+                    },
+                    commitInputEngines = { commitActiveInputEngines() },
+                    notify = { msg, isError -> showToast(msg, isError) },
+                    showReportChatMenu = { chat ->
+                        reportStatsDialogs.showReportChatMenu(chat, longArrayOf())
+                    },
+                    confirmBlockUser = { userId, name ->
+                        chatMuteBlockedUsersDialogs.confirmBlockUser(userId, name)
+                    },
+                    showAddMemberToGroupMenu = { chat ->
+                        inviteJoinDialogs.showAddMemberToGroupMenu(chat)
+                    },
+                ),
+        )
+    }
+
     // CODE-01 slice 38: pinned-message banner (snippet,
     // pin cycling, jump-to-pinned with history load),
     // extracted into ui/PinnedBannerFlow.
@@ -3580,6 +3630,16 @@ class MainActivity : AppCompatActivity(), DialogHost {
     private var lastAutoLoadedOldestMsgId: Long = 0L
     private val tvReplyEditPreview: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvReplyEditPreview
+    private val layoutChatActionBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutChatActionBanner
+    private val tvActionBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvActionBannerText
+    private val btnActionBannerPrimary: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerPrimary
+    private val btnActionBannerSecondary: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerSecondary
+    private val btnActionBannerDismiss: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnActionBannerDismiss
     private val layoutPinnedBanner: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutPinnedBanner
     private val tvPinnedBannerText: TextView?

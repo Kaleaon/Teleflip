@@ -330,6 +330,29 @@ class ContactManagementFlow(
         }
     }
 
+    fun sharePhoneNumber(
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Client not connected")
+            return
+        }
+        val req = TdApi.SharePhoneNumber(userId)
+        client.send(req) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    onResult(true, null)
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Failed to share phone number")
+                }
+            }
+        }
+    }
+
     fun removeContact(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,

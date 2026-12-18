@@ -44,6 +44,7 @@ class OverlaySoftkeyViews(
     val mainContainer: () -> FrameLayout,
     val profileFocusControls: () -> List<View>,
     val settingsFocusControls: () -> List<View>,
+    val focusActionBannerIfVisible: () -> Boolean = { false },
 )
 
 /** Sibling holders [OverlaySoftkeySync] delegates to; providers
@@ -290,6 +291,9 @@ class OverlaySoftkeySync(
     fun focusConversationTopTarget() {
         val count = views.messageAdapter()?.itemCount ?: 0
         when {
+            views.focusActionBannerIfVisible() -> {
+                state.setFocusedMessageId(null)
+            }
             focusHost.isViewVisible(views.layoutPinnedBanner()) -> {
                 state.setFocusedMessageId(null)
                 views.layoutPinnedBanner()?.requestFocus()

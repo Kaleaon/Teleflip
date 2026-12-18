@@ -1010,10 +1010,14 @@ private fun applyChatActionBar(
     mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     update: TdApi.UpdateChatActionBar,
 ) {
-    val actionBarState = chatActionBarState(update.actionBar)
+    val actionBarInfo = chatActionBarInfo(update.actionBar)
+    val actionBarState = actionBarInfo?.state ?: 0
     mutateChat(update.chatId) {
-        if (it.actionBarState != actionBarState) {
-            it.copy(actionBarState = actionBarState)
+        if (it.actionBarState != actionBarState || it.actionBarInfo != actionBarInfo) {
+            it.copy(
+                actionBarState = actionBarState,
+                actionBarInfo = actionBarInfo,
+            )
         } else {
             it
         }

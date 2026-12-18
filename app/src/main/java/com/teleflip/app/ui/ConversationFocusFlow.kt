@@ -47,6 +47,7 @@ class ConversationFocusActions(
     val showAttachMenu: (ChatModel) -> Unit,
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
+    val focusActionBannerIfVisible: () -> Boolean = { false },
 )
 
 class ConversationFocusFlow(
@@ -66,7 +67,10 @@ class ConversationFocusFlow(
 
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+    private fun isConversationBannerView(view: View): Boolean =
+        view.id == R.id.layout_chat_action_banner ||
+            view.id == R.id.layout_pinned_banner ||
+            view.id == R.id.layout_reply_edit_bar
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
@@ -79,6 +83,10 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.layout_chat_action_banner,
+            R.id.btn_action_banner_primary,
+            R.id.btn_action_banner_secondary,
+            R.id.btn_action_banner_dismiss,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
             R.id.layout_reply_edit_bar,
@@ -168,6 +176,11 @@ class ConversationFocusFlow(
     }
 
     fun restoreFocusAfterConversationControlHidden(preferTopMessage: Boolean) {
+        if (preferTopMessage && isViewVisible(views.layoutPinnedBanner())) {
+            state.clearFocusedMessageId()
+            views.layoutPinnedBanner()?.requestFocus()
+            return
+        }
         val count = views.messageAdapter()?.itemCount ?: 0
         if (count > 0) {
             if (preferTopMessage) {
@@ -237,6 +250,10 @@ class ConversationFocusFlow(
             isViewVisible(views.layoutPinnedBanner()) -> {
                 state.clearFocusedMessageId()
                 views.layoutPinnedBanner()?.requestFocus()
+                true
+            }
+            actions.focusActionBannerIfVisible() -> {
+                state.clearFocusedMessageId()
                 true
             }
             actions.focusActiveCallOverlayIfVisible() -> {

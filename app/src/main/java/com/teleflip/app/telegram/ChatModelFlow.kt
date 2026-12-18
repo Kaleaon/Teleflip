@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
+import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -263,6 +264,7 @@ class ChatModelFlow(
                 hasBusinessBotManageBar =
                     chat.businessBotManageBar != null,
                 actionBarState = chatActionBarState(chat.actionBar),
+                actionBarInfo = chatActionBarInfo(chat.actionBar),
                 hasTextComposition =
                     chat.textCompositionParameters != null,
                 availableReactionsState =
@@ -329,21 +331,51 @@ internal fun videoChatStateOf(videoChat: TdApi.VideoChat?): Int =
     }
 
 /**
+ * Maps a TDLib chat action bar to structured
+ * metadata for the in-chat action banner. Shared by
+ * populate and UpdateChatActionBar dispatch.
+ */
+internal fun chatActionBarInfo(bar: TdApi.ChatActionBar?): ChatActionBarInfo? =
+    when (bar) {
+        is TdApi.ChatActionBarReportSpam ->
+            ChatActionBarInfo(
+                state = 1,
+                canUnarchive = bar.canUnarchive,
+            )
+        is TdApi.ChatActionBarAddContact ->
+            ChatActionBarInfo(state = 2)
+        is TdApi.ChatActionBarSharePhoneNumber ->
+            ChatActionBarInfo(state = 3)
+        is TdApi.ChatActionBarReportAddBlock ->
+            ChatActionBarInfo(
+                state = 4,
+                canUnarchive = bar.canUnarchive,
+            )
+        is TdApi.ChatActionBarInviteMembers ->
+            ChatActionBarInfo(state = 5)
+        is TdApi.ChatActionBarJoinRequest ->
+            ChatActionBarInfo(
+                state = 6,
+                joinRequestTitle = bar.title.orEmpty(),
+                joinRequestIsChannel = bar.isChannel,
+                joinRequestDate = bar.requestDate,
+            )
+        is TdApi.ChatActionBarBotInvite ->
+            ChatActionBarInfo(
+                state = 7,
+                canUnarchive = bar.canUnarchive,
+                botInviterUserId = bar.inviterUserId,
+                botOwnerUserId = bar.ownerUserId,
+            )
+        else -> null
+    }
+
+/**
  * Maps a TDLib chat action bar to the model's
  * actionBarState code (see ChatModel). Shared by
  * populate and UpdateChatActionBar dispatch.
  */
-internal fun chatActionBarState(bar: TdApi.ChatActionBar?): Int =
-    when (bar) {
-        is TdApi.ChatActionBarReportSpam -> 1
-        is TdApi.ChatActionBarAddContact -> 2
-        is TdApi.ChatActionBarSharePhoneNumber -> 3
-        is TdApi.ChatActionBarReportAddBlock -> 4
-        is TdApi.ChatActionBarInviteMembers -> 5
-        is TdApi.ChatActionBarJoinRequest -> 6
-        is TdApi.ChatActionBarBotInvite -> 7
-        else -> 0
-    }
+internal fun chatActionBarState(bar: TdApi.ChatActionBar?): Int = chatActionBarInfo(bar)?.state ?: 0
 
 /**
  * Maps TDLib available reactions to the model's
