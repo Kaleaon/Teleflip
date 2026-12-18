@@ -21,6 +21,7 @@ import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.MessageSenderLabel
+import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
@@ -305,6 +306,10 @@ class ChatListAdapter(
                 MessageSenderLabel.metaSuffix(
                     chat.hasMessageSenderChoice,
                 )
+            val onlineMembersSuffix =
+                OnlineMembersLabel.metaSuffix(
+                    chat.onlineMemberCount,
+                )
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -319,7 +324,8 @@ class ChatListAdapter(
                 actionBarSuffix.orEmpty() +
                 textCompositionSuffix.orEmpty() +
                 availableReactionsSuffix.orEmpty() +
-                messageSenderSuffix.orEmpty()
+                messageSenderSuffix.orEmpty() +
+                onlineMembersSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -365,6 +371,9 @@ class ChatListAdapter(
                 ),
                 MessageSenderLabel.contentDescription(
                     chat.hasMessageSenderChoice,
+                ),
+                OnlineMembersLabel.contentDescription(
+                    chat.onlineMemberCount,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

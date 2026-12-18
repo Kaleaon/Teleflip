@@ -710,6 +710,11 @@ private fun applyChatFlagUpdateMore(
                 mutateChat,
                 obj as TdApi.UpdateChatMessageSender,
             )
+        TdApi.UpdateChatOnlineMemberCount.CONSTRUCTOR ->
+            applyOnlineMemberCount(
+                mutateChat,
+                obj as TdApi.UpdateChatOnlineMemberCount,
+            )
         else -> return false
     }
     return true
@@ -1001,6 +1006,21 @@ private fun applyMessageSender(
         if (it.hasMessageSenderChoice != hasMessageSenderChoice) {
             it.copy(
                 hasMessageSenderChoice = hasMessageSenderChoice,
+            )
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyOnlineMemberCount(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatOnlineMemberCount,
+) {
+    mutateChat(update.chatId) {
+        if (it.onlineMemberCount != update.onlineMemberCount) {
+            it.copy(
+                onlineMemberCount = update.onlineMemberCount,
             )
         } else {
             it

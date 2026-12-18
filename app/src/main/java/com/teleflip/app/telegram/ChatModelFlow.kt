@@ -236,6 +236,11 @@ class ChatModelFlow(
                     ),
                 hasMessageSenderChoice =
                     chat.messageSenderId != null,
+                // Live-only (UpdateChatOnlineMemberCount);
+                // carry over so a refresh does not wipe
+                // the last reported count.
+                onlineMemberCount =
+                    existingModel?.onlineMemberCount ?: 0,
             )
 
         synchronized(pendingChats) {

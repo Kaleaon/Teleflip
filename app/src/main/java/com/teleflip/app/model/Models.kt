@@ -217,6 +217,15 @@ data class ChatModel(
     // user can change it), kept live by
     // UpdateChatMessageSender. Display only.
     val hasMessageSenderChoice: Boolean = false,
+    // UpdateChatOnlineMemberCount.onlineMemberCount
+    // for group chats. TdApi.Chat carries no such
+    // field, so this is live-only: populate carries
+    // the existing value over a refresh, and it is
+    // deliberately not persisted in ChatCache (a
+    // stale online count on cold start would lie
+    // about presence). 0 = none reported. Display
+    // only.
+    val onlineMemberCount: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
