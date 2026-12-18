@@ -1,109 +1,125 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="?attr/tfSurface"
-    android:padding="12dp">
+    android:background="?attr/tfSurface">
 
-    <com.teleflip.app.ui.SectionHeaderView
-        android:id="@+id/tv_new_chat_title"
+    <ScrollView
+        android:id="@+id/scroll_new_chat"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="➕ New Chat, Secret Chat, Group, or Channel"
-        android:textColor="?attr/tfFocusGold"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        android:paddingBottom="6dp" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/tfSoftkeyDivider"
-        android:layout_marginBottom="8dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
 
-    <com.teleflip.app.ui.LabeledInputView
-        android:id="@+id/liv_new_chat_input"
-        xmlns:app="http://schemas.android.com/apk/res-auto"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        app:inputLabel="@username, +phone, or Group/Channel title:"
-        app:inputHint="@username or +15551234567"
-        app:inputSingleLine="true" />
+            <com.teleflip.app.ui.SectionHeaderView
+                android:id="@+id/tv_new_chat_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="➕ New Chat, Secret Chat, Group, or Channel"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:paddingBottom="6dp" />
 
-    <Button
-        android:id="@+id/btn_start_direct_chat"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:text="1. 💬 Open / Start Chat (@user or +phone)"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:background="@drawable/bg_button_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="5dp" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/tfSoftkeyDivider"
+                android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_open_saved_messages"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:text="2. ⭐ Saved Messages (Cloud Storage)"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp"
-        android:background="@drawable/bg_item_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="5dp" />
+            <com.teleflip.app.ui.LabeledInputView
+                android:id="@+id/liv_new_chat_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:inputLabel="@username, +phone, or Group/Channel title:"
+                app:inputHint="@username or +15551234567"
+                app:inputSingleLine="true" />
 
-    <Button
-        android:id="@+id/btn_create_group"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:text="3. 👥 Create New Group"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp"
-        android:background="@drawable/bg_item_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="5dp" />
+            <Button
+                android:id="@+id/btn_start_direct_chat"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="1. 💬 Open / Start Chat (@user or +phone)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="5dp" />
 
-    <Button
-        android:id="@+id/btn_create_channel"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:text="4. 📢 Create New Channel"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp"
-        android:background="@drawable/bg_item_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="5dp" />
+            <Button
+                android:id="@+id/btn_open_saved_messages"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="2. ⭐ Saved Messages (Cloud Storage)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="5dp" />
 
-    <Button
-        android:id="@+id/btn_start_secret_chat"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:text="5. 🔒 Start Secret Chat (E2E Encrypted)"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp"
-        android:background="@drawable/bg_item_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="5dp" />
+            <Button
+                android:id="@+id/btn_create_group"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="3. 👥 Create New Group"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="5dp" />
 
-    <Button
-        android:id="@+id/btn_cancel_new_chat"
-        android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:text="Cancel (Back)"
-        android:textColor="?attr/tfTextSecondary"
-        android:textSize="14sp"
-        android:background="@drawable/bg_item_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:layout_marginBottom="8dp" />
+            <Button
+                android:id="@+id/btn_create_channel"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="4. 📢 Create New Channel"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="5dp" />
+
+            <Button
+                android:id="@+id/btn_start_secret_chat"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:text="5. 🔒 Start Secret Chat (E2E Encrypted)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="5dp" />
+
+            <Button
+                android:id="@+id/btn_cancel_new_chat"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:text="Cancel (Back)"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="14sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:layout_marginBottom="8dp" />
+
+        </LinearLayout>
+
+    </ScrollView>
 
     <include layout="@layout/layout_softkeys" />
 
