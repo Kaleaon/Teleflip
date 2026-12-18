@@ -373,4 +373,87 @@ class BrowserFocusIndexerJsTest {
         assertTrue("Expected afterRemoval preservedIndex=-1, got $out", out.contains("\"afterRemoval\":{\"count\":4,\"preservedIndex\":-1}"))
         assertTrue("Expected outlineClearedOnRemoval=true, got $out", out.contains("\"outlineClearedOnRemoval\":true"))
     }
+
+    @Test
+    fun testPauseObserverDisconnectsCancelsTimerClearsHighlightAndEmptiesItems() {
+        val script =
+            """
+            var observeCalls = 0;
+            var disconnectCalls = 0;
+            var observerCallback = null;
+            global.MutationObserver = function (cb) {
+              observerCallback = cb;
+              return {
+                observe: function () { observeCalls++; },
+                disconnect: function () { disconnectCalls++; }
+              };
+            };
+            var nextTimerId = 1;
+            var timers = {};
+            var lastDelay = -1;
+            var clearTimeoutCalls = 0;
+            global.setTimeout = function (fn, delay) {
+              var id = nextTimerId++;
+              lastDelay = delay;
+              timers[id] = fn;
+              return id;
+            };
+            global.clearTimeout = function (id) {
+              clearTimeoutCalls++;
+              delete timers[id];
+            };
+            ${jsHarnessHeader(rectsToJson(gridRects()))}
+            global.document.body = {};
+            var bridgeCounts = [];
+            window.${BrowserFocusIndexer.DOM_BRIDGE_NAME} = {
+              onDomChanged: function (c) { bridgeCounts.push(c); }
+            };
+            var initialCount = window.__teleflip.collect();
+            window.__teleflip.highlight(2);
+            var highlightedBeforePause = mockEls[2].style.outline === '3px solid #ffcc00';
+            window.__teleflip.startObserver();
+            observerCallback();
+            var pendingBeforePause = Object.keys(timers).length;
+            window.__teleflip.pauseObserver();
+            var pendingAfterPause = Object.keys(timers).length;
+            var countAfterPause = window.__teleflip.count();
+            var outlineAfterPause = mockEls[2].style.outline;
+            // Verify resumeObserver re-attaches and debounced callback notifies bridge
+            window.__teleflip.resumeObserver();
+            observerCallback();
+            Object.keys(timers).forEach(function (id) {
+              var fn = timers[id];
+              delete timers[id];
+              fn();
+            });
+            console.log(JSON.stringify({
+              initialCount: initialCount,
+              highlightedBeforePause: highlightedBeforePause,
+              lastDelay: lastDelay,
+              pendingBeforePause: pendingBeforePause,
+              pendingAfterPause: pendingAfterPause,
+              disconnectCalls: disconnectCalls,
+              clearTimeoutCalls: clearTimeoutCalls,
+              countAfterPause: countAfterPause,
+              outlineAfterPause: outlineAfterPause,
+              observeCalls: observeCalls,
+              bridgeCounts: bridgeCounts,
+              countAfterResume: window.__teleflip.count()
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected initialCount=9, got $out", out.contains("\"initialCount\":9"))
+        assertTrue("Expected highlightedBeforePause=true, got $out", out.contains("\"highlightedBeforePause\":true"))
+        val expectedDelay = BrowserFocusIndexer.MUTATION_DEBOUNCE_MS
+        assertTrue("Expected lastDelay=$expectedDelay, got $out", out.contains("\"lastDelay\":$expectedDelay"))
+        assertTrue("Expected pendingBeforePause=1, got $out", out.contains("\"pendingBeforePause\":1"))
+        assertTrue("Expected pendingAfterPause=0, got $out", out.contains("\"pendingAfterPause\":0"))
+        assertTrue("Expected disconnectCalls=1, got $out", out.contains("\"disconnectCalls\":1"))
+        assertTrue("Expected clearTimeoutCalls=1, got $out", out.contains("\"clearTimeoutCalls\":1"))
+        assertTrue("Expected countAfterPause=0, got $out", out.contains("\"countAfterPause\":0"))
+        assertTrue("Expected empty outlineAfterPause, got $out", out.contains("\"outlineAfterPause\":\"\""))
+        assertTrue("Expected observeCalls=2, got $out", out.contains("\"observeCalls\":2"))
+        assertTrue("Expected bridgeCounts=[9], got $out", out.contains("\"bridgeCounts\":[9]"))
+        assertTrue("Expected countAfterResume=9, got $out", out.contains("\"countAfterResume\":9"))
+    }
 }

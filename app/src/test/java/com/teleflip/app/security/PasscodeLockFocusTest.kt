@@ -8,9 +8,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeResetConfirmDialog
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,6 +29,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +76,8 @@ class PasscodeLockFocusTest {
         assertTrue("Forgot Passcode button should be focusable", btnForgot.isFocusable)
         assertFalse("Forgot Passcode button should not hold initial focus", btnForgot.hasFocus())
         assertEquals("Forgot", tvLeft.text.toString())
-        assertEquals("", tvCenter.text.toString())
+        val expectedIdleCenter = if (PasscodeManager.canAuthenticate(activity)) "Bio" else ""
+        assertEquals(expectedIdleCenter, tvCenter.text.toString())
         assertEquals("Clear", tvRight.text.toString())
 
         // Press digit '1' (incomplete PIN)
@@ -122,7 +130,8 @@ class PasscodeLockFocusTest {
 
         assertTrue("D-pad up should be handled", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
         assertTrue("Dots view should hold focus after D-pad up", tvDots.hasFocus())
-        assertEquals("", tvCenter.text.toString())
+        val expectedIdleCenter = if (PasscodeManager.canAuthenticate(activity)) "Bio" else ""
+        assertEquals(expectedIdleCenter, tvCenter.text.toString())
 
         // Navigate back down and confirm with center key
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
@@ -159,7 +168,8 @@ class PasscodeLockFocusTest {
 
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
         assertTrue("Delete press should return focus to dots", tvDots.hasFocus())
-        assertEquals("", tvCenter.text.toString())
+        val expectedIdleCenter = if (PasscodeManager.canAuthenticate(activity)) "Bio" else ""
+        assertEquals(expectedIdleCenter, tvCenter.text.toString())
     }
 
     @Test
@@ -184,7 +194,8 @@ class PasscodeLockFocusTest {
 
         assertFalse("Dialog should be dismissed", dialog.isShowing)
         assertTrue("Focus should return to dots after cancel", tvDots.hasFocus())
-        assertEquals("", tvCenter.text.toString())
+        val expectedIdleCenter = if (PasscodeManager.canAuthenticate(activity)) "Bio" else ""
+        assertEquals(expectedIdleCenter, tvCenter.text.toString())
 
         // Subsequent center press should not reopen the logout dialog
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
@@ -259,5 +270,134 @@ class PasscodeLockFocusTest {
 
         // Note: 4th digit automatically calls attemptPasscodeUnlock()
         assertFalse("App should be unlocked after correct 4-digit passcode entry", PasscodeManager.isLocked(context))
+    }
+
+    @Test
+    fun testBiometricRetryViaCenterSoftkeyAndStarShortcut() {
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val dialogs = getPasscodeLockDialogs(activity)
+        val biometricPrompts = AtomicInteger(0)
+        dialogs.canAuthenticateBiometric = { true }
+        dialogs.promptBiometricUnlock = { _, _, _ -> biometricPrompts.incrementAndGet() }
+        dialogs.renderPasscodeUnlockScreen()
+
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Initial biometric prompt should fire once", 1, biometricPrompts.get())
+        assertEquals("Bio", tvCenter.text.toString())
+
+        // Center softkey triggers biometric retry only on initial ACTION_DOWN
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        assertEquals("Center key should retry biometric once", 2, biometricPrompts.get())
+
+        // Star key triggers biometric retry only on initial ACTION_DOWN
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 0)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 1)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR, 0)))
+        assertEquals("Star key should retry biometric once", 3, biometricPrompts.get())
+
+        // Entering a digit hides "Bio" and prevents center from launching biometrics
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        assertEquals("", tvCenter.text.toString())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals("Center key with partial PIN must not launch biometric", 3, biometricPrompts.get())
+
+        // Focusing forgot button shows "Log Out", deleting the digit restores "Bio"
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("Log Out", tvCenter.text.toString())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        assertEquals("Bio", tvCenter.text.toString())
+    }
+
+    @Test
+    fun testBiometricUnavailableKeepsCenterEmptyAndStarSilent() {
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val dialogs = getPasscodeLockDialogs(activity)
+        val biometricPrompts = AtomicInteger(0)
+        dialogs.canAuthenticateBiometric = { false }
+        dialogs.promptBiometricUnlock = { _, _, _ -> biometricPrompts.incrementAndGet() }
+        dialogs.renderPasscodeUnlockScreen()
+
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvError = activity.findViewById<TextView>(R.id.tv_passcode_error)
+        assertEquals("", tvCenter.text.toString())
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals(0, biometricPrompts.get())
+        assertEquals("", tvError.text.toString())
+    }
+
+    @Test
+    fun testBiometricRetryIgnoredWhileUnlockIsInFlight() {
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+
+        val startedGate = CountDownLatch(1)
+        val releaseGate = CountDownLatch(1)
+        PasscodeManager.defaultDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    Dispatchers.Default.dispatch(context) {
+                        startedGate.countDown()
+                        releaseGate.await(2, TimeUnit.SECONDS)
+                        block.run()
+                    }
+                }
+            }
+        PasscodeManager.ioDispatcher = Dispatchers.IO
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val dialogs = getPasscodeLockDialogs(activity)
+        val biometricPrompts = AtomicInteger(0)
+        dialogs.canAuthenticateBiometric = { true }
+        dialogs.promptBiometricUnlock = { _, _, _ -> biometricPrompts.incrementAndGet() }
+        dialogs.renderPasscodeUnlockScreen()
+        assertEquals(1, biometricPrompts.get())
+
+        for (key in listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4)) {
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        val startDeadline = System.currentTimeMillis() + 2_000L
+        while (startedGate.count > 0L && System.currentTimeMillis() < startDeadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        assertEquals("Async unlock should start", 0L, startedGate.count)
+
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+        assertEquals("Unlock", tvCenter.text.toString())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        dialogs.triggerBiometricUnlock()
+        assertEquals("Biometric prompt must not fire while unlock is in flight", 1, biometricPrompts.get())
+
+        releaseGate.countDown()
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (PasscodeManager.isLocked(context) && System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        assertFalse("App should unlock after releasing gate", PasscodeManager.isLocked(context))
+    }
+
+    private fun getPasscodeLockDialogs(activity: MainActivity): PasscodeLockDialogs {
+        val getter = MainActivity::class.java.getDeclaredMethod("getPasscodeLockDialogs")
+        getter.isAccessible = true
+        return getter.invoke(activity) as PasscodeLockDialogs
     }
 }

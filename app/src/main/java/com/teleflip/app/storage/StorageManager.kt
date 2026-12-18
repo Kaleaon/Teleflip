@@ -136,6 +136,7 @@ object StorageManager {
                     warmChatCacheMaxBytes?.invoke()
                         ?: com.teleflip.app.telegram.TelegramManager.getInstanceOrNull()?.getChatCacheMaxBytes()
                 }
+                runCatching { VideoNoteCachePruner.pruneCache(appContext) }
             }
         }
     }
@@ -579,6 +580,35 @@ object StorageManager {
         sdRefreshScope.launch(sdRefreshDispatcher) {
             cacheMigrator(internalCacheDir, target)
         }
+    }
+
+    /**
+     * Returns existing internal and SD cache root directories for read-only
+     * maintenance tasks (such as background cache pruning) without mutating
+     * [sdCardCache] or triggering a synchronous SD detection scan.
+     */
+    internal fun getKnownCacheDirectories(context: Context): List<File> {
+        val dirs = LinkedHashMap<String, File>()
+        val internal = context.cacheDir ?: context.filesDir
+        dirs[internal.absolutePath] = internal
+        try {
+            val externalDirs = ContextCompat.getExternalCacheDirs(context)
+            for (i in 1 until externalDirs.size) {
+                val dir = externalDirs[i]
+                if (dir != null && dir.exists() && dir.canWrite()) {
+                    dirs.putIfAbsent(dir.absolutePath, dir)
+                }
+            }
+        } catch (ignored: Throwable) {
+        }
+        val cachedSd = sdCardCache
+        if (cachedSd != null && cachedSd.isAvailable && cachedSd.directory != null) {
+            val derived = cacheDirForFilesDir(cachedSd.directory)
+            if (derived.exists() && derived.canWrite()) {
+                dirs.putIfAbsent(derived.absolutePath, derived)
+            }
+        }
+        return dirs.values.toList()
     }
 
     /**

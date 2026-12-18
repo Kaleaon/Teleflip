@@ -1059,6 +1059,24 @@ class TelegramManager(
         onComplete: ((Boolean) -> Unit)? = null,
     ) = messageEditFlow.editMessageCaption(chatId, messageId, newCaption, onComplete)
 
+    fun editMessageMedia(
+        chatId: Long,
+        messageId: Long,
+        mediaType: MediaType,
+        filePath: String,
+        caption: String = "",
+        hasSpoiler: Boolean = false,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = messageEditFlow.editMessageMedia(
+        chatId = chatId,
+        messageId = messageId,
+        mediaType = mediaType,
+        filePath = filePath,
+        caption = caption,
+        hasSpoiler = hasSpoiler,
+        onComplete = onComplete,
+    )
+
     fun toggleMessageReaction(
         chatId: Long,
         messageId: Long,
