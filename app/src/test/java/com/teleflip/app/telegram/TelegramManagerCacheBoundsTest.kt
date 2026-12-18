@@ -243,7 +243,7 @@ class TelegramManagerCacheBoundsTest {
         avatarDownloadsInFlight.add(102)
         manager.fileDownloadWaiters[101] = CopyOnWriteArrayList(listOf(waiter))
         missedNotifiedCallIds.add(77)
-        manager.chatDrafts[10L] = "secret draft"
+        manager.chatDrafts[10L] = com.teleflip.app.model.ChatDraft(text = "secret draft")
         manager.chatIdToUserId[10L] = 500L
         pendingSenderUserIds[500L] = mutableSetOf(10L to 1L)
 
@@ -297,7 +297,7 @@ class TelegramManagerCacheBoundsTest {
         getPrivateField<ConcurrentHashMap<Int, Long>>("downloadProgressSizes")[999] = 4096L
 
         // Preserved state across all trim levels
-        target.chatDrafts[1L] = "keep this draft"
+        target.chatDrafts[1L] = com.teleflip.app.model.ChatDraft(text = "keep this draft")
         target.fileDownloadWaiters[42] = CopyOnWriteArrayList()
         getPrivateField<MutableSet<Int>>("pausedDownloadIds").add(43)
         getPrivateField<MutableStateFlow<Map<Int, DownloadProgress>>>("_downloadProgress").value =
@@ -354,7 +354,7 @@ class TelegramManagerCacheBoundsTest {
     }
 
     private fun assertPreservedStateIntact(target: TelegramManager) {
-        assertEquals("keep this draft", target.chatDrafts[1L])
+        assertEquals("keep this draft", target.chatDrafts[1L]?.text)
         assertEquals(1, target.fileDownloadWaiters.size)
         assertTrue(getPrivateField<MutableSet<Int>>("pausedDownloadIds").contains(43))
         assertEquals(1, target.downloadProgress.value.size)

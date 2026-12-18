@@ -19,6 +19,7 @@ import com.teleflip.app.R
  * focus actions arrive as providers so constructing this holder
  * forces nothing early.
  */
+@Suppress("LongParameterList")
 class ConversationDpadViews(
     val rvMessages: () -> RecyclerView?,
     val etComposeInput: () -> EditText?,
@@ -28,9 +29,12 @@ class ConversationDpadViews(
     val layoutPinnedBanner: () -> View?,
     val btnJumpBack: () -> Button? = { null },
     val btnJumpToBottom: () -> Button? = { null },
+    val btnJumpUnreadMention: () -> Button? = { null },
+    val btnJumpUnreadReaction: () -> Button? = { null },
     val layoutSavedFilterBanner: () -> View? = { null },
 )
 
+@Suppress("LongParameterList")
 class ConversationDpadActions(
     val messageCount: () -> Int,
     val composeHasPendingInput: () -> Boolean,
@@ -40,6 +44,9 @@ class ConversationDpadActions(
     val focusConversationZoneAboveCompose: (Int, Boolean, Boolean, Boolean) -> Boolean,
     val requestOlderMessagesFromTop: () -> Unit,
     val clearFocusedMessageId: () -> Unit,
+    val focusConversationZoneAboveUnreadJumpBar: (Int) -> Boolean = { count ->
+        focusConversationZoneAboveCompose(count, false, true, false)
+    },
 )
 
 class ConversationDpadFlow(
@@ -53,21 +60,35 @@ class ConversationDpadFlow(
     fun handleConversationDpadKey(keyCode: Int): Boolean {
         val count = actions.messageCount()
         val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
-        val vh = focused?.let { views.rvMessages()?.findContainingViewHolder(it) }
-        return when {
-            focused?.id == R.id.et_message_input -> handleConversationComposeDpad(keyCode, count)
-            focused?.id == R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
-            focused?.id == R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
-            focused?.id == R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
-            focused?.id == R.id.btn_jump_back -> handleConversationJumpBackDpad(keyCode, count)
-            focused?.id == R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
-            focused?.id == R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
-            focused?.id == R.id.layout_saved_filter_banner -> handleConversationSavedFilterBannerDpad(keyCode, count)
-            inlineBotDrawerController().handleDpadKey(keyCode, focused) -> true
-            vh != null -> handleConversationMessageListDpad(keyCode, vh, count)
-            else -> false
-        }
+        return handleConversationControlDpad(keyCode, focused?.id, count)
+            ?: when {
+                inlineBotDrawerController().handleDpadKey(keyCode, focused) -> true
+                else -> {
+                    val vh = focused?.let { views.rvMessages()?.findContainingViewHolder(it) }
+                    if (vh != null) handleConversationMessageListDpad(keyCode, vh, count) else false
+                }
+            }
     }
+
+    private fun handleConversationControlDpad(
+        keyCode: Int,
+        focusedId: Int?,
+        count: Int,
+    ): Boolean? =
+        when (focusedId) {
+            R.id.et_message_input -> handleConversationComposeDpad(keyCode, count)
+            R.id.btn_send -> handleConversationSendButtonDpad(keyCode, count)
+            R.id.btn_cancel_reply_edit -> handleConversationCancelReplyDpad(keyCode, count)
+            R.id.layout_reply_edit_bar -> handleConversationReplyBarDpad(keyCode, count)
+            R.id.btn_jump_back -> handleConversationJumpBackDpad(keyCode, count)
+            R.id.btn_jump_to_bottom -> handleConversationJumpToBottomDpad(keyCode, count)
+            R.id.btn_jump_unread_mention,
+            R.id.btn_jump_unread_reaction,
+            -> handleConversationUnreadJumpDpad(keyCode, focusedId, count)
+            R.id.layout_pinned_banner -> handleConversationPinnedBannerDpad(keyCode, count)
+            R.id.layout_saved_filter_banner -> handleConversationSavedFilterBannerDpad(keyCode, count)
+            else -> null
+        }
 
     private fun handleConversationSavedFilterBannerDpad(
         keyCode: Int,
@@ -120,6 +141,17 @@ class ConversationDpadFlow(
         }
     }
 
+    private fun focusFirstVisibleUnreadJumpPill(): Boolean {
+        val target =
+            when {
+                isViewVisible(views.btnJumpUnreadMention()) -> views.btnJumpUnreadMention()
+                isViewVisible(views.btnJumpUnreadReaction()) -> views.btnJumpUnreadReaction()
+                else -> null
+            }
+        target?.requestFocus()
+        return target != null
+    }
+
     private fun handleConversationJumpBackDpad(
         keyCode: Int,
         count: Int,
@@ -132,6 +164,7 @@ class ConversationDpadFlow(
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 when {
                     isViewVisible(views.btnJumpToBottom()) -> views.btnJumpToBottom()?.requestFocus()
+                    focusFirstVisibleUnreadJumpPill() -> Unit
                     isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
                     inlineBotDrawerController().focusFromAbove() -> Unit
                     else -> views.etComposeInput()?.requestFocus()
@@ -158,9 +191,44 @@ class ConversationDpadFlow(
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 when {
+                    focusFirstVisibleUnreadJumpPill() -> Unit
                     isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
                     inlineBotDrawerController().focusFromAbove() -> Unit
                     else -> views.etComposeInput()?.requestFocus()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun handleConversationUnreadJumpDpad(
+        keyCode: Int,
+        focusedId: Int,
+        count: Int,
+    ): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                actions.focusConversationZoneAboveUnreadJumpBar(count)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                when {
+                    isViewVisible(views.layoutReplyEditBar()) -> views.layoutReplyEditBar()?.requestFocus()
+                    inlineBotDrawerController().focusFromAbove() -> Unit
+                    else -> views.etComposeInput()?.requestFocus()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (focusedId == R.id.btn_jump_unread_mention && isViewVisible(views.btnJumpUnreadReaction())) {
+                    views.btnJumpUnreadReaction()?.requestFocus()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (focusedId == R.id.btn_jump_unread_reaction && isViewVisible(views.btnJumpUnreadMention())) {
+                    views.btnJumpUnreadMention()?.requestFocus()
                 }
                 true
             }

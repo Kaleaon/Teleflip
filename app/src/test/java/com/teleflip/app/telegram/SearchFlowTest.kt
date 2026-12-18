@@ -377,4 +377,59 @@ class SearchFlowTest {
         assertEquals(600L, results?.first()?.chatId)
         assertEquals("Archived Chat", results?.first()?.chatTitle)
     }
+
+    @Test
+    fun getRecentlyOpenedChatsResolvesTdlibChatIds() {
+        val m = manager()
+        var recent: List<ChatModel>? = null
+        m.getRecentlyOpenedChats(limit = 5) { recent = it }
+
+        val recentSend = capturedSends().first { it.first is TdApi.GetRecentlyOpenedChats }
+        assertEquals(5, (recentSend.first as TdApi.GetRecentlyOpenedChats).limit)
+        recentSend.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 2
+                chatIds = longArrayOf(701L, 702L)
+            },
+        )
+
+        val getSends = capturedSends().filter { it.first is TdApi.GetChat }
+        assertEquals(listOf(701L, 702L), getSends.map { (it.first as TdApi.GetChat).chatId })
+        getSends.forEach { (fn, handler) ->
+            val id = (fn as TdApi.GetChat).chatId
+            handler.onResult(privateChat(id, if (id == 701L) "Alice Recent" else "Bob Recent"))
+        }
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(listOf(701L, 702L), recent?.map { it.id })
+        assertEquals(listOf("Alice Recent", "Bob Recent"), recent?.map { it.title })
+    }
+
+    @Test
+    fun getRecentlyOpenedChatsFallsBackToCachedChatsWhenTdClientNull() {
+        val m = TelegramManager(mockContext)
+        m.setChatsForTesting(
+            listOf(
+                ChatModel(801L, "Cached One", "Hi", "12:00", 0, ChatType.DIRECT, "CO"),
+                ChatModel(802L, "Cached Two", "Hello", "12:01", 0, ChatType.GROUP, "CT"),
+            ),
+        )
+
+        var recent: List<ChatModel>? = null
+        m.getRecentlyOpenedChats(limit = 1) { recent = it }
+
+        assertEquals(listOf(801L), recent?.map { it.id })
+    }
+
+    @Test
+    fun addRecentlyFoundChatSendsTdlibRequest() {
+        val m = manager()
+        m.addRecentlyFoundChat(901L)
+
+        val addSend = capturedSends().first { it.first is TdApi.AddRecentlyFoundChat }
+        assertEquals(901L, (addSend.first as TdApi.AddRecentlyFoundChat).chatId)
+    }
 }
