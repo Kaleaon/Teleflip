@@ -3786,7 +3786,6 @@ class TelegramManager(
             scope = scope,
             sendQuery = { query -> sendQuery(query) },
             chatMap = chatMap,
-            supergroupToChatIdMap = supergroupToChatIdMap,
             mutateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
