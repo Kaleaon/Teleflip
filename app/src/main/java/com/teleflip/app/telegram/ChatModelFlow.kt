@@ -233,6 +233,8 @@ class ChatModelFlow(
                     existingModel?.showMessageSender ?: false,
                 hasForumSidebar =
                     existingModel?.hasForumSidebar ?: false,
+                isSlowModeEnabled =
+                    existingModel?.isSlowModeEnabled ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
