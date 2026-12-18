@@ -243,6 +243,8 @@ class ChatModelFlow(
                     existingModel?.onlineMemberCount ?: 0,
                 isReadOnlyGroup =
                     readOnlyGroupOf(type, chat.permissions),
+                isTextOnlyGroup =
+                    textOnlyGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -314,3 +316,26 @@ internal fun readOnlyGroupOf(
 ): Boolean =
     type == ChatType.GROUP &&
         permissions?.canSendBasicMessages == false
+
+/**
+ * True when a group chat's permissions allow
+ * basic messages but bar every media kind
+ * (see ChatModel.isTextOnlyGroup). A read-only
+ * group is not text-only: basic messages must
+ * be allowed. Channels are excluded for the
+ * same reason as readOnlyGroupOf. Shared by
+ * populate and UpdateChatPermissions dispatch.
+ */
+internal fun textOnlyGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canSendAudios &&
+        !permissions.canSendDocuments &&
+        !permissions.canSendPhotos &&
+        !permissions.canSendVideos &&
+        !permissions.canSendVideoNotes &&
+        !permissions.canSendVoiceNotes

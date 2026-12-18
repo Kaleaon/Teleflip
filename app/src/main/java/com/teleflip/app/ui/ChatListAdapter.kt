@@ -28,6 +28,7 @@ import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.TextCompositionLabel
+import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TranslatableChatLabel
 import com.teleflip.app.model.VideoChatLabel
 import com.teleflip.app.model.ViewAsTopicsLabel
@@ -315,6 +316,10 @@ class ChatListAdapter(
                 ReadOnlyGroupLabel.metaSuffix(
                     chat.isReadOnlyGroup,
                 )
+            val textOnlyGroupSuffix =
+                TextOnlyGroupLabel.metaSuffix(
+                    chat.isTextOnlyGroup,
+                )
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -331,7 +336,8 @@ class ChatListAdapter(
                 availableReactionsSuffix.orEmpty() +
                 messageSenderSuffix.orEmpty() +
                 onlineMembersSuffix.orEmpty() +
-                readOnlyGroupSuffix.orEmpty()
+                readOnlyGroupSuffix.orEmpty() +
+                textOnlyGroupSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -383,6 +389,9 @@ class ChatListAdapter(
                 ),
                 ReadOnlyGroupLabel.contentDescription(
                     chat.isReadOnlyGroup,
+                ),
+                TextOnlyGroupLabel.contentDescription(
+                    chat.isTextOnlyGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

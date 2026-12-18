@@ -233,6 +233,13 @@ data class ChatModel(
     // would tag every broadcast the user does not
     // own. Display only.
     val isReadOnlyGroup: Boolean = false,
+    // Group permissions allow basic messages but
+    // bar every media kind (audios, documents,
+    // photos, videos, video/voice notes), kept
+    // live by UpdateChatPermissions. Mutually
+    // exclusive with isReadOnlyGroup. Groups
+    // only. Display only.
+    val isTextOnlyGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

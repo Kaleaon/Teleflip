@@ -1069,8 +1069,16 @@ private fun applyChatPermissions(
     mutateChat(update.chatId) {
         val isReadOnlyGroup =
             readOnlyGroupOf(it.chatType, update.permissions)
-        if (it.isReadOnlyGroup != isReadOnlyGroup) {
-            it.copy(isReadOnlyGroup = isReadOnlyGroup)
+        val isTextOnlyGroup =
+            textOnlyGroupOf(it.chatType, update.permissions)
+        if (
+            it.isReadOnlyGroup != isReadOnlyGroup ||
+            it.isTextOnlyGroup != isTextOnlyGroup
+        ) {
+            it.copy(
+                isReadOnlyGroup = isReadOnlyGroup,
+                isTextOnlyGroup = isTextOnlyGroup,
+            )
         } else {
             it
         }
