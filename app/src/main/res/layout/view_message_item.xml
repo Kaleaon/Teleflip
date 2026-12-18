@@ -234,7 +234,7 @@
                 android:layout_marginEnd="8dp"
                 android:text="Translated · EN"
                 android:textColor="?attr/tfTextSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:maxLines="1"
                 android:visibility="gone" />
 
