@@ -141,6 +141,22 @@ class DeepLinkRouterTest {
     }
 
     @Test
+    fun testTgLoginIsQrLogin() {
+        assertEquals(
+            DeepLinkDestination.QrLogin,
+            DeepLinkRouter.classify("tg://login?token=abc123_XYZ"),
+        )
+        assertEquals(
+            DeepLinkDestination.QrLogin,
+            DeepLinkRouter.classify("TG://LOGIN?token=abc123"),
+        )
+        assertEquals(
+            DeepLinkDestination.QrLogin,
+            DeepLinkRouter.classify("tg://login"),
+        )
+    }
+
+    @Test
     fun testOtherTgLinksAreOther() {
         assertEquals(
             DeepLinkDestination.Other,

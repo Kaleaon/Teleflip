@@ -710,8 +710,10 @@ class PollDialogTest {
             return root.findFocus()
         }
 
-        // Unbound LabeledInputView modeView badges must remain View.GONE
-        listOf(livQuestion, livOpt1, livOpt2, livOpt3, livOpt4, livExplanation).forEach { liv ->
+        // Only the initially focused question field shows its mode badge on open
+        assertEquals(View.VISIBLE, livQuestion.modeView.visibility)
+        assertEquals("[#] Abc", livQuestion.modeView.text.toString())
+        listOf(livOpt1, livOpt2, livOpt3, livOpt4, livExplanation).forEach { liv ->
             assertEquals(View.GONE, liv.modeView.visibility)
         }
 
@@ -777,22 +779,30 @@ class PollDialogTest {
         assertPollSoftkeys(dialog, "Clear", "Next", "Cancel")
 
         // Step 2 regular mode: initial focus on btn_poll_mode_toggle
+        val livExplanation = dialog.findViewById<LabeledInputView>(R.id.liv_poll_explanation)
+
         advancePollToStep2(dialog)
         assertPollSoftkeys(dialog, "", "Select", "Back")
+        assertPollModeBadgesHidden(dialog)
         dialog.findViewById<Button>(R.id.btn_poll_multiple_answers_toggle).requestFocus()
         assertPollSoftkeys(dialog, "", "Select", "Back")
+        assertPollModeBadgesHidden(dialog)
 
         // Step 2 quiz mode: toggle reveals liv_poll_explanation
         val btnModeToggle = dialog.findViewById<Button>(R.id.btn_poll_mode_toggle)
         btnModeToggle.requestFocus()
         btnModeToggle.performClick()
         assertPollSoftkeys(dialog, "", "Select", "Back")
+        assertPollModeBadgesHidden(dialog)
 
-        // Focus explanation EditText -> Clear / Submit / Back; moving to Submit button -> blank / Select / Back
-        dialog.findViewById<LabeledInputView>(R.id.liv_poll_explanation).editText.requestFocus()
+        // Focus explanation EditText -> Clear / Submit / Back and shows explanation badge; moving to Submit button hides it
+        livExplanation.editText.requestFocus()
         assertPollSoftkeys(dialog, "Clear", "Submit", "Back")
+        assertEquals(View.VISIBLE, livExplanation.modeView.visibility)
+        assertEquals("[#] Abc", livExplanation.modeView.text.toString())
         dialog.findViewById<Button>(R.id.btn_poll_submit).requestFocus()
         assertPollSoftkeys(dialog, "", "Select", "Back")
+        assertEquals(View.GONE, livExplanation.modeView.visibility)
 
         // Navigate back to Step 1 -> restores etQuestion focus and Clear / Next / Cancel
         dialog.findViewById<Button>(R.id.btn_poll_back).performClick()
@@ -838,4 +848,17 @@ private fun advancePollToStep2(dialog: PollDialog) {
     dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt1).editText.setText("Paris")
     dialog.findViewById<LabeledInputView>(R.id.liv_poll_opt2).editText.setText("London")
     dialog.findViewById<Button>(R.id.btn_poll_next).performClick()
+}
+
+private fun assertPollModeBadgesHidden(dialog: PollDialog) {
+    listOf(
+        R.id.liv_poll_question,
+        R.id.liv_poll_opt1,
+        R.id.liv_poll_opt2,
+        R.id.liv_poll_opt3,
+        R.id.liv_poll_opt4,
+        R.id.liv_poll_explanation,
+    ).forEach { id ->
+        assertEquals(View.GONE, dialog.findViewById<LabeledInputView>(id).modeView.visibility)
+    }
 }

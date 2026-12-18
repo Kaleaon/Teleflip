@@ -14,6 +14,7 @@ import android.os.Messenger
 import android.os.RemoteException
 import android.util.Log
 import com.teleflip.app.telegram.MiniAppBridgeService
+import java.lang.ref.WeakReference
 
 /**
  * Bound [Messenger] IPC client running inside the `:browser` process.
@@ -22,8 +23,9 @@ import com.teleflip.app.telegram.MiniAppBridgeService
  * the process.
  */
 class MiniAppBridgeClient(
-    private val context: Context,
+    context: Context,
 ) : MiniAppBridgeIpc {
+    internal val appContext: Context = context.applicationContext ?: context
     private var serviceMessenger: Messenger? = null
     private var isBound: Boolean = false
     private val pendingMessages = ArrayDeque<Message>()
@@ -31,25 +33,14 @@ class MiniAppBridgeClient(
     private var onDataResult: ((Boolean, String?) -> Unit)? = null
     private val invoiceCallbacks = HashMap<String, (String, String) -> Unit>()
 
-    private val replyHandler =
-        object : Handler(Looper.getMainLooper()) {
-            override fun handleMessage(msg: Message) {
-                when (msg.what) {
-                    MiniAppBridgeProtocol.MSG_DATA_RESULT -> {
-                        val payload = parseMiniAppActionResultPayload(msg.data)
-                        val callback = onDataResult
-                        onDataResult = null
-                        callback?.invoke(payload.ok, payload.error)
-                    }
-                    MiniAppBridgeProtocol.MSG_INVOICE_CLOSED -> {
-                        val payload = parseMiniAppInvoiceClosedPayload(msg.data) ?: return
-                        invoiceCallbacks.remove(payload.slug)?.invoke(payload.slug, payload.status)
-                    }
-                }
-            }
-        }
+    internal val replyHandler: Handler = ReplyHandler(WeakReference(this))
+    internal val replyMessenger = Messenger(replyHandler)
 
-    private val replyMessenger = Messenger(replyHandler)
+    internal val pendingMessageCount: Int
+        get() = pendingMessages.size
+
+    internal val activeInvoiceCount: Int
+        get() = invoiceCallbacks.size
 
     private val connection =
         object : ServiceConnection {
@@ -68,10 +59,10 @@ class MiniAppBridgeClient(
 
     override fun bind() {
         if (isBound) return
-        val intent = Intent(context, MiniAppBridgeService::class.java)
+        val intent = Intent(appContext, MiniAppBridgeService::class.java)
         isBound =
             try {
-                context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+                appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
             } catch (e: SecurityException) {
                 Log.w(TAG, "Failed to bind MiniAppBridgeService", e)
                 false
@@ -79,6 +70,7 @@ class MiniAppBridgeClient(
     }
 
     override fun unbind() {
+        replyHandler.removeCallbacksAndMessages(null)
         pendingMessages.clear()
         onDataResult = null
         invoiceCallbacks.clear()
@@ -86,7 +78,7 @@ class MiniAppBridgeClient(
         if (!isBound) return
         isBound = false
         try {
-            context.unbindService(connection)
+            appContext.unbindService(connection)
         } catch (_: IllegalArgumentException) {
             // Service was already unbound by the system.
         }
@@ -98,6 +90,12 @@ class MiniAppBridgeClient(
         data: String,
         onResult: (Boolean, String?) -> Unit,
     ) {
+        if (serviceMessenger == null && pendingMessages.size >= MAX_PENDING_MESSAGES) {
+            Log.w(TAG, "Dropping MSG_SEND_WEB_APP_DATA: pending queue full")
+            if (!isBound) bind()
+            onResult(false, QUEUE_FULL_ERROR)
+            return
+        }
         onDataResult = onResult
         val msg = MiniAppBridgeProtocol.buildSendDataMessage(botUserId, buttonText, data)
         msg.replyTo = replyMessenger
@@ -119,15 +117,46 @@ class MiniAppBridgeClient(
         slug: String,
         onClosed: (slug: String, status: String) -> Unit,
     ) {
+        if (invoiceCallbacks.isNotEmpty()) {
+            onClosed(slug, MiniAppBridge.INVOICE_STATUS_FAILED)
+            return
+        }
+        if (serviceMessenger == null && pendingMessages.size >= MAX_PENDING_MESSAGES) {
+            Log.w(TAG, "Dropping MSG_OPEN_INVOICE: pending queue full")
+            if (!isBound) bind()
+            onClosed(slug, MiniAppBridge.INVOICE_STATUS_FAILED)
+            return
+        }
         invoiceCallbacks[slug] = onClosed
         val msg = MiniAppBridgeProtocol.buildOpenInvoiceMessage(slug)
         msg.replyTo = replyMessenger
         sendOrQueue(msg)
     }
 
+    private fun handleReplyMessage(msg: Message) {
+        when (msg.what) {
+            MiniAppBridgeProtocol.MSG_DATA_RESULT -> {
+                val payload = parseMiniAppActionResultPayload(msg.data)
+                val callback = onDataResult
+                onDataResult = null
+                callback?.invoke(payload.ok, payload.error)
+            }
+            MiniAppBridgeProtocol.MSG_INVOICE_CLOSED -> {
+                val payload = parseMiniAppInvoiceClosedPayload(msg.data) ?: return
+                invoiceCallbacks.remove(payload.slug)?.invoke(payload.slug, payload.status)
+            }
+        }
+    }
+
     private fun sendOrQueue(message: Message) {
         val target = serviceMessenger
         if (target == null) {
+            if (pendingMessages.size >= MAX_PENDING_MESSAGES) {
+                Log.w(TAG, "Dropping IPC message what=${message.what}: pending queue full")
+                if (!isBound) bind()
+                handleSendFailure(message)
+                return
+            }
             pendingMessages.addLast(message)
             if (!isBound) bind()
             return
@@ -167,13 +196,26 @@ class MiniAppBridgeClient(
                 cb?.invoke(false, "Unable to reach Telegram service")
             }
             MiniAppBridgeProtocol.MSG_OPEN_INVOICE -> {
-                val slug = MiniAppBridgeProtocol.parseOpenInvoicePayload(message.data)?.slug ?: return
+                val slug =
+                    MiniAppBridgeProtocol.parseOpenInvoicePayload(message.data)?.slug
+                        ?: message.data?.getString(MiniAppBridgeProtocol.KEY_SLUG)
+                        ?: return
                 invoiceCallbacks.remove(slug)?.invoke(slug, MiniAppBridge.INVOICE_STATUS_FAILED)
             }
         }
     }
 
-    private companion object {
-        const val TAG = "MiniAppBridgeClient"
+    private class ReplyHandler(
+        private val clientRef: WeakReference<MiniAppBridgeClient>,
+    ) : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            clientRef.get()?.handleReplyMessage(msg)
+        }
+    }
+
+    companion object {
+        private const val TAG = "MiniAppBridgeClient"
+        internal const val MAX_PENDING_MESSAGES = 16
+        internal const val QUEUE_FULL_ERROR = "Too many pending Telegram requests"
     }
 }

@@ -1,11 +1,16 @@
 package com.teleflip.app.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.input.InputMode
+import com.teleflip.app.media.QrCodeScanner
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.formatLastSeenMillis
 
@@ -22,6 +27,8 @@ interface ContactsProfileHost {
     fun launchProfilePhotoPicker(): Boolean
 
     fun refreshSettingsScreenIfShowing()
+
+    fun requestQrCameraPermission() {}
 }
 
 /**
@@ -346,10 +353,23 @@ class ContactsProfileDialogs(
 
     fun showActiveSessionsMenu() {
         commitInputEngines()
-        telegramManager.loadActiveSessions { sessions ->
+        telegramManager.loadActiveSessionsWithTtl { result ->
+            val sessions = result.sessions
+            val ttlDays = result.inactiveSessionTtlDays
+            val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "🚫 Terminate All Other Sessions") {
+                MenuOption(1, "📷 Link Desktop Device") {
+                    startLinkDesktopDeviceFlow()
+                },
+            )
+            options.add(
+                MenuOption(2, "⏳ Auto-Terminate Inactive ($ttlLabel)") {
+                    showInactiveSessionTtlMenu(ttlDays)
+                },
+            )
+            options.add(
+                MenuOption(3, "🚫 Terminate All Other Sessions") {
                     telegramManager.terminateAllOtherSessions { ok, err ->
                         if (ok) {
                             notify("All other sessions terminated", false)
@@ -364,39 +384,135 @@ class ContactsProfileDialogs(
                 val currentBadge = if (session.isCurrent) " [This Device]" else ""
                 val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
                 options.add(
-                    MenuOption(idx + 2, "📱 $info") {
+                    MenuOption(idx + 4, "📱 $info") {
                         if (session.isCurrent) {
                             notify("Current device session cannot be removed", false)
                         } else {
-                            PromptDialog(
-                                activity,
-                                PromptSpec(
-                                    title = "Stop Session?",
-                                    message =
-                                        "${session.deviceModel} (${session.platform})\n" +
-                                            "${session.appName} ${session.appVersion}\n" +
-                                            "IP: ${session.ip}\n" +
-                                            "Last active: ${session.activeDate}",
-                                    positive =
-                                        PromptAction("Stop Session") {
-                                            telegramManager.terminateSession(session.id) { ok, err ->
-                                                if (ok) {
-                                                    notify("Session terminated", false)
-                                                    showActiveSessionsMenu()
-                                                } else {
-                                                    notify("Error: ${err ?: "Failed"}", true)
-                                                }
-                                            }
-                                        },
-                                    negative = PromptAction("Cancel"),
-                                    destructive = true,
-                                ),
-                            ).show()
+                            confirmTerminateSession(session)
                         }
                     },
                 )
             }
             OptionsMenuDialog(activity, "📱 Active Sessions (${sessions.size})", options).show()
+        }
+    }
+
+    private fun confirmTerminateSession(session: com.teleflip.app.model.SessionModel) {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Stop Session?",
+                message =
+                    "${session.deviceModel} (${session.platform})\n" +
+                        "${session.appName} ${session.appVersion}\n" +
+                        "IP: ${session.ip}\n" +
+                        "Last active: ${session.activeDate}",
+                positive =
+                    PromptAction("Stop Session") {
+                        telegramManager.terminateSession(session.id) { ok, err ->
+                            if (ok) {
+                                notify("Session terminated", false)
+                                showActiveSessionsMenu()
+                            } else {
+                                notify("Error: ${err ?: "Failed"}", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+            ),
+        ).show()
+    }
+
+    private fun showInactiveSessionTtlMenu(currentTtlDays: Int) {
+        commitInputEngines()
+        val options =
+            QrLoginLinkValidator.TTL_PRESETS.mapIndexed { idx, (days, label) ->
+                val prefix = if (days == currentTtlDays) "✓ " else ""
+                MenuOption(idx + 1, "$prefix$label") {
+                    telegramManager.setInactiveSessionTtl(days) { ok, err ->
+                        if (ok) {
+                            notify("Auto-terminate set to $label", false)
+                            showActiveSessionsMenu()
+                        } else {
+                            notify("Error: ${err ?: "Failed to update timeout"}", true)
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "⏳ Auto-Terminate Inactive", options).show()
+    }
+
+    fun startLinkDesktopDeviceFlow() {
+        commitInputEngines()
+        if (!QrCodeScanner.hasCameraHardware(activity)) {
+            showManualQrLinkDialog()
+            return
+        }
+        if (!QrCodeScanner.hasPermission(activity)) {
+            host.requestQrCameraPermission()
+            return
+        }
+        openQrScannerDialog()
+    }
+
+    fun onQrCameraPermissionResult(granted: Boolean) {
+        if (granted && QrCodeScanner.hasCameraHardware(activity)) {
+            openQrScannerDialog()
+        } else {
+            notify("Camera permission denied — paste a tg://login link instead", false)
+            showManualQrLinkDialog()
+        }
+    }
+
+    private fun openQrScannerDialog() {
+        QrScannerDialog(
+            context = activity,
+            onQrDecoded = { link -> confirmQrLoginLink(link) },
+            onPasteLink = { showManualQrLinkDialog() },
+            onCameraUnavailable = { showManualQrLinkDialog() },
+            onStatus = { message, isError -> notify(message, isError) },
+        ).show()
+    }
+
+    fun showManualQrLinkDialog() {
+        commitInputEngines()
+        val initialLink = readClipboardQrLoginLink()
+        KeypadTextDialog(
+            context = activity,
+            title = "Link Desktop Device",
+            initial = initialLink,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Link",
+            hint = "tg://login?token=...",
+            initialMode = InputMode.LOWER,
+        ) { entered ->
+            val normalized = QrLoginLinkValidator.normalize(entered)
+            if (normalized == null) {
+                notify("Invalid login link. Expected a tg://login?token=... link.", true)
+            } else {
+                confirmQrLoginLink(normalized)
+            }
+        }.show()
+    }
+
+    private fun readClipboardQrLoginLink(): String {
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+        val clip = clipboard.primaryClip ?: return ""
+        if (clip.itemCount <= 0) return ""
+        val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
+        return QrLoginLinkValidator.normalize(candidate).orEmpty()
+    }
+
+    private fun confirmQrLoginLink(link: String) {
+        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+            if (session != null) {
+                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+                notify("Linked $summary", false)
+                showActiveSessionsMenu()
+            } else {
+                notify("Error: ${err ?: "Failed to link device"}", true)
+            }
         }
     }
 }

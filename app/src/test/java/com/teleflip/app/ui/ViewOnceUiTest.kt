@@ -2,6 +2,12 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -9,8 +15,16 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.core.app.ApplicationProvider
+import coil.Coil
+import coil.EventListener
+import coil.ImageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Dimension
+import coil.size.Size
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.media.VoicePlayer
@@ -24,10 +38,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -87,6 +104,7 @@ class ViewOnceUiTest {
                 onOpenContent = { chatId, msgId -> opened.add(chatId to msgId) },
                 onRequestDownload = {},
                 messageUpdates = updates,
+                ioDispatcher = UnconfinedTestDispatcher(),
             )
         dialog.show()
         shadowOf(Looper.getMainLooper()).idle()
@@ -349,5 +367,261 @@ class ViewOnceUiTest {
         softkeys.updateSoftkeysForFocusedMessage(chat, expiredPhoto)
         assertEquals("Compose", tvLeft.text.toString())
         assertEquals("Options", tvCenter.text.toString())
+    }
+
+    @Test
+    fun viewOncePhotoBoundsCoilDecodeSizeAndDisablesCaches() {
+        val photoFile = tempFolder.newFile("bounded_photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val recordedRequests = mutableListOf<ImageRequest>()
+        val recordedSizes = mutableListOf<Size>()
+        val recordingLoader =
+            ImageLoader.Builder(context)
+                .dispatcher(Dispatchers.Unconfined)
+                .eventListener(
+                    object : EventListener {
+                        override fun onStart(request: ImageRequest) {
+                            recordedRequests.add(request)
+                        }
+
+                        override fun resolveSizeEnd(
+                            request: ImageRequest,
+                            size: Size,
+                        ) {
+                            recordedSizes.add(size)
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(context)
+        Coil.setImageLoader(recordingLoader)
+        try {
+            val message =
+                MessageModel(
+                    id = 702L,
+                    chatId = 42L,
+                    senderName = "Alex",
+                    text = "📷 [Photo]",
+                    time = "19:45",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFileId = 1001,
+                    mediaFilePath = photoFile.absolutePath,
+                    isViewOnce = true,
+                )
+            val dialog =
+                ViewOnceMediaDialog(
+                    context = context,
+                    message = message,
+                    onOpenContent = { _, _ -> },
+                    onRequestDownload = {},
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            dialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val expectedWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+            val expectedHeight = context.resources.displayMetrics.heightPixels.coerceAtLeast(1)
+            assertTrue("Expected Coil image request for view-once photo", recordedRequests.isNotEmpty())
+            val request = recordedRequests.first()
+            assertEquals(photoFile, request.data)
+            assertEquals(CachePolicy.DISABLED, request.memoryCachePolicy)
+            assertEquals(CachePolicy.DISABLED, request.diskCachePolicy)
+            assertFalse(request.allowHardware)
+            assertTrue("Expected resolved Coil decode size", recordedSizes.isNotEmpty())
+            assertEquals(Dimension.Pixels(expectedWidth), recordedSizes.first().width)
+            assertEquals(Dimension.Pixels(expectedHeight), recordedSizes.first().height)
+
+            dialog.dismiss()
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            recordingLoader.shutdown()
+        }
+    }
+
+    @Test
+    fun viewOnceBindMediaRunsFileCheckOffMainThreadAndCancelsOnStop() {
+        val photoFile = tempFolder.newFile("async_photo.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val message =
+            MessageModel(
+                id = 703L,
+                chatId = 42L,
+                senderName = "Alex",
+                text = "📷 [Photo]",
+                time = "19:46",
+                isOutbound = false,
+                mediaType = MediaType.PHOTO,
+                mediaFileId = 1002,
+                mediaFilePath = photoFile.absolutePath,
+                isViewOnce = true,
+            )
+
+        val stopDispatcher = StandardTestDispatcher()
+        val openedStopped = mutableListOf<Pair<Long, Long>>()
+        val stoppedDialog =
+            ViewOnceMediaDialog(
+                context = context,
+                message = message,
+                onOpenContent = { chatId, msgId -> openedStopped.add(chatId to msgId) },
+                onRequestDownload = {},
+                ioDispatcher = stopDispatcher,
+            )
+        stoppedDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("onOpenContent must not fire synchronously before IO completes", openedStopped.isEmpty())
+
+        stoppedDialog.onStop()
+        stopDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("onOpenContent must not fire after onStop() cancels IO", openedStopped.isEmpty())
+
+        val readyDispatcher = StandardTestDispatcher()
+        val openedReady = mutableListOf<Pair<Long, Long>>()
+        val readyDialog =
+            ViewOnceMediaDialog(
+                context = context,
+                message = message,
+                onOpenContent = { chatId, msgId -> openedReady.add(chatId to msgId) },
+                onRequestDownload = {},
+                ioDispatcher = readyDispatcher,
+            )
+        readyDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(openedReady.isEmpty())
+
+        readyDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(42L to 703L), openedReady)
+        readyDialog.dismiss()
+    }
+
+    @Test
+    fun viewOnceVideoManagesAudioFocusOnPrepareCompletionAndError() {
+        val videoFile = tempFolder.newFile("secret_video.mp4").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val message =
+            MessageModel(
+                id = 704L,
+                chatId = 42L,
+                senderName = "Alex",
+                text = "📹 [Video]",
+                time = "19:47",
+                isOutbound = false,
+                mediaType = MediaType.VIDEO,
+                mediaFileId = 1003,
+                mediaFilePath = videoFile.absolutePath,
+                isViewOnce = true,
+            )
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
+            .thenReturn(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+        val dialog =
+            ViewOnceMediaDialog(
+                context = context,
+                message = message,
+                onOpenContent = { _, _ -> },
+                onRequestDownload = {},
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        dialog.videoAudioController.audioManager = mockAudioManager
+        dialog.videoAudioController.sdkVersion = Build.VERSION_CODES.O
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val videoView = dialog.findViewById<VideoView>(R.id.vv_view_once_video)
+        assertNotNull(videoView)
+        val shadowVideo = shadowOf(videoView)
+        val mockPlayer = mock(MediaPlayer::class.java)
+
+        shadowVideo.onPreparedListener.onPrepared(mockPlayer)
+        val firstRequest = checkNotNull(dialog.videoAudioController.audioFocusRequest)
+        verify(mockAudioManager).requestAudioFocus(firstRequest)
+
+        shadowVideo.onCompletionListener.onCompletion(mockPlayer)
+        verify(mockAudioManager).abandonAudioFocusRequest(firstRequest)
+        assertNull(dialog.videoAudioController.audioFocusRequest)
+
+        shadowVideo.onPreparedListener.onPrepared(mockPlayer)
+        val secondRequest = checkNotNull(dialog.videoAudioController.audioFocusRequest)
+        shadowVideo.onErrorListener.onError(mockPlayer, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        verify(mockAudioManager).abandonAudioFocusRequest(secondRequest)
+        assertNull(dialog.videoAudioController.audioFocusRequest)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun viewOnceOnStopReleasesPhotoDrawableVideoListenersAudioFocusAndJobs() {
+        val mediaFile = tempFolder.newFile("teardown_media.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val photoMessage =
+            MessageModel(
+                id = 705L,
+                chatId = 42L,
+                senderName = "Alex",
+                text = "📷 [Photo]",
+                time = "19:48",
+                isOutbound = false,
+                mediaType = MediaType.PHOTO,
+                mediaFilePath = mediaFile.absolutePath,
+                isViewOnce = true,
+            )
+        val updates = MutableStateFlow(mapOf(42L to listOf(photoMessage)))
+        val photoDialog =
+            ViewOnceMediaDialog(
+                context = context,
+                message = photoMessage,
+                onOpenContent = { _, _ -> },
+                onRequestDownload = {},
+                messageUpdates = updates,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        photoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val ivPhoto = photoDialog.findViewById<ImageView>(R.id.iv_view_once_photo)
+        ivPhoto.setImageDrawable(ColorDrawable(Color.RED))
+        assertNotNull(ivPhoto.drawable)
+        assertTrue(photoDialog.dialogJob.children.any())
+
+        photoDialog.onStop()
+        assertNull(ivPhoto.drawable)
+        assertTrue(photoDialog.dialogJob.children.none { it.isActive })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(photoDialog.dialogJob.children.any())
+
+        val videoMessage = photoMessage.copy(id = 706L, mediaType = MediaType.VIDEO)
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
+            .thenReturn(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val videoDialog =
+            ViewOnceMediaDialog(
+                context = context,
+                message = videoMessage,
+                onOpenContent = { _, _ -> },
+                onRequestDownload = {},
+                messageUpdates = MutableStateFlow(mapOf(42L to listOf(videoMessage))),
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        videoDialog.videoAudioController.audioManager = mockAudioManager
+        videoDialog.videoAudioController.sdkVersion = Build.VERSION_CODES.O
+        videoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shadowVideo = shadowOf(videoDialog.findViewById<VideoView>(R.id.vv_view_once_video))
+        shadowVideo.onPreparedListener.onPrepared(mock(MediaPlayer::class.java))
+        val focusRequest = checkNotNull(videoDialog.videoAudioController.audioFocusRequest)
+        assertNotNull(shadowVideo.onPreparedListener)
+        assertNotNull(shadowVideo.onCompletionListener)
+        assertNotNull(shadowVideo.onErrorListener)
+
+        videoDialog.onStop()
+        assertNull(shadowVideo.onPreparedListener)
+        assertNull(shadowVideo.onCompletionListener)
+        assertNull(shadowVideo.onErrorListener)
+        verify(mockAudioManager).abandonAudioFocusRequest(focusRequest)
+        assertNull(videoDialog.videoAudioController.audioFocusRequest)
+        assertTrue(videoDialog.dialogJob.children.none { it.isActive })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(videoDialog.dialogJob.children.any())
     }
 }

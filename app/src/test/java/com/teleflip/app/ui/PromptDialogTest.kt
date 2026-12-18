@@ -417,4 +417,147 @@ class PromptDialogTest {
         assertEquals(1, steppedRight)
         steppingDialog.dismiss()
     }
+
+    @Test
+    fun steppingPromptSyncsCenterLabelWithFocusedButtonAndBodyScroll() {
+        var positiveClicks = 0
+        var neutralClicks = 0
+        val dialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Story 2/3",
+                    message = "Long caption line\n".repeat(25),
+                    positive = PromptAction("Next ▶") { positiveClicks++ },
+                    neutral = PromptAction("◀ Previous") { neutralClicks++ },
+                    negative = PromptAction("Back"),
+                    onStepLeft = { false },
+                    onStepRight = { false },
+                    onMenu = {},
+                ),
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val btnPositive = dialog.findViewById<Button>(R.id.btn_prompt_positive)
+        val btnNeutral = dialog.findViewById<Button>(R.id.btn_prompt_neutral)
+        val btnNegative = dialog.findViewById<Button>(R.id.btn_prompt_negative)
+        val scrollBody = dialog.findViewById<ScrollView>(R.id.scroll_prompt_body)
+        val tvMessage = dialog.findViewById<TextView>(R.id.tv_prompt_message)
+        scrollBody.layout(0, 0, 240, 180)
+        tvMessage.layout(0, 0, 240, 600)
+
+        assertEquals("Actions", tvLeft.text.toString())
+        assertTrue(btnPositive.isFocused)
+        assertEquals("Next ▶", tvCenter.text.toString())
+
+        assertTrue(btnNeutral.requestFocus())
+        assertEquals("◀ Previous", tvCenter.text.toString())
+
+        assertTrue(btnNegative.requestFocus())
+        assertEquals("Back", tvCenter.text.toString())
+
+        // Focusing scroll_prompt_body falls back to defaultFocusButton() ("Next ▶").
+        assertTrue(scrollBody.requestFocus())
+        assertEquals("Next ▶", tvCenter.text.toString())
+
+        // Pressing Center while scroll_prompt_body is focused invokes the matching fallback target.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(1, positiveClicks)
+        assertEquals(0, neutralClicks)
+        assertFalse(dialog.isShowing)
+
+        // Pressing Center while neutral button is focused invokes neutral action.
+        val dialogNeutral =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Story 2/3",
+                    message = "Short caption",
+                    positive = PromptAction("Next ▶") { positiveClicks++ },
+                    neutral = PromptAction("◀ Previous") { neutralClicks++ },
+                    negative = PromptAction("Back"),
+                    onStepLeft = { false },
+                    onStepRight = { false },
+                    onMenu = {},
+                ),
+            )
+        dialogNeutral.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val neutralBtn = dialogNeutral.findViewById<Button>(R.id.btn_prompt_neutral)
+        assertTrue(neutralBtn.requestFocus())
+        assertEquals("◀ Previous", dialogNeutral.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        dialogNeutral.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(1, neutralClicks)
+        assertFalse(dialogNeutral.isShowing)
+    }
+
+    @Test
+    fun steppingPromptWithoutMenuFallsBackToNeutralOnLeftSoftkey() {
+        var neutralClicks = 0
+        val dialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Step 2/3",
+                    message = "No menu callback.",
+                    positive = PromptAction("Next ▶"),
+                    neutral = PromptAction("◀ Previous") { neutralClicks++ },
+                    negative = PromptAction("Back"),
+                    onStepLeft = { false },
+                    onStepRight = { false },
+                ),
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals("◀ Previous", dialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals(1, neutralClicks)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun steppingPromptRoutesAllLeftSoftkeyCodesToOnMenuWithRepeatAndCompletedGuards() {
+        var menuCount = 0
+        val dialog =
+            PromptDialog(
+                activity,
+                PromptSpec(
+                    title = "Story 2/3",
+                    message = "Caption",
+                    positive = PromptAction("Next ▶"),
+                    neutral = PromptAction("◀ Previous"),
+                    negative = PromptAction("Back"),
+                    onStepLeft = { false },
+                    onStepRight = { false },
+                    onMenu = { menuCount++ },
+                    menuLabel = "Options",
+                ),
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals("Options", dialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+
+        // Repeat key-down events should be ignored by SoftkeyManager.
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, 1))
+        assertEquals(0, menuCount)
+
+        val lskCodes = listOf(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, 132, 60, 228)
+        lskCodes.forEachIndexed { idx, keyCode ->
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            assertEquals("Expected onMenu invocation for keyCode=$keyCode", idx + 1, menuCount)
+            assertTrue(dialog.isShowing)
+        }
+
+        // Complete the dialog via RSK, then ensure LSK no longer invokes onMenu.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertFalse(dialog.isShowing)
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertEquals(lskCodes.size, menuCount)
+    }
 }

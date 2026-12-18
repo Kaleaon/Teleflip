@@ -38,7 +38,6 @@ class McpSettingsDialog(
         setupDismissKeys()
 
         tvError = findViewById(R.id.tv_mcp_error)
-        val tvMode = findViewById<TextView>(R.id.tv_mcp_input_mode)
         val tvStatus = findViewById<TextView>(R.id.tv_mcp_status)
         val livServer = findViewById<LabeledInputView>(R.id.liv_mcp_server)
         val livToken = findViewById<LabeledInputView>(R.id.liv_mcp_token)
@@ -54,17 +53,19 @@ class McpSettingsDialog(
                 updateSoftkeys()
             }
 
-        val editTexts = listOfNotNull(etServer, etToken)
-        editTexts.forEach { field ->
+        val labeledInputs = listOfNotNull(livServer, livToken)
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)

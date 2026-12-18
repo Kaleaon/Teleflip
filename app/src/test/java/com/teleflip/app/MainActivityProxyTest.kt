@@ -10,6 +10,8 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ProxyItem
@@ -17,6 +19,7 @@ import com.teleflip.app.model.ProxyType
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ProxyStorage
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.ChatListOptionsDialogs
 import com.teleflip.app.ui.LabeledInputView
@@ -24,6 +27,7 @@ import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.ProxySettingsDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
+@Suppress("LargeClass")
 @RunWith(RobolectricTestRunner::class)
 class MainActivityProxyTest {
     private lateinit var context: Context
@@ -409,6 +414,94 @@ class MainActivityProxyTest {
         val proxyDialog = ShadowDialog.getLatestDialog() as? ProxySettingsDialog
         assertNotNull("Proxy Settings action should open ProxySettingsDialog", proxyDialog)
         proxyDialog?.dismiss()
+    }
+
+    @Test
+    fun testChatListConnectionStatusDpadRoutingAndSoftkeys() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        val tabAll = activity.findViewById<View>(R.id.tab_all)
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_connection_status)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        assertEquals("Open", tvCenter.text.toString())
+
+        // DPAD_UP from tab focuses tv_connection_status and updates Center softkey to Status
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("DPAD_UP from tab should focus tv_connection_status", tvStatus.hasFocus())
+        assertEquals("Status", tvCenter.text.toString())
+
+        // DPAD_LEFT and DPAD_RIGHT on tv_connection_status are no-ops and do not cycle tabs
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue("DPAD_LEFT should keep focus on tv_connection_status", tvStatus.hasFocus())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue("DPAD_RIGHT should keep focus on tv_connection_status", tvStatus.hasFocus())
+
+        // DPAD_DOWN from tv_connection_status returns to the selected tab (tab_all) and restores Open
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("DPAD_DOWN from tv_connection_status should focus selected tab", tabAll.hasFocus())
+        assertEquals("Open", tvCenter.text.toString())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun testChatListConnectionStatusActiveCallTraversalAndHiddenFallback() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        ShadowLooper.idleMainLooper()
+
+        val call =
+            ActiveCall(
+                callId = 701,
+                userId = 42L,
+                userName = "Alice",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 10,
+            )
+        val lastCallField = MainActivity::class.java.getDeclaredField("lastHandledCallId")
+        lastCallField.isAccessible = true
+        lastCallField.set(activity, call.callId)
+        val callFlowField = TelegramManager::class.java.getDeclaredField("_activeCall")
+        callFlowField.isAccessible = true
+        val callFlow = callFlowField.get(activity.telegramManager) as MutableStateFlow<ActiveCall?>
+        callFlow.value = call
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val tabAll = activity.findViewById<View>(R.id.tab_all)
+        val tvStatus = activity.findViewById<TextView>(R.id.tv_connection_status)
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("First DPAD_UP from tab should focus tv_connection_status", tvStatus.hasFocus())
+        assertEquals("Status", tvCenter.text.toString())
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("Second DPAD_UP should focus active call overlay", overlay.hasFocus())
+        assertEquals("Mute", tvCenter.text.toString())
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("First DPAD_DOWN from overlay should focus tv_connection_status", tvStatus.hasFocus())
+        assertEquals("Status", tvCenter.text.toString())
+
+        // Hidden tv_connection_status falls back directly between tab and overlay
+        tvStatus.visibility = View.GONE
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue("DPAD_UP should skip hidden tv_connection_status to overlay", overlay.hasFocus())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("DPAD_DOWN should skip hidden tv_connection_status to tab", tabAll.hasFocus())
+        assertEquals("Open", tvCenter.text.toString())
+
+        callFlow.value = null
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
     @Test

@@ -5,17 +5,23 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.Coil
 import coil.EventListener
 import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.load
 import coil.request.ImageRequest
+import coil.request.SuccessResult
 import coil.size.Dimension
 import coil.size.Size
 import com.airbnb.lottie.LottieCompositionFactory
@@ -25,6 +31,7 @@ import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.addTeleFlipMediaResolver
 import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.StorageManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import okio.Path.Companion.toOkioPath
 import org.junit.After
@@ -483,5 +490,94 @@ class ImageExtensionsTest {
             recordingLoader.shutdown()
             LottieCompositionFactory.clearCache(context)
         }
+    }
+
+    @Test
+    fun clearCoilImage_cancelsActiveRequestAndClearsDrawable() {
+        val gate = CompletableDeferred<Unit>()
+        val started = AtomicInteger(0)
+        val cancelled = AtomicInteger(0)
+        val pendingLoader =
+            ImageLoader.Builder(activity)
+                .dispatcher(Dispatchers.Main)
+                .interceptorDispatcher(Dispatchers.Main)
+                .fetcherDispatcher(Dispatchers.Main)
+                .decoderDispatcher(Dispatchers.Main)
+                .components {
+                    add(
+                        Interceptor { chain ->
+                            started.incrementAndGet()
+                            gate.await()
+                            SuccessResult(
+                                drawable = ColorDrawable(Color.BLUE),
+                                request = chain.request,
+                                dataSource = DataSource.MEMORY,
+                            )
+                        },
+                    )
+                }
+                .eventListener(
+                    object : EventListener {
+                        override fun onCancel(request: ImageRequest) {
+                            cancelled.incrementAndGet()
+                        }
+                    },
+                )
+                .build()
+
+        val previousLoader = Coil.imageLoader(activity)
+        Coil.setImageLoader(pendingLoader)
+        try {
+            imageView.load(File(sampleImagePath))
+            ShadowLooper.idleMainLooper()
+            imageView.setImageDrawable(ColorDrawable(Color.RED))
+
+            assertEquals("Expected Coil request to be in-flight", 1, started.get())
+            assertNotNull("Expected existing drawable before clearCoilImage()", imageView.drawable)
+
+            imageView.clearCoilImage()
+            ShadowLooper.idleMainLooper()
+
+            assertNull("clearCoilImage() must clear drawable", imageView.drawable)
+            assertEquals("clearCoilImage() must cancel in-flight Coil request", 1, cancelled.get())
+
+            gate.complete(Unit)
+            ShadowLooper.idleMainLooper()
+            assertNull("Cancelled Coil request must not write drawable back", imageView.drawable)
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            pendingLoader.shutdown()
+        }
+    }
+
+    @Test
+    fun detachAdapter_detachesAttachedAdapterAndHandlesNullSafely() {
+        val nullRv: RecyclerView? = null
+        nullRv.detachAdapter()
+
+        val rv = RecyclerView(activity)
+        val dummyAdapter =
+            object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun onCreateViewHolder(
+                    parent: ViewGroup,
+                    viewType: Int,
+                ): RecyclerView.ViewHolder = object : RecyclerView.ViewHolder(View(parent.context)) {}
+
+                override fun onBindViewHolder(
+                    holder: RecyclerView.ViewHolder,
+                    position: Int,
+                ) = Unit
+
+                override fun getItemCount(): Int = 0
+            }
+        rv.adapter = dummyAdapter
+        assertNotNull(rv.adapter)
+
+        rv.detachAdapter()
+        assertNull("detachAdapter() must set RecyclerView.adapter to null", rv.adapter)
+
+        // Calling a second time when adapter is already null is a safe no-op.
+        rv.detachAdapter()
+        assertNull(rv.adapter)
     }
 }

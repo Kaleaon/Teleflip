@@ -78,6 +78,7 @@
                 <data android:scheme="tg" android:host="socks" />
                 <data android:scheme="tg" android:host="boost" />
                 <data android:scheme="tg" android:host="addlist" />
+                <data android:scheme="tg" android:host="login" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -140,6 +141,7 @@
         <activity
             android:name=".ui.MiniAppInvoiceActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation" />
 
         <service

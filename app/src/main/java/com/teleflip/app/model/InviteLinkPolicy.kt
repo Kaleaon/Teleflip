@@ -16,6 +16,16 @@ object InviteLinkPolicy {
     /** Telegram caps invite-link names at 32 characters. */
     const val MAX_NAME_LENGTH = 32
 
+    /** Telegram caps invite-link member limits at 99,999 (0 means unlimited). */
+    const val MAX_MEMBER_LIMIT = 99_999
+
+    /** Upper bound for custom expiration input in days. */
+    const val MAX_EXPIRATION_DAYS = 3_650
+
+    const val SECONDS_PER_HOUR = 3_600L
+    const val SECONDS_PER_DAY = 86_400L
+    const val SECONDS_PER_WEEK = 604_800L
+
     /** One invite link as the list and action menus show it. */
     data class InviteLinkInfo(
         val link: String,
@@ -27,6 +37,50 @@ object InviteLinkPolicy {
         val createsJoinRequest: Boolean = false,
         val pendingJoinRequestCount: Int = 0,
     )
+
+    /** Mutable configuration state used while creating or editing a link. */
+    data class LinkDraft(
+        val name: String = "",
+        val createsJoinRequest: Boolean = false,
+        val expirationDate: Int = 0,
+        val expirationLabel: String = "Never",
+        val memberLimit: Int = 0,
+    )
+
+    /** Secondary links can be edited; Telegram forbids editing primary links. */
+    fun canEdit(info: InviteLinkInfo): Boolean = !info.isPrimary
+
+    /** True when [limit] is within Telegram's allowed 0..99,999 range. */
+    fun isValidMemberLimit(limit: Int): Boolean = limit in 0..MAX_MEMBER_LIMIT
+
+    /** Parse a custom member-limit string; blank means unlimited (0). */
+    fun parseMemberLimit(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return 0
+        val parsed = trimmed.toIntOrNull() ?: return null
+        return if (isValidMemberLimit(parsed)) parsed else null
+    }
+
+    /** Telegram requires memberLimit to be 0 whenever createsJoinRequest is true. */
+    fun effectiveMemberLimit(
+        memberLimit: Int,
+        createsJoinRequest: Boolean,
+    ): Int = if (createsJoinRequest) 0 else memberLimit
+
+    /** Compute Unix epoch seconds for a relative duration, or 0 for never. */
+    fun expirationTimestamp(
+        durationSeconds: Long,
+        nowSeconds: Long = System.currentTimeMillis() / 1_000L,
+    ): Int {
+        if (durationSeconds <= 0L) return 0
+        return (nowSeconds + durationSeconds).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /** Parse a positive custom expiration day count, or null if invalid. */
+    fun parseCustomExpirationDays(raw: String): Int? {
+        val days = raw.trim().toIntOrNull() ?: return null
+        return if (days in 1..MAX_EXPIRATION_DAYS) days else null
+    }
 
     /** Why links cannot be managed here, or null when they can. */
     fun refusalReason(

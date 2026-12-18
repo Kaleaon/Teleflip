@@ -33,6 +33,7 @@ import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.EphemeralLabel
@@ -687,6 +688,12 @@ class MessageAdapter(
                         }
                     tvMedia.text = "$icon [$modeTag • $actionLabel]"
                 }
+                MediaType.CHECKLIST -> {
+                    ViewCompat.setStateDescription(tvMedia, null)
+                    tvMedia.contentDescription = null
+                    tvMedia.visibility = View.VISIBLE
+                    tvMedia.text = ChecklistPolicy.formatBubbleBadge(message)
+                }
                 MediaType.PAID_MEDIA -> {
                     tvMedia.visibility = View.VISIBLE
                     val countTag = if (message.paidMediaCount > 1) " • ${message.paidMediaCount} items" else ""
@@ -845,6 +852,9 @@ class MessageAdapter(
                         append("Total votes: ${message.pollTotalVoters}")
                     }
                 tvText.text = pollBody
+                tvText.visibility = View.VISIBLE
+            } else if (message.mediaType == MediaType.CHECKLIST && message.checklistTasks.isNotEmpty()) {
+                tvText.text = ChecklistPolicy.formatBubbleBody(message)
                 tvText.visibility = View.VISIBLE
             } else {
                 val trimmedText = message.text.trim()

@@ -25,12 +25,17 @@ sealed interface DeepLinkDestination {
      */
     data object TelegramInternal : DeepLinkDestination
 
+    /** tg://login?token=...: QR login confirmation for another device. */
+    data object QrLogin : DeepLinkDestination
+
     /** Anything else: not a TeleFlip deep link; leave it alone. */
     data object Other : DeepLinkDestination
 }
 
 object DeepLinkRouter {
     private val TELEGRAM_HOSTS = setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")
+    private val TG_PROXY_HOSTS = setOf("proxy", "socks")
+    private val TG_INTERNAL_HOSTS = setOf("resolve", "boost", "addlist")
 
     fun classify(url: String): DeepLinkDestination {
         val trimmed = url.trim()
@@ -62,14 +67,18 @@ object DeepLinkRouter {
                 .substringBefore("/")
                 .substringBefore("?")
                 .lowercase()
-        if (scheme == "tg") {
-            if (host == "proxy" || host == "socks") return DeepLinkDestination.Proxy
-            if (host == "resolve" || host == "boost" || host == "addlist") return DeepLinkDestination.TelegramInternal
-            return DeepLinkDestination.Other
-        }
+        if (scheme == "tg") return classifyTgScheme(host)
         if (scheme != "http" && scheme != "https") return DeepLinkDestination.Other
         if (host !in TELEGRAM_HOSTS) return DeepLinkDestination.Other
-        if (firstPath == "proxy" || firstPath == "socks") return DeepLinkDestination.Proxy
+        if (firstPath in TG_PROXY_HOSTS) return DeepLinkDestination.Proxy
         return DeepLinkDestination.TelegramInternal
     }
+
+    private fun classifyTgScheme(host: String): DeepLinkDestination =
+        when (host) {
+            in TG_PROXY_HOSTS -> DeepLinkDestination.Proxy
+            "login" -> DeepLinkDestination.QrLogin
+            in TG_INTERNAL_HOSTS -> DeepLinkDestination.TelegramInternal
+            else -> DeepLinkDestination.Other
+        }
 }
