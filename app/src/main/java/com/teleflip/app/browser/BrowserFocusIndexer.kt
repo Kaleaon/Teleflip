@@ -29,7 +29,7 @@ object BrowserFocusIndexer {
 
     /** CSS selector matching native interactive controls and ARIA interactive widgets. */
     internal const val INTERACTIVE_SELECTOR =
-        "a, button, input, textarea, select, " +
+        "a[href], button, input, textarea, select, " +
             "[contenteditable=\"true\"], [contenteditable=\"\"], " +
             "[role=\"button\"], [role=\"tab\"], [role=\"checkbox\"], [role=\"radio\"], " +
             "[role=\"switch\"], [role=\"menuitem\"], [role=\"option\"], [role=\"link\"], " +
@@ -80,12 +80,18 @@ object BrowserFocusIndexer {
             try { if (el.matches && el.matches(':disabled')) return true; } catch (e) {}
             return false;
           }
-          function collect() {
-            clearHighlight();
-            items = Array.prototype.filter.call(
+          function collectItems() {
+            return Array.prototype.filter.call(
               document.querySelectorAll('$INTERACTIVE_SELECTOR'),
               function (el) {
                 if (el.hidden || isDisabled(el)) return false;
+                if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return false;
+                if (el.closest && el.closest('[aria-hidden="true"]')) return false;
+                var tabIdx = el.getAttribute && el.getAttribute('tabindex');
+                if (tabIdx !== null && tabIdx !== undefined && tabIdx !== '') {
+                  var parsedTab = parseInt(tabIdx, 10);
+                  if (!isNaN(parsedTab) && parsedTab < 0) return false;
+                }
                 var tag = (el.tagName || '').toLowerCase();
                 if (tag === 'input' && ((el.getAttribute('type') || el.type || 'text').toLowerCase() === 'hidden')) {
                   return false;
@@ -95,7 +101,23 @@ object BrowserFocusIndexer {
                 var s = getComputedStyle(el);
                 return s.visibility !== 'hidden' && s.display !== 'none';
               });
+          }
+          function collect() {
+            clearHighlight();
+            items = collectItems();
             return items.length;
+          }
+          function reindexState() {
+            var prev = highlightedEl;
+            items = collectItems();
+            var preservedIndex = prev ? items.indexOf(prev) : -1;
+            if (preservedIndex === -1 && prev) {
+              clearHighlight();
+            }
+            return { count: items.length, preservedIndex: preservedIndex };
+          }
+          function reindex() {
+            return JSON.stringify(reindexState());
           }
           function scheduleReindex() {
             if (observerPaused) return;
@@ -103,9 +125,9 @@ object BrowserFocusIndexer {
             debounceTimer = setTimeout(function () {
               debounceTimer = null;
               if (observerPaused) return;
-              var count = collect();
+              var state = reindexState();
               if (window.$DOM_BRIDGE_NAME && typeof window.$DOM_BRIDGE_NAME.onDomChanged === 'function') {
-                window.$DOM_BRIDGE_NAME.onDomChanged(count);
+                window.$DOM_BRIDGE_NAME.onDomChanged(state.count, state.preservedIndex);
               }
             }, $MUTATION_DEBOUNCE_MS);
           }
@@ -118,7 +140,7 @@ object BrowserFocusIndexer {
               childList: true,
               subtree: true,
               attributes: true,
-              attributeFilter: ['hidden', 'disabled', 'aria-disabled', 'aria-hidden', 'class', 'role']
+              attributeFilter: ['hidden', 'disabled', 'aria-disabled', 'aria-hidden', 'role', 'tabindex', 'href']
             });
             return true;
           }
@@ -290,12 +312,14 @@ object BrowserFocusIndexer {
             fireEvents(el, ['input', 'change']);
             return true;
           }
-          function highlight(i) {
+          function highlight(i, shouldScroll) {
             clearHighlight();
             var el = items[i];
             if (!el) return false;
             el.style.outline = '3px solid #ffcc00';
-            el.scrollIntoView({ block: 'center' });
+            if (shouldScroll !== false) {
+              el.scrollIntoView({ block: 'center' });
+            }
             highlightedEl = el;
             return true;
           }
@@ -343,6 +367,7 @@ object BrowserFocusIndexer {
           }
           return {
             collect: collect,
+            reindex: reindex,
             highlight: highlight,
             stepSpatial: stepSpatial,
             rects: rects,
@@ -403,12 +428,19 @@ object BrowserFocusIndexer {
         )
     }
 
-    /** Outlines link [index] and scrolls it into view. Pass -1 to clear. */
+    /** Outlines link [index] and optionally scrolls it into view. Pass -1 to clear. */
     fun highlight(
         webView: WebView,
         index: Int,
+        scrollIntoView: Boolean = true,
     ) {
-        webView.evaluateJavascript("window.__teleflip.highlight($index)", null)
+        val script =
+            if (scrollIntoView) {
+                "window.__teleflip.highlight($index)"
+            } else {
+                "window.__teleflip.highlight($index, false)"
+            }
+        webView.evaluateJavascript(script, null)
     }
 
     /**
@@ -494,6 +526,20 @@ object BrowserFocusIndexer {
     }
 }
 
+/** Re-collects actionable elements while preserving highlighted element identity without scrolling. */
+fun BrowserFocusIndexer.reindex(
+    webView: WebView,
+    onResult: (count: Int, preservedIndex: Int) -> Unit,
+) {
+    webView.evaluateJavascript(
+        "window.__teleflip && window.__teleflip.reindex ? window.__teleflip.reindex() : null",
+        ValueCallback { result ->
+            val (count, preservedIndex) = parseReindexResult(result)
+            onResult(count, preservedIndex)
+        },
+    )
+}
+
 /** Updates selected option indices on a `<select multiple>` element and dispatches input/change events. */
 internal fun setBrowserSelectedOptions(
     webView: WebView,
@@ -553,13 +599,16 @@ internal fun resumeBrowserDomObserver(webView: WebView) {
  */
 internal class BrowserDomObserverBridge(
     private val webView: WebView,
-    private val onDomChangedUi: (Int) -> Unit,
+    private val onDomChangedUi: (Int, Int) -> Unit,
 ) {
     private val jsBridge =
         object {
             @android.webkit.JavascriptInterface
-            fun onDomChanged(count: Int) {
-                webView.post { onDomChangedUi(count) }
+            fun onDomChanged(
+                count: Int,
+                preservedIndex: Int,
+            ) {
+                webView.post { onDomChangedUi(count, preservedIndex) }
             }
         }
 
@@ -569,6 +618,25 @@ internal class BrowserDomObserverBridge(
 
     fun detach() {
         webView.removeJavascriptInterface(BrowserFocusIndexer.DOM_BRIDGE_NAME)
+    }
+}
+
+/**
+ * Parses the `evaluateJavascript` result of `reindex()`: a JSON object (or
+ * JSON-quoted string holding one) with `count` and `preservedIndex` fields.
+ */
+private fun parseReindexResult(result: String?): Pair<Int, Int> {
+    if (result.isNullOrBlank() || result.trim() == "null") return 0 to -1
+    return try {
+        val obj =
+            when (val value = JSONTokener(result).nextValue()) {
+                is String -> JSONObject(value)
+                is JSONObject -> value
+                else -> return 0 to -1
+            }
+        obj.optInt("count", 0) to obj.optInt("preservedIndex", -1)
+    } catch (ignored: JSONException) {
+        0 to -1
     }
 }
 

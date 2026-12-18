@@ -577,19 +577,19 @@ class BrowserFormBridgeTest {
         val dialog = ShadowDialog.getLatestDialog() as? KeypadTextDialog
         assertNotNull("Expected KeypadTextDialog to open", dialog)
 
-        // Advance well past 150ms while dialog is still open -> collect() must NOT run
+        // Advance well past 150ms while dialog is still open -> reindex() must NOT run
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         assertFalse(
-            "DOM collect() must not run while form dialog is open",
-            RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"),
+            "DOM reindex() must not run while form dialog is open",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.reindex()") },
         )
 
-        // Dismiss dialog -> collect() runs after postClickRefreshDelayMs
+        // Dismiss dialog -> reindex() runs after postClickRefreshDelayMs
         dialog!!.dismiss()
         ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
         assertTrue(
-            "DOM collect() should run after form dialog dismisses",
-            RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.collect()"),
+            "DOM reindex() should run after form dialog dismisses",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.reindex()") },
         )
         assertEquals(4, dpadController.linkCount)
 

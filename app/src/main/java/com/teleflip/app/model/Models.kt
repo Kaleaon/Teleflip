@@ -363,6 +363,10 @@ data class ChatModel(
     // TdApi.Supergroup.hasDirectMessagesGroup,
     // kept live via PresenceFlow. Display only.
     val hasDirectMessagesGroup: Boolean = false,
+    // True when this forum supergroup shows topic
+    // tabs, from TdApi.Supergroup.hasForumTabs,
+    // kept live via PresenceFlow. Display only.
+    val hasForumTabs: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
