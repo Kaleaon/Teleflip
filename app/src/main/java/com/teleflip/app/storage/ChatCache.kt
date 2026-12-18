@@ -216,6 +216,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // invites allowed.
     val isInvitesOffGroup: Boolean = false,
+    // Slice 305 other-messages-off marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as other messages allowed.
+    val isOtherMessagesOffGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -266,6 +271,7 @@ data class CachedChat(
             isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
             isPinningOffGroup = isPinningOffGroup,
             isInvitesOffGroup = isInvitesOffGroup,
+            isOtherMessagesOffGroup = isOtherMessagesOffGroup,
         )
 
     companion object {
@@ -323,6 +329,7 @@ data class CachedChat(
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup,
                 isInvitesOffGroup = model.isInvitesOffGroup,
+                isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
             )
     }
 }
@@ -1000,6 +1007,10 @@ object ChatCacheCodec {
             "isInvitesOffGroup",
             chat.isInvitesOffGroup,
         )
+        w.booleanField(
+            "isOtherMessagesOffGroup",
+            chat.isOtherMessagesOffGroup,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1089,6 +1100,7 @@ object ChatCacheCodec {
             isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false),
             isInvitesOffGroup = fieldBoolean(fields, "isInvitesOffGroup", false),
+            isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

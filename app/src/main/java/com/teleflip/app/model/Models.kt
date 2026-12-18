@@ -265,6 +265,13 @@ data class ChatModel(
     // UpdateChatPermissions. Groups only.
     // Display only.
     val isInvitesOffGroup: Boolean = false,
+    // Group permissions bar sending animations,
+    // games, stickers and dice and using inline
+    // bots (canSendOtherMessages false) while
+    // basic messages are allowed, kept live by
+    // UpdateChatPermissions. Groups only.
+    // Display only.
+    val isOtherMessagesOffGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
