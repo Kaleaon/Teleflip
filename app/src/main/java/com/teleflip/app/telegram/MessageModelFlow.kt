@@ -128,6 +128,7 @@ class MessageModelFlow(
                     }
             )
         }
+        fileReferenceIndex.compactIfNeeded(messages.value)
     }
 
     private fun resolveUpdatedMediaFilePath(

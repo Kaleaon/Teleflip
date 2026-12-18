@@ -8,13 +8,22 @@ import com.teleflip.app.model.MessageModel
  *
  * Allows [FileUpdateFlow] to resolve candidate chat IDs in O(1) instead of
  * linearly scanning `pendingChats`, `chatMap`, and all resident `_messages`
- * on every TDLib file update. Stale entries left behind by message deletion
- * or retention eviction are lazily pruned on lookup.
+ * on every TDLib file update. Message buckets are rebuilt from resident
+ * messages on chat eviction, chat close trimming, memory trim, and when
+ * [compactionThreshold] is exceeded; out-of-band stale entries are still
+ * lazily pruned on lookup.
  */
-class FileReferenceIndex {
+class FileReferenceIndex(
+    private val compactionThreshold: Int = DEFAULT_MESSAGE_FILE_COMPACTION_THRESHOLD,
+) {
+    companion object {
+        const val DEFAULT_MESSAGE_FILE_COMPACTION_THRESHOLD: Int = 2048
+    }
+
     private val avatarFileIdToChatIds = HashMap<Int, MutableSet<Long>>()
     private val chatIdToAvatarFileId = HashMap<Long, Int>()
     private val messageFileIdToChatIds = HashMap<Int, MutableSet<Long>>()
+    private var nextCompactionThreshold: Int = compactionThreshold.coerceAtLeast(1)
 
     @Synchronized
     fun indexChatAvatar(
@@ -131,7 +140,20 @@ class FileReferenceIndex {
     fun replaceMessages(messagesByChat: Map<Long, List<MessageModel>>) {
         messageFileIdToChatIds.clear()
         indexAllMessages(messagesByChat)
+        updateNextCompactionThresholdLocked()
     }
+
+    @Synchronized
+    fun compactIfNeeded(messagesByChat: Map<Long, List<MessageModel>>): Boolean {
+        if (messageFileIdToChatIds.size <= nextCompactionThreshold) {
+            return false
+        }
+        replaceMessages(messagesByChat)
+        return true
+    }
+
+    @Synchronized
+    fun messageFileEntryCount(): Int = messageFileIdToChatIds.size
 
     @Synchronized
     fun chatIdsForMessageFile(fileId: Int): Set<Long> {
@@ -156,6 +178,19 @@ class FileReferenceIndex {
         avatarFileIdToChatIds.clear()
         chatIdToAvatarFileId.clear()
         messageFileIdToChatIds.clear()
+        nextCompactionThreshold = compactionThreshold.coerceAtLeast(1)
+    }
+
+    private fun updateNextCompactionThresholdLocked() {
+        val base = compactionThreshold.coerceAtLeast(1)
+        val currentSize = messageFileIdToChatIds.size
+        nextCompactionThreshold =
+            if (currentSize >= base) {
+                val headroom = (Int.MAX_VALUE - currentSize).coerceAtMost(base)
+                currentSize + headroom
+            } else {
+                base
+            }
     }
 
     private fun removeAvatarEntryLocked(

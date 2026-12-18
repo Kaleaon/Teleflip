@@ -2888,6 +2888,7 @@ class TelegramManager(
                     else -> ""
                 }
             },
+            compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
     }
 
@@ -3702,6 +3703,8 @@ class TelegramManager(
             tdClient = { tdClient },
             resultHandler = this,
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
+            replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
+            compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
     }
 
