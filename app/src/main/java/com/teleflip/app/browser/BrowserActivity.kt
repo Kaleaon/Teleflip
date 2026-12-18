@@ -169,11 +169,11 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var zoomController: BrowserZoomController
     private lateinit var findController: BrowserFindController
     private lateinit var lightModeController: BrowserLightModeController
-    private lateinit var modeControllers: BrowserModeControllers
+    internal lateinit var modeControllers: BrowserModeControllers
     private lateinit var renderRecovery: BrowserRenderRecoveryController
     internal lateinit var miniAppBridge: MiniAppBridgeController
     internal lateinit var scrollController: BrowserScrollController
-    private var domObserverBridge: BrowserDomObserverBridge? = null
+    internal var domObserverBridge: BrowserDomObserverBridge? = null
     internal var readerMode = false
     internal val currentTitle: String get() = if (::modeControllers.isInitialized) modeControllers.currentTitle else ""
 
@@ -270,7 +270,10 @@ class BrowserActivity : AppCompatActivity() {
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onResume(webView)
             if (webView.settings.javaScriptEnabled) resumeBrowserDomObserver(webView)
-            if (::modeControllers.isInitialized) modeControllers.refreshNetworkAvailability()
+            if (::modeControllers.isInitialized) {
+                modeControllers.refreshNetworkAvailability()
+                modeControllers.memoryTrim.onResume()
+            }
         }
         inputEngine?.timeoutMs = KeypadInputEngine.readTimeoutMs(this)
     }
@@ -284,6 +287,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onTrimMemory(level)
         if (::webView.isInitialized) {
             BrowserWebViewLifecycle.onTrimMemory(webView, level)
+            if (::modeControllers.isInitialized) modeControllers.memoryTrim.onTrimMemory(level)
         }
     }
 
@@ -297,9 +301,7 @@ class BrowserActivity : AppCompatActivity() {
                 BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
             }
         if (::webView.isInitialized) {
-            if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = true)
-            domObserverBridge?.detach()
-            if (::modeControllers.isInitialized) modeControllers.destroy()
+            detachWebViewControllers(true)
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
         }
         super.onDestroy()
@@ -341,11 +343,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     internal fun setupWebView() {
-        // Renderer-death rebuild: tear down all previous
-        // interactive controllers before building a fresh WebView.
-        if (::miniAppBridge.isInitialized) miniAppBridge.detach()
-        domObserverBridge?.detach()
-        if (::modeControllers.isInitialized) modeControllers.destroy()
+        // Callers tearing down an existing WebView detach bridges and
+        // controllers before destroying the old view, so setupWebView()
+        // only constructs and wires the fresh WebView instance.
         webView = BrowserWebView(this)
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
@@ -1085,6 +1085,13 @@ class BrowserActivity : AppCompatActivity() {
                 },
             )
         OptionsMenuDialog(this, getString(R.string.browser_clear_history_confirm), options).show()
+    }
+
+    internal val detachWebViewControllers: (Boolean) -> Unit = { closingActivity ->
+        if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = closingActivity)
+        domObserverBridge?.detach()
+        domObserverBridge = null
+        if (::modeControllers.isInitialized) modeControllers.destroy()
     }
 
     companion object {

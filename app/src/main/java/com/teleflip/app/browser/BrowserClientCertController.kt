@@ -45,6 +45,8 @@ class BrowserClientCertController(
 ) {
     private val lock = Any()
     private var showing = false
+    private var activeDialog: OptionsMenuDialog? = null
+    private var pendingRequest: ClientCertRequest? = null
 
     /** A site asked for a certificate proving who Joe is. */
     fun onReceivedClientCertRequest(request: ClientCertRequest) {
@@ -52,7 +54,7 @@ class BrowserClientCertController(
             request.cancel()
             return
         }
-        if (!claim()) {
+        if (!claim(request)) {
             request.cancel()
             return
         }
@@ -62,12 +64,32 @@ class BrowserClientCertController(
                     answer(choice, request)
                 }
             }
-        OptionsMenuDialog(
-            activity,
-            title(request),
-            options,
-            onCancel = { answer(BrowserClientCert.choiceForCancel(), request) },
-        ).show()
+        val dialog =
+            OptionsMenuDialog(
+                activity,
+                title(request),
+                options,
+                onCancel = { answer(BrowserClientCert.choiceForCancel(), request) },
+            )
+        synchronized(lock) {
+            activeDialog = dialog
+        }
+        dialog.show()
+    }
+
+    /** WebView teardown/rebuild: dismiss any open cert dialog and cancel its pending request once. */
+    fun destroy() {
+        var dialog: OptionsMenuDialog? = null
+        var request: ClientCertRequest? = null
+        synchronized(lock) {
+            dialog = activeDialog
+            request = pendingRequest
+            showing = false
+            activeDialog = null
+            pendingRequest = null
+        }
+        dialog?.dismiss()
+        request?.cancel()
     }
 
     private fun title(request: ClientCertRequest): String {
@@ -95,6 +117,9 @@ class BrowserClientCertController(
         if (!BrowserClientCert.opensChooser(choice) || !BrowserClientCert.shouldAsk(activityGone())) {
             finish(request) { it.cancel() }
             return
+        }
+        synchronized(lock) {
+            activeDialog = null
         }
         KeyChain.choosePrivateKeyAlias(
             activity,
@@ -145,12 +170,13 @@ class BrowserClientCertController(
     private fun activityGone(): Boolean = activity.isFinishing || activity.isDestroyed
 
     /** True when this question may show; false when one already is. */
-    private fun claim(): Boolean =
+    private fun claim(request: ClientCertRequest): Boolean =
         synchronized(lock) {
             if (showing) {
                 false
             } else {
                 showing = true
+                pendingRequest = request
                 true
             }
         }
@@ -164,6 +190,8 @@ class BrowserClientCertController(
             synchronized(lock) {
                 if (showing) {
                     showing = false
+                    activeDialog = null
+                    pendingRequest = null
                     true
                 } else {
                     false
