@@ -925,6 +925,15 @@ class TelegramManager(
                 shouldRestart
             },
             start = { start() },
+            fetchAutoDownloadPresets = { fetchAutoDownloadPresets() },
+        )
+    }
+
+    private val autoDownloadSyncFlow: AutoDownloadSyncFlow by lazy {
+        AutoDownloadSyncFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            isReady = { _authState.value is AuthState.Ready },
         )
     }
 
@@ -2585,6 +2594,20 @@ class TelegramManager(
         onResult: (Boolean, Long, String?) -> Unit,
     ) = chatOpsFlow.optimizeStorageCache(chatIds, mediaCategories, onResult)
 
+    fun isAutoDownloadSynced(): Boolean = autoDownloadSyncFlow.isSyncedWithTelegram()
+
+    fun getAutoDownloadPresetPolicy(preset: com.teleflip.app.storage.AutoDownloadPreset): com.teleflip.app.storage.NetworkAutoDownloadPolicy {
+        return autoDownloadSyncFlow.getPresetPolicy(preset)
+    }
+
+    fun fetchAutoDownloadPresets(onResult: ((Boolean) -> Unit)? = null) = autoDownloadSyncFlow.fetchPresets(onResult)
+
+    fun syncAutoDownloadSettings(
+        network: com.teleflip.app.storage.AutoDownloadNetwork,
+        policy: com.teleflip.app.storage.NetworkAutoDownloadPolicy,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoDownloadSyncFlow.syncSettings(network, policy, onResult)
+
     // Storage-location switch lives in StorageSwitchFlow (CODE-01
     // slice 111); this stub keeps the original signature.
     fun switchStorageLocation(
@@ -3314,7 +3337,10 @@ class TelegramManager(
 
     private fun localFilePath(file: TdApi.File): String? = mediaFileInfoFlow.localFilePath(file)
 
-    private fun resolveFile(f: TdApi.File?): Pair<Int, String?> = mediaFileInfoFlow.resolveFile(f)
+    private fun resolveFile(
+        f: TdApi.File?,
+        mediaType: com.teleflip.app.storage.AutoDownloadMediaType = com.teleflip.app.storage.AutoDownloadMediaType.FILES_AND_AUDIO,
+    ): Pair<Int, String?> = mediaFileInfoFlow.resolveFile(f, mediaType)
 
     fun deleteMessage(
         chatId: Long,
@@ -3961,7 +3987,7 @@ class TelegramManager(
                 createSendOptions(disableNotification, schedulingState)
             },
             requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
-            resolveFile = { file -> resolveFile(file) },
+            resolveFile = { file, mediaType -> resolveFile(file, mediaType) },
             registerCustomEmojiSticker = { key, item -> registerCustomEmojiSticker(key, item) },
             reportOperationError = { message -> reportOperationError(message) },
         )
