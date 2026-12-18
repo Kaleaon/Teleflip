@@ -448,7 +448,23 @@ data class ChecklistTask(
     val isDone: Boolean = false,
 )
 
-data class MessageFormatting(val offset: Int, val length: Int, val kind: String, val url: String = "")
+data class MessageFormatting(
+    val offset: Int,
+    val length: Int,
+    val kind: String,
+    val url: String = "",
+    val userId: Long = 0L,
+)
+
+data class ChatDraft(
+    val text: String = "",
+    val replyToMessageId: Long = 0L,
+    val quoteText: String? = null,
+    val quotePosition: Int = 0,
+) {
+    val isEmpty: Boolean
+        get() = text.isEmpty() && replyToMessageId == 0L
+}
 
 data class MessageReactionSummary(
     val key: String,

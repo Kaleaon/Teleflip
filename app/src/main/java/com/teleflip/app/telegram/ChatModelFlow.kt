@@ -4,6 +4,7 @@ import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatActionBarInfo
+import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -35,7 +36,7 @@ class ChatModelFlow(
     private val chatMap: MutableMap<Long, ChatModel>,
     private val pendingChats: MutableMap<Long, ChatModel>,
     private val fileReferenceIndex: FileReferenceIndex,
-    private val chatDrafts: ConcurrentHashMap<Long, String>,
+    private val chatDrafts: ConcurrentHashMap<Long, ChatDraft>,
     private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
     private val avatarDownloadsInFlight: MutableSet<Int>,
@@ -156,11 +157,11 @@ class ChatModelFlow(
                 isNotificationSettingsMuted(it, type)
             } ?: (existingModel?.isMuted ?: getPersistedMutedChatIds().contains(chat.id.toString()))
         persistChatMuted(chat.id, isMutedChat)
-        val cloudDraft = (chat.draftMessage?.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty()
-        if (cloudDraft.isNotEmpty() && !chatDrafts.containsKey(chat.id)) {
+        val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
+        if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
         }
-        val draftStr = chatDrafts[chat.id] ?: cloudDraft
+        val draftStr = chatDrafts[chat.id]?.text ?: cloudDraft.text
 
         val existingPinnedIds = existingModel?.getEffectivePinnedMessageIds() ?: emptyList()
         val newModel =

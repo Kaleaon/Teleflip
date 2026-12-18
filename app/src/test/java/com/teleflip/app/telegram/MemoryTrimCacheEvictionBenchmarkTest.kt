@@ -195,7 +195,7 @@ class MemoryTrimCacheEvictionBenchmarkTest {
         val baselineHeapBytes = settledUsedHeapBytes()
         populateTier1Caches()
         populateTier2Caches()
-        manager.chatDrafts[1L] = "Important unsent draft"
+        manager.chatDrafts[1L] = com.teleflip.app.model.ChatDraft(text = "Important unsent draft")
 
         val beforeTier1 = countTier1Entries()
         val beforeTier2 = countTier2Entries()
@@ -223,10 +223,10 @@ class MemoryTrimCacheEvictionBenchmarkTest {
 
         assertEquals(0, afterLowTier1)
         assertEquals(beforeTier2, afterLowTier2)
-        assertEquals("Important unsent draft", manager.chatDrafts[1L])
+        assertEquals("Important unsent draft", manager.chatDrafts[1L]?.text)
 
         assertEquals(0, afterCriticalTier1)
         assertEquals(0, afterCriticalTier2)
-        assertEquals("Important unsent draft", manager.chatDrafts[1L])
+        assertEquals("Important unsent draft", manager.chatDrafts[1L]?.text)
     }
 }
