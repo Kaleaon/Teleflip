@@ -68,6 +68,32 @@ class DocumentMediaPolicyTest {
     }
 
     @Test
+    fun apkDocumentsRouteToInstaller() {
+        // TDLib often reports APKs as octet-stream; the .apk
+        // extension is what identifies them (Joe, Dec 18 2026).
+        assertEquals(
+            DocumentMediaPolicy.Kind.APK,
+            DocumentMediaPolicy.classify(
+                "application/octet-stream",
+                "/data/files/TeleFlip-1.2.2.apk",
+            ),
+        )
+        assertEquals(
+            DocumentMediaPolicy.Kind.APK,
+            DocumentMediaPolicy.classify(
+                DocumentMediaPolicy.APK_MIME_TYPE,
+                "download.bin",
+            ),
+        )
+        assertEquals(
+            DocumentMediaPolicy.Kind.APK,
+            DocumentMediaPolicy.classify("", "FlipPipe.APK"),
+        )
+        assertFalse(DocumentMediaPolicy.opensInApp(DocumentMediaPolicy.Kind.APK))
+        assertEquals("Install", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.APK))
+    }
+
+    @Test
     fun labelsNameTheAction() {
         assertEquals("Play", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.VIDEO))
         assertEquals("Play", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.GIF))

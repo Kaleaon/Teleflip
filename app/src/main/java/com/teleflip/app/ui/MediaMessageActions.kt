@@ -11,6 +11,8 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.update.SystemUpdateInstaller
+import com.teleflip.app.update.unknownAppSourcesIntent
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -325,17 +327,56 @@ class MediaMessageActions(
                 openMediaViewer(ready)
                 return@withDownloadedMedia
             }
+            if (kind == DocumentMediaPolicy.Kind.APK) {
+                installApkDocument(ready)
+                return@withDownloadedMedia
+            }
             try {
                 val file = File(requireNotNull(ready.mediaFilePath))
-                val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
+                val uri =
+                    androidx.core.content.FileProvider
+                        .getUriForFile(activity, "${activity.packageName}.files", file)
                 val mimeType =
                     ready.mediaMimeType.ifBlank {
-                        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+                        android.webkit.MimeTypeMap
+                            .getSingleton()
+                            .getMimeTypeFromExtension(file.extension.lowercase())
+                            ?: "application/octet-stream"
                     }
-                activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, mimeType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                )
             } catch (e: Exception) {
                 notify("No app can open this attachment. Use Save to Device.", true)
             }
+        }
+    }
+
+    // APK document: hand the downloaded file to the system
+    // package installer (Joe, Dec 18 2026). The generic
+    // ACTION_VIEW below carried TDLib's mime type, which for
+    // APKs is often application/octet-stream — no app claims
+    // that, so the open failed with "No app can open this
+    // attachment" even though the installer was right there.
+    // SystemUpdateInstaller already builds the FileProvider
+    // intent with the package-archive mime type and the read
+    // grant; it refuses when installs from TeleFlip are not
+    // allowed yet, and then Joe gets the per-app unknown-
+    // sources toggle (Android 8.1) instead of a dead end.
+    private fun installApkDocument(msg: MessageModel) {
+        val file = File(requireNotNull(msg.mediaFilePath))
+        if (SystemUpdateInstaller(activity).install(file)) return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            notify("Allow TeleFlip to install apps, then open the APK again.", false)
+            try {
+                activity.startActivity(unknownAppSourcesIntent(activity))
+            } catch (e: Exception) {
+                notify("No app can open this attachment. Use Save to Device.", true)
+            }
+        } else {
+            notify("No app can open this attachment. Use Save to Device.", true)
         }
     }
 

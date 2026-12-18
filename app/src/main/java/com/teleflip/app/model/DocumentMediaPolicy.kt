@@ -11,6 +11,11 @@ package com.teleflip.app.model
  * This policy classifies a document by mime type first, then
  * file extension, so video/gif/image documents route to the
  * in-app viewer and the rest keep the external hand-off.
+ * APK documents get their own kind (Joe, Dec 18 2026: opening
+ * one said "No app can open this attachment" because the
+ * hand-off carried TDLib's generic mime type, which no app
+ * claims); they route to the system package installer with
+ * the package-archive mime type instead.
  * Pure: no Android classes, plain-JUnit testable.
  */
 object DocumentMediaPolicy {
@@ -18,8 +23,12 @@ object DocumentMediaPolicy {
         VIDEO,
         GIF,
         IMAGE,
+        APK,
         OTHER,
     }
+
+    /** Mime type the system package installer claims. */
+    const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
     private val videoExtensions =
         setOf("webm", "mp4", "m4v", "mov", "mkv", "3gp", "avi", "mpg", "mpeg", "ts")
@@ -40,9 +49,11 @@ object DocumentMediaPolicy {
             mime == "image/gif" -> return Kind.GIF
             mime.startsWith("video/") -> return Kind.VIDEO
             mime.startsWith("image/") -> return Kind.IMAGE
+            mime == APK_MIME_TYPE -> return Kind.APK
         }
         return when (extensionOf(fileNameOrPath)) {
             "gif" -> Kind.GIF
+            "apk" -> Kind.APK
             in videoExtensions -> Kind.VIDEO
             in imageExtensions -> Kind.IMAGE
             else -> Kind.OTHER
@@ -50,7 +61,11 @@ object DocumentMediaPolicy {
     }
 
     /** True when the in-app viewer can show this document. */
-    fun opensInApp(kind: Kind): Boolean = kind != Kind.OTHER
+    fun opensInApp(kind: Kind): Boolean =
+        when (kind) {
+            Kind.VIDEO, Kind.GIF, Kind.IMAGE -> true
+            Kind.APK, Kind.OTHER -> false
+        }
 
     /** GIF documents loop like animation messages do. */
     fun loops(kind: Kind): Boolean = kind == Kind.GIF
@@ -61,6 +76,7 @@ object DocumentMediaPolicy {
             Kind.VIDEO -> "📹 [Video file] ▶ Press OK to Play"
             Kind.GIF -> "🎞️ [GIF file] ▶ Press OK to Play"
             Kind.IMAGE -> "📷 [Photo file] • OK to View"
+            Kind.APK -> "📦 [APK file] • OK to Install"
             Kind.OTHER -> "📄 [File]"
         }
 
@@ -69,6 +85,7 @@ object DocumentMediaPolicy {
         when (kind) {
             Kind.VIDEO, Kind.GIF -> "Play"
             Kind.IMAGE -> "View"
+            Kind.APK -> "Install"
             Kind.OTHER -> "Open"
         }
 
